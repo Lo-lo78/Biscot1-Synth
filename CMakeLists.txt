@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Biscot1 VERSION 0.99.7 LANGUAGES C CXX)
+project(Biscot1 VERSION 0.99.8 LANGUAGES C CXX)
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
@@ -15,7 +15,7 @@ juce_add_plugin(Biscot1
   PLUGIN_CODE Bs01
   FORMATS VST3
   PRODUCT_NAME "Biscot1 Synth"
-  DESCRIPTION "Biscot1 synth native VST3 port - accessible editor and native Song editor 0.99.7"
+  DESCRIPTION "Biscot1 synth native VST3 port - accessible editor and native Song editor 0.99.8"
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
   NEEDS_MIDI_OUTPUT FALSE
@@ -190,3 +190,10 @@ add_executable(TrackerSongPingPongTest Tests/TrackerSongPingPongTest.cpp)
 target_compile_features(TrackerSongPingPongTest PRIVATE cxx_std_20)
 add_executable(TrackerSongLibraryPreviewTest Tests/TrackerSongLibraryPreviewTest.cpp)
 target_compile_features(TrackerSongLibraryPreviewTest PRIVATE cxx_std_20)
+
+add_executable(BiscotParameterKeyboardTest Tests/ParameterKeyboardThemeTests.cpp)
+target_compile_features(BiscotParameterKeyboardTest PRIVATE cxx_std_20)
+add_executable(BiscotShortcutSettingsTest Tests/ShortcutSettingsTests.cpp)
+target_compile_features(BiscotShortcutSettingsTest PRIVATE cxx_std_20)
+target_compile_definitions(BiscotShortcutSettingsTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(BiscotShortcutSettingsTest PRIVATE juce::juce_gui_basics)

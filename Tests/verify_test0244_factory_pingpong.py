@@ -13,7 +13,7 @@ assert 'currentValue(songDefaultValue(id))' in song
 assert 'code==juce::KeyPress::backspaceKey){resetCurrentValue();return true;}' in song
 assert 'void TrackerPatternPanel::resetCurrentCell()' in pattern
 assert 'if(row<0){changeValue(cell==0?16.:cell==1?-1.:0.);return;}' in pattern
-assert "letter('i')){openFactoryResetConfirmation();return true;}" in editor
+assert "matches(\"initialize\")){openFactoryResetConfirmation();return true;}" in editor
 assert 'void BiscotEditor::finishFactoryReset(bool approved)' in editor
 assert 'resetChoiceYes=false' in editor
 assert 'void BiscotProcessor::resetToFactoryState()' in processor

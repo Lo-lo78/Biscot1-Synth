@@ -16,8 +16,8 @@ assert 'void BiscotEditor::rememberLocation()' in ed
 assert 'void BiscotEditor::restoreLocation()' in ed
 assert 'editorLastParameter' in ed
 assert 'Alt+B' in ed and 'Alt+S' in ed
-assert "if(letter('b')){openPresetBrowser(false);return true;}" in ed
-assert "if(letter('s')){openPresetBrowser(true);return true;}" in ed
+assert "if(matches(\"browser\") || matches(\"browserAlias\")){openPresetBrowser(false);return true;}" in ed
+assert "if(matches(\"save\")){openPresetBrowser(true);return true;}" in ed
 assert 'parameterSearch.next(' in ed and 'biscotParameterSearchCharacter(k)' in ed
 assert 'Alt+L' not in ed[:ed.index('BiscotEditor::BiscotEditor(')]
 assert 'source.setDescription(text);' not in ed

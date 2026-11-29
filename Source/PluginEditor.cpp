@@ -51,8 +51,8 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.7";
-constexpr auto biscotReleaseDate="21 November 2026";
+constexpr auto biscotVersion="0.99.8";
+constexpr auto biscotReleaseDate="29 November 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
 constexpr auto biscotLicense="GNU Affero General Public License v3 or later (AGPL-3.0-or-later)";
@@ -74,7 +74,8 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  createGroups();
- title.setText("Biscot1 Synth - VST3 0.99.7",juce::dontSendNotification);
+ loadKeyboardThemes();
+ title.setText("Biscot1 Synth - VST3 0.99.8",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Alt+S: save | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -89,6 +90,15 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  value.setTextBoxStyle(juce::Slider::TextBoxRight,false,130,25);
  value.setWantsKeyboardFocus(true);value.setTitle({});value.setDescription({});value.setExplicitFocusOrder(2);addAndMakeVisible(value);
  edit.addKeyListener(this);edit.setMultiLine(false);edit.setName("Edit");edit.setTitle({});edit.setDescription({});edit.setWantsKeyboardFocus(true);edit.setExplicitFocusOrder(3);addAndMakeVisible(edit);
+ editShortcuts.setWantsKeyboardFocus(true);editShortcuts.setExplicitFocusOrder(4);
+ editShortcuts.onClick=[this]{openShortcutEditor();};addAndMakeVisible(editShortcuts);
+ addChildComponent(shortcutEditor);
+ shortcutEditor.onSave=[this](const shortcuts::Settings& proposed){
+  if(!proposed.save())return false;
+  shortcutSettings=proposed;themeKeyDown=false;updateShortcutHints();return true;
+ };
+ shortcutEditor.onClose=[this]{closeShortcutEditor();};
+ updateShortcutHints();
  resetPrompt.setText("Reset complete Biscot1 instrument, all Patterns and all Songs?",juce::dontSendNotification);
  resetPrompt.setColour(juce::Label::textColourId,foreground);
  resetPrompt.setVisible(false);addAndMakeVisible(resetPrompt);
@@ -99,7 +109,8 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
-  +"\nNew in 0.99.7: independent Op1-3 AHDSR Trigger switches and signed Op1-3 Ping Pong Pan (-1 to +1)."
+  +"\nNew in 0.99.8: persistent per-section Keyboard theme (default Ctrl+Alt+K) and customizable shortcuts (Edit Shortcuts after Edit)."
+  +"\nFrom 0.99.7: independent Op1-3 AHDSR Trigger switches and signed Op1-3 Ping Pong Pan (-1 to +1)."
   +"\nPing Pong follows MIDI Attack, SID Seq and classical arpeggiator steps, including 2/4/6/8-note chords."
   +"\nStereo transitions follow the exact Portamento and Arp Glide pitch movement; hard attacks switch immediately."
   +"\nHold and Release follow live automation during the current envelope stage; Op Drift and Noise Character update live."
@@ -364,6 +375,7 @@ void BiscotEditor::updateAutomationAccessibilityNames(){
    +(observedAutomationState==1?", Auto":"");
  value.setName("Value. "+name);
  edit.setName("Edit. "+name);
+ updateShortcutHints();
 }
 bool BiscotEditor::toggleHostAutomationEnvelope(juce::AudioProcessorParameter* param,juce::Component& focused){
  if(param==nullptr)return false;
@@ -402,14 +414,9 @@ bool BiscotEditor::toggleHostAutomationEnvelope(juce::AudioProcessorParameter* p
  return success;
 }
 bool BiscotEditor::handleAutomationShortcut(const juce::KeyPress& key,juce::Component& source){
- const auto mods=key.getModifiers();
- const auto code=key.getKeyCode();
- // JUCE on Windows aliases Ctrl and Command: do NOT require !isCommandDown().
- const bool chord=mods.isCtrlDown() && mods.isShiftDown() && !mods.isAltDown() &&
-   (juce::CharacterFunctions::toLowerCase(static_cast<juce::juce_wchar>(code))=='a' ||
-    juce::CharacterFunctions::toLowerCase(key.getTextCharacter())=='a');
+ const auto chord=shortcuts::fromKey(key)!=shortcuts::disabledChord && shortcuts::fromKey(key)==shortcutSettings.get("automation");
  if(!chord)return false;
- if(aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()) ||
+ if(shortcutEditor.isVisible() || aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()) ||
     (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()) ||
     (libraryBrowser && libraryBrowser->isVisible()))return false;
  auto* param=selectedAutomationParameter();
@@ -460,7 +467,7 @@ void BiscotEditor::populateGroup(){
  for(int row=0;row<(int)entries.size();++row)grid.addItem(labelFor(row),row+1);
  selected=juce::jlimit(0,(int)entries.size()-1,lastSelected[(size_t)group]);
  grid.setSelectedId(selected+1,juce::dontSendNotification);
- sectionLabel.setText(groupNames[(size_t)group]+" ("+juce::String(group+1)+"/12)",juce::dontSendNotification);
+ sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/12)",juce::dontSendNotification);
  updating=false;selectedFromGrid();repaint();
 }
 void BiscotEditor::selectedFromGrid(){
@@ -496,7 +503,12 @@ void BiscotEditor::refreshLabels(bool force){
  if(changed){grid.setSelectedId(selected+1,juce::dontSendNotification);repaint(drawingArea);}
  if(!edit.hasKeyboardFocus(true))edit.setText(formatValue(currentIndex()),juce::dontSendNotification);
 }
-void BiscotEditor::timerCallback(){pollAutomationIndicator();if(!presetBrowser || !presetBrowser->active())refreshLabels();}
+void BiscotEditor::timerCallback(){
+ const auto chord=shortcutSettings.get("theme");
+ if(themeKeyDown && (chord==shortcuts::disabledChord || !juce::KeyPress::isKeyCurrentlyDown(chord.code)))themeKeyDown=false;
+ if(shortcutEditor.isVisible())return;
+ pollAutomationIndicator();if(!presetBrowser || !presetBrowser->active())refreshLabels();
+}
 void BiscotEditor::select(int i){
  i=juce::jlimit(0,(int)groups[(size_t)group].size()-1,i);
  if(i==selected)return; // silent boundaries: no selection change, no speech
@@ -519,7 +531,7 @@ void BiscotEditor::changeGroup(int dir){
  if(next<0||next>=12)return;
  group=next;parameterSearch.reset();populateGroup();
  // One concise page announcement: no redundant value/title changes.
- announce(grid,groupNames[(size_t)group]+". "+labelFor(selected));
+ announce(grid,groupNames[(size_t)group]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
 }
 void BiscotEditor::setValue(double x){
  const auto& d=currentDef();
@@ -577,14 +589,14 @@ void BiscotEditor::focus(Control c,bool deferred){
  if(deferred)juce::MessageManager::callAsync(action);else action();
 }
 void BiscotEditor::initialFocus(){
- if(aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
+ if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  if(initialFocusPending)return;
  initialFocusPending=true;
  // LB-303 pattern: do not hand off focus until the native UIA child exists.
  // A host often focuses the unnamed editor root first (NVDA: "unknown").
  juce::Timer::callAfterDelay(110,[safe=juce::Component::SafePointer<BiscotEditor>(this)]{
   if(safe==nullptr)return;safe->initialFocusPending=false;
-  if(!safe->isShowing() || (safe->presetBrowser && safe->presetBrowser->active()))return;
+  if(!safe->isShowing() || safe->shortcutEditor.isVisible() || (safe->presetBrowser && safe->presetBrowser->active()))return;
   auto* focused=juce::Component::getCurrentlyFocusedComponent();
   if(focused!=nullptr && focused!=safe.getComponent())return; // LB-303: never steal Value/Edit or REAPER focus
   auto* peer=safe->getPeer();
@@ -600,10 +612,12 @@ void BiscotEditor::initialFocus(){
   safe->grid.grabKeyboardFocus();
   if(safe->grid.hasKeyboardFocus(false))handler->grabFocus();
   else if(++safe->focusRetries<8)safe->initialFocus();
+  if(safe->grid.hasKeyboardFocus(false) && safe->keyboardTheme())safe->announce(safe->grid,"Keyboard");
  });
 }
 void BiscotEditor::focusGained(FocusChangeType){initialFocus();}
 bool BiscotEditor::keyPressed(const juce::KeyPress& key){
+ if(shortcutEditor.isVisible())return true;
  if(aboutOpen)return handleAboutKey(key);
  if(libraryBrowser && libraryBrowser->isVisible())return libraryBrowser->keyPressed(key);
  if(trackerPanel && trackerPanel->isVisible())return trackerPanel->keyPressed(key);
@@ -613,7 +627,7 @@ bool BiscotEditor::keyPressed(const juce::KeyPress& key){
  return handleKey(key,c);
 }
 void BiscotEditor::openAbout(){
- if(aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()) ||
+ if(shortcutEditor.isVisible() || aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()) ||
     (libraryBrowser && libraryBrowser->isVisible()))return;
  aboutReturnFocus=juce::Component::getCurrentlyFocusedComponent();
  aboutOpen=true;
@@ -722,7 +736,7 @@ void BiscotEditor::finishFactoryReset(bool approved){
   populateGroup();refreshLabels(true);
  }
  focus(Control::grid,true);
- announce(grid,approved?"Biscot1 initialized to factory state":"Initialize cancelled");
+ announce(grid,approved?(keyboardTheme()?"Biscot1 initialized to factory state, Keyboard":"Biscot1 initialized to factory state"):"Initialize cancelled");
 }
 bool BiscotEditor::handleFactoryResetKey(const juce::KeyPress& k){
  if(!resetConfirming)return false;
@@ -741,65 +755,133 @@ bool BiscotEditor::handleFactoryResetKey(const juce::KeyPress& k){
  if(code==juce::KeyPress::returnKey){finishFactoryReset(resetChoiceYes);return true;}
  return true;
 }
+namespace {
+juce::File keyboardThemeFile(){return shortcuts::Settings::file().getSiblingFile("keyboard-themes.xml");}
+}
+void BiscotEditor::loadKeyboardThemes(){
+ keyboardThemes.fill(false);
+ auto xml=juce::XmlDocument::parse(keyboardThemeFile());
+ if(xml==nullptr || !xml->hasTagName("KEYBOARD_THEMES"))return;
+ for(auto* child=xml->getFirstChildElement();child!=nullptr;child=child->getNextElement())
+  if(child->hasTagName("SECTION"))for(size_t i=0;i<groupNames.size();++i)
+   if(child->getStringAttribute("name")==groupNames[i])keyboardThemes[i]=child->getBoolAttribute("keyboard");
+}
+void BiscotEditor::toggleKeyboardTheme(){
+ if(themeKeyDown)return;
+ themeKeyDown=true;const bool next=!keyboardTheme();
+ const auto file=keyboardThemeFile();
+ // Merge the changed section into the latest preferences from other instances.
+ loadKeyboardThemes();keyboardThemes[(size_t)group]=next;
+ juce::XmlElement xml("KEYBOARD_THEMES");
+ for(size_t i=0;i<groupNames.size();++i){auto* child=xml.createNewChildElement("SECTION");child->setAttribute("name",groupNames[i]);child->setAttribute("keyboard",keyboardThemes[i]);}
+ const bool saved=file.getParentDirectory().createDirectory().wasOk() && file.replaceWithText(xml.toString());
+ parameterSearch.reset();updateShortcutHints();
+ sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/12)",juce::dontSendNotification);
+ announce(grid,juce::String(keyboardTheme()?"Keyboard":"Standard")+(saved?"":". Could not save theme"));
+ repaint();
+}
+void BiscotEditor::moveKeyboardBlock(int dir){
+ const int target=parameterKeyboard::blockTarget(selected,dir,(int)groups[(size_t)group].size());
+ if(target>=0)select(target);
+}
+void BiscotEditor::updateShortcutHints(){
+ const auto hint=[this](const char* id){return shortcutSettings.hint(id);};
+ grid.setDescription(hint("grid"));edit.setDescription(hint("numeric"));
+ auto desc=[&](const char* label,const char* id){const auto k=hint(id);return k.isEmpty()?juce::String{}:juce::String(label)+": "+k+" | ";};
+ instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme"),juce::dontSendNotification);
+}
+bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
+ const auto chord=shortcuts::fromKey(k);
+ if(chord.code==juce::KeyPress::tabKey && (chord.mods==0 || chord.mods==shortcuts::shift)){
+  owner.focus(chord.mods==shortcuts::shift?Control::edit:Control::grid);return true;
+ }
+ if(chord.mods==0 && (chord.code==juce::KeyPress::returnKey || chord.code==juce::KeyPress::spaceKey)){owner.openShortcutEditor();return true;}
+ if(owner.shortcutSettings.assigned(chord)>=0 || owner.shortcutSettings.original(chord)>=0)return owner.handleKey(k,Control::grid);
+ return juce::TextButton::keyPressed(k);
+}
+void BiscotEditor::openShortcutEditor(){
+ if(shortcutEditor.isVisible() || aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()))return;
+ shortcutSettings=shortcuts::Settings::load();updateShortcutHints();
+ showSynthWidgets(false);shortcutEditor.open(shortcutSettings);
+}
+void BiscotEditor::closeShortcutEditor(){
+ shortcutEditor.setVisible(false);showSynthWidgets(true);updateShortcutHints();
+ editShortcuts.grabKeyboardFocus();
+}
 bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
+ if(shortcutEditor.isVisible())return true;
  if(aboutOpen)return handleAboutKey(k);
  if(resetConfirming)return handleFactoryResetKey(k);
- if(handleAutomationShortcut(k,c==Control::grid?static_cast<juce::Component&>(grid):c==Control::value?static_cast<juce::Component&>(value):static_cast<juce::Component&>(edit)))return true;
- if(k.getModifiers().isAltDown() && !k.getModifiers().isCtrlDown() && !k.getModifiers().isShiftDown() &&
-    juce::CharacterFunctions::toLowerCase(k.getTextCharacter())=='a'){openAbout();return true;}
  if(presetBrowser && presetBrowser->active())return presetBrowser->shortcut(k);
  const auto m=k.getModifiers();const int code=k.getKeyCode();
- // Reuse the proven LB-303 incremental search: leading words, Shift-backward,
- // Shift+digits, repeated-key cycling, 1000ms prefix window, no value matching.
- if(biscotParameterSearchCharacter(k)==0 || c==Control::edit)parameterSearch.reset();
- auto letter=[&](char ch){return juce::CharacterFunctions::toLowerCase(k.getTextCharacter())==ch;};
- if(m.isAltDown() && m.isShiftDown() && !m.isCtrlDown() && !m.isCommandDown()
-    && (code==juce::KeyPress::rightKey || code==juce::KeyPress::leftKey)){
+ const auto chord=shortcuts::fromKey(k);
+ const int assigned=shortcutSettings.assigned(chord);
+ const auto matches=[&](const char* id){return assigned>=0 && assigned==shortcuts::indexOf(id);};
+ if(biscotParameterSearchCharacter(k)==0 || c==Control::edit || assigned>=0)parameterSearch.reset();
+ if(matches("automation"))return handleAutomationShortcut(k,c==Control::grid?static_cast<juce::Component&>(grid):c==Control::value?static_cast<juce::Component&>(value):static_cast<juce::Component&>(edit));
+ if(matches("theme")){if(c==Control::edit){if(!commitEdit())return true;focus(Control::grid,true);}toggleKeyboardTheme();return true;}
+ if(matches("about")){openAbout();return true;}
+ if(matches("nextSection") || matches("previousSection") || matches("nextSectionAlias") || matches("previousSectionAlias")){
   if(c==Control::edit && !commitEdit())return true;
   const int oldGroup=group;
-  changeGroup(code==juce::KeyPress::rightKey?1:-1);
+  changeGroup(matches("nextSection") || matches("nextSectionAlias")?1:-1);
   if(c==Control::edit && group!=oldGroup)focus(Control::grid,true);
-  else if(c==Control::value && group!=oldGroup){}
-  return true; // never let REAPER consume page-navigation arrows
+  return true;
  }
- if(m.isCtrlDown() && code==juce::KeyPress::tabKey){changeGroup(m.isShiftDown()?-1:1);return true;}
- if(!m.isAltDown() && m.isCtrlDown() && !m.isShiftDown() && letter('o')){
-  openPresetBrowser(false);return true;
+ if(matches("browser") || matches("browserAlias")){openPresetBrowser(false);return true;}
+ if(matches("save")){openPresetBrowser(true);return true;}
+ if(matches("initialize")){openFactoryResetConfirmation();return true;}
+ if(matches("grid")){if(!grid.hasKeyboardFocus(true))focus(Control::grid,c==Control::edit);return true;}
+ if(matches("numeric")){enterEdit();return true;}
+ if(matches("tracker")){openTracker();return true;}
+ if(matches("up") || matches("down")){
+  const int dir=matches("up")?1:-1;
+  if(keyboardTheme() && c!=Control::edit)moveKeyboardBlock(-dir);else adjustValue(dir,1);
+  return true;
  }
- if(m.isAltDown() && !m.isCtrlDown()){
-  if(!m.isShiftDown() && letter('i')){openFactoryResetConfirmation();return true;}
-  if(letter('b')){openPresetBrowser(false);return true;}
-  if(letter('s')){openPresetBrowser(true);return true;}
-  if(letter('l')){if(c!=Control::grid)focus(Control::grid,c==Control::edit);return true;}
-  if(letter('e')){enterEdit();return true;}
-  if(letter('q')){openTracker();return true;}
-  if(code==juce::KeyPress::upKey){adjustValue(1,m.isShiftDown()?10:1);return true;}
-  if(code==juce::KeyPress::downKey){adjustValue(-1,m.isShiftDown()?10:1);return true;}
-  if(code==juce::KeyPress::leftKey){changeStep(-1);return true;}
-  if(code==juce::KeyPress::rightKey){changeStep(1);return true;}
-  if(code==juce::KeyPress::homeKey){boundary(true);return true;}
-  if(code==juce::KeyPress::endKey){boundary(false);return true;}
-  if(code==juce::KeyPress::pageUpKey){adjustValue(1,40);return true;}
-  if(code==juce::KeyPress::pageDownKey){adjustValue(-1,40);return true;}
-  return c==Control::edit;
+ if(matches("fastUp") || matches("fastDown")){adjustValue(matches("fastUp")?1:-1,10);return true;}
+ if(matches("stepDown") || matches("stepUp")){changeStep(matches("stepUp")?1:-1);return true;}
+ if(matches("maximum") || matches("minimum")){boundary(matches("maximum"));return true;}
+ if(matches("largeUp") || matches("largeDown")){adjustValue(matches("largeUp")?1:-1,40);return true;}
+ if(c!=Control::edit){
+  if(matches("first")){select(0);return true;}
+  if(matches("last")){select((int)groups[(size_t)group].size()-1);return true;}
+  if(matches("reset")){resetValue();return true;}
  }
+ // A retired default must not fall through to the old action or the host.
+ // Backspace and native text editing retain their text-editor meaning.
+ if(c==Control::edit && ((chord.mods==0 && code==juce::KeyPress::backspaceKey) || ((matches("first") || matches("last") || assigned<0) && chord.mods==shortcuts::ctrl && (code==juce::KeyPress::homeKey || code==juce::KeyPress::endKey))))return false;
+ if(shortcutSettings.original(chord)>=0)return true;
  if(c==Control::edit){
+  if(chord.mods!=0 && chord.mods!=shortcuts::shift)return false;
   if(code==juce::KeyPress::escapeKey){cancelEdit();focus(Control::grid,true);return true;}
   if(code==juce::KeyPress::returnKey || code==juce::KeyPress::tabKey){
    if(!commitEdit())return true;
-   focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);return true;
+   if(code==juce::KeyPress::tabKey && !m.isShiftDown())editShortcuts.grabKeyboardFocus();
+   else focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);return true;
   }
   return false;
  }
- if(code==juce::KeyPress::tabKey){
-  if(c==Control::grid)focus(m.isShiftDown()?Control::edit:Control::value);
+ if(code==juce::KeyPress::tabKey && (chord.mods==0 || chord.mods==shortcuts::shift)){
+  if(c==Control::grid){if(m.isShiftDown())editShortcuts.grabKeyboardFocus();else focus(Control::value); }
   else focus(m.isShiftDown()?Control::grid:Control::edit);
   return true;
  }
- if(code==juce::KeyPress::returnKey){focus(c==Control::grid?Control::value:Control::grid);return true;}
- if(code==juce::KeyPress::backspaceKey){resetValue();return true;}
- if(m.isCtrlDown() && code==juce::KeyPress::homeKey){select(0);return true;}
- if(m.isCtrlDown() && code==juce::KeyPress::endKey){select((int)groups[(size_t)group].size()-1);return true;}
+ if(chord.mods==0 && code==juce::KeyPress::returnKey){focus(c==Control::grid?Control::value:Control::grid);return true;}
+ if(chord.mods==0 && keyboardTheme()){
+  const int offset=shortcuts::isFunctionKey(code)?-1:parameterKeyboard::keyOffset(code);
+  if(offset>=0){const int target=parameterKeyboard::keyTarget(selected,offset,(int)groups[(size_t)group].size());if(target>=0){if(target==selected)announce(grid,labelFor(selected));else select(target);}return true;}
+  if(code==juce::KeyPress::upKey){adjustValue(1,1);return true;}
+  if(code==juce::KeyPress::downKey){adjustValue(-1,1);return true;}
+  if(code==juce::KeyPress::leftKey){changeStep(-1);return true;}
+  if(code==juce::KeyPress::rightKey){changeStep(1);return true;}
+  if(code==juce::KeyPress::pageUpKey){adjustValue(1,40);return true;}
+  if(code==juce::KeyPress::pageDownKey){adjustValue(-1,40);return true;}
+  if(code==juce::KeyPress::homeKey){boundary(true);return true;}
+  if(code==juce::KeyPress::endKey){boundary(false);return true;}
+ }
+ // Shifted search belongs to Standard only. Native text editing is unaffected.
+ if(keyboardTheme() && biscotParameterSearchCharacter(k)!=0)return true;
  if(c==Control::grid || c==Control::value){
   if(const auto ch=biscotParameterSearchCharacter(k);ch!=0){
    const auto& entries=groups[(size_t)group];
@@ -819,6 +901,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
    return true; // prevent native ComboBox one-letter cycling
   }
  }
+ if(chord.mods!=0 && (keyboardTheme() || chord.mods!=shortcuts::shift))return false;
  if(c==Control::value){
   if(code==juce::KeyPress::upKey){adjustValue(1,1);return true;}
   if(code==juce::KeyPress::downKey){adjustValue(-1,1);return true;}
@@ -863,7 +946,7 @@ void BiscotEditor::restoreLocation(){
 void BiscotEditor::showSynthWidgets(bool showing){
  for(auto* c:{static_cast<juce::Component*>(&title),static_cast<juce::Component*>(&sectionLabel),
               static_cast<juce::Component*>(&instructions),static_cast<juce::Component*>(&grid),
-              static_cast<juce::Component*>(&value),static_cast<juce::Component*>(&edit)})
+              static_cast<juce::Component*>(&value),static_cast<juce::Component*>(&edit),static_cast<juce::Component*>(&editShortcuts)})
   c->setVisible(showing);
  repaint();
 }
@@ -933,11 +1016,13 @@ void BiscotEditor::resized(){
  instructions.setBounds(area.removeFromBottom(30));
  area.removeFromBottom(8);
  auto controls=area.removeFromBottom(48);
+ editShortcuts.setBounds(controls.removeFromRight(140));controls.removeFromRight(10);
  edit.setBounds(controls.removeFromRight(160));controls.removeFromRight(10);
  value.setBounds(controls);
  area.removeFromBottom(14);
  grid.setBounds(area.removeFromTop(32));
  area.removeFromTop(10);drawingArea=area;
+ shortcutEditor.setBounds(getLocalBounds().reduced(12));
  if(presetBrowser)presetBrowser->setBounds(getLocalBounds().reduced(12));
  auto dialog=getLocalBounds().reduced(70);
  resetPrompt.setBounds(dialog.removeFromTop(48));
@@ -958,7 +1043,7 @@ void BiscotEditor::resized(){
 }
 void BiscotEditor::paint(juce::Graphics& g){
  g.fillAll(background);
- if(aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
+ if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  const auto& entries=groups[(size_t)group];
  const int columns=((int)entries.size()+rowsPerColumn-1)/rowsPerColumn;
  if(columns<=0 || drawingArea.isEmpty())return;

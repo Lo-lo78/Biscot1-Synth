@@ -11,7 +11,7 @@ panel=(root/'Source/TrackerPatternPanel.cpp').read_text()
 model=(root/'Source/TrackerPatternBank.h').read_text()
 workflow=(root/'.github/workflows/build-windows.yml').read_text()
 assert release_test in editor and release_test in workflow
-assert 'if(letter(\'q\')){openTracker();return true;}' in editor
+assert 'if(matches("tracker")){openTracker();return true;}' in editor
 assert 'trackerPanel->open();' in editor
 assert 'Alt+Q' in (root/'Source/PluginEditor.cpp').read_text()
 assert 'std::map<int,TrackerPattern> patterns;' in model

@@ -42,6 +42,6 @@ assert 'const auto saved=patternExportFiles.find(slot)' not in p
 assert 'page=1;refresh();setVisible(true)' not in p
 # Alt+B works only in synth view; Ctrl+O aliases preset open there.
 assert 'openPresetBrowser(false);return true;' in e
-assert "letter('o')" in e
+assert "matches(\"browserAlias\")" in e
 assert 'Preset browser is available outside Alt+Q' not in p+s
 print('OK 0.2.39: atomic full tracker import, explicit confirmations, cursor state, quiet Alt+B')

@@ -1,8 +1,18 @@
 # Biscot1 Synth — Windows VST3
 
-**Current public release candidate: 0.99.7 (21 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
+**Current public release candidate: 0.99.8 (29 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
 
-## New in 0.99.7 — AHDSR Trigger and pitch-synchronized Ping Pong Pan
+## New in 0.99.8 — Keyboard theme and customizable shortcuts
+
+- Ctrl+Alt+K switches Standard/Keyboard independently in all 12 sections; Keyboard has 36 direct keys per block.
+- Edit Shortcuts follows numeric Edit in the Tab cycle, with no dedicated shortcut. 27 customizable main-window assignments include both section navigation shortcut pairs, automation and tracker/preset commands.
+- Spoken command list, disable, search, conflict detection, reset and persistent local preferences. Dynamic shortcut hints; internal tracker/browser controls unchanged.
+
+**Docs:** [0.99.8 release notes](RELEASE_NOTES_0.99.8.md) · [English guide](Docs/BISCOT1_0.99.8_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.8_GUIDA_IT.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.8_BODY_EN.md).
+
+**Release workflow:** verify Windows build and NVDA, then tag `v0.99.8` with `Biscot1-0.99.8-Windows-x64.zip` (optional identical website alias `Biscot1-0.99.8-Windows-x64.vst3.zip`).
+
+## Previous release 0.99.7 — AHDSR Trigger and pitch-synchronized Ping Pong Pan
 
 - **Three new operator AHDSR Trigger switches (IDs 256–258):** Off by default; when On and a note is held, the VCA envelope cycles Attack/Hold/Decay/Release without restarting oscillator phase. Note Off or CC64-up ends looping with natural Release.
 - **Three signed operator Ping Pong Pan controls (IDs 259–261):** -1..+1, default zero, independently alternating sides for MIDI notes, automatic AHDSR reattacks, and internal SID Seq or classical arpeggiator steps (including even-sized held chords).
@@ -12,7 +22,7 @@
 
 **Docs:** [0.99.7 release notes](RELEASE_NOTES_0.99.7.md) · [English guide](Docs/BISCOT1_0.99.7_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.7_GUIDA_IT.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.7_BODY_EN.md).
 
-**Release workflow:** push the source to GitHub, verify the Windows x64 VST3 build and tag **`v0.99.7`**. GitHub Actions generates `Biscot1-0.99.7-Windows-x64.zip`; for the direct-download website, attach identical contents named `Biscot1-0.99.7-Windows-x64.vst3.zip` if needed. Verify audio and NVDA in REAPER before publication. Alt+A displays the current release and feature summary.
+**Historical 0.99.7 release workflow:** push the source to GitHub, verify the Windows x64 VST3 build and tag **`v0.99.7`**. GitHub Actions generates `Biscot1-0.99.7-Windows-x64.zip`; for the direct-download website, attach identical contents named `Biscot1-0.99.7-Windows-x64.vst3.zip` if needed. Verify audio and NVDA in REAPER before publication. Alt+A displays the current release and feature summary.
 
 ## Earlier public versions
 

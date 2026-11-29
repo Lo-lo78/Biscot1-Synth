@@ -22,8 +22,8 @@ assert 'float r=x*(1.f+std::min(0.f,pan));' in cpp
 assert 'const double dirty=SidOutputStage::softclip(mix*1.006)/1.006;' in cpp
 assert 'out=saturate(y/maxGain)*maxGain;' not in cpp
 assert 'Alt+Shift+Left/Right: section' in ed
-assert 'm.isAltDown() && m.isShiftDown()' in ed
-assert 'changeGroup(code==juce::KeyPress::rightKey?1:-1)' in ed
+assert 'matches("nextSection") || matches("previousSection")' in ed
+assert 'changeGroup(matches("nextSection") || matches("nextSectionAlias")?1:-1)' in ed
 assert 'IncrementalParameterSearch parameterSearch;' in hed
 assert 'parameterSearch.next(' in ed
 assert 'biscotParameterSearchCharacter(k)' in ed

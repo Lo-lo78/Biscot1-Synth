@@ -14,7 +14,7 @@ for needle in ["selectedAutomationParameter", "syncAutomationIndicator(true)",
                "handleAutomationShortcut", "toggleHostAutomationEnvelope", 
                'observedAutomationState==1?', "updateAutomationAccessibilityNames",
                "addKeyListener(this)", "removeKeyListener(this)",
-               "mods.isCtrlDown() && mods.isShiftDown() && !mods.isAltDown()",
+               "shortcuts::fromKey(key)==shortcutSettings.get(\"automation\")",
                "return handleAutomationShortcut(key,*source)",
                "pollAutomationIndicator()", "param->beginChangeGesture()"]:
     assert needle in editor, needle

@@ -3,6 +3,8 @@
 #include "PluginProcessor.h"
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
+#include "ParameterKeyboardTheme.h"
+#include "ShortcutEditorPanel.h"
 #include "PresetManager.h"
 #include "PresetBrowser.h"
 #include "TrackerPatternPanel.h"
@@ -42,6 +44,22 @@ private:
    void focusGained(FocusChangeType cause) override;
    BiscotEditor& owner;
  } edit;
+ struct ShortcutsButton final : juce::TextButton {
+   explicit ShortcutsButton(BiscotEditor& e):juce::TextButton("Edit Shortcuts"),owner(e){}
+   bool keyPressed(const juce::KeyPress& k) override;
+   BiscotEditor& owner;
+ } editShortcuts{*this};
+ shortcuts::Settings shortcutSettings=shortcuts::Settings::load();
+ shortcuts::EditorPanel shortcutEditor;
+ std::array<bool,12> keyboardThemes{};
+ bool themeKeyDown=false;
+ bool keyboardTheme() const {return keyboardThemes[(size_t)group];}
+ void loadKeyboardThemes();
+ void toggleKeyboardTheme();
+ void updateShortcutHints();
+ void openShortcutEditor();
+ void closeShortcutEditor();
+ void moveKeyboardBlock(int);
  BiscotProcessor& proc;
  PresetManager presetManager;
  std::unique_ptr<PresetBrowser> presetBrowser;
