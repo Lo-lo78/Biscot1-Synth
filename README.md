@@ -1,16 +1,22 @@
 # Biscot1 Synth — Windows VST3
 
-**Current public release candidate: 0.99.8 (29 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
+**Current public release: 0.99.9 (30 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
 
-## New in 0.99.8 — Keyboard theme and customizable shortcuts
+## New in 0.99.9 — Keyboard theme and customizable shortcuts
 
 - Ctrl+Alt+K switches Standard/Keyboard independently in all 12 sections; Keyboard has 36 direct keys per block.
 - Edit Shortcuts follows numeric Edit in the Tab cycle, with no dedicated shortcut. 27 customizable main-window assignments include both section navigation shortcut pairs, automation and tracker/preset commands.
 - Spoken command list, disable, search, conflict detection, reset and persistent local preferences. Dynamic shortcut hints; internal tracker/browser controls unchanged.
 
-**Docs:** [0.99.8 release notes](RELEASE_NOTES_0.99.8.md) · [English guide](Docs/BISCOT1_0.99.8_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.8_GUIDA_IT.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.8_BODY_EN.md).
+- NVDA+Up reads the current shortcut row; forward Tab from numeric Edit avoids redundant announcements.
 
-**Release workflow:** verify Windows build and NVDA, then tag `v0.99.8` with `Biscot1-0.99.8-Windows-x64.zip` (optional identical website alias `Biscot1-0.99.8-Windows-x64.vst3.zip`).
+**Docs:** [0.99.9 release notes](RELEASE_NOTES_0.99.9.md) · [English guide](Docs/BISCOT1_0.99.9_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.9_GUIDA_IT.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.9_BODY_EN.md).
+
+**Release workflow:** verify Windows build and NVDA, then tag `v0.99.9` with `Biscot1-0.99.9-Windows-x64.zip` (optional identical website alias `Biscot1-0.99.9-Windows-x64.vst3.zip`).
+
+## Previous candidate 0.99.8
+
+See [release notes](RELEASE_NOTES_0.99.8.md).
 
 ## Previous release 0.99.7 — AHDSR Trigger and pitch-synchronized Ping Pong Pan
 
