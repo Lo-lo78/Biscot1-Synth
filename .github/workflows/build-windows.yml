@@ -7,6 +7,8 @@ jobs:
     runs-on: windows-2022 # VS 2022; windows-latest currently uses VS 2026
     steps:
       - uses: actions/checkout@v4
+      - name: Verify shortcut list current-row accessibility
+        run: python Tests/verify_shortcut_current_row.py
       - name: Verify TEST0.2.52 pitch-synchronous Ping Pong Pan
         shell: pwsh
         run: python Tests/verify_test0252_glide_pan_sync.py
