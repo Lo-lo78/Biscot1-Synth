@@ -19,6 +19,8 @@ jobs:
       - name: Verify TEST0.2.49 signed Ping Pong Pan, automation and backward compatibility
         shell: pwsh
         run: python Tests/verify_test0249_pingpong.py
+      - name: Verify silent forward Tab from numeric Edit to Edit Shortcuts
+        run: python Tests/verify_edit_shortcuts_focus_speech.py
       - name: Verify 0.99.8 accessibility and release metadata
         run: python Tests/verify_public_release_0998.py
       - name: Verify archived 0.99.7 release documentation

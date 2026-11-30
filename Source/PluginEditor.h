@@ -142,13 +142,13 @@ private:
  void select(int);
  void move(int rowStep,int colStep);
  void changeGroup(int);
- void setValue(double);
+ void setValue(double, bool announceChange=true);
  void adjustValue(int,double);
  void boundary(bool);
  void changeStep(int);
  void resetValue();
  void enterEdit();
- bool commitEdit();
+ bool commitEdit(bool announceChange=true);
  void cancelEdit();
  void focus(Control,bool deferred=false);
  void initialFocus();

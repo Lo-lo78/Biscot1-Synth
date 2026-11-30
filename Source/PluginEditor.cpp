@@ -533,7 +533,7 @@ void BiscotEditor::changeGroup(int dir){
  // One concise page announcement: no redundant value/title changes.
  announce(grid,groupNames[(size_t)group]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
 }
-void BiscotEditor::setValue(double x){
+void BiscotEditor::setValue(double x,bool announceChange){
  const auto& d=currentDef();
  const float val=juce::jlimit(d.low,d.high,(float)x);
  if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
@@ -541,7 +541,7 @@ void BiscotEditor::setValue(double x){
  }
  value.setValue(proc.param(d.index),juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
- announce(grid,labelFor(selected));
+ if(announceChange)announce(grid,labelFor(selected));
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
@@ -558,7 +558,7 @@ void BiscotEditor::changeStep(int direction){
 }
 void BiscotEditor::resetValue(){setValue(currentDef().initial);}
 void BiscotEditor::enterEdit(){edit.setText(formatValue(currentIndex()),juce::dontSendNotification);focus(Control::edit);edit.selectAll();}
-bool BiscotEditor::commitEdit(){
+bool BiscotEditor::commitEdit(bool announceChange){
  const auto& d=currentDef();
  if(d.choices[0]){
   juce::StringArray labels;labels.addTokens(juce::String(d.choices),"|","");
@@ -570,14 +570,14 @@ bool BiscotEditor::commitEdit(){
    if(labels[i].equalsIgnoreCase(entered)){n=i;break;}
   }
   if(n<0)n=entered.getIntValue();
-  setValue(n);return true;
+  setValue(n,announceChange);return true;
  }
  const juce::String text=edit.getText().trim();
  if(text.isEmpty())return false;
  bool valid=true;
  for(int i=0;i<text.length();++i){const auto c=text[i];if(!juce::CharacterFunctions::isDigit(c) && c!='-' && c!='+' && c!='.' && c!=','){valid=false;break;}}
  if(!valid){announce(edit,"Invalid numeric value");return false;}
- setValue(text.replaceCharacter(',','.').getDoubleValue());return true;
+ setValue(text.replaceCharacter(',','.').getDoubleValue(),announceChange);return true;
 }
 void BiscotEditor::cancelEdit(){edit.setText(formatValue(currentIndex()),juce::dontSendNotification);}
 void BiscotEditor::focus(Control c,bool deferred){
@@ -856,8 +856,11 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
   if(chord.mods!=0 && chord.mods!=shortcuts::shift)return false;
   if(code==juce::KeyPress::escapeKey){cancelEdit();focus(Control::grid,true);return true;}
   if(code==juce::KeyPress::returnKey || code==juce::KeyPress::tabKey){
-   if(!commitEdit())return true;
-   if(code==juce::KeyPress::tabKey && !m.isShiftDown())editShortcuts.grabKeyboardFocus();
+   const bool goingToShortcuts=code==juce::KeyPress::tabKey && !m.isShiftDown();
+   // Commit normally, but do not announce the previous parameter over the
+   // native focus announcement of the Edit Shortcuts button.
+   if(!commitEdit(!goingToShortcuts))return true;
+   if(goingToShortcuts)editShortcuts.grabKeyboardFocus();
    else focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);return true;
   }
   return false;
