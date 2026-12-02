@@ -32,20 +32,27 @@ struct SidRegisterEnvelope {
  }
 };
 class SidRegisterSynth {
- struct Voice {std::uint32_t phase=0,noise=0x7ffff8;SidRegisterEnvelope env;};
+ struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8;SidRegisterEnvelope env;};
  std::array<Voice,3> voice{};
+ std::array<unsigned,3> scaledFrequency{};
  std::array<std::uint8_t,32> regs{};
  SidWaveCore wave;
- SidFilterCore filter;
- SidOutputStage output;
+ std::array<SidFilterCore,2> filters;
+ std::array<SidOutputStage,2> outputs;
+ double digiSum=0.; unsigned digiCycles=0;
+ struct MixVoice {double gain=1.,pan=0.,ratio=1.,pw=0.;bool mute=false;unsigned wave=0;};
+ std::array<MixVoice,4> mixer{};
+ double cutoffOffset=0.,resonanceOffset=0.;unsigned filterMode=0,filterRoute=0,modelOverride=0;
+ bool filterBypass=false,digiBoost=true;
  double clockHz=985248.0, sampleRate=44100.0, samplePhase=0;
- std::array<double,3> levels{1,1,1};
- std::array<bool,3> muted{};
  bool model6581=true, ready=false;
  std::uint8_t bus=0;
  unsigned busAge=0;
  unsigned frequency(unsigned i)const noexcept {auto b=7*i;return regs[b]|(unsigned(regs[b+1])<<8);}
  unsigned pulse(unsigned i)const noexcept {auto b=7*i;return regs[b+2]|((unsigned(regs[b+3])&15)<<8);}
+ unsigned effectiveFrequency(unsigned i)const noexcept {return scaledFrequency[i];}
+ void updateFrequency(unsigned i)noexcept{scaledFrequency[i]=unsigned(std::clamp(std::round(frequency(i)*mixer[i].ratio),0.,16777215.));}
+ bool audioModel()const noexcept{return modelOverride==0?model6581:modelOverride==1;}
  unsigned control(unsigned i)const noexcept {return regs[7*i+4];}
  static unsigned noiseDac(std::uint32_t n) noexcept {
   constexpr unsigned taps[]{22,20,16,13,11,7,4,2};unsigned v=0;
@@ -53,66 +60,85 @@ class SidRegisterSynth {
   return v;
  }
  void advanceCycle() noexcept {
-  std::array<bool,3> rise{};
+  std::array<bool,3> rise{},rawRise{};
   for(unsigned i=0;i<3;++i){auto& v=voice[i];const auto c=control(i);v.env.tick(regs[7*i+5],regs[7*i+6]);
-   if(c&8){v.phase=0;continue;}
-   auto old=v.phase;v.phase=(v.phase+frequency(i))&0xffffff;
+   if(c&8){v.phase=v.rawPhase=0;continue;}
+   auto old=v.phase;v.phase=(v.phase+effectiveFrequency(i))&0xffffff;
    rise[i]=!(old&0x800000)&&(v.phase&0x800000);
    if(!(old&0x080000)&&(v.phase&0x080000))v.noise=((v.noise<<1)|(((v.noise>>22)^(v.noise>>17))&1))&0x7fffff;
+   const auto rawOld=v.rawPhase;v.rawPhase=(rawOld+frequency(i))&0xffffff;
+   rawRise[i]=!(rawOld&0x800000)&&(v.rawPhase&0x800000);
+   if(!(rawOld&0x080000)&&(v.rawPhase&0x080000))v.rawNoise=((v.rawNoise<<1)|(((v.rawNoise>>22)^(v.rawNoise>>17))&1))&0x7fffff;
   }
   for(unsigned i=0;i<3;++i){auto src=(i+2)%3;auto srcSrc=(src+2)%3;
    if((control(i)&2)&&rise[src]&&!((control(src)&2)&&rise[srcSrc]))voice[i].phase=0;
+   if((control(i)&2)&&rawRise[src]&&!((control(src)&2)&&rawRise[srcSrc]))voice[i].rawPhase=0;
   }
   if(busAge<1000000)++busAge;
  }
- double oscillator(unsigned i)const noexcept {
-  const auto& v=voice[i];const auto c=control(i);const unsigned mask=c>>4;
+ double oscillator(unsigned i,bool original=false)const noexcept {
+  const auto& v=voice[i];const auto c=control(i);const unsigned mask=original||!mixer[i].wave?c>>4:mixer[i].wave;
   if(!mask)return 0;
-  const double phase=v.phase/16777216., inc=frequency(i)*clockHz/(16777216.*sampleRate);
-  const auto src=(i+2)%3;const double srcPhase=voice[src].phase/16777216.;
-  const double srcInc=frequency(src)*clockHz/(16777216.*sampleRate);
-  const double noise=noiseDac(v.noise)/127.5-1.;const double width=pulse(i)/4096.;
+  const double phase=(original?v.rawPhase:v.phase)/16777216., inc=(original?frequency(i):effectiveFrequency(i))*clockHz/(16777216.*sampleRate);
+  const auto src=(i+2)%3;const double srcPhase=(original?voice[src].rawPhase:voice[src].phase)/16777216.;
+  const double srcInc=(original?frequency(src):effectiveFrequency(src))*clockHz/(16777216.*sampleRate);
+  const double noise=noiseDac(original?v.rawNoise:v.noise)/127.5-1.;const double width=std::clamp(pulse(i)/4096.+(original?0.:mixer[i].pw),0.,1.);
   constexpr int map[]{-1,0,1,4,2,5,6,7};
   if(mask==8)return noise;
   // Biscot's combined noise is not modeled as a hardware lock-up; approximate.
   const unsigned tonal=mask&7;
   double value=0;
   if(tonal==4&&(c&8))value=1.;
-  else if(tonal==4&&(pulse(i)==0))value=1.;
-  else if(tonal==4)value=-wave.render(2,phase,inc,width,noise,model6581);
-  else if(tonal)value=wave.render(map[tonal],phase,inc,width,noise,model6581,(c&4)!=0,(c&2)!=0,srcPhase,srcInc);
+  else if(tonal==4&&(width==0))value=1.;
+  else if(tonal==4)value=-wave.render(2,phase,inc,width,noise,original?model6581:audioModel());
+  else if(tonal)value=wave.render(map[tonal],phase,inc,width,noise,original?model6581:audioModel(),(c&4)!=0,(c&2)!=0,srcPhase,srcInc);
   if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
  }
- double synthesize() noexcept {
-  double dry=0,wet=0;const unsigned routing=regs[23]&15,mode=regs[24]>>4;
-  for(unsigned i=0;i<3;++i){const double x=muted[i]?0.:oscillator(i)*(voice[i].env.level/255.)*levels[i];
-   if(routing&(1u<<i))wet+=x;else if(i!=2||!(mode&8))dry+=x;
+ std::array<double,2> synthesize() noexcept {
+  const bool model=audioModel();
+  const unsigned routing=filterRoute?filterRoute-1:regs[23]&7;
+  const unsigned originalMode=regs[24]>>4,mode=filterMode?filterMode-1:originalMode&7;
+  const double cutoff=std::clamp(double((regs[21]&7)|(unsigned(regs[22])<<3))+cutoffOffset*2047.,0.,2047.);
+  const double resonance=std::clamp(double(regs[23]>>4)+resonanceOffset*15.,0.,15.);
+  std::array<double,2> dry{},wet{},result{};
+  for(unsigned i=0;i<3;++i){const auto& m=mixer[i];const double x=m.mute?0.:oscillator(i)*(voice[i].env.level/255.)*m.gain;
+   for(unsigned c=0;c<2;++c){const double p=c==0?1.-std::max(0.,m.pan):1.+std::min(0.,m.pan);
+    if(!filterBypass&&(routing&(1u<<i)))wet[c]+=x*p;else if(i!=2||!(originalMode&8)||(routing&4))dry[c]+=x*p;
+   }
   }
-  const double filtered=filter.process(wet,(regs[21]&7)|(unsigned(regs[22])<<3),regs[23]>>4,sampleRate,model6581,mode&1,mode&2,mode&4);
-  // No selected filter mode means no filtered signal on a real SID.
-  double mix=(dry*(model6581?1.122018454:1.)+((mode&7)?filtered:0.))/3.;
-  if(model6581)mix=.88*mix+.12*SidOutputStage::softclip(mix*1.006)/1.006;
   const double volume=(regs[24]&15)/15.;
-  // Approximate 6581 volume-DAC click/digi path BEFORE the DC blocker.
-  mix=mix*volume+(model6581?.08:.005)*(volume-1.);
-  return output.process(mix,model6581);
+  // Average the volume DAC over all C64 cycles in this host sample, not just its last write.
+  const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
+  digiSum=0.;digiCycles=0;
+  const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
+  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c],cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4);
+   double mix=(dry[c]*(model?1.122018454:1.)+((mode&7)?filtered:0.))/3.;
+   if(model)mix=.88*mix+.12*SidOutputStage::softclip(mix*1.006)/1.006;
+   const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
+   result[c]=outputs[c].process(mix*volume+digi*p,model);
+  }
+  return result;
  }
 public:
- void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){wave.prepare();ready=true;}output.prepare(sampleRate);reset(0);}
- void reset(std::uint8_t volume=0) noexcept {voice={};regs={};regs[24]=volume&15;filter.reset();output.reset();samplePhase=0;bus=0;busAge=0;}
+ void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){wave.prepare();ready=true;}for(auto& o:outputs)o.prepare(sampleRate);reset(0);}
+ void reset(std::uint8_t volume=0) noexcept {voice={};regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& o:outputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
  void setModel(bool m)noexcept{model6581=m;}
- void setVoice(unsigned i,double level,bool mute)noexcept{if(i<3){levels[i]=std::clamp(level,0.,1.);muted[i]=mute;}}
+ void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{
+  if(i<4){mixer[i]={std::clamp(level,0.,4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
+ }
+ void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
+ void setDigiBoost(bool on)noexcept{digiBoost=on;}
  void write(unsigned addr,std::uint8_t value) noexcept {
   addr&=31;bus=value;busAge=0;
   if(addr>=25)return;
-  if(addr<21&&addr%7==4){auto& v=voice[addr/7];v.env.setGate(value&1);if(value&8){v.phase=0;}if((regs[addr]&8)&&!(value&8))v.noise=0x7ffff8;}
-  regs[addr]=value;
+  if(addr<21&&addr%7==4){auto& v=voice[addr/7];v.env.setGate(value&1);if(value&8){v.phase=v.rawPhase=0;}if((regs[addr]&8)&&!(value&8))v.noise=v.rawNoise=0x7ffff8;}
+  regs[addr]=value;if(addr<21&&addr%7<2)updateFrequency(addr/7);
  }
  std::uint8_t read(unsigned addr) noexcept {
   addr&=31;
   if(addr==25||addr==26)return 255;
-  if(addr==27)return static_cast<std::uint8_t>(std::clamp(oscillator(2)*127.5+127.5,0.,255.));
+  if(addr==27)return static_cast<std::uint8_t>(std::clamp(oscillator(2,true)*127.5+127.5,0.,255.));
   if(addr==28)return static_cast<std::uint8_t>(voice[2].env.level);
   return busAge<(model6581?0x2000u:0xa2000u)?bus:0;
  }
@@ -121,10 +147,11 @@ public:
  double systemClock()const noexcept{return clockHz;}
  // Every write occurs between clock() calls, including multiple writes within one sample.
  // Audio is evaluated at sample boundaries; high-rate volume DAC is approximate.
- template<class Emit> void clock(unsigned cycles,Emit&& emit) noexcept {
-  for(unsigned c=0;c<cycles;++c){advanceCycle();samplePhase+=sampleRate;
-   if(samplePhase>=clockHz){samplePhase-=clockHz;emit(synthesize());}
+ template<class Emit> void clockStereo(unsigned cycles,Emit&& emit) noexcept {
+  for(unsigned c=0;c<cycles;++c){advanceCycle();digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate;
+   if(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x[0],x[1]);}
   }
  }
+ template<class Emit> void clock(unsigned cycles,Emit&& emit) noexcept {clockStereo(cycles,[&](double l,double r){emit((l+r)*.5);});}
 };
 }

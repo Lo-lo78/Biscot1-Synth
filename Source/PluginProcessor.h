@@ -29,6 +29,7 @@
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
+#include "SidPlayerParameters.h"
 #include <mutex>
 #endif
 
@@ -95,21 +96,27 @@ public:
  }
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- // SID player is intentionally isolated from APVTS and tracker data.
+ // The SID mixer is separate from the instrument and appended to APVTS.
  juce::String loadNativeSid(const juce::File&,unsigned song=0);
+ juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0);
+ juce::String selectNativeSidSong(unsigned song);
  void closeNativeSid();
- void setNativeSidPlaying(bool playing) noexcept {sidPlaying.store(playing);}
+ void setNativeSidPlaying(bool playing) noexcept {sidCommand.store(playing?1:2);}
+ void stopNativeSid() noexcept {sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
- std::array<std::atomic<float>,3> sidGain{1.f,1.f,1.f};
- std::array<std::atomic<bool>,3> sidMute{};
- std::atomic<float> sidMaster{1.f};
+ float sidValue(size_t i) const noexcept {return sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial;}
+ void setSidValue(size_t i,float value){if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
 #endif
 private:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::mutex sidMutex;
  std::unique_ptr<SidNativeSession> sidSession;
  bool sidWasActive=false;
+ std::array<std::atomic<float>*,sidPlayerParameters.size()> sidParams{};
+ std::atomic<int> sidCommand{0};
+ bool sidTriggerLast=false,sidHostWasPlaying=false,sidTriggerOwns=false,sidStopped=true;
+ TrackerSongFxCore sidDelay;
  std::atomic<double> sidHostRate{44100.};
 #endif
  std::unique_ptr<BiscotReaperHostExtension> reaperHostExtension;
