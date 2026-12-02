@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+// Requires the INTERNAL headers and static library of libsidplayfp 2.16.1.
+// This backend is the only SID device installed in the emulated C64.
+#include "SidRegisterSynth.h"
+#include <sidplayfp/sidplayfp.h>
+#include <sidplayfp/SidTune.h>
+#include <sidplayfp/SidTuneInfo.h>
+#include <sidplayfp/sidbuilder.h>
+#include <sidemu.h>
+#include <array>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+#include <string>
+#include <utility>
+namespace biscot {
+class NativeSidDevice final : public libsidplayfp::sidemu {
+ SidRegisterSynth chip;
+ std::array<short,8192> pcm{};
+public:
+ explicit NativeSidDevice(sidbuilder* b):sidemu(b){m_buffer=pcm.data();}
+ void reset(std::uint8_t v) override {m_accessClk=0;m_bufferpos=0;chip.reset(v);}
+ void clock() override {
+  if(!eventScheduler)return;
+  const auto now=eventScheduler->getTime(libsidplayfp::EVENT_CLOCK_PHI1);
+  if(now<m_accessClk){m_accessClk=now;return;}
+  const auto elapsed=now-m_accessClk;m_accessClk=now;
+  chip.clock(static_cast<unsigned>(elapsed),[&](double sample){if(m_bufferpos<int(pcm.size()))m_buffer[m_bufferpos++]=static_cast<short>(std::lround(std::clamp(sample,-1.,1.)*32767.));});
+ }
+ std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
+ void write(uint_least8_t a,std::uint8_t v) override {clock();chip.write(a,v);}
+ void sampling(float c,float r,SidConfig::sampling_method_t,bool) override {chip.prepare(c,r);m_status=true;}
+ void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
+ void voiceGain(unsigned i,double level,bool mute){chip.setVoice(i,level,mute);}
+ double systemClock()const{return chip.systemClock();}
+};
+class NativeSidBuilder final : public sidbuilder {
+public:
+ NativeSidDevice* device=nullptr;
+ NativeSidBuilder():sidbuilder("Biscot1 native SID"){}
+ ~NativeSidBuilder()override{remove();}
+ unsigned availDevices()const override{return 1;}
+ unsigned create(unsigned count)override{
+  if(count!=1 || device)return 0;
+  auto p=std::make_unique<NativeSidDevice>(this);sidobjs.insert(p.get());device=p.release();return 1;
+ }
+ const char* credits()const override{return "Biscot1 Synth native DSP; libsidplayfp C64 execution";}
+ void filter(bool)override{} // We use the original register routing; no builder override.
+};
+class SidNativeSession {
+ std::vector<std::uint8_t> bytes;
+ SidTune tune;
+ NativeSidBuilder builder;
+ sidplayfp player; // destroyed before builder/tune
+ std::array<float,8192> pending{};
+ unsigned readPos=0,writePos=0;
+ double rate=44100;
+ unsigned selected=1,total=1;
+public:
+ SidNativeSession(std::vector<std::uint8_t> data,double sr,unsigned song=0):bytes(std::move(data)),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),rate(sr){
+  if(!tune.getStatus())throw std::runtime_error(tune.statusString());
+  if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
+  if(tune.getInfo()->sidChips()!=1)throw std::runtime_error("This experiment supports one SID chip (three voices) only");
+  total=tune.getInfo()->songs();if(song>total)throw std::runtime_error("Invalid subsong");selected=tune.selectSong(song);
+  if(builder.create(1)!=1)throw std::runtime_error("Cannot create Biscot1 SID");
+  auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(rate));cfg.playback=SidConfig::MONO;
+  cfg.defaultC64Model=SidConfig::PAL;cfg.forceC64Model=false;cfg.defaultSidModel=SidConfig::MOS6581;cfg.forceSidModel=false;cfg.powerOnDelay=0x1000;
+  if(!player.config(cfg)||!player.load(&tune))throw std::runtime_error(player.error());
+  if(player.installedSIDs()!=1)throw std::runtime_error("Unexpected SID count");
+ }
+ unsigned song()const{return selected;} unsigned songs()const{return total;}
+ void setVoice(unsigned i,double gain,bool mute){builder.device->voiceGain(i,gain,mute);}
+ // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
+ // samples produced by NativeSidDevice. Small bursts bound the audio queue.
+ bool render(float* l,float* r,int n,float gain) noexcept {
+  for(int i=0;i<n;++i){
+   if(readPos==writePos){readPos=writePos=0;int count=0;
+    for(int tries=0;tries<8&&count==0;++tries){
+     unsigned cycles=static_cast<unsigned>(std::ceil(std::min(32,n-i)*builder.device->systemClock()/rate));
+     count=player.play(std::max(1u,cycles));if(count<0)return false;
+    }
+    if(count<=0||count>int(pending.size()))return false;
+    short* buffers[3]{};player.buffers(buffers);if(!buffers[0])return false;
+    for(int k=0;k<count;++k)pending[static_cast<unsigned>(k)]=buffers[0][k]/32768.f;
+    writePos=static_cast<unsigned>(count);
+   }
+   float x=pending[readPos++]*gain;if(l)l[i]=x;if(r)r[i]=x;
+  }
+  return true;
+ }
+};
+}

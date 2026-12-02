@@ -1,3 +1,4 @@
+#include <cstring>
 #include "TrackerSongParameters.h"
 #include "SidLfoLace.h"
 #include "PluginProcessor.h"
@@ -212,7 +213,30 @@ bool BiscotProcessor::isBusesLayoutSupported(const BusesLayout& l)const{
  }
  return true;
 }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+juce::String BiscotProcessor::loadNativeSid(const juce::File& file,unsigned song){
+ try {
+  juce::MemoryBlock data;
+  if(file.getSize()<4||file.getSize()>1024*1024||!file.loadFileAsData(data))return "Cannot read SID file";
+  auto* p=static_cast<const std::uint8_t*>(data.getData());
+  if(std::memcmp(p,"PSID",4)!=0&&std::memcmp(p,"RSID",4)!=0)return "Expected PSID or RSID";
+  const auto sr=sidHostRate.load();
+  auto next=std::make_unique<SidNativeSession>(std::vector<std::uint8_t>(p,p+data.getSize()),sr,song);
+  {std::lock_guard<std::mutex> lock(sidMutex);
+   if(sidHostRate.load()!=sr)return "Host sample rate changed; reopen SID";
+   sidSong.store(next->song());sidSongs.store(next->songs());sidSession.swap(next);sidError.store(false);sidPlaying.store(false);sidActive.store(true);}
+  return {};
+ }catch(const std::exception& e){return juce::String::fromUTF8(e.what());}
+}
+void BiscotProcessor::closeNativeSid(){
+ std::unique_ptr<SidNativeSession> old;
+ {std::lock_guard<std::mutex> lock(sidMutex);sidPlaying.store(false);sidActive.store(false);old.swap(sidSession);}
+}
+#endif
 void BiscotProcessor::prepareToPlay(double sr,int){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ closeNativeSid();sidHostRate.store(sr>0?sr:44100.);sidWasActive=false;
+#endif
  sampleRateHz=sr>0?sr:44100.;for(auto& fx:songFx)fx.prepare(sampleRateHz);songFxModeActive=false;voices={};noiseCharacterLast=-1.f;lfos={};filters={};pressed={};pressedCounts={};arpPoolCounts={};nextPress=0;heldNotes.clear();filterKeyNote=60;
  for(auto& seq:sidSeq)seq.clearAll();
  for(auto& s:outputStages)s.prepare(sampleRateHz);
@@ -1326,6 +1350,26 @@ void BiscotProcessor::enterColdIdle() noexcept {
 void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer& midi){
  juce::ScopedNoDenormals denormals;
  buffer.clear();
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidActive.load()){
+  if(!sidWasActive){
+   trackerReleaseNote();trackerTransport.stop();trackerReleaseArpActive=false;trackerMidiTriggerNote=-1;
+   trackerPlaybackStatus.store(0);trackerRequested.store(0);songRequested.store(0);
+   songStopAudio(false);hostSongPlaying=false;hostSongPaused=false;hostSongPending=-1;
+   onMidi(juce::MidiMessage::allSoundOff(1));enterColdIdle();sidWasActive=true;
+  }
+  std::unique_lock<std::mutex> lock(sidMutex,std::try_to_lock);
+  if(lock.owns_lock()&&sidSession&&sidPlaying.load()){
+   for(unsigned i=0;i<3;++i)sidSession->setVoice(i,sidGain[i].load(),sidMute[i].load());
+   auto main=getBusBuffer(buffer,false,0);
+   auto* l=main.getNumChannels()>0?main.getWritePointer(0):nullptr;
+   auto* r=main.getNumChannels()>1?main.getWritePointer(1):nullptr;
+   if(!sidSession->render(l,r,main.getNumSamples(),sidMaster.load())){buffer.clear();sidError.store(true);sidPlaying.store(false);}
+  }
+  midi.clear();return;
+ }
+ if(sidWasActive){sidWasActive=false;trackerRequested.store(0);songRequested.store(0);}
+#endif
  // UI -> audio command only; no locks and no reading the editable bank.
  // Apply F2 mixer edits without rebuilding the running Song or touching maps.
  const auto liveRevision=songMixerRevision.load(std::memory_order_acquire);

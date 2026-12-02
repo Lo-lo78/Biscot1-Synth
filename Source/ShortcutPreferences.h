@@ -46,7 +46,10 @@ inline const std::array definitions {
     Definition {"largeDown", "Decrease value (large)", {K::pageDownKey, alt}},
     Definition {"first", "First parameter", {K::homeKey, ctrl}},
     Definition {"last", "Last parameter", {K::endKey, ctrl}},
-    Definition {"reset", "Reset parameter", {K::backspaceKey, 0}}
+    Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    Definition {"sidPlayer", "Open SID player", {'P', alt}},
+#endif
 };
 inline Chord fromKey (const K& key)
 {
@@ -140,6 +143,16 @@ public:
             if (! assignable (chord)) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+        // A pre-player shortcuts.xml may already use Alt+P. Preserve existing
+        // assignments and leave the new command disabled rather than reset all.
+        const auto sidIndex=static_cast<size_t>(indexOf("sidPlayer"));
+        bool sidExplicit=false;
+        for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())
+            if(child->getStringAttribute("id")=="sidPlayer")sidExplicit=true;
+        if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
+            if(i!=sidIndex&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
+#endif
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)

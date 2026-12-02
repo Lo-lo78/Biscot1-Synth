@@ -5,6 +5,9 @@
 #include "ParameterSearchKey.h"
 #include "ParameterKeyboardTheme.h"
 #include "ShortcutEditorPanel.h"
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+#include "SidPlayerPanel.h"
+#endif
 #include "PresetManager.h"
 #include "PresetBrowser.h"
 #include "TrackerPatternPanel.h"
@@ -61,6 +64,11 @@ private:
  void closeShortcutEditor();
  void moveKeyboardBlock(int);
  BiscotProcessor& proc;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ std::unique_ptr<SidPlayerPanel> sidPanel;
+ juce::Component::SafePointer<juce::Component> sidReturnFocus;
+ void openSidPlayer();
+#endif
  PresetManager presetManager;
  std::unique_ptr<PresetBrowser> presetBrowser;
  std::unique_ptr<TrackerPatternPanel> trackerPanel;

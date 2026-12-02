@@ -93,6 +93,10 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  editShortcuts.setWantsKeyboardFocus(true);editShortcuts.setExplicitFocusOrder(4);
  editShortcuts.onClick=[this]{openShortcutEditor();};addAndMakeVisible(editShortcuts);
  addChildComponent(shortcutEditor);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
+ sidPanel->onClose=[this]{proc.closeNativeSid();sidPanel->setVisible(false);showSynthWidgets(true);if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);};
+#endif
  shortcutEditor.onSave=[this](const shortcuts::Settings& proposed){
   if(!proposed.save())return false;
   shortcutSettings=proposed;themeKeyDown=false;updateShortcutHints();return true;
@@ -228,6 +232,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
 }
 BiscotEditor::~BiscotEditor(){
  stopTimer();
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ proc.closeNativeSid();
+#endif
  grid.removeKeyListener(this);value.removeKeyListener(this);edit.removeKeyListener(this);
  if(libraryBrowser){libraryBrowser->onClose={};libraryBrowser.reset();}
  if(songPanel){songPanel->onLibraryBrowser={};songPanel->onPattern={};songPanel->onExit={};songPanel->onPresetBrowser={};songPanel.reset();}
@@ -504,6 +511,9 @@ void BiscotEditor::refreshLabels(bool force){
  if(!edit.hasKeyboardFocus(true))edit.setText(formatValue(currentIndex()),juce::dontSendNotification);
 }
 void BiscotEditor::timerCallback(){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible())return;
+#endif
  const auto chord=shortcutSettings.get("theme");
  if(themeKeyDown && (chord==shortcuts::disabledChord || !juce::KeyPress::isKeyCurrentlyDown(chord.code)))themeKeyDown=false;
  if(shortcutEditor.isVisible())return;
@@ -589,6 +599,9 @@ void BiscotEditor::focus(Control c,bool deferred){
  if(deferred)juce::MessageManager::callAsync(action);else action();
 }
 void BiscotEditor::initialFocus(){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible())return;
+#endif
  if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  if(initialFocusPending)return;
  initialFocusPending=true;
@@ -617,6 +630,9 @@ void BiscotEditor::initialFocus(){
 }
 void BiscotEditor::focusGained(FocusChangeType){initialFocus();}
 bool BiscotEditor::keyPressed(const juce::KeyPress& key){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible()){if(key.getKeyCode()==juce::KeyPress::escapeKey&&sidPanel->onClose){sidPanel->onClose();return true;}return false;}
+#endif
  if(shortcutEditor.isVisible())return true;
  if(aboutOpen)return handleAboutKey(key);
  if(libraryBrowser && libraryBrowser->isVisible())return libraryBrowser->keyPressed(key);
@@ -788,7 +804,7 @@ void BiscotEditor::updateShortcutHints(){
  const auto hint=[this](const char* id){return shortcutSettings.hint(id);};
  grid.setDescription(hint("grid"));edit.setDescription(hint("numeric"));
  auto desc=[&](const char* label,const char* id){const auto k=hint(id);return k.isEmpty()?juce::String{}:juce::String(label)+": "+k+" | ";};
- instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme"),juce::dontSendNotification);
+ instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("SID Player","sidPlayer")+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme"),juce::dontSendNotification);
 }
 bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
  const auto chord=shortcuts::fromKey(k);
@@ -834,6 +850,9 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(matches("grid")){if(!grid.hasKeyboardFocus(true))focus(Control::grid,c==Control::edit);return true;}
  if(matches("numeric")){enterEdit();return true;}
  if(matches("tracker")){openTracker();return true;}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(matches("sidPlayer")){if(c==Control::edit&&!commitEdit())return true;openSidPlayer();return true;}
+#endif
  if(matches("up") || matches("down")){
   const int dir=matches("up")?1:-1;
   if(keyboardTheme() && c!=Control::edit)moveKeyboardBlock(-dir);else adjustValue(dir,1);
@@ -953,6 +972,12 @@ void BiscotEditor::showSynthWidgets(bool showing){
   c->setVisible(showing);
  repaint();
 }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+void BiscotEditor::openSidPlayer(){
+ if(!sidPanel || sidPanel->isVisible())return;
+ sidReturnFocus=juce::Component::getCurrentlyFocusedComponent();showSynthWidgets(false);sidPanel->activate();repaint();
+}
+#endif
 void BiscotEditor::openTracker(){
  if(!trackerPanel)return;
  if(presetBrowser && presetBrowser->active())return;
@@ -1026,6 +1051,9 @@ void BiscotEditor::resized(){
  grid.setBounds(area.removeFromTop(32));
  area.removeFromTop(10);drawingArea=area;
  shortcutEditor.setBounds(getLocalBounds().reduced(12));
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel)sidPanel->setBounds(getLocalBounds().reduced(12));
+#endif
  if(presetBrowser)presetBrowser->setBounds(getLocalBounds().reduced(12));
  auto dialog=getLocalBounds().reduced(70);
  resetPrompt.setBounds(dialog.removeFromTop(48));
@@ -1046,6 +1074,9 @@ void BiscotEditor::resized(){
 }
 void BiscotEditor::paint(juce::Graphics& g){
  g.fillAll(background);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible())return;
+#endif
  if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  const auto& entries=groups[(size_t)group];
  const int columns=((int)entries.size()+rowsPerColumn-1)/rowsPerColumn;

@@ -27,6 +27,10 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+#include "SidNativeSession.h"
+#include <mutex>
+#endif
 
 namespace biscot {
 class BiscotReaperHostExtension;
@@ -90,7 +94,24 @@ public:
   return parameters[(size_t)i] ? parameters[(size_t)i]->load(std::memory_order_relaxed) : 0.f;
  }
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ // SID player is intentionally isolated from APVTS and tracker data.
+ juce::String loadNativeSid(const juce::File&,unsigned song=0);
+ void closeNativeSid();
+ void setNativeSidPlaying(bool playing) noexcept {sidPlaying.store(playing);}
+ std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
+ std::atomic<unsigned> sidSong{1},sidSongs{1};
+ std::array<std::atomic<float>,3> sidGain{1.f,1.f,1.f};
+ std::array<std::atomic<bool>,3> sidMute{};
+ std::atomic<float> sidMaster{1.f};
+#endif
 private:
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ std::mutex sidMutex;
+ std::unique_ptr<SidNativeSession> sidSession;
+ bool sidWasActive=false;
+ std::atomic<double> sidHostRate{44100.};
+#endif
  std::unique_ptr<BiscotReaperHostExtension> reaperHostExtension;
  static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
  struct Voice {
