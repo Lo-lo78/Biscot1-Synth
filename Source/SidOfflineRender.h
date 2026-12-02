@@ -12,14 +12,14 @@ class SidOfflineRender {
  SidNativeSession session;
  TrackerSongFxCore delay;
  SidMixSnapshot params;
- double bpm, speed;
+ double bpm, speed, tempoRate;
  unsigned delayOutput;
  bool multitrack;
  SidBusRouting originalRoutes{};
 public:
  static constexpr int blockSize=256;
  using AudioBlock=std::array<std::array<float,blockSize>,12>;
- SidOfflineRender(const std::vector<std::uint8_t>& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false):session(data,rate,song),params(p),bpm(std::max(1.,tempo)),speed(sidPlaybackRate(p[sidSpeedIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex])),delayOutput(unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,5))),multitrack(split){
+ SidOfflineRender(const std::vector<std::uint8_t>& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false):session(data,rate,song),params(p),bpm(std::max(1.,tempo)),speed(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).clock),tempoRate(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).tempo),delayOutput(unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,5))),multitrack(split){
   const bool solo=p[3]>0||p[12]>0||p[21]>0||p[30]>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=p[j+1]>0||(solo&&p[j+2]==0);
    if(i<3){const double semitones=p[j+4]*12.+p[j+5]+p[j+6]/100.;session.setVoice(i,p[j]/100.,muted,p[j+3]/100.,std::exp2(semitones/12.),unsigned(p[j+7]),p[j+8]/100.);}
@@ -29,7 +29,7 @@ public:
   session.setFilterGains(p[47]/100.,p[48]/100.,p[49]/100.);
   for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(p[sidOutputFirst+i]),0,5));
   session.setOutputRouting(multitrack?sidExportRoutes:originalRoutes);
-  session.setPlaybackRate(speed);delay.prepare(rate);
+  session.setPlaybackRate(speed,tempoRate);delay.prepare(rate);
   constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
   const double ms=p[42]>0?60000./bpm*divisions[std::clamp(int(p[43]),0,5)]:p[39];
   delay.delaySpeed=float(60000./(bpm*ms));delay.feedback=p[40]/100.;delay.volume=p[41]/100.;delay.pingpong=p[44]>0?1.f:0.f;

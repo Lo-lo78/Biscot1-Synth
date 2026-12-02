@@ -10,10 +10,12 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 48);
+    check (definitions.size() == 52);
     check (settings.get ("sidPlayer") == Chord {'P', alt});
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
+    check (settings.get ("sidCtlInfo") == Chord {'I', alt});
+    check (settings.get ("sidCtlExport") == Chord {'W', alt});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
     check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));

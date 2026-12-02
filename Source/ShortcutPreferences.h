@@ -67,8 +67,12 @@ inline const std::array definitions {
     Definition {"sidCtlForward", "SID Player: Seek forward", {K::rightKey, ctrl}},
     Definition {"sidCtlAuto", "SID Player: Toggle automation", {'A', ctrl | shift}},
     Definition {"sidCtlAutoAlias", "SID Player: Toggle automation (alternate)", {'A', ctrl | alt}},
-    Definition {"sidCtlSlower", "SID Player: Slower", {K::pageDownKey, ctrl}},
-    Definition {"sidCtlFaster", "SID Player: Faster", {K::pageUpKey, ctrl}},
+    Definition {"sidCtlSlower", "SID Player: Slower tempo", {K::pageDownKey, ctrl}},
+    Definition {"sidCtlFaster", "SID Player: Faster tempo", {K::pageUpKey, ctrl}},
+    Definition {"sidCtlInfo", "SID Player: SID information", {'I', alt}},
+    Definition {"sidCtlExport", "SID Player: Export WAV", {'W', alt}},
+    Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", {K::pageDownKey, ctrl | shift}},
+    Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", {K::pageUpKey, ctrl | shift}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -174,6 +178,12 @@ public:
             if(child->getStringAttribute("id")=="sidPlayer")sidExplicit=true;
         const auto autoIndex=static_cast<size_t>(indexOf("sidCtlAuto")), aliasIndex=static_cast<size_t>(indexOf("sidCtlAutoAlias"));
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
+        // A newly added default must never reset an older customized player map.
+        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp"}){
+            const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
+            for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
+            if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
+        }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&!playerScope(i)&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif

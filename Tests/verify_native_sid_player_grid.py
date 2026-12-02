@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,62', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,63', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -39,7 +39,7 @@ for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.rese
 assert 'sidPanel->restoreAfterHostFocus()' in e
 assert '.withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)' in p
 assert 'l.outputBuses.size()!=6' in p
-assert 'sidSession->render(l,r,count,1.f,sidStems)' in p
+assert 'sidSession->render(l,r,count,1.f,sidStems,&advanced)' in p
 print('OK: native dialog focus restoration and six stereo output buses')
 
 # TEST10: choice IDs, accessible labels, per-song recall and host order.
@@ -66,7 +66,7 @@ for token in ['lastFocus=&openButton','openButton.grabKeyboardFocus()','safe->la
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
-for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(juce::File(path),song,true)','sidSession->render(nullptr,nullptr,count,1.f)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','subsongs']:
+for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(juce::File(path),song,true)','sidSession->render(block[0].data(),block[1].data(),count,1.f,buses,&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','subsongs']:
     assert token in p,token
 print('OK: TEST12 player focus, scoped commands, play-state preservation, SID seeking and list metadata')
 
@@ -75,7 +75,7 @@ assert 'sidLegacyCount=56' in params
 for token in ['sidSongStep','sidSubsongStep','sidSeekStep','sidSpeed','sidTempoSync','sidSourceBpm','sidIsMixParameter','sidPlaybackRate']:
     assert token in params,token
 assert p.index('if(d.index>=265)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
-for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed)','sidRendered+=count*speed','sidValue(0)*2.f','if(!sidIsMixParameter(i))continue;']:
+for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsMixParameter(i))continue;']:
     assert token in p,token
 for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Stereo and Multitrack WAV','std::make_unique<SidWavExportJob>']:
     assert token in s,token
@@ -91,3 +91,9 @@ for token in ['askExportName','Enter render name','SidExportMode::both']:
 for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*j]','06 Digi']:
     assert token in export,token
 print('OK: TEST14 named stereo and six-bus exports')
+
+# TEST15: separate timeline tempo, accessible metadata, and audible worker seek.
+for token in ['sidTempoIndex=62','"sidSpeed","SID Varispeed"','"sidTempo","SID Tempo"','sidPlaybackRates']: assert token in params,token
+for token in ['setReadOnly(true)','matches("sidCtlInfo")','SystemClipboard::copyTextToClipboard(info.getText())','matches("sidCtlExport")','kind==Dialog::playlistOpen','proc.setSidValue(sidTempoIndex,next)']: assert token in s,token
+for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->setScanRate(scan)','sidPreviewCount','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
+print('OK: TEST15 tempo and varispeed, metadata, worker seek and audible preview')

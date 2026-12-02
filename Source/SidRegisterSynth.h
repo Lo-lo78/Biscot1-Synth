@@ -36,9 +36,9 @@ struct SidRegisterEnvelope {
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
 using SidAudioFrame = std::array<double,12>;
 class SidRegisterSynth {
- struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8;SidRegisterEnvelope env;};
+ struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;};
  std::array<Voice,3> voice{};
- std::array<unsigned,3> scaledFrequency{};
+ std::array<std::uint64_t,3> scaledFrequency{};
  std::array<std::uint8_t,32> regs{};
  SidWaveCore wave;
  std::array<SidFilterCore,2> filters;
@@ -53,14 +53,14 @@ class SidRegisterSynth {
  double cutoffOffset=0.,resonanceOffset=0.;unsigned filterMode=0,filterRoute=0,modelOverride=0;
  bool filterBypass=false,digiBoost=true;
  std::array<double,3> filterGains{1.,1.5,1.25};
- double clockHz=985248.0, sampleRate=44100.0, samplePhase=0, playbackRate=1.;
+ double clockHz=985248.0, sampleRate=44100.0, samplePhase=0, playbackRate=1., tempoCompensation=1.;
  bool model6581=true, ready=false;
  std::uint8_t bus=0;
  unsigned busAge=0;
  unsigned frequency(unsigned i)const noexcept {auto b=7*i;return regs[b]|(unsigned(regs[b+1])<<8);}
  unsigned pulse(unsigned i)const noexcept {auto b=7*i;return regs[b+2]|((unsigned(regs[b+3])&15)<<8);}
- unsigned effectiveFrequency(unsigned i)const noexcept {return scaledFrequency[i];}
- void updateFrequency(unsigned i)noexcept{scaledFrequency[i]=unsigned(std::clamp(std::round(frequency(i)*mixer[i].ratio),0.,16777215.));}
+ double effectiveFrequency(unsigned i)const noexcept {return double(scaledFrequency[i])/65536.;}
+ void updateFrequency(unsigned i)noexcept{const double base=std::round(frequency(i)*mixer[i].ratio);scaledFrequency[i]=std::uint64_t(std::llround(std::clamp(base/tempoCompensation,0.,16777215.)*65536.));}
  bool audioModel()const noexcept{return modelOverride==0?model6581:modelOverride==1;}
  unsigned control(unsigned i)const noexcept {return regs[7*i+4];}
  static unsigned noiseDac(std::uint32_t n) noexcept {
@@ -71,8 +71,8 @@ class SidRegisterSynth {
  void advanceCycle() noexcept {
   std::array<bool,3> rise{},rawRise{};
   for(unsigned i=0;i<3;++i){auto& v=voice[i];const auto c=control(i);v.env.tick(regs[7*i+5],regs[7*i+6]);
-   if(c&8){v.phase=v.rawPhase=0;continue;}
-   auto old=v.phase;v.phase=(v.phase+effectiveFrequency(i))&0xffffff;
+   if(c&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
+   auto old=v.phase;const auto increment=scaledFrequency[i]+v.phaseFraction;v.phaseFraction=std::uint32_t(increment&0xffff);v.phase=(v.phase+std::uint32_t(increment>>16))&0xffffff;
    rise[i]=!(old&0x800000)&&(v.phase&0x800000);
    if(!(old&0x080000)&&(v.phase&0x080000))v.noise=((v.noise<<1)|(((v.noise>>22)^(v.noise>>17))&1))&0x7fffff;
    const auto rawOld=v.rawPhase;v.rawPhase=(rawOld+frequency(i))&0xffffff;
@@ -80,7 +80,7 @@ class SidRegisterSynth {
    if(!(rawOld&0x080000)&&(v.rawPhase&0x080000))v.rawNoise=((v.rawNoise<<1)|(((v.rawNoise>>22)^(v.rawNoise>>17))&1))&0x7fffff;
   }
   for(unsigned i=0;i<3;++i){auto src=(i+2)%3;auto srcSrc=(src+2)%3;
-   if((control(i)&2)&&rise[src]&&!((control(src)&2)&&rise[srcSrc]))voice[i].phase=0;
+   if((control(i)&2)&&rise[src]&&!((control(src)&2)&&rise[srcSrc]))voice[i].phase=voice[i].phaseFraction=0;
    if((control(i)&2)&&rawRise[src]&&!((control(src)&2)&&rawRise[srcSrc]))voice[i].rawPhase=0;
   }
   if(busAge<1000000)++busAge;
@@ -168,7 +168,7 @@ public:
  void write(unsigned addr,std::uint8_t value) noexcept {
   addr&=31;bus=value;busAge=0;
   if(addr>=25)return;
-  if(addr<21&&addr%7==4){auto& v=voice[addr/7];v.env.setGate(value&1);if(value&8){v.phase=v.rawPhase=0;}if((regs[addr]&8)&&!(value&8))v.noise=v.rawNoise=0x7ffff8;}
+  if(addr<21&&addr%7==4){auto& v=voice[addr/7];v.env.setGate(value&1);if(value&8){v.phase=v.rawPhase=v.phaseFraction=0;}if((regs[addr]&8)&&!(value&8))v.noise=v.rawNoise=0x7ffff8;}
   regs[addr]=value;if(addr<21&&addr%7<2)updateFrequency(addr/7);
  }
  std::uint8_t read(unsigned addr) noexcept {
@@ -181,12 +181,15 @@ public:
  unsigned envelope(unsigned i)const noexcept{return voice[i].env.level;}
  std::uint32_t phase(unsigned i)const noexcept{return voice[i].phase;}
  double systemClock()const noexcept{return clockHz;}
- void setPlaybackRate(double r) noexcept {playbackRate=std::clamp(r,.25,2.);}
+ void setPlaybackRate(double r,double tempo=1.) noexcept {
+  playbackRate=std::clamp(r,.0625,64.);tempo=std::clamp(tempo,.25,2.);
+  if(tempo!=tempoCompensation){tempoCompensation=tempo;for(unsigned i=0;i<3;++i)updateFrequency(i);}
+ }
  // Every write occurs between clock() calls, including multiple writes within one sample.
  // Audio is evaluated at sample boundaries; high-rate volume DAC is approximate.
  template<class Emit> void clockFrame(unsigned cycles,Emit&& emit) noexcept {
   for(unsigned c=0;c<cycles;++c){advanceCycle();digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate/playbackRate;
-   if(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x);}
+   while(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x);}
   }
  }
  template<class Emit> void clockStereo(unsigned cycles,Emit&& emit) noexcept {clockFrame(cycles,[&](const SidAudioFrame& x){emit(x[0],x[1]);});}

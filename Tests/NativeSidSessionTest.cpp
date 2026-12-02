@@ -30,6 +30,16 @@ int main(int argc,char** argv) try {
   if(!session.render(nullptr,nullptr,4096,1.f)||!session.restart()||!session.render(nullptr,nullptr,4096,1.f)||!session.render(restart.data(),nullptr,256,1.f))return 31;
   for(size_t i=0;i<block.size();++i)if(std::abs(block[i]-restart[i])>1e-5f)return 32;
 
+  // TEST15: accelerated audio preview at 64x, accurate consumed timeline
+  // accounting even when pending samples were generated at an earlier rate.
+  if(!session.restart())return 33;
+  session.setOutputRouting({0,0,0,0,0});session.setScanRate(64.);
+  double advanced=0,scanFrames=0,scanEnergy=0;
+  for(int n=0;n<16;++n){if(!session.render(block.data(),right.data(),256,1.f,{},&advanced))return 34;scanFrames+=advanced;for(float x:block){if(!std::isfinite(x))return 35;scanEnergy+=x*x;}}
+  if(scanFrames!=64.*4096.||scanEnergy<.001)return 36;
+  session.setPlaybackRate(1.);if(!session.render(block.data(),right.data(),256,1.f,{},&advanced)||advanced<256.||advanced>256.+64.*32.)return 37;
+  if(!session.restart()||!session.render(block.data(),right.data(),256,1.f,{},&advanced)||advanced!=256.)return 38;
+  std::cout<<rate<<" Hz: 64x scan preview and return to normal rate OK\n";
   for(int n=0;n<int(rate/256)*2;++n){
    if(!session.render(block.data(),nullptr,256,1.f))return 3;
    for(float x:block){if(!std::isfinite(x))return 4; energy+=x*x;}

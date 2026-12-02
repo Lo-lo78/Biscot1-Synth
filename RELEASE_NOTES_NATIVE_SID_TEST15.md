@@ -1,0 +1,7 @@
+# Native SID Player TEST15 — 0.99.9
+
+- Separate SID Tempo from SID Varispeed. Old sidSpeed parameter ID/order retained as Varispeed; new sidTempo is appended. BPM Sync applies to Tempo; pitch compensation applies to audible oscillators only, not hardware readback. Digitized volume-DAC sample pitch can still vary. Both values are used in live playback, per-song memory and WAV export.
+- Ctrl+PageUp/Down: Tempo; Ctrl+Shift+PageUp/Down: Varispeed. Alt+I: read-only SID Information (Ctrl+C copies all text). Alt+W: Export WAV. All new command bindings editable in Edit Shortcuts. Old custom assignments are preserved when new defaults conflict.
+- Both SID imports and playlist opening focus and announce the current row. Cancel returns to the previous control.
+- Audible asynchronous seek with coalesced targets and a bounded preview FIFO. The C64 executes all cycles; sample emission is reduced up to 64x during long scans, slowing near the target. Backward seeks reconstruct from the beginning. Actual throughput is CPU/tune dependent; accelerated output and analogue history are approximate. Delay is cleared, routing/master preserved, and live transport resumes after preview.
+- Tests cover oscillator pitch at different tempo factors, independent varispeed, accelerated native session render, existing stereo and multitrack parity, routing and personal lengths. Windows VST3/NVDA still require host testing.

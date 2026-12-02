@@ -37,6 +37,23 @@ int main(int argc,char** argv) try {
   for(float speed:{-75.f,-50.f,50.f,100.f}){auto adjusted=p;adjusted[biscot::sidSpeedIndex]=speed;mix=std::make_unique<biscot::SidOfflineRender>(data,rate,0,adjusted,120);double energy2=0;for(int n=0;n<40;++n){if(!mix->render(l.data(),r.data(),256))return 11;for(float x:l){if(!std::isfinite(x))return 12;energy2+=x*x;}}if(energy2<.01)return 13;}
   std::cout<<rate<<" Hz: stereo parity, six simultaneous outputs, mute and delay and speed rendering OK\n";
  }
+ // TEST15: oscillator pitch is preserved while the C64 timeline moves at
+ // a different rate. Verify the AUDIO crossings, not only the register ratio.
+ for(double sr:{44100.,48000.,96000.}){
+  auto measure=[&](double tempo,double varispeed){
+   auto d=std::make_unique<biscot::SidRegisterSynth>();d->prepare(985248.,sr);d->setModel(false);d->setVoice(3,0.,true);
+   d->setPlaybackRate(tempo*varispeed,tempo);d->write(0,0x68);d->write(1,0x1d);d->write(5,0);d->write(6,0xf0);d->write(24,15);d->write(4,0x21);
+   unsigned frames=0,crossings=0;double previous=0;
+   d->clock(unsigned(std::llround(985248.*tempo*varispeed)),[&](double v){if(frames>sr*.1&&previous<=0&&v>0)++crossings;previous=v;++frames;});
+   if(std::abs(double(frames)-sr)>2)throw std::runtime_error("Tempo sample count");return crossings;
+  };
+  const auto base=measure(1.,1.);
+  for(double tempo:{.25,.5,1.5,2.})if(std::abs(int(measure(tempo,1.))-int(base))>2)return 23;
+  if(std::abs(int(measure(1.,.5))*2-int(base))>4||std::abs(int(measure(1.,2.))-int(base)*2)>4)return 24;
+  const auto synced=biscot::sidPlaybackRates(0,0,true,180,120);if(synced.clock!=1.5||synced.tempo!=1.5)return 25;
+  auto q=p;q[biscot::sidTempoIndex]=50.;auto tempoRender=std::make_unique<biscot::SidOfflineRender>(data,sr,0,q,120.);if(tempoRender->playbackRate()!=1.5)return 26;
+  std::cout<<sr<<" Hz: tempo pitch preservation and independent varispeed OK ("<<base<<" crossings)\n";
+ }
  // Verify actual cycle-to-sample relationship rather than merely the helper.
  auto chip=std::make_unique<biscot::SidRegisterSynth>();chip->prepare(985248.,48000.);
  for(double speed:{.25,.5,1.,1.5,2.}){chip->reset();chip->setPlaybackRate(speed);int frames=0;chip->clockFrame(985248,[&](const biscot::SidAudioFrame&){++frames;});if(std::abs(frames-int(48000/speed))>1)return 14;}

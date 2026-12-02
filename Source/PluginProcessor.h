@@ -33,6 +33,9 @@
 #include "SidPlaylistTiming.h"
 #include "SidPersonalLengths.h"
 #include <mutex>
+#include <thread>
+#include <chrono>
+#include <condition_variable>
 #include <utils/SidDatabase.h>
 #endif
 
@@ -122,6 +125,7 @@ public:
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
+ juce::String nativeSidInformation();
  SidLengthMode sidLengthMode() const;
  void setSidLengthMode(SidLengthMode);
  int sidSubsongLength(unsigned) const;
@@ -152,6 +156,16 @@ private:
  double sidRendered=0;
  std::int64_t sidSeekTarget=-1; // guarded by sidMutex
  void serviceSidSeek();
+ void sidSeekLoop();
+ std::condition_variable sidSeekWake;
+ std::thread sidSeekWorker;
+ bool sidSeekExit=false;
+ // A short, bounded stereo-bus audition FIFO, owned under sidMutex.
+ static constexpr unsigned sidPreviewCapacity=8192;
+ std::array<std::array<float,12>,sidPreviewCapacity> sidPreview{};
+ unsigned sidPreviewRead=0,sidPreviewCount=0;
+ void clearSidPreview() noexcept {sidPreviewRead=sidPreviewCount=0;}
+
  void applySidRenderControls();
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;

@@ -40,7 +40,7 @@ public:
  bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
  const std::array<float,12>& frame(unsigned i)const{return frames[i];}
  double systemClock()const{return chip.systemClock();}
- void setPlaybackRate(double r){chip.setPlaybackRate(r);}
+ void setPlaybackRate(double r,double tempo=1.){chip.setPlaybackRate(r,tempo);}
 };
 class NativeSidBuilder final : public sidbuilder {
 public:
@@ -62,7 +62,7 @@ class SidNativeSession {
  sidplayfp player; // destroyed before builder/tune
  std::array<std::array<float,12>,8192> pending{};
  unsigned readPos=0,writePos=0;
- double rate=44100, speed=1.;
+ double rate=44100, speed=1., pendingSpeed=1.;
  unsigned selected=1,total=1;
  bool hasRendered=false;
 public:
@@ -78,7 +78,12 @@ public:
   if(player.installedSIDs()!=1)throw std::runtime_error("Unexpected SID count");
  }
  std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
- void setPlaybackRate(double r){speed=std::clamp(r,.25,2.);builder.device->setPlaybackRate(speed);}
+ void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);builder.device->setPlaybackRate(speed,tempo);}
+ // Only the seek worker may use the accelerated scan clock.
+ void setScanRate(double r){speed=std::clamp(r,1.,64.);builder.device->setPlaybackRate(speed);}
+ const SidTuneInfo& info()const{return *tune.getInfo();}
+ unsigned headerVersion()const noexcept{return bytes.size()>=6?(unsigned(bytes[4])<<8)|bytes[5]:0;}
+ unsigned headerFlags()const noexcept{return headerVersion()>=2&&bytes.size()>=120?(unsigned(bytes[118])<<8)|bytes[119]:0;}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
@@ -88,7 +93,8 @@ public:
  bool restart() noexcept {readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.
- bool render(float* l,float* r,int n,float gain,const std::array<float*,10>& stems={}) noexcept {
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,10>& stems={},double* advanced=nullptr) noexcept {
+  if(advanced)*advanced=0.;
   if(n>0)hasRendered=true;
   for(int i=0;i<n;++i){
    if(readPos==writePos){readPos=writePos=0;int count=0;
@@ -99,9 +105,9 @@ public:
     if(count<=0||count>int(pending.size()))return false;
     short* buffers[3]{};player.buffers(buffers);if(!buffers[0])return false;
     for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);
-    writePos=static_cast<unsigned>(count);
+    writePos=static_cast<unsigned>(count);pendingSpeed=speed;
    }
-   const auto& frame=pending[readPos++];if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;
+   const auto& frame=pending[readPos++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;
   }
   return true;
  }
