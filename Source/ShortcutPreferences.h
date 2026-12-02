@@ -49,6 +49,26 @@ inline const std::array definitions {
     Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
+    Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
+    Definition {"sidCtlSubsong", "SID Player: Focus Subsong", {'G', ctrl}},
+    Definition {"sidCtlList", "SID Player: Focus SID List", {'E', ctrl}},
+    Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", {'D', ctrl}},
+    Definition {"sidCtlPlay", "SID Player: Play / Stop", {K::spaceKey, 0}},
+    Definition {"sidCtlPause", "SID Player: Pause", {K::spaceKey, ctrl}},
+    Definition {"sidCtlLengths", "SID Player: Open Songlengths", {'T', ctrl}},
+    Definition {"sidCtlPlaylistOpen", "SID Player: Open Playlist", {'O', alt}},
+    Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {'S', ctrl}},
+    Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
+    Definition {"sidCtlPrevFile", "SID Player: Previous SID", {K::upKey, ctrl}},
+    Definition {"sidCtlNextFile", "SID Player: Next SID", {K::downKey, ctrl}},
+    Definition {"sidCtlPrevSong", "SID Player: Previous Subsong", {K::upKey, ctrl | shift}},
+    Definition {"sidCtlNextSong", "SID Player: Next Subsong", {K::downKey, ctrl | shift}},
+    Definition {"sidCtlBack", "SID Player: Seek backward", {K::leftKey, ctrl}},
+    Definition {"sidCtlForward", "SID Player: Seek forward", {K::rightKey, ctrl}},
+    Definition {"sidCtlAuto", "SID Player: Toggle automation", {'A', ctrl | shift}},
+    Definition {"sidCtlAutoAlias", "SID Player: Toggle automation (alternate)", {'A', ctrl | alt}},
+    Definition {"sidCtlSlower", "SID Player: Slower", {K::pageDownKey, ctrl}},
+    Definition {"sidCtlFaster", "SID Player: Faster", {K::pageUpKey, ctrl}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -72,13 +92,15 @@ inline int indexOf (const char* id)
         if (juce::String (definitions[i].id) == id) return static_cast<int> (i);
     return -1;
 }
+inline bool playerScope(size_t row) { return juce::String(definitions[row].id).startsWith("sidCtl"); }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }
-inline bool assignable (Chord chord)
+inline bool assignable (Chord chord, bool player=false)
 {
     if (chord == disabledChord) return true;
     if ((chord.mods & ~modifierMask) != 0) return false;
     // The existing command defaults are valid, including the few reserved navigation chords.
-    for (const auto& entry : definitions) if (chord == entry.original) return true;
+    for (size_t i=0;i<definitions.size();++i) if (playerScope(i)==player && chord == definitions[i].original) return true;
+    if(player && ((chord.mods==0&&chord.code>=K::F1Key&&chord.code<=K::F8Key) || (chord.code=='E'&&chord.mods==alt))) return false;
     if (chord.code == K::F4Key && (chord.mods & alt)) return false;
     if (isFunctionKey (chord.code)) return true;
     const bool letter = chord.code >= 'A' && chord.code <= 'Z';
@@ -101,23 +123,23 @@ public:
         const auto chord = get (id);
         return chord == disabledChord ? juce::String {} : name (chord);
     }
-    int assigned (Chord chord) const
+    int assigned (Chord chord, bool player = false) const
     {
         if (chord == disabledChord) return -1;
-        for (size_t i = 0; i < values.size(); ++i) if (values[i] == chord) return static_cast<int> (i);
+        for (size_t i = 0; i < values.size(); ++i) if (playerScope(i)==player && values[i] == chord) return static_cast<int> (i);
         return -1;
     }
-    int original (Chord chord) const
+    int original (Chord chord, bool player = false) const
     {
         for (size_t i = 0; i < definitions.size(); ++i)
-            if (definitions[i].original == chord) return static_cast<int> (i);
+            if (playerScope(i)==player && definitions[i].original == chord) return static_cast<int> (i);
         return -1;
     }
     juce::String change (int row, Chord chord)
     {
         if (! juce::isPositiveAndBelow (row, static_cast<int> (values.size()))) return "Select a command first";
-        if (! assignable (chord)) return "Reserved or unsupported shortcut";
-        const int conflict = assigned (chord);
+        if (! assignable (chord, playerScope(static_cast<size_t>(row)))) return "Reserved or unsupported shortcut";
+        const int conflict = assigned (chord, playerScope(static_cast<size_t>(row)));
         if (conflict >= 0 && conflict != row)
             return "Shortcut already used by " + juce::String (definitions[static_cast<size_t> (conflict)].name);
         values[static_cast<size_t> (row)] = chord;
@@ -140,7 +162,7 @@ public:
             if (row < 0) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             const Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
-            if (! assignable (chord)) return Settings {};
+            if (! assignable (chord, playerScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -150,18 +172,21 @@ public:
         bool sidExplicit=false;
         for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())
             if(child->getStringAttribute("id")=="sidPlayer")sidExplicit=true;
+        const auto autoIndex=static_cast<size_t>(indexOf("sidCtlAuto")), aliasIndex=static_cast<size_t>(indexOf("sidCtlAutoAlias"));
+        if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
-            if(i!=sidIndex&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
+            if(i!=sidIndex&&!playerScope(i)&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
-                if (result.values[i] == result.values[j] && result.values[i] != disabledChord) return Settings {};
+                if (playerScope(i)==playerScope(j) && result.values[i] == result.values[j] && result.values[i] != disabledChord) return Settings {};
         return result;
     }
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
+        xml.setAttribute("sidTransportKeys",1);
         for (size_t i = 0; i < values.size(); ++i)
         {
             auto* child = xml.createNewChildElement ("KEY");

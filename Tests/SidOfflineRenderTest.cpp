@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "../Source/SidOfflineRender.h"
+#include "../Source/SidWavWriter.h"
+#include <fstream>
+#include <iostream>
+#include <iterator>
+int main(int argc,char** argv) try {
+ if(argc<2||argc>3)return 1;
+ std::ifstream in(argv[1],std::ios::binary);std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 2;
+ biscot::SidMixSnapshot p{};for(size_t i=0;i<p.size();++i)p[i]=biscot::sidPlayerParameters[i].initial;
+ if(biscot::sidPlaybackRate(0,false,90,120)!=1||biscot::sidPlaybackRate(-50,false,120,120)!=.5||biscot::sidPlaybackRate(0,true,90,120)!=.75)return 3;
+ for(double rate:{44100.,48000.,96000.}){
+  auto live=std::make_unique<biscot::SidNativeSession>(data,rate);live->setOutputRouting({0,0,0,0,0});
+  auto mix=std::make_unique<biscot::SidOfflineRender>(data,rate,0,p,120);
+  std::array<float,256> l{},r{},refL{},refR{};double energy=0;
+  for(int n=0;n<40;++n){if(!mix->render(l.data(),r.data(),256)||!live->render(refL.data(),refR.data(),256,1.f))return 4;for(size_t i=0;i<l.size();++i){if(std::abs(l[i]-refL[i])>1e-6f||std::abs(r[i]-refR[i])>1e-6f)return 5;energy+=l[i]*l[i];}}
+  if(energy<.01)return 6;
+  // Render the actual five dry stereo buses from one session, preserving shared filter.
+  auto routed=p;routed[biscot::sidOutputFirst]=5;routed[biscot::sidOutputFirst+1]=5;routed[38]=1;
+  const auto saved=routed;
+  auto split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,routed,120,true);
+  auto reference=std::make_unique<biscot::SidNativeSession>(data,rate);
+  reference->setFilter(0,0,0,0,0,true);reference->setOutputRouting(biscot::sidExportRoutes);
+  biscot::SidOfflineRender::AudioBlock audio{},ref{};std::array<float*,10> pointers{};
+  for(unsigned j=0;j<10;++j)pointers[j]=ref[j+2].data();
+  double splitEnergy=0;
+  for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 7;
+   for(int c=0;c<12;++c)for(int i=0;i<256;++i){if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 8;if(c<2&&audio[c][i]!=0)return 9;if(c>=2)splitEnergy+=audio[c][i]*audio[c][i];}}
+  if(splitEnergy<.01||routed!=saved)return 10;
+  auto muted=p;muted[2]=1;muted[38]=1;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
+  reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setVoice(0,1.,true);reference->setOutputRouting(biscot::sidExportRoutes);
+  for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
+  // Wet-only output is captured on Main, even when original routing has no Main send.
+  auto fx=p;for(unsigned i=0;i<5;++i)fx[biscot::sidOutputFirst+i]=5;fx[38]=1;fx[39]=10;fx[41]=100;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,true);double wet=0;auto dryFx=fx;dryFx[41]=0;auto dry=std::make_unique<biscot::SidOfflineRender>(data,rate,0,dryFx,120,true);
+  for(int n=0;n<100;++n){if(!split->renderBuses(audio,256)||!dry->renderBuses(ref,256))return 19;for(int c=2;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 20;for(int i=0;i<256;++i){wet+=audio[0][i]*audio[0][i]+audio[1][i]*audio[1][i];}}
+  if(wet<.001)return 21;
+  for(float speed:{-75.f,-50.f,50.f,100.f}){auto adjusted=p;adjusted[biscot::sidSpeedIndex]=speed;mix=std::make_unique<biscot::SidOfflineRender>(data,rate,0,adjusted,120);double energy2=0;for(int n=0;n<40;++n){if(!mix->render(l.data(),r.data(),256))return 11;for(float x:l){if(!std::isfinite(x))return 12;energy2+=x*x;}}if(energy2<.01)return 13;}
+  std::cout<<rate<<" Hz: stereo parity, six simultaneous outputs, mute and delay and speed rendering OK\n";
+ }
+ // Verify actual cycle-to-sample relationship rather than merely the helper.
+ auto chip=std::make_unique<biscot::SidRegisterSynth>();chip->prepare(985248.,48000.);
+ for(double speed:{.25,.5,1.,1.5,2.}){chip->reset();chip->setPlaybackRate(speed);int frames=0;chip->clockFrame(985248,[&](const biscot::SidAudioFrame&){++frames;});if(std::abs(frames-int(48000/speed))>1)return 14;}
+ if(argc==3){auto mix=std::make_unique<biscot::SidOfflineRender>(data,48000.,0,p,120.);biscot::SidWavWriter wav(argv[2],48000,48000);std::array<float,256> l{},r{};for(int pos=0;pos<48000;){const int n=std::min(256,48000-pos);if(!mix->render(l.data(),r.data(),n))return 16;wav.write(l.data(),r.data(),n);pos+=n;}wav.finish();
+  // Optional local export fixture: five synchronous float WAV files.
+  auto split=std::make_unique<biscot::SidOfflineRender>(data,48000.,0,p,120.,true);biscot::SidOfflineRender::AudioBlock audio{};
+  std::array<std::unique_ptr<biscot::SidWavWriter>,5> tracks;const auto path=std::filesystem::path(argv[2]);
+  for(unsigned j=0;j<5;++j){auto output=path;output.replace_extension(".track"+std::to_string(j+1)+".wav");tracks[j]=std::make_unique<biscot::SidWavWriter>(output,48000,48000);}
+  for(int pos=0;pos<48000;){const int n=std::min(256,48000-pos);if(!split->renderBuses(audio,n))return 22;for(unsigned j=0;j<5;++j)tracks[j]->write(audio[2*(j+1)].data(),audio[2*(j+1)+1].data(),n);pos+=n;}
+  for(auto& track:tracks)track->finish();
+ }
+ return 0;
+} catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 15;}

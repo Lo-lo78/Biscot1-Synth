@@ -23,6 +23,13 @@ int main(int argc,char** argv) try {
   if(!session.restart()||!session.render(restart.data(),nullptr,int(restart.size()),1.f))return 9;
   double firstEnergy=0.;for(unsigned i=0;i<initial.size();++i){firstEnergy+=initial[i]*initial[i];if(std::abs(initial[i]-restart[i])>1e-5f){std::cerr<<"Restart mismatch at "<<i<<'\n';return 10;}}
   if(firstEnergy<.01)return 13;
+  // Seeking discards audio but executes exactly the same C64/chip cycles.
+  if(!session.restart()||!session.render(initial.data(),nullptr,4096,1.f)||!session.render(block.data(),nullptr,256,1.f))return 28;
+  if(!session.restart()||!session.render(nullptr,nullptr,4096,1.f)||!session.render(restart.data(),nullptr,256,1.f))return 29;
+  for(size_t i=0;i<block.size();++i)if(std::abs(block[i]-restart[i])>1e-5f)return 30;
+  if(!session.render(nullptr,nullptr,4096,1.f)||!session.restart()||!session.render(nullptr,nullptr,4096,1.f)||!session.render(restart.data(),nullptr,256,1.f))return 31;
+  for(size_t i=0;i<block.size();++i)if(std::abs(block[i]-restart[i])>1e-5f)return 32;
+
   for(int n=0;n<int(rate/256)*2;++n){
    if(!session.render(block.data(),nullptr,256,1.f))return 3;
    for(float x:block){if(!std::isfinite(x))return 4; energy+=x*x;}

@@ -53,7 +53,7 @@ class SidRegisterSynth {
  double cutoffOffset=0.,resonanceOffset=0.;unsigned filterMode=0,filterRoute=0,modelOverride=0;
  bool filterBypass=false,digiBoost=true;
  std::array<double,3> filterGains{1.,1.5,1.25};
- double clockHz=985248.0, sampleRate=44100.0, samplePhase=0;
+ double clockHz=985248.0, sampleRate=44100.0, samplePhase=0, playbackRate=1.;
  bool model6581=true, ready=false;
  std::uint8_t bus=0;
  unsigned busAge=0;
@@ -88,9 +88,9 @@ class SidRegisterSynth {
  double oscillator(unsigned i,bool original=false)const noexcept {
   const auto& v=voice[i];const auto c=control(i);const unsigned mask=original||!mixer[i].wave?c>>4:mixer[i].wave;
   if(!mask)return 0;
-  const double phase=(original?v.rawPhase:v.phase)/16777216., inc=(original?frequency(i):effectiveFrequency(i))*clockHz/(16777216.*sampleRate);
+  const double phase=(original?v.rawPhase:v.phase)/16777216., inc=(original?frequency(i):effectiveFrequency(i))*clockHz/(16777216.*sampleRate)*(original?1.:playbackRate);
   const auto src=(i+2)%3;const double srcPhase=(original?voice[src].rawPhase:voice[src].phase)/16777216.;
-  const double srcInc=(original?frequency(src):effectiveFrequency(src))*clockHz/(16777216.*sampleRate);
+  const double srcInc=(original?frequency(src):effectiveFrequency(src))*clockHz/(16777216.*sampleRate)*(original?1.:playbackRate);
   const double noise=noiseDac(original?v.rawNoise:v.noise)/127.5-1.;const double width=std::clamp(pulse(i)/4096.+(original?0.:mixer[i].pw),0.,1.);
   constexpr int map[]{-1,0,1,4,2,5,6,7};
   if(mask==8)return noise;
@@ -181,10 +181,11 @@ public:
  unsigned envelope(unsigned i)const noexcept{return voice[i].env.level;}
  std::uint32_t phase(unsigned i)const noexcept{return voice[i].phase;}
  double systemClock()const noexcept{return clockHz;}
+ void setPlaybackRate(double r) noexcept {playbackRate=std::clamp(r,.25,2.);}
  // Every write occurs between clock() calls, including multiple writes within one sample.
  // Audio is evaluated at sample boundaries; high-rate volume DAC is approximate.
  template<class Emit> void clockFrame(unsigned cycles,Emit&& emit) noexcept {
-  for(unsigned c=0;c<cycles;++c){advanceCycle();digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate;
+  for(unsigned c=0;c<cycles;++c){advanceCycle();digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate/playbackRate;
    if(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x);}
   }
  }

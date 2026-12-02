@@ -40,6 +40,7 @@ public:
  bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
  const std::array<float,12>& frame(unsigned i)const{return frames[i];}
  double systemClock()const{return chip.systemClock();}
+ void setPlaybackRate(double r){chip.setPlaybackRate(r);}
 };
 class NativeSidBuilder final : public sidbuilder {
 public:
@@ -61,7 +62,7 @@ class SidNativeSession {
  sidplayfp player; // destroyed before builder/tune
  std::array<std::array<float,12>,8192> pending{};
  unsigned readPos=0,writePos=0;
- double rate=44100;
+ double rate=44100, speed=1.;
  unsigned selected=1,total=1;
  bool hasRendered=false;
 public:
@@ -77,6 +78,7 @@ public:
   if(player.installedSIDs()!=1)throw std::runtime_error("Unexpected SID count");
  }
  std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
+ void setPlaybackRate(double r){speed=std::clamp(r,.25,2.);builder.device->setPlaybackRate(speed);}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
@@ -91,7 +93,7 @@ public:
   for(int i=0;i<n;++i){
    if(readPos==writePos){readPos=writePos=0;int count=0;
     for(int tries=0;tries<8&&count==0;++tries){
-     unsigned cycles=static_cast<unsigned>(std::ceil(std::min(32,n-i)*builder.device->systemClock()/rate));
+     unsigned cycles=static_cast<unsigned>(std::ceil(std::min(32,n-i)*builder.device->systemClock()*speed/rate));
      count=player.play(std::max(1u,cycles));if(count<0)return false;
     }
     if(count<=0||count>int(pending.size()))return false;

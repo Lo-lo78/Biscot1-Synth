@@ -34,7 +34,7 @@ public:
     {
         setTitle ("Edit Shortcuts");
         setFocusContainerType (FocusContainerType::keyboardFocusContainer);
-        heading.setText ("Edit Shortcuts - Main window", juce::dontSendNotification);
+        heading.setText ("Edit Shortcuts - Main window / SID Player", juce::dontSendNotification);
         instructions.setText ("Enter: change. Delete: disable. Alt+S: search. OK saves; Cancel discards.", juce::dontSendNotification);
         list.setModel (this);
         list.setWantsKeyboardFocus (true);
@@ -231,7 +231,8 @@ private:
             if (chord.code == K::tabKey && (chord.mods == 0 || chord.mods == shift)) { finishCapture(); announceSelectedRow(); return true; }
             if (lookup)
             {
-                const auto row = pending.assigned (chord);
+                auto row = pending.assigned (chord, list.getSelectedRow()>=0 && playerScope(static_cast<size_t>(list.getSelectedRow())));
+                if(row<0) row=pending.assigned(chord, !(list.getSelectedRow()>=0 && playerScope(static_cast<size_t>(list.getSelectedRow()))));
                 if (row < 0) { report ("No command assigned to " + name (chord)); return true; }
                 list.selectRow (row);
                 finishCapture();

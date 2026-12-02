@@ -6,8 +6,8 @@
 namespace biscot {
 // IDs appended after the established synth and tracker parameters.
 struct SidPlayerParameter { const char* id; const char* name; int page; float min,max,step,initial; };
-inline constexpr std::array<SidPlayerParameter,56> sidPlayerParameters{{
- SidPlayerParameter{"sidTrigger","SID Trigger",1,0,1,1,0},
+inline constexpr std::array<SidPlayerParameter,62> sidPlayerParameters{{
+ SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
  SidPlayerParameter{"sidV3Gain","Op3 Volume",4,0,200,1,100}, {"sidV3Mute","Op3 Mute",4,0,1,1,0}, {"sidV3Solo","Op3 Solo",4,0,1,1,0}, {"sidV3Pan","Op3 Pan",4,-100,100,1,0}, {"sidV3Oct","Op3 Octave",4,-3,3,1,0}, {"sidV3Pitch","Op3 Transpose",4,-12,12,1,0}, {"sidV3Fine","Op3 Fine Tune",4,-100,100,1,0}, {"sidV3Wave","Op3 Waveform",4,0,15,1,0}, {"sidV3PW","Op3 Pulse Width Offset",4,-100,100,1,0},
@@ -16,10 +16,14 @@ inline constexpr std::array<SidPlayerParameter,56> sidPlayerParameters{{
  SidPlayerParameter{"sidDelayTime","SID Delay Time (ms)",7,10,2000,1,350}, {"sidDelayFeedback","SID Delay Feedback",7,0,95,1,30}, {"sidDelayMix","SID Delay Mix",7,0,100,1,0}, {"sidDelaySync","SID Delay Sync",7,0,1,1,0}, {"sidDelayDivision","SID Delay Division",7,0,5,1,2}, {"sidDelayPingPong","SID Delay Ping Pong",7,0,1,1,0},
  SidPlayerParameter{"sidMaster","SID Master Volume",8,0,200,1,100}, {"sidWidth","SID Stereo Width",8,0,200,1,100},
  SidPlayerParameter{"sidLPGain","Filter Low Pass Volume",6,0,400,1,100}, {"sidBPGain","Filter Band Pass Volume",6,0,400,1,150}, {"sidHPGain","Filter High Pass Volume",6,0,400,1,125},
- SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,5,1,0}, {"sidOp2Output","Op2 Output",3,0,5,1,0}, {"sidOp3Output","Op3 Output",4,0,5,1,0}, {"sidFilterOutput","Filter Output",6,0,5,1,0}, {"sidDigiOutput","Digi Output",5,0,5,1,0}, {"sidDelayOutput","Delay Output",7,0,5,1,0}
+ SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,5,1,0}, {"sidOp2Output","Op2 Output",3,0,5,1,0}, {"sidOp3Output","Op3 Output",4,0,5,1,0}, {"sidFilterOutput","Filter Output",6,0,5,1,0}, {"sidDigiOutput","Digi Output",5,0,5,1,0}, {"sidDelayOutput","Delay Output",7,0,5,1,0},
+ {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Speed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  const std::string_view id=d.id;
+ if(id=="sidTrigger")return nullptr;
+ if(id=="sidSongStep"||id=="sidSubsongStep")return "Previous|Idle|Next";
+ if(id=="sidSeekStep")return "Backward|Idle|Forward";
  if(d.min==0&&d.max==1)return "Off|On";
  if(id.ends_with("Wave"))return "Original SID|Triangle|Saw|Triangle + Saw|Pulse|Triangle + Pulse|Saw + Pulse|Triangle + Saw + Pulse|Noise|Noise + Triangle|Noise + Saw|Noise + Triangle + Saw|Noise + Pulse|Noise + Triangle + Pulse|Noise + Saw + Pulse|All";
  if(id=="sidModel")return "Original SID|6581|8580";
@@ -30,6 +34,10 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
  return nullptr;
 }
 inline constexpr int sidTriggerIndex=0;
+inline constexpr size_t sidLegacyCount=56, sidSongStepIndex=56, sidSubsongStepIndex=57, sidSeekStepIndex=58, sidSpeedIndex=59, sidTempoSyncIndex=60, sidSourceBpmIndex=61;
+inline constexpr bool sidIsMixParameter(size_t i){return i>0&&(i<sidSongStepIndex||i>=sidSpeedIndex);}
+inline double sidPlaybackRate(double speed,bool sync,double hostBpm,double originalBpm){return std::clamp((1.+speed/100.)*(sync?hostBpm/std::max(1.,originalBpm):1.),.25,2.);}
+
 inline constexpr std::size_t sidOutputFirst=50;
 inline constexpr std::size_t sidDelayOutputIndex=55;
 inline constexpr int sidVoiceIndex(unsigned i){return 1+int(i)*9;}

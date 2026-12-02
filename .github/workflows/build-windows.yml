@@ -246,6 +246,8 @@ jobs:
       - name: Test native SID playback through Biscot1
         shell: pwsh
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
+      - name: Test SID speed and offline stereo and stem rendering
+        run: .\build\Release\SidOfflineRenderTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test native register DSP and digi mixer
         run: .\build\Release\SidRegisterSynthTest.exe
       - name: Verify native synth output routing

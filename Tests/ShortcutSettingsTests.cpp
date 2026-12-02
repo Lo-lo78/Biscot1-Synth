@@ -10,9 +10,19 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 28);
+    check (definitions.size() == 48);
     check (settings.get ("sidPlayer") == Chord {'P', alt});
+    check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
+    check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
+    check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
+    check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));
+    check (settings.assigned ({'O', ctrl},true) == indexOf ("sidCtlOpen"));
+    check (settings.assigned ({'L', alt},true) == indexOf ("sidCtlToggle"));
+    check (settings.change(indexOf("sidCtlOpen"),settings.get("sidCtlList")).isNotEmpty());
+    check (settings.change(indexOf("sidCtlOpen"),{'B',alt}).isEmpty());
+    check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
+    check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
     check (definitions.size() == 27);
     check (indexOf ("sidPlayer") < 0);
@@ -39,6 +49,10 @@ static int testShortcutSettings()
         .getNonexistentChildFile ("biscot-shortcuts-test", ".xml");
     check (settings.save (file));
     const auto restored = Settings::load (file);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    check (restored.get("sidCtlOpen")==Chord{'B',alt});
+    check (restored.get("browser")==Chord{'B',alt});
+#endif
     check (restored.get (theme) == Chord {K::F4Key, 0});
     check (restored.get (grid) == defaultTheme);
     check (restored.hint ("grid") == name (defaultTheme));

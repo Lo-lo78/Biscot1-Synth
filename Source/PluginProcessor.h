@@ -104,8 +104,8 @@ public:
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  // The SID mixer is separate from the instrument and appended to APVTS.
- juce::String loadNativeSid(const juce::File&,unsigned song=0);
- juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0);
+ juce::String loadNativeSid(const juce::File&,unsigned song=0,bool keepTransport=false);
+ juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0,bool keepTransport=false);
  juce::String selectNativeSidSong(unsigned song);
  void closeNativeSid();
  void enterSidMode() {std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}
@@ -116,7 +116,7 @@ public:
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
- juce::String selectSidEntry(int);
+ juce::String selectSidEntry(int,bool keepTransport=false);
  juce::String removeSidEntry(int);
  juce::String saveSidPlaylist(const juce::File&);
  juce::String openSidPlaylist(const juce::File&);
@@ -131,8 +131,12 @@ public:
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1};
+ std::atomic<double> sidCurrentBpm{120.};
+ std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
  void setNativeSidPlaying(bool playing) noexcept {sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
+ int seekNativeSid(int deltaMs);
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
@@ -145,7 +149,10 @@ private:
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};
  std::atomic<bool> sidAdvanceOwned{false};
- std::int64_t sidRendered=0;
+ double sidRendered=0;
+ std::int64_t sidSeekTarget=-1; // guarded by sidMutex
+ void serviceSidSeek();
+ void applySidRenderControls();
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;
  void timerCallback() override;
@@ -171,7 +178,9 @@ private:
  bool sidWasActive=false;
  std::array<std::atomic<float>*,sidPlayerParameters.size()> sidParams{};
  std::atomic<int> sidCommand{0};
- bool sidTriggerLast=false,sidHostWasPlaying=false,sidTriggerOwns=false,sidStopped=true;
+ int sidTriggerLast=0;
+ std::array<int,3> sidNavigationLast{{1,1,1}};
+ bool sidHostWasPlaying=false,sidTriggerOwns=false,sidStopped=true;
  TrackerSongFxCore sidDelay;
  std::atomic<double> sidHostRate{44100.};
 #endif

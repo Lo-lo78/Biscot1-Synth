@@ -95,7 +95,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  addChildComponent(shortcutEditor);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
- sidPanel->isAutomationShortcut=[this](const juce::KeyPress& k){const auto chord=shortcuts::fromKey(k);return chord!=shortcuts::disabledChord&&chord==shortcutSettings.get("automation");};
+ sidPanel->shortcutSettings=&shortcutSettings;
  sidPanel->onClose=[this]{proc.leaveSidMode();sidPanel->setVisible(false);showSynthWidgets(true);if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);};
 #endif
  shortcutEditor.onSave=[this](const shortcuts::Settings& proposed){
@@ -123,7 +123,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nCtrl+Shift+A preserves existing automation points; NVDA announces , Auto when active."
   +"\nFrom 0.99.5: LFO Phase Drift and Lace on all three LFOs."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nExperimental Native SID Player TEST11: Alt+P. Grid / Value / Edit. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files, Ctrl+G Subsong, SID List after Subsong (arrows, Delete removes links). Space Play/Stop, Ctrl+Space Pause, Alt+Space Stop, Escape returns to synth and stops SID. Ctrl+Alt+A or Ctrl+Shift+A automation. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio. Current-row accessibility, decimal Cutoff Offset (0.01%), per-playlist-entry mixer memories, Saw+Pulse calibration. Independent filter Low/Band/High Pass Volume in the synth and player (0-400%, defaults 100/150/125). TEST09: restore the exact control after file dialogs; stronger positive SID Resonance Offset. TEST10: exclusive Op1/Op2/Op3/Filter/Digi/Delay Output choices (1/2 to 11/12), all default 1/2; shared destinations sum; per-song recall and automation. Delay receives Main only; its wet return is separately assignable. Filtered operators follow Filter Output. Enable the required host buses. TEST11: main synth Op1/Op2/Op3 Output and Filter Output Routing, six selectable stereo pairs; default Stereo / Routing is exclusive, Legacy Multichannel retains the older duplicated stems. Digi and wet delay are SID Player sources only."
+  +"\nExperimental Native SID Player TEST14: Alt+P focuses Open SID. Alt+L toggles Grid / Player with separate focus memories. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files and focuses SID List; Ctrl+G Subsong; Ctrl+E list (title, subsong count, duration; Delete removes links); Ctrl+D length mode. Space Play/Stop, Ctrl+Space Pause, Ctrl+T Songlengths, Alt+O Open Playlist, Ctrl+S Save Playlist As. Ctrl+Up/Down changes SID, Ctrl+Shift+Up/Down changes subsong, Ctrl+Left/Right seeks 5 seconds; these preserve focus and play state. Escape returns to synth and stops SID. Ctrl+Shift+A automation (Ctrl+Alt+A alternate). F1: SID Transport Off/Pause/Play, Song, Subsong, Seek, SID Speed, SID BPM Sync, SID Original BPM. Ctrl+PageUp/Down changes speed by 1%. Export WAV asks for a render name and creates Stereo and/or Multitrack subfolders in Documents/Biscot1-Synth/Audio Export/<SID>/<render name>. Multitrack captures six real stereo outputs simultaneously (Delay 1/2, Op1 3/4, Op2 5/6, Op3 7/8, Filter 9/10, Digi 11/12) without changes to live routing. Delay receives all five split sources and is wet only. Finite song length required. BPM sync uses the manually specified original BPM; clock changes also affect pitch. Player shortcuts editable independently in Edit Shortcuts. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio. Current-row accessibility, decimal Cutoff Offset (0.01%), per-playlist-entry mixer memories, Saw+Pulse calibration. Independent filter Low/Band/High Pass Volume in the synth and player (0-400%, defaults 100/150/125). TEST09: restore the exact control after file dialogs; stronger positive SID Resonance Offset. TEST10: exclusive Op1/Op2/Op3/Filter/Digi/Delay Output choices (1/2 to 11/12), all default 1/2; shared destinations sum; per-song recall and automation. Delay receives Main only; its wet return is separately assignable. Filtered operators follow Filter Output. Enable the required host buses. TEST11: main synth Op1/Op2/Op3 Output and Filter Output Routing, six selectable stereo pairs; default Stereo / Routing is exclusive, Legacy Multichannel retains the older duplicated stems. Digi and wet delay are SID Player sources only."
 #endif
   +"\nLicense: "+biscotLicense
   +"\nProject: "+biscotProjectUrl
@@ -812,6 +812,9 @@ void BiscotEditor::moveKeyboardBlock(int dir){
  if(target>=0)select(target);
 }
 void BiscotEditor::updateShortcutHints(){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel)sidPanel->updateShortcutHints();
+#endif
  const auto hint=[this](const char* id){return shortcutSettings.hint(id);};
  grid.setDescription(hint("grid"));edit.setDescription(hint("numeric"));
  auto desc=[&](const char* label,const char* id){const auto k=hint(id);return k.isEmpty()?juce::String{}:juce::String(label)+": "+k+" | ";};
