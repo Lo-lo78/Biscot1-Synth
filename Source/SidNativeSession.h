@@ -18,7 +18,7 @@ namespace biscot {
 class NativeSidDevice final : public libsidplayfp::sidemu {
  SidRegisterSynth chip;
  std::array<short,8192> pcm{};
- std::array<float,8192> left{},right{};
+ std::array<std::array<float,12>,8192> frames{};
 public:
  explicit NativeSidDevice(sidbuilder* b):sidemu(b){m_buffer=pcm.data();}
  void reset(std::uint8_t v) override {m_accessClk=0;m_bufferpos=0;chip.reset(v);}
@@ -27,7 +27,7 @@ public:
   const auto now=eventScheduler->getTime(libsidplayfp::EVENT_CLOCK_PHI1);
   if(now<m_accessClk){m_accessClk=now;return;}
   const auto elapsed=now-m_accessClk;m_accessClk=now;
-  chip.clockStereo(static_cast<unsigned>(elapsed),[&](double l,double r){if(m_bufferpos<int(pcm.size())){left[m_bufferpos]=float(l);right[m_bufferpos]=float(r);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((l+r)*.5,-1.,1.)*32767.));}});
+  chip.clockFrame(static_cast<unsigned>(elapsed),[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<12;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}});
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
  void write(uint_least8_t a,std::uint8_t v) override {clock();chip.write(a,v);}
@@ -35,8 +35,10 @@ public:
  void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
  void voiceGain(unsigned i,double level,bool mute,double pan,double ratio,unsigned wave,double pw){chip.setVoice(i,level,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){chip.setFilter(c,r,m,route,model,bypass);}
+ void setFilterGains(double lp,double bp,double hp){chip.setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
- float sample(unsigned i,bool r)const{return r?right[i]:left[i];}
+ bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
+ const std::array<float,12>& frame(unsigned i)const{return frames[i];}
  double systemClock()const{return chip.systemClock();}
 };
 class NativeSidBuilder final : public sidbuilder {
@@ -57,7 +59,7 @@ class SidNativeSession {
  SidTune tune;
  NativeSidBuilder builder;
  sidplayfp player; // destroyed before builder/tune
- std::array<float,8192> pending{},pendingR{};
+ std::array<std::array<float,12>,8192> pending{};
  unsigned readPos=0,writePos=0;
  double rate=44100;
  unsigned selected=1,total=1;
@@ -78,11 +80,13 @@ public:
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
+ void setFilterGains(double lp,double bp,double hp){builder.device->setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){builder.device->setDigiBoost(on);}
+ bool setOutputRouting(SidBusRouting routes){if(!builder.device->setOutputRouting(routes))return false;readPos=writePos=0;return true;}
  bool restart() noexcept {readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.
- bool render(float* l,float* r,int n,float gain) noexcept {
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,10>& stems={}) noexcept {
   if(n>0)hasRendered=true;
   for(int i=0;i<n;++i){
    if(readPos==writePos){readPos=writePos=0;int count=0;
@@ -92,10 +96,10 @@ public:
     }
     if(count<=0||count>int(pending.size()))return false;
     short* buffers[3]{};player.buffers(buffers);if(!buffers[0])return false;
-    for(int k=0;k<count;++k){pending[k]=builder.device->sample(k,false);pendingR[k]=builder.device->sample(k,true);}
+    for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);
     writePos=static_cast<unsigned>(count);
    }
-   float x=pending[readPos]*gain,y=pendingR[readPos++]*gain;if(l)l[i]=x;if(r)r[i]=y;
+   const auto& frame=pending[readPos++];if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;
   }
   return true;
  }

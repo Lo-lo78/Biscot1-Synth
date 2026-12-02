@@ -9,8 +9,8 @@ t=(r/'Source/TrackerParameterCatalog.h').read_text()
 for idx in range(256,259):
  assert f'{{{idx}, "Op{idx-255} AHDSR Trigger", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"}}' in c
 assert 'for(const auto& d:catalog)if(d.index<256)addCatalogParameter(d);' in p
-assert 'for(const auto& d:catalog)if(d.index>=256)addCatalogParameter(d);' in p
-assert p.index('"trackerSongTransport"') < p.index('if(d.index>=256)addCatalogParameter')
+assert 'for(const auto& d:catalog)if(d.index>=256&&d.index<=261)addCatalogParameter(d);' in p
+assert p.index('"trackerSongTransport"') < p.index('if(d.index>=256&&d.index<=261)addCatalogParameter')
 assert 'v.amp.tickTrigger(param(256+i)>0.5f,v.gate' in p
 assert 'if(idx>=256&&idx<=258)return idx==256?idx+lane:-1;' in p
 assert 'if(stage==3)noteOff(release,sampleRate);' in a

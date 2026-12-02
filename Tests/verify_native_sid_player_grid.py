@@ -22,3 +22,41 @@ p=(r/'Source/PluginProcessor.cpp').read_text(encoding='utf-8')
 for token in ['Songlengths_User.tsv', 'cacheSidEntryLengths', 'createMD5New(key)', 'entry.setProperty("startSong"', 'rec.manual=ms', 'effectiveSidLength(personalSidLengths', 'entry.setProperty("md5"']:
     assert token in p, token
 print('OK: personal song lengths and manual edit routing')
+
+# TEST08: source-level routing for per-entry memory and decimal cutoff.
+params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
+for token in ['SidPlayerParameter,56', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+    assert token in params,token
+for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
+    assert token in s,token
+for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(captureSidMix()){sidMixDirty=true;', 'captureSidMix();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'sidSession->setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
+    assert token in p,token
+assert 'if(sidMixSwitching.load())return;' in p
+print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
+# TEST09: native dialog return must not reopen the player, and all six stereo buses exist.
+for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.reset();safe->restoreFocus();','returnFocus->grabKeyboardFocus()','handler->grabFocus()','restoreAfterHostFocus()']:
+    assert token in s,token
+assert 'sidPanel->restoreAfterHostFocus()' in e
+assert '.withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)' in p
+assert 'l.outputBuses.size()!=6' in p
+assert 'sidSession->render(l,r,count,1.f,sidStems)' in p
+print('OK: native dialog focus restoration and six stereo output buses')
+
+# TEST10: choice IDs, accessible labels, per-song recall and host order.
+for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','sidDigiOutput','sidDelayOutput','1/2|3/4|5/6|7/8|9/10|11/12']:
+    assert token in params,token
+assert 'id.endsWith("Output")' in s
+assert p.index('if(d.index>=262&&d.index<=264)addCatalogParameter(d)') < p.index('for(size_t i=sidOutputFirst;')
+assert 'sidSession->setOutputRouting(routing)' in p
+assert 'if(dl)dl[i]+=a-l[i]' in p
+print('OK: TEST10 exclusive routing, wet return and stable parameter order')
+
+# TEST11 synth output IDs, order and accessible pages.
+cat=(Path(__file__).resolve().parents[1]/'Source/ParameterCatalog.h').read_text()
+for i,name in enumerate(('Op1 Output','Op2 Output','Op3 Output','Filter Output Routing'),265):
+    assert f'{{{i}, "{name}",' in cat
+assert p.index('for(size_t i=sidOutputFirst;') < p.index('if(d.index>=265)addCatalogParameter(d)')
+assert '||i==268)g=4' in e
+assert 'const auto routed=synthBusMix(routes,sources);' in p
+assert 'put(extraOut,stems[8],stems[9])' in p
+print('OK: TEST11 append-only main synth routing and sixth bus')

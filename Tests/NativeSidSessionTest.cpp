@@ -29,6 +29,14 @@ int main(int argc,char** argv) try {
   }
   std::cout<<rate<<" Hz: native energy="<<energy<<std::endl;
   if(energy<0.01)return 5;
+  // Actual SID execution: send everything to 11/12, then back to Main.
+  std::array<float,256> auxL{},auxR{};std::array<float*,10> buses{};buses[8]=auxL.data();buses[9]=auxR.data();
+  session.setOutputRouting({5,5,5,5,5});double routed=0;
+  for(int n=0;n<100;++n){if(!session.render(block.data(),right.data(),256,1.f,buses))return 23;
+   for(unsigned i=0;i<block.size();++i){if(block[i]!=0||right[i]!=0)return 24;routed+=auxL[i]*auxL[i]+auxR[i]*auxR[i];}}
+  if(routed<.01)return 25;
+  session.setOutputRouting({0,0,0,0,0});
+  for(int n=0;n<10;++n){if(!session.render(block.data(),right.data(),256,1.f,buses))return 26;for(unsigned i=0;i<block.size();++i)if(auxL[i]!=0||auxR[i]!=0)return 27;}
   for(unsigned i=0;i<3;++i)session.setVoice(i,1,false,-1);
   session.setVoice(3,0,true);double el=0,er=0;
   for(int n=0;n<100;++n){if(!session.render(block.data(),right.data(),256,1.f))return 11;if(n>50)for(size_t i=0;i<block.size();++i){el+=block[i]*block[i];er+=right[i]*right[i];}}

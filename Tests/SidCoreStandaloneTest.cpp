@@ -43,5 +43,30 @@ int main(){
    filter.reset();
    require(filter.lp==0. && filter.bp==0. && filter.body==0.,"filter reset");
  }
- std::puts("OK: JSFX 8580/6581 filter sample parity, table/mip integrity and wave finite bounds");
+ // Independent gain paths: inactive gains must not affect LP; muting the
+ // selected mode also removes its resonant contribution, while state evolves.
+ for(bool model:{false,true}){
+  for(int mode=0;mode<3;++mode){
+   SidFilterCore unity,boost,zero,other;
+   double e0=0,e1=0,e2=0;
+   for(int i=0;i<2000;++i){const double x=.15*std::sin(i*.093);
+    const bool lp=mode==0,bp=mode==1,hp=mode==2;
+    const double a=unity.process(x,1200,7.5,44100,model,lp,bp,hp);
+    const double b=boost.process(x,1200,7.5,44100,model,lp,bp,hp,lp?1.5:1.,bp?1.5:1.,hp?1.5:1.);
+    const double c=zero.process(x,1200,7.5,44100,model,lp,bp,hp,lp?0.:1.,bp?0.:1.,hp?0.:1.);
+    const double d=other.process(x,1200,7.5,44100,model,lp,bp,hp,lp?1.:3.,bp?1.:3.,hp?1.:3.);
+    require(close(a,d,1e-12),"inactive filter mode gain does not affect active mode");
+    e0+=a*a;e1+=b*b;e2+=c*c;
+   }
+   require(e0>0&&e1>e0*1.5&&e2<1e-20,"independent mode gain and zero");
+  }
+  double oldEnergy=0,newEnergy=0,dc=0;
+  for(int i=0;i<4096;++i){const double ph=i/4096.;
+   const double a=waves.render(6,ph,440./44100.,.25,0.,model);
+   const double b=waves.render(6,ph,440./44100.,.25,0.,model,false,false,0.,0.,true);
+   require(std::isfinite(b),"finite native Saw+Pulse");oldEnergy+=a*a;newEnergy+=b*b;dc+=b;
+  }
+  require(newEnergy>oldEnergy*4&&newEnergy/4096.<1.5&&std::abs(dc/4096.)<.02,"Saw+Pulse PWM gain/polarity/DC calibration");
+ }
+ std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, calibrated native Saw+Pulse, table/mip integrity");
 }

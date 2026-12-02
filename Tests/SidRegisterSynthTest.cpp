@@ -25,5 +25,50 @@ int main(){
  SidRegisterSynth reference,pitched;for(auto* d:{&reference,&pitched}){d->prepare(985248,44100);d->write(14,0x68);d->write(15,0x1d);d->write(18,0x21);}
  pitched.setVoice(2,1,false,0,2,4,0.2);for(int i=0;i<100;++i){reference.clock(47,[](double){});pitched.clock(47,[](double){});check(reference.read(27)==pitched.read(27),"OSC3 hardware readback unaffected by remix");}
  check(reference.phase(2)!=pitched.phase(2),"transposition changes audio phase");
+ // Individual stereo stems: a filtered oscillator moves from Op1 to Filter;
+ // the volume DAC goes only to Digi and respects pan and mute.
+ for(bool model:{false,true}){
+  auto energy=[&](unsigned route,bool digi,bool muteDigi,double resonance){
+   SidRegisterSynth d;d.prepare(985248,44100);d.setModel(model);d.setVoice(3,1.,muteDigi,-1.);
+   d.setFilter(0.,resonance,0,0,0,false);
+   d.write(0,0x68);d.write(1,0x1d);d.write(5,0);d.write(6,0xf0);d.write(4,digi?0:0x21);
+   d.write(21,0);d.write(22,model?59:23);d.write(23,0xf0|route);d.write(24,0x1f);
+   std::array<double,12> e{};
+   for(int n=0;n<8000;++n){if(digi)d.write(24,n%2?0x1f:0x10);d.clockFrame(160,[&](const SidAudioFrame& x){if(n>4000)for(unsigned c=0;c<12;++c){check(std::isfinite(x[c]),"finite stems");e[c]+=x[c]*x[c];}});}return e;
+  };
+  auto dry=energy(0,false,true,0.),filtered=energy(1,false,true,0.),res=energy(1,false,true,1.),digi=energy(0,true,false,0.),muted=energy(0,true,true,0.);
+  check(dry[2]>0.01&&dry[8]<dry[2]*.001,"dry op1 stem");
+  check(filtered[8]>.01&&filtered[2]<filtered[8]*.001,"shared filter stem");
+  check(digi[10]>.01&&digi[11]<digi[10]*.001&&digi[2]<digi[10]*.001,"isolated digi stem and pan");
+  check(muted[10]<digi[10]*.001,"digi stem mute");
+  std::cout<<"Model "<<model<<" resonance stem energy "<<filtered[8]<<" -> "<<res[8]<<'\n';
+  check(res[8]>filtered[8]*1.05,"resonance remains effective at register maximum");
+ }
+ // TEST10: exact all-Main parity, exclusive routing and summing.
+ for(bool model:{false,true}){
+  SidRegisterSynth legacy,main,combined,split;
+  for(auto* d:{&legacy,&main,&combined,&split}){
+   d->prepare(985248,44100);d->setModel(model);d->setVoice(3,1.,true);
+   for(unsigned v=0;v<2;++v){unsigned base=7*v;d->write(base,0x68+v*15);d->write(base+1,0x1d+v*2);d->write(base+5,0);d->write(base+6,0xf0);d->write(base+4,0x21);}
+   d->write(24,15);
+  }
+  main.setOutputRouting({0,0,0,0,0});combined.setOutputRouting({1,1,1,1,1});split.setOutputRouting({1,2,1,1,1});
+  std::array<double,6> energy{};
+  for(int n=0;n<1500;++n){SidAudioFrame a{},b{},c{},d{};
+   legacy.clockFrame(23,[&](const SidAudioFrame& x){a=x;});main.clockFrame(23,[&](const SidAudioFrame& x){b=x;});combined.clockFrame(23,[&](const SidAudioFrame& x){c=x;});split.clockFrame(23,[&](const SidAudioFrame& x){d=x;});
+   for(unsigned ch=0;ch<2;++ch){check(a[ch]==b[ch],"all Main bit-exact");check(a[ch]==c[2+ch],"two ops on same pair preserve full mix");check(c[ch]==0&&d[ch]==0,"empty main exact zero");}
+   for(unsigned j=0;j<6;++j)energy[j]+=d[j*2]*d[j*2];
+   for(unsigned j=2;j<12;++j)check(b[j]==0,"no duplicate auxiliary signal");
+   for(unsigned j=4;j<12;++j)check(c[j]==0,"no duplicate combined signal");
+  }
+  check(energy[1]>.01&&energy[2]>.01&&energy[0]==0&&energy[3]==0&&energy[4]==0&&energy[5]==0,"split outputs exclusive");
+  check(!split.setOutputRouting({1,2,1,1,1}),"unchanged routes preserve state");
+  check(split.setOutputRouting({5,5,5,5,5}),"live route change");
+  split.clockFrame(100,[&](const SidAudioFrame& x){for(unsigned j=0;j<10;++j)check(x[j]==0,"old output instantly silent");});
+  SidRegisterSynth filtered;filtered.prepare(985248,44100);filtered.setModel(model);filtered.setOutputRouting({1,1,1,4,5});
+  filtered.write(0,0x68);filtered.write(1,0x1d);filtered.write(5,0);filtered.write(6,0xf0);filtered.write(4,0x21);filtered.write(22,60);filtered.write(23,1);
+  std::array<double,6> e{};for(int n=0;n<6000;++n){filtered.write(24,n%2?0x1f:0x10);filtered.clockFrame(80,[&](const SidAudioFrame& x){if(n>3000)for(unsigned j=0;j<6;++j)e[j]+=x[2*j]*x[2*j];});}
+  check(e[0]==0&&e[2]==0&&e[3]==0&&e[4]>.001&&e[5]>.001&&e[1]<e[4]*.001,"filter and digi exclusive destination");
+ }
  std::cout<<"Native register DSP: PAL clock, waveform pitch, ADSR delay, gate, TEST and non-destructive mute passed\n";
 }

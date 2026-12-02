@@ -372,5 +372,103 @@
     "max": 1.0,
     "step": 0.01,
     "description": "Signed alternate per routed Note On and every cyclic AHDSR reattack. Positive starts right, negative starts left; zero Off. Rounded ~3 ms transitions. Adds to standard Pan and pan modulation."
+  },
+  {
+    "index": 262,
+    "name": "Filter Low Pass Volume",
+    "default": 100,
+    "min": 0,
+    "max": 400,
+    "step": 1,
+    "enum": [],
+    "description": "Independent filter mode gain in percent, before common output coloration"
+  },
+  {
+    "index": 263,
+    "name": "Filter Band Pass Volume",
+    "default": 150,
+    "min": 0,
+    "max": 400,
+    "step": 1,
+    "enum": [],
+    "description": "Independent filter mode gain in percent, before common output coloration"
+  },
+  {
+    "index": 264,
+    "name": "Filter High Pass Volume",
+    "default": 125,
+    "min": 0,
+    "max": 400,
+    "step": 1,
+    "enum": [],
+    "description": "Independent filter mode gain in percent, before common output coloration"
+  },
+  {
+    "index": 265,
+    "name": "Op1 Output",
+    "default": 0,
+    "min": 0,
+    "max": 5,
+    "step": 1,
+    "enum": [
+      "1/2",
+      "3/4",
+      "5/6",
+      "7/8",
+      "9/10",
+      "11/12"
+    ],
+    "description": "Exclusive stereo destination in synth Stereo / Routing mode"
+  },
+  {
+    "index": 266,
+    "name": "Op2 Output",
+    "default": 0,
+    "min": 0,
+    "max": 5,
+    "step": 1,
+    "enum": [
+      "1/2",
+      "3/4",
+      "5/6",
+      "7/8",
+      "9/10",
+      "11/12"
+    ],
+    "description": "Exclusive stereo destination in synth Stereo / Routing mode"
+  },
+  {
+    "index": 267,
+    "name": "Op3 Output",
+    "default": 0,
+    "min": 0,
+    "max": 5,
+    "step": 1,
+    "enum": [
+      "1/2",
+      "3/4",
+      "5/6",
+      "7/8",
+      "9/10",
+      "11/12"
+    ],
+    "description": "Exclusive stereo destination in synth Stereo / Routing mode"
+  },
+  {
+    "index": 268,
+    "name": "Filter Output Routing",
+    "default": 0,
+    "min": 0,
+    "max": 5,
+    "step": 1,
+    "enum": [
+      "1/2",
+      "3/4",
+      "5/6",
+      "7/8",
+      "9/10",
+      "11/12"
+    ],
+    "description": "Exclusive stereo destination in synth Stereo / Routing mode"
   }
 ]

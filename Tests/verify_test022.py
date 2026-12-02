@@ -15,7 +15,7 @@ for fragment in ('x / (1.0 + std::abs(x))', '1.0 - std::exp(-2.0*pi*std::min(160
                  'std::exp(-2.0*pi*1.6/sr)', 'previousLowpass = lowpass;', 'previousHighpass = output;'):
     assert fragment in head, fragment
 assert 'outputStages[(size_t)ch].process(mix,model6581)*masterGain' in cpp
-assert 'std::array<SidOutputStage,10> outputStages{};' in (root/'Source/PluginProcessor.h').read_text()
+assert 'std::array<SidOutputStage,12> outputStages{};' in (root/'Source/PluginProcessor.h').read_text()
 assert 'const double normTotal=0.0001+(integer(param(3))==1?3.0:1.0)' in cpp
 assert 'float l=x*(1.f-std::max(0.f,pan));' in cpp
 assert 'float r=x*(1.f+std::min(0.f,pan));' in cpp
@@ -30,4 +30,4 @@ assert 'biscotParameterSearchCharacter(k)' in ed
 assert 'typeSearch(' not in ed
 assert 'std::wstring' in ed
 assert 'test0.2.2' in readme.lower()
-print('OK: stage equations, signal chain, 10 independent output states, page keys and LB-303 search')
+print('OK: stage equations, signal chain, 12 independent output states, page keys and LB-303 search')

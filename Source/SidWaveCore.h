@@ -90,7 +90,7 @@ public:
   return 0;
  }
  double render(int wave,double ph,double inc,double pw,double noise,bool r4,
-               bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0)const{
+               bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0,bool sidSawPulse=false)const{
   wave=std::clamp(wave,0,7);ph=wrap(ph);
   const bool tablePath=!ring&&!sync;
   const int lev=mip(std::max(1e-7,inc*(wave==7?4:wave>=4?2:1)));
@@ -118,12 +118,13 @@ public:
     p=clamp((ph<d?1.:-1.)+blep(ph,inc)-blep(wrap(ph-d),inc),-1.,1.);
    }
   }
+  if(sidSawPulse&&wave==6)p=-p;
   if(wave==0)return t;
   if(wave==1)return s;
   if(wave==2)return p;
   if(wave==3)return noise;
   double v=0,product=0,analog=0,pull=0,gate=(p+1)*0.5;
-  if(tablePath){
+  if(tablePath||(sidSawPulse&&wave==6)){
    if(wave==4)v=r4?(0.45*t+0.55*s+0.34*t*s):(0.40*t+0.60*s+0.28*t*s);
    if(wave==5){
     product=and2(t,p);
@@ -135,7 +136,7 @@ public:
     product=and2(s,p);
     if(r4){pull=gate*s+(1-gate)*(-0.70+0.12*s);analog=0.50*product+0.60*pull+0.16*s*p;v=(product*0.48+analog*0.52)*0.90;}
     else{pull=gate*s+(1-gate)*-0.88;analog=0.80*product+0.22*pull;v=(product*0.76+analog*0.24)*0.98;}
-    v-=combo6dc(pw,r4);
+    v-=sidSawPulse ? (combo6dc(0.,r4)+combo6dc(1.,r4)-combo6dc(pw,r4)) : combo6dc(pw,r4);
    }
    if(wave==7){
     product=and3(t,s,p);
@@ -163,6 +164,10 @@ public:
   v*=1.412537545;
   if(wave==4)v*=1.258925412;
   if(wave==6||wave==7)v*=1.584893192;
+  // Register mode uses the hardware pulse comparator polarity, with a
+  // conservative level trim after the combo DAC. PWM remains audible and
+  // variable; no per-note AGC or normalization of the duty cycle.
+  if(sidSawPulse&&wave==6)return v*.65;
   return tablePath?v:clamp(v,-1,1);
  }
 };

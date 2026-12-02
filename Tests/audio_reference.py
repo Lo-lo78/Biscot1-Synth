@@ -207,3 +207,17 @@ def restore_live_automation_dsp(dsp: str) -> str:
         assert dsp.count(new)==1, 'Unreviewed live DSP alteration: '+new[:75]
         dsp=dsp.replace(new, legacy, 1)
     return dsp
+
+
+def restore_test10_synth_routing(dsp: str) -> str:
+    """Normalize only the independently tested TEST11 routing block for historical hashes."""
+    import hashlib
+    start=' const SynthRoutes routes'
+    end=' for(int ch=0;ch<2;++ch){\n  const float filtered=processFilter'
+    assert dsp.count(start)==1 and dsp.count(end)==1
+    block=dsp[dsp.index(start):dsp.index(end,dsp.index(start))]
+    assert hashlib.sha256(block.encode()).hexdigest()=='77ca54bbe404eb5a2ab079f166e8a49dc5b528a2ecf19ee86ba508f4b488b812'
+    dsp=dsp.replace(block,'',1)
+    signature='void BiscotProcessor::renderOne(float& left,float& right,std::array<float,10>& stems){'
+    assert dsp.count(signature)==1
+    return dsp.replace(signature,signature.replace('float,10','float,8'),1)

@@ -123,7 +123,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nCtrl+Shift+A preserves existing automation points; NVDA announces , Auto when active."
   +"\nFrom 0.99.5: LFO Phase Drift and Lace on all three LFOs."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nExperimental Native SID Player TEST07: Alt+P. Grid / Value / Edit. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files, Ctrl+G Subsong, SID List after Subsong (arrows, Delete removes links). Space Play/Stop, Ctrl+Space Pause, Alt+Space Stop, Escape returns to synth and stops SID. Ctrl+Alt+A or Ctrl+Shift+A automation. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio."
+  +"\nExperimental Native SID Player TEST11: Alt+P. Grid / Value / Edit. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files, Ctrl+G Subsong, SID List after Subsong (arrows, Delete removes links). Space Play/Stop, Ctrl+Space Pause, Alt+Space Stop, Escape returns to synth and stops SID. Ctrl+Alt+A or Ctrl+Shift+A automation. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio. Current-row accessibility, decimal Cutoff Offset (0.01%), per-playlist-entry mixer memories, Saw+Pulse calibration. Independent filter Low/Band/High Pass Volume in the synth and player (0-400%, defaults 100/150/125). TEST09: restore the exact control after file dialogs; stronger positive SID Resonance Offset. TEST10: exclusive Op1/Op2/Op3/Filter/Digi/Delay Output choices (1/2 to 11/12), all default 1/2; shared destinations sum; per-song recall and automation. Delay receives Main only; its wet return is separately assignable. Filtered operators follow Filter Output. Enable the required host buses. TEST11: main synth Op1/Op2/Op3 Output and Filter Output Routing, six selectable stereo pairs; default Stereo / Routing is exclusive, Legacy Multichannel retains the older duplicated stems. Digi and wet delay are SID Player sources only."
 #endif
   +"\nLicense: "+biscotLicense
   +"\nProject: "+biscotProjectUrl
@@ -262,6 +262,7 @@ void BiscotEditor::createGroups(){
   else if((i>=104&&i<=107)||(i>=203&&i<=210))g=10;
   else if((i>=58&&i<=63)||(i>=211&&i<=225))g=11;
   else if((i>=108&&i<=121)||i==255)g=4;
+  else if((i>=262&&i<=264)||i==268)g=4;
   else if(juce::String(d.name).startsWith("Op1 "))g=1;
   else if(juce::String(d.name).startsWith("Op2 "))g=2;
   else if(juce::String(d.name).startsWith("Op3 "))g=3;
@@ -295,6 +296,7 @@ void BiscotEditor::createGroups(){
   }
  }
  auto& filterPage=groups[4];
+ for(int i=0;i<3;++i){auto at=std::find(filterPage.begin(),filterPage.end(),262+i);if(at!=filterPage.end())filterPage.erase(at);auto mode=std::find(filterPage.begin(),filterPage.end(),110+i);if(mode!=filterPage.end())filterPage.insert(mode+1,262+i);}
  const auto filterHold=std::find(filterPage.begin(),filterPage.end(),255);
  if(filterHold!=filterPage.end())filterPage.erase(filterHold);
  const auto filterAttack=std::find(filterPage.begin(),filterPage.end(),118);
@@ -604,7 +606,7 @@ void BiscotEditor::focus(Control c,bool deferred){
 }
 void BiscotEditor::initialFocus(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(sidPanel&&sidPanel->isVisible()){if(!sidPanel->hasKeyboardFocus(true))sidPanel->activate();return;}
+ if(sidPanel&&sidPanel->isVisible()){if(!sidPanel->hasKeyboardFocus(true))sidPanel->restoreAfterHostFocus();return;}
 #endif
  if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  if(initialFocusPending)return;

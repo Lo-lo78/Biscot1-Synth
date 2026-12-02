@@ -7,14 +7,14 @@ head=(r/'Source/PluginProcessor.h').read_text()
 proc=(r/'Source/PluginProcessor.cpp').read_text()
 editor=(r/'Source/PluginEditor.cpp').read_text()
 core=(r/'Source/SidAmpEnvelope.h').read_text()
-assert len(re.findall(r'^  \{\d+, "',cat,re.M))==260
-assert 'std::array<ParameterDef,260>' in cat
+assert len(re.findall(r'^  \{\d+, "',cat,re.M))==267
+assert 'std::array<ParameterDef,267>' in cat
 assert 'std::array<TrackerParam,126>' in tracker
-assert 'std::array<std::atomic<float>*,262>' in head
+assert 'std::array<std::atomic<float>*,269>' in head
 old=(r/'Reference/ParameterCatalog.json')
 assert [x['index'] for x in json.loads(old.read_text())]==list(range(2,226))
 native=json.loads((r/'Reference/NativeParameters.json').read_text())
-assert [x['index'] for x in native[-13:-6]]==list(range(249,256))
+assert [x['index'] for x in native[23:30]]==list(range(249,256))
 for i in range(3):
  for index,name in ((249+i,f'Op{i+1} Hold'),(252+i,f'Op{i+1} Mod Env Hold')):
   assert f'{{{index}, "{name}", 0.0f, 5.0f, 0.001f, 0.0f, ""}}' in cat

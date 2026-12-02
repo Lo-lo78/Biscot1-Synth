@@ -3,8 +3,8 @@
 #include <cstdint>
 namespace biscot {
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,260> catalog {{
-  {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo|Multichannel"},
+inline constexpr std::array<ParameterDef,267> catalog {{
+  {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
   {5, "Model", 0.0f, 1.0f, 1.0f, 0.0f, "8580 Clearer|6581 Dirtier"},
@@ -266,5 +266,12 @@ inline constexpr std::array<ParameterDef,260> catalog {{
   {259, "Op1 Ping Pong Pan", -1.0f, 1.0f, 0.01f, 0.0f, ""},
   {260, "Op2 Ping Pong Pan", -1.0f, 1.0f, 0.01f, 0.0f, ""},
   {261, "Op3 Ping Pong Pan", -1.0f, 1.0f, 0.01f, 0.0f, ""},
+  {262, "Filter Low Pass Volume", 0.0f, 400.0f, 1.0f, 100.0f, ""},
+  {263, "Filter Band Pass Volume", 0.0f, 400.0f, 1.0f, 150.0f, ""},
+  {264, "Filter High Pass Volume", 0.0f, 400.0f, 1.0f, 125.0f, ""},
+  {265, "Op1 Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
+  {266, "Op2 Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
+  {267, "Op3 Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
+  {268, "Filter Output Routing", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
 }};
 }

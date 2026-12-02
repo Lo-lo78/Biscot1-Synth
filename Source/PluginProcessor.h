@@ -159,6 +159,11 @@ private:
  void updateSidDuration();
  std::string sidCurrentHash;
  void persistSidPlaylist();
+ bool captureSidMix();
+ void restoreSidMix(juce::ValueTree);
+ bool sidMixDirty=false;
+ std::atomic<bool> sidMixSwitching{false};
+ juce::uint32 sidMixChangedAt=0;
  juce::ValueTree sidPlaylistTree() const;
  juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
@@ -254,8 +259,8 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
- std::array<std::atomic<float>,262> trackerOverrideValues{};
- std::array<std::atomic<bool>,262> trackerOverrideMask{};
+ std::array<std::atomic<float>,269> trackerOverrideValues{};
+ std::array<std::atomic<bool>,269> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -275,8 +280,10 @@ private:
  SidIdleSleep idleSleep{};
  std::array<bool,3> lfoUsedCached{};
  // Mix L/R and the four optional stereo stems use independent JSFX output circuits.
- std::array<SidOutputStage,10> outputStages{};
- std::array<std::atomic<float>*,262> parameters{};
+ std::array<SidOutputStage,12> outputStages{};
+ std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
+ bool lastSynthLegacy=false;
+ std::array<std::atomic<float>*,269> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;
@@ -300,7 +307,7 @@ private:
  void triggerFilterAndLfos(int,bool,int);
  void onMidi(const juce::MidiMessage&);
  void releasePedalLatches();
- void renderOne(float&,float&,std::array<float,8>&);
+ void renderOne(float&,float&,std::array<float,10>&);
  void advanceIdleLfos(int samples) noexcept;
  void enterColdIdle() noexcept;
  float processFilter(float,float,int,float);
