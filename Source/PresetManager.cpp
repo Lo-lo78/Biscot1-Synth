@@ -75,14 +75,14 @@ std::vector<juce::File> PresetManager::allPresets() const
 PresetManager::Snapshot PresetManager::capture() const
 {
     Snapshot snapshot;
-    processor.getStateInformation (snapshot.data);
+    processor.getSynthPresetInformation (snapshot.data);
     return snapshot;
 }
 
 void PresetManager::restore (const Snapshot& snapshot) const
 {
     if (snapshot.valid())
-        processor.setStateInformation (snapshot.data.getData(),
+        processor.setSynthPresetInformation (snapshot.data.getData(),
                                        static_cast<int> (snapshot.data.getSize()));
 }
 
@@ -115,7 +115,7 @@ juce::Result PresetManager::preview (const juce::File& file)
 {
     juce::MemoryBlock state;
     auto result = readState (file, state);
-    if (result.wasOk()) processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    if (result.wasOk()) processor.setSynthPresetInformation (state.getData(), static_cast<int> (state.getSize()));
     return result;
 }
 
@@ -162,6 +162,9 @@ juce::Result PresetManager::save (const juce::File& folder, const juce::String& 
     if (! inside (destination)) return juce::Result::fail ("Invalid preset path");
     if (destination.existsAsFile() && ! overwrite)
         return juce::Result::fail ("Preset exists");
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    if (processor.digiPendingJobs.load()>0) return juce::Result::fail("Digi extraction is still running; save again when finished");
+#endif
     auto snapshot = capture();
     if (! snapshot.valid()) return juce::Result::fail ("Cannot capture instrument state");
     const auto text = juce::String (header) + "\nVersion: 1\nName: " + clean

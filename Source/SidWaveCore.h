@@ -35,6 +35,7 @@ public:
    if(shifted>=tableSize)shifted-=tableSize;
    square[(size_t)lev*tableStride+i]=saw[(size_t)lev*tableStride+shifted]-saw[(size_t)lev*tableStride+i];
   }
+  prepareCombinedPulse();
  }
  static double clamp(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
  static int mip(double increment){
@@ -89,15 +90,114 @@ public:
   if(t>1-dt){double x=(t-1)/dt;return x*x+x+x+1;}
   return 0;
  }
+ // Shared musical combined-PWM DSP for MIDI and SID playback. The raw
+ // register readback deliberately bypasses musical compensation.
+ static double combinedPulseRaw(int wave,double t,double s,double p,double width,bool r4){
+  // p is the Biscot pulse; the SID comparator has the opposite polarity.
+  p=-p;
+  const double gate=(p+1)*0.5;
+  double product=0,analog=0,pull=0,v=0,carrier=0;
+  if(wave==5){
+   product=and2(t,p);
+   if(r4){pull=gate*t+(1-gate)*(-0.72+0.16*t);analog=0.52*product+0.56*pull;v=(product+analog)*0.50*0.92;}
+   else{pull=gate*t+(1-gate)*-0.88;analog=0.78*product+0.24*pull;v=(product*0.76+analog*0.24)*0.98;}
+   carrier=1.35*t;
+  }else if(wave==6){
+   product=and2(s,p);
+   if(r4){pull=gate*s+(1-gate)*(-0.70+0.12*s);analog=0.50*product+0.60*pull+0.16*s*p;v=(product*0.48+analog*0.52)*0.90;}
+   else{pull=gate*s+(1-gate)*-0.88;analog=0.80*product+0.22*pull;v=(product*0.76+analog*0.24)*0.98;}
+   carrier=1.4*s;
+  }else{
+   product=and3(t,s,p);
+   if(r4){pull=gate*(0.50*t+0.50*s+0.32*t*s)+(1-gate)*(-0.76+0.08*t);analog=0.46*product+0.70*pull;v=(product*0.42+analog*0.58)*0.84;}
+   else{pull=gate*(0.50*t+0.50*s)+(1-gate)*-0.90;analog=0.76*product+0.26*pull;v=(product*0.74+analog*0.26)*0.94;}
+   carrier=1.65*(r4?(0.45*t+0.55*s+0.34*t*s):(0.40*t+0.60*s+0.28*t*s));
+  }
+  v*=1.412537545;
+  if(wave>=6)v*=1.584893192;
+  if(wave==6)v*=.65; // retain the established TEST08 Saw+Pulse trim
+  // When the comparator is mostly closed, an ordinary multiplier/AND
+  // has no useful AC signal left to amplify. Smoothly admit the underlying
+  // tonal waveform instead. The comparator still changes the spectrum.
+  const double k=clamp((width-.55)/.37,0.,1.);
+  const double leak=.24+.68*k*k*(3.-2.*k);
+  return v*(1.-leak)+carrier*leak;
+ }
+ struct CombinedPulseCorrection { double dc=0.,gain=1.; };
+ static constexpr unsigned pulseCalibrationSteps=64;
+ using PulseCalibration=std::array<CombinedPulseCorrection,2*2*3*levels*(pulseCalibrationSteps+1)>;
+ const PulseCalibration* combinedPulseCalibration=nullptr;
+ static constexpr size_t pulseCalibrationIndex(bool r4,int wave,int lev,unsigned step,bool inverted=false){
+  return (((size_t(r4)*2+size_t(inverted))*3+size_t(wave-5))*levels+size_t(lev))*(pulseCalibrationSteps+1)+step;
+ }
+ // Once per process, outside the per-sample callback. Measure the actual
+ // bandlimited tables, including the combined DAC and the tonal floor.
+ // No signal-dependent AGC, lookahead, allocations or envelope changes.
+ void prepareCombinedPulse(){
+  static const PulseCalibration shared=[this]{
+   PulseCalibration table{};
+   constexpr unsigned phases=256;
+   for(bool r4:{false,true})for(bool inverted:{false,true})for(int wave=5;wave<=7;++wave)for(int lev=0;lev<levels;++lev){
+    std::array<double,pulseCalibrationSteps+1> rms{};double peak=0.;
+    for(unsigned j=0;j<=pulseCalibrationSteps;++j){
+     const double width=double(j)/pulseCalibrationSteps;double sum=0.,energy=0.;
+     for(unsigned i=0;i<phases;++i){
+      const double ph=(i+.5)/phases;
+      const double t=wave!=6?triMip(lev,ph)*(inverted?-1.:1.):0.;
+      const double s=wave!=5?sawMip(lev,ph):0.;
+      const double v=combinedPulseRaw(wave,t,s,pulseMip(lev,ph,width),width,r4);
+      sum+=v;energy+=v*v;
+     }
+     auto& c=table[pulseCalibrationIndex(r4,wave,lev,j,inverted)];c.dc=sum/phases;
+     rms[j]=std::sqrt(std::max(0.,energy/phases-c.dc*c.dc));peak=std::max(peak,rms[j]);
+    }
+    const double target=std::max(.60,peak);
+    for(unsigned j=0;j<=pulseCalibrationSteps;++j){
+     auto& c=table[pulseCalibrationIndex(r4,wave,lev,j,inverted)];
+     c.gain=clamp(target/std::max(.01,rms[j]),1.,4.);
+    }
+   }
+   return table;
+  }();
+  combinedPulseCalibration=&shared;
+ }
+ double renderCombinedPulse(int wave,int lev,double t,double s,double p,double width,bool r4,double ringFactor=1.)const{
+  const double raw=combinedPulseRaw(wave,t,s,p,width,r4);
+  if(!combinedPulseCalibration)return raw; // prepare() builds the shared calibration
+  const double pos=clamp(width,0.,1.)*pulseCalibrationSteps;
+  const auto lo=std::min(unsigned(pos),pulseCalibrationSteps-1);const double f=pos-lo;
+  const auto correction=[&](bool inverted){
+   const auto& a=(*combinedPulseCalibration)[pulseCalibrationIndex(r4,wave,lev,lo,inverted)];
+   const auto& b=(*combinedPulseCalibration)[pulseCalibrationIndex(r4,wave,lev,lo+1,inverted)];
+   return CombinedPulseCorrection{a.dc+(b.dc-a.dc)*f,a.gain+(b.gain-a.gain)*f};
+  };
+  const auto positive=correction(false);
+  if(ringFactor>=1.||wave==6)return (raw-positive.dc)*positive.gain;
+  const auto negative=correction(true);const double mix=clamp((1.-ringFactor)*.5,0.,1.);
+  return (raw-(positive.dc+(negative.dc-positive.dc)*mix))*(positive.gain+(negative.gain-positive.gain)*mix);
+ }
+ // Noise combinations share one musical mixing law, before the envelope.
+ // Pulse-only input is in SID comparator polarity (the caller handles raw TEST).
+ static double combineNoise(int wave,double tonal,double noise,double width) noexcept {
+  if(wave==3)return noise;
+  if(wave==2){const double gate=clamp((tonal+1.)*.5,0.,1.);
+   const double motion=gate-(1.-clamp(width,0.,1.));
+   return noise*(.85+.20*motion)+.30*motion;
+  }
+  if(wave>=5){const double gate=clamp((tonal+1.)*.5,0.,1.);
+   return .85*tonal+noise*(.60+.25*gate);
+  }
+  return and2(clamp(tonal,-1.,1.),noise);
+ }
  double render(int wave,double ph,double inc,double pw,double noise,bool r4,
-               bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0,bool sidSawPulse=false)const{
+               bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0,bool musicalPulse=true)const{
   wave=std::clamp(wave,0,7);ph=wrap(ph);
   const bool tablePath=!ring&&!sync;
   const int lev=mip(std::max(1e-7,inc*(wave==7?4:wave>=4?2:1)));
   const bool nt=wave==0||wave==4||wave==5||wave==7;
   const bool ns=wave==1||wave==4||wave==6||wave==7;
   const bool np=wave==2||wave==5||wave==6||wave==7;
-  double t=0,s=0,p=0;
+  double t=0,s=0,p=0,ringFactor=1.;
   if(nt){
    if(tablePath)t=triMip(lev,ph);
    else{
@@ -106,7 +206,7 @@ public:
      double sign=ringPhase<0.5?1:-1;
      double rdt=std::max(1e-7,ringIncrement);
      sign+=blep(ringPhase,rdt)-blep(wrap(ringPhase-0.5),rdt);
-     t*=clamp(sign,-1,1);
+     ringFactor=clamp(sign,-1,1);t*=ringFactor;
     }
    }
   }
@@ -118,13 +218,13 @@ public:
     p=clamp((ph<d?1.:-1.)+blep(ph,inc)-blep(wrap(ph-d),inc),-1.,1.);
    }
   }
-  if(sidSawPulse&&wave==6)p=-p;
+  if(musicalPulse&&wave>=5)return renderCombinedPulse(wave,lev,t,s,p,pw,r4,ringFactor);
   if(wave==0)return t;
   if(wave==1)return s;
   if(wave==2)return p;
   if(wave==3)return noise;
   double v=0,product=0,analog=0,pull=0,gate=(p+1)*0.5;
-  if(tablePath||(sidSawPulse&&wave==6)){
+  if(tablePath){
    if(wave==4)v=r4?(0.45*t+0.55*s+0.34*t*s):(0.40*t+0.60*s+0.28*t*s);
    if(wave==5){
     product=and2(t,p);
@@ -136,7 +236,7 @@ public:
     product=and2(s,p);
     if(r4){pull=gate*s+(1-gate)*(-0.70+0.12*s);analog=0.50*product+0.60*pull+0.16*s*p;v=(product*0.48+analog*0.52)*0.90;}
     else{pull=gate*s+(1-gate)*-0.88;analog=0.80*product+0.22*pull;v=(product*0.76+analog*0.24)*0.98;}
-    v-=sidSawPulse ? (combo6dc(0.,r4)+combo6dc(1.,r4)-combo6dc(pw,r4)) : combo6dc(pw,r4);
+    v-=combo6dc(pw,r4);
    }
    if(wave==7){
     product=and3(t,s,p);
@@ -164,10 +264,6 @@ public:
   v*=1.412537545;
   if(wave==4)v*=1.258925412;
   if(wave==6||wave==7)v*=1.584893192;
-  // Register mode uses the hardware pulse comparator polarity, with a
-  // conservative level trim after the combo DAC. PWM remains audible and
-  // variable; no per-note AGC or normalization of the duty cycle.
-  if(sidSawPulse&&wave==6)return v*.65;
   return tablePath?v:clamp(v,-1,1);
  }
 };

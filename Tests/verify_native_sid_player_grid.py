@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,63', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,65', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -55,18 +55,18 @@ print('OK: TEST10 exclusive routing, wet return and stable parameter order')
 cat=(Path(__file__).resolve().parents[1]/'Source/ParameterCatalog.h').read_text()
 for i,name in enumerate(('Op1 Output','Op2 Output','Op3 Output','Filter Output Routing'),265):
     assert f'{{{i}, "{name}",' in cat
-assert p.index('for(size_t i=sidOutputFirst;') < p.index('if(d.index>=265)addCatalogParameter(d)')
-assert '||i==268)g=4' in e
+assert p.index('for(size_t i=sidOutputFirst;') < p.index('if(d.index>=265&&d.index<=268)addCatalogParameter(d)')
+assert '||i==268||i==269)g=4' in e
 assert 'const auto routed=synthBusMix(routes,sources);' in p
 assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['lastFocus=&openButton','openButton.grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','toPlayer?"Player. ":"Grid. "','proc.selectSidEntry(row,true)','proc.seekNativeSid(matches("sidCtlBack")?-5000:5000)','shortcutSettings->assigned(chord,true)','shortcutSettings->original(chord,true)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','toPlayer?"Player. ":"Grid. "','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,true)','shortcutSettings->original(chord,true)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
-for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(juce::File(path),song,true)','sidSession->render(block[0].data(),block[1].data(),count,1.f,buses,&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','subsongs']:
+for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(juce::File(path),song,true)','sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','subsongs']:
     assert token in p,token
 print('OK: TEST12 player focus, scoped commands, play-state preservation, SID seeking and list metadata')
 
@@ -74,7 +74,7 @@ print('OK: TEST12 player focus, scoped commands, play-state preservation, SID se
 assert 'sidLegacyCount=56' in params
 for token in ['sidSongStep','sidSubsongStep','sidSeekStep','sidSpeed','sidTempoSync','sidSourceBpm','sidIsMixParameter','sidPlaybackRate']:
     assert token in params,token
-assert p.index('if(d.index>=265)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
+assert p.index('if(d.index>=265&&d.index<=268)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
 for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsMixParameter(i))continue;']:
     assert token in p,token
 for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Stereo and Multitrack WAV','std::make_unique<SidWavExportJob>']:
@@ -92,8 +92,32 @@ for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->ren
     assert token in export,token
 print('OK: TEST14 named stereo and six-bus exports')
 
-# TEST15: separate timeline tempo, accessible metadata, and audible worker seek.
+# TEST15: separate timeline tempo, accessible metadata and worker seek.
 for token in ['sidTempoIndex=62','"sidSpeed","SID Varispeed"','"sidTempo","SID Tempo"','sidPlaybackRates']: assert token in params,token
 for token in ['setReadOnly(true)','matches("sidCtlInfo")','SystemClipboard::copyTextToClipboard(info.getText())','matches("sidCtlExport")','kind==Dialog::playlistOpen','proc.setSidValue(sidTempoIndex,next)']: assert token in s,token
-for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->setScanRate(scan)','sidPreviewCount','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
-print('OK: TEST15 tempo and varispeed, metadata, worker seek and audible preview')
+for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->setScanRate(scan)','if(sidSeekTarget>=0){midi.clear();return;}','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
+print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning')
+
+# TEST17: adjustable silent seek, stable transport automation, and focus memory.
+for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidScanRate']: assert token in params,token
+for token in ['matches("sidCtlScanUp")','matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','rememberFocus(source);if(source==&edit)','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['sidScanRate(left,rate,sidValue(sidSeekSpeedIndex))','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){midi.clear();return;}']: assert token in p,token
+assert 'sidPreview' not in p
+assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
+shortcuts=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
+for token in ['sidCtlScanDown','sidCtlScanUp','sidCtlSeekStepDown','sidCtlSeekStepUp','sidCtlReset','sidSeekKeys']: assert token in shortcuts,token
+print('OK: TEST17 seek settings, silence, focus memory, reset, preserved automation mapping')
+
+# TEST18: same calibrated oscillator in synth and player, new main controls at tail.
+wave=(r/'Source/SidWaveCore.h').read_text()
+register=(r/'Source/SidRegisterSynth.h').read_text()
+assert 'bool musicalPulse=true' in wave and 'prepareCombinedPulse();' in wave
+assert 'double sample=waveCore.render(shape,v.phase,' in p
+assert 'SidWaveCore::combineNoise(shape,' in p and 'SidWaveCore::combineNoise(map[tonal]' in register
+assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
+assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
+for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
+    assert f'{{{i}, "{name}",' in cat
+assert 'param(269)/100.' in p and 'resonanceOffset);' in register
+assert 'resonance+15.*resonanceOffset' in (r/'Source/SidFilterCore.h').read_text()
+print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only main controls')

@@ -77,5 +77,28 @@ int main(){
   std::array<double,6> e{};for(int n=0;n<6000;++n){filtered.write(24,n%2?0x1f:0x10);filtered.clockFrame(80,[&](const SidAudioFrame& x){if(n>3000)for(unsigned j=0;j<6;++j)e[j]+=x[2*j]*x[2*j];});}
   check(e[0]==0&&e[2]==0&&e[3]==0&&e[4]>.001&&e[5]>.001&&e[1]<e[4]*.001,"filter and digi exclusive destination");
  }
+ // TEST16: all seven mixed masks containing Pulse, with actual 12-bit
+ // register writes, an active envelope and the real native audio output.
+ auto pwmStorage=std::make_unique<SidRegisterSynth>();auto& pwm=*pwmStorage;
+ for(double rate:{44100.,48000.,96000.}){
+  pwm.prepare(985248.,rate);
+  for(bool model:{false,true})for(unsigned mask:{5u,6u,7u,12u,13u,14u,15u}){
+   double minRms=10.,maxRms=0.;
+   for(unsigned width:{0u,4u,41u,410u,1024u,2048u,3072u,3686u,4055u,4092u,4095u}){
+    pwm.reset();pwm.setModel(model);pwm.setVoice(3,1.,true);
+    pwm.write(0,0x68);pwm.write(1,0x1d);pwm.write(2,width&255);pwm.write(3,width>>8);
+    pwm.write(5,0);pwm.write(6,0xf0);pwm.write(24,15);pwm.write(4,(mask<<4)|1);
+    unsigned n=0,count=0;double sum=0.,energy=0.;
+    pwm.clockFrame(985248/10,[&](const SidAudioFrame& x){
+     check(std::isfinite(x[0]),"finite mixed PWM output");
+     if(++n>rate*.03){sum+=x[0];energy+=x[0]*x[0];++count;}
+    });
+    const double dc=sum/count,rms=std::sqrt(std::max(0.,energy/count-dc*dc));
+    minRms=std::min(minRms,rms);maxRms=std::max(maxRms,rms);
+   }
+   check(minRms>.10&&minRms>=maxRms*.75,"mixed PWM stays audible at the 12-bit register extremes");
+  }
+  std::cout<<rate<<" Hz: all seven mixed Pulse masks on both SID models passed\n";
+ }
  std::cout<<"Native register DSP: PAL clock, waveform pitch, ADSR delay, gate, TEST and non-destructive mute passed\n";
 }

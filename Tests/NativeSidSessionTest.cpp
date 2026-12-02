@@ -1,3 +1,4 @@
+#include "../Source/SidPlayerParameters.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidPlaylistTiming.h"
@@ -30,6 +31,21 @@ int main(int argc,char** argv) try {
   if(!session.render(nullptr,nullptr,4096,1.f)||!session.restart()||!session.render(nullptr,nullptr,4096,1.f)||!session.render(restart.data(),nullptr,256,1.f))return 31;
   for(size_t i=0;i<block.size();++i)if(std::abs(block[i]-restart[i])>1e-5f)return 32;
 
+  // TEST17: parameter bounds and compatibility of the transport grid order.
+  static_assert(biscot::sidPlayerParameters[biscot::sidSeekSpeedIndex].initial==32);
+  static_assert(biscot::sidPlayerParameters[biscot::sidSeekSecondsIndex].initial==5);
+  static_assert(biscot::sidTransportGridValue(0.)==0.&&biscot::sidTransportGridValue(.5)==1.&&biscot::sidTransportGridValue(1.)==.5);
+  static_assert(biscot::sidSeekStepMs(5)==5000&&biscot::sidSeekStepMs(60)==60000&&biscot::sidSeekStepMs(0)==1000);
+  if(biscot::sidScanRate(rate*2,rate,32.)!=32.||biscot::sidScanRate(rate*.5,rate,8.)!=8.||biscot::sidScanRate(rate*.1,rate,64.)!=1.)return 39;
+  if(!session.restart())return 40;
+  for(double scan:{8.,32.,64.}){
+   session.setScanRate(scan);double progressed=0.;
+   if(!session.render(nullptr,nullptr,64,1.f,{},&progressed)||progressed<64.)return 41;
+   if(session.discardPendingAudio()<0.)return 42;
+  }
+  session.setPlaybackRate(1.);double resumed=0.;
+  if(!session.render(block.data(),right.data(),256,1.f,{},&resumed)||resumed!=256.)return 43;
+  std::cout<<rate<<" Hz: silent adjustable seek and normal-rate resume OK\n";
   // TEST15: accelerated audio preview at 64x, accurate consumed timeline
   // accounting even when pending samples were generated at an earlier rate.
   if(!session.restart())return 33;

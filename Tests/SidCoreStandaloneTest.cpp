@@ -62,11 +62,68 @@ int main(){
   }
   double oldEnergy=0,newEnergy=0,dc=0;
   for(int i=0;i<4096;++i){const double ph=i/4096.;
-   const double a=waves.render(6,ph,440./44100.,.25,0.,model);
+   const double a=waves.render(6,ph,440./44100.,.25,0.,model,false,false,0.,0.,false);
    const double b=waves.render(6,ph,440./44100.,.25,0.,model,false,false,0.,0.,true);
    require(std::isfinite(b),"finite native Saw+Pulse");oldEnergy+=a*a;newEnergy+=b*b;dc+=b;
   }
   require(newEnergy>oldEnergy*4&&newEnergy/4096.<1.5&&std::abs(dc/4096.)<.02,"Saw+Pulse PWM gain/polarity/DC calibration");
  }
- std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, calibrated native Saw+Pulse, table/mip integrity");
+ // Sweep all tonal Pulse combinations through every mip, including the two
+ // comparator extremes and between calibration nodes. Measure AC, not DC.
+ for(bool model:{false,true})for(int wave:{5,6,7}){
+  double worst=1.;
+  for(double inc:{.0001,.001,.002,.004,.008,.016,.032,.064,.128,.24}){
+   double lo=10.,hi=0.;
+   for(int width=0;width<=128;++width){
+    const double pw=width/128.;double sum=0.,energy=0.;
+    constexpr int n=1024;
+    for(int i=0;i<n;++i){const double v=waves.render(wave,i/double(n),inc,pw,0.,model,false,false,0.,0.,true);
+     require(std::isfinite(v),"finite combined PWM");sum+=v;energy+=v*v;}
+    const double dc=sum/n,rms=std::sqrt(std::max(0.,energy/n-dc*dc));
+    require(std::abs(dc)<.02,"combined PWM DC compensation");
+    lo=std::min(lo,rms);hi=std::max(hi,rms);
+   }
+   require(lo>.5&&lo>=hi*.80,"combined PWM does not disappear at extremes");
+   worst=std::min(worst,lo/hi);
+  }
+  double difference=0.;
+  for(int i=0;i<1024;++i){const double ph=i/1024.;
+   const double a=waves.render(wave,ph,.01,.25,0.,model,false,false,0.,0.,true);
+   const double b=waves.render(wave,ph,.01,.75,0.,model,false,false,0.,0.,true);
+   difference+=(a-b)*(a-b);
+  }
+  require(difference/1024.>.04,"PWM continues to change the waveform");
+  std::printf("Combined PWM model %d wave %d minimum/maximum AC RMS %.3f\n",int(model),wave,worst);
+ }
+ // Exercise the BLEP / ring / hard-sync paths with moving source phase,
+ // not just fixed-duty free-running wavetables. Use a truncated sync period.
+ for(bool model:{false,true})for(int shape:{5,6,7})for(int mode=0;mode<3;++mode){
+  double minimum=10.,maximum=0.;
+  for(int step=0;step<=32;++step){
+   double sum=0.,energy=0.;const double width=step/32.;
+   constexpr int n=4096;
+   for(int i=0;i<n;++i){
+    const double src=SidWaveCore::wrap(i*.004381);
+    const double phase=mode?SidWaveCore::wrap(src*1.72):SidWaveCore::wrap(i*.009173);
+    const double v=waves.render(shape,phase,.009173,width,0.,model,mode!=1,mode!=0,src,.004381);
+    const double player=waves.render(shape,phase,.009173,width,0.,model,mode!=1,mode!=0,src,.004381,true);
+    require(v==player,"shared MIDI/SID musical oscillator path");sum+=v;energy+=v*v;
+   }
+   const double rms=std::sqrt(std::max(0.,energy/n-std::pow(sum/n,2)));
+   minimum=std::min(minimum,rms);maximum=std::max(maximum,rms);
+  }
+  require(minimum>.5&&minimum>maximum*.80,"ring/sync mixed Pulse remains audible across duty");
+ }
+ // Resonance offset and boost use one filter law, preserving legacy at zero.
+ for(bool model:{false,true})for(double sr:{44100.,48000.,96000.}){
+  SidFilterCore base,boost,player;double dry=0.,wet=0.;
+  for(int i=0;i<8192;++i){const double x=.05*std::sin(i*0.16);
+   const double a=base.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,0.);
+   const double b=boost.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,1.);
+   const double c=player.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,1.);
+   require(b==c&&std::isfinite(b),"shared resonance extension");dry+=a*a;wet+=b*b;
+  }
+  require(wet>dry,"extended resonance acts beyond the hardware register maximum");
+ }
+ std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, combined native PWM AC level, table/mip integrity");
 }

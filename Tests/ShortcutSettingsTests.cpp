@@ -10,13 +10,26 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 52);
+    check (definitions.size() == 59);
+    check (settings.get ("sidCtlExtractDigi") == Chord {'M', alt});
     check (settings.get ("sidPlayer") == Chord {'P', alt});
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
     check (settings.get ("sidCtlExport") == Chord {'W', alt});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
+    check (settings.get ("sidCtlScanUp") == Chord {K::pageUpKey, ctrl|shift});
+    check (settings.get ("sidCtlScanDown") == Chord {K::pageDownKey, ctrl|shift});
+    check (settings.get ("sidCtlSeekStepUp") == Chord {K::pageUpKey, alt});
+    check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, alt});
+    check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
+    check (settings.get ("sidCtlVarispeedUp") == disabledChord);
+    // Test a legacy shortcut file with the old default varispeed chords.
+    const auto legacyFile=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-seek-migration", ".xml");
+    juce::XmlElement legacy("SHORTCUTS");legacy.setAttribute("sidTransportKeys",1);
+    auto* legacyKey=legacy.createNewChildElement("KEY");legacyKey->setAttribute("id","sidCtlVarispeedUp");legacyKey->setAttribute("code",K::pageUpKey);legacyKey->setAttribute("mods",ctrl|shift);
+    check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
+    check(migrated.get("sidCtlVarispeedUp")==disabledChord);check(migrated.get("sidCtlScanUp")==Chord{K::pageUpKey,ctrl|shift});legacyFile.deleteFile();
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
     check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));
     check (settings.assigned ({'O', ctrl},true) == indexOf ("sidCtlOpen"));
@@ -26,10 +39,11 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() == 27);
+    check (definitions.size() == 28);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
+    check (settings.get ("digiLearn") == Chord {'M', alt});
     check (settings.get ("nextSection") == Chord {K::rightKey, alt | shift});
     check (settings.get ("previousSectionAlias") == Chord {K::tabKey, ctrl | shift});
     check (settings.assigned ({'K', alt}) < 0);

@@ -13,8 +13,8 @@ def command_ids(source):
     return re.findall(r'Definition \{"([^"]+)"', source)
 base_ids=command_ids(without_player(prefs))
 ids=command_ids(prefs)
-assert len(base_ids)==len(set(base_ids))==27, base_ids
-assert len(ids)==len(set(ids))==52 and ids[:28]==base_ids+['sidPlayer'] and all(i.startswith('sidCtl') for i in ids[28:]), ids
+assert len(base_ids)==len(set(base_ids))==28, base_ids
+assert len(ids)==len(set(ids))==59 and ids[:29]==base_ids+['sidPlayer'] and all(i.startswith('sidCtl') for i in ids[29:]), ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 base_editor=without_player(e)
 for id in base_ids: assert f'matches("{id}")' in base_editor,id
@@ -22,8 +22,8 @@ assert 'matches("sidPlayer")' in e and 'matches("sidPlayer")' not in base_editor
 assert 'option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)' in src('CMakeLists.txt')
 for needle in ['keyboardThemeFile()', 'loadKeyboardThemes();','keyboardThemes[(size_t)group]=next','shortcutSettings.original(chord)>=0','editShortcuts.grabKeyboardFocus()','grid.setDescription(hint("grid"))','edit.setDescription(hint("numeric"))','parameterKeyboard::keyTarget','parameterKeyboard::blockTarget','keyboardTheme()?", Keyboard. "']:
     assert needle in e,needle
-assert 'std::array<bool,12> keyboardThemes' in h
+assert 'std::array<bool,13> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
 for doc in [f'Docs/BISCOT1_{release_version}_GUIDE_EN.md',f'Docs/BISCOT1_{release_version}_GUIDA_IT.md',f'Docs/GITHUB_RELEASE_{release_version}_BODY_EN.md',f'RELEASE_NOTES_{release_version}.md']:
     for needle in [release_version,'Ctrl+Alt+K','Edit Shortcuts','27']: assert needle in src(doc),(doc,needle)
-print(f'OK: {release_version} metadata, 27 standard commands + 25 optional SID commands, theme and editor wiring')
+print(f'OK: {release_version} metadata, 28 standard commands + 31 optional SID commands, theme and editor wiring')

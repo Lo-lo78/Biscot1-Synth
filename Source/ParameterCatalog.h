@@ -3,7 +3,7 @@
 #include <cstdint>
 namespace biscot {
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,267> catalog {{
+inline constexpr std::array<ParameterDef,285> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -273,5 +273,24 @@ inline constexpr std::array<ParameterDef,267> catalog {{
   {266, "Op2 Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
   {267, "Op3 Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
   {268, "Filter Output Routing", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
+  // TEST18: appended after the existing player and synth parameters in the host layout.
+  {269, "Filter Resonance Boost", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {270, "Op1 Noise Combine", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {271, "Op2 Noise Combine", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {272, "Op3 Noise Combine", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {273, "Digi MIDI Channel", 1.0f, 16.0f, 1.0f, 2.0f, ""},
+  {274, "Digi Master Volume", 0.0f, 10000.0f, 1.0f, 100.0f, ""},
+  {275, "Digi Sample Note", 48.0f, 127.0f, 1.0f, 48.0f, ""},
+  {276, "Digi Volume", 0.0f, 10000.0f, 1.0f, 100.0f, ""},
+  {277, "Digi Mute", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {278, "Digi Solo", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {279, "Digi Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {280, "Digi Tune", -48.0f, 48.0f, 1.0f, 0.0f, ""},
+  {281, "Digi Fine Tune", -100.0f, 100.0f, 0.1f, 0.0f, ""},
+  {282, "Digi Output", 0.0f, 5.0f, 1.0f, 0.0f, "1/2|3/4|5/6|7/8|9/10|11/12"},
+  {283, "Digi Start", 0.0f, 100.0f, 0.1f, 0.0f, ""},
+  {284, "Digi End", 0.0f, 100.0f, 0.1f, 100.0f, ""},
+  {285, "Digi Reverse", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
+  {286, "Digi Trigger Mode", 0.0f, 1.0f, 1.0f, 0.0f, "One Shot|Gate"},
 }};
 }

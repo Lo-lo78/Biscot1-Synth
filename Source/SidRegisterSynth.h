@@ -100,8 +100,9 @@ class SidRegisterSynth {
   if(tonal==4&&(c&8))value=1.;
   else if(tonal==4&&(width==0))value=1.;
   else if(tonal==4)value=-wave.render(2,phase,inc,width,noise,original?model6581:audioModel());
-  else if(tonal)value=wave.render(map[tonal],phase,inc,width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&tonal==6);
-  if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
+  else if(tonal)value=wave.render(map[tonal],phase,inc,width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
+  if(!original&&(mask&8))value=SidWaveCore::combineNoise(map[tonal],value,noise,width);
+  else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
  }
  SidAudioFrame synthesize() noexcept {
@@ -109,7 +110,7 @@ class SidRegisterSynth {
   const unsigned routing=filterRoute?filterRoute-1:regs[23]&7;
   const unsigned originalMode=regs[24]>>4,mode=filterMode?filterMode-1:originalMode&7;
   const double cutoff=std::clamp(double((regs[21]&7)|(unsigned(regs[22])<<3))+cutoffOffset*2047.,0.,2047.);
-  const double resonance=std::clamp(double(regs[23]>>4)+resonanceOffset*15.,0.,15.);
+  const double resonance=double(regs[23]>>4);
   std::array<double,2> dry{},wet{};SidAudioFrame result{},routedFrame{};
   for(unsigned i=0;i<3;++i){const auto& m=mixer[i];const double x=m.mute?0.:oscillator(i)*(voice[i].env.level/255.)*m.gain;
    for(unsigned c=0;c<2;++c){const double p=c==0?1.-std::max(0.,m.pan):1.+std::min(0.,m.pan);
@@ -121,7 +122,7 @@ class SidRegisterSynth {
   const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
   digiSum=0.;digiCycles=0;
   const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
-  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c],cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],std::max(0.,resonanceOffset));
+  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c],cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset);
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent

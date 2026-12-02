@@ -47,6 +47,7 @@ inline const std::array definitions {
     Definition {"first", "First parameter", {K::homeKey, ctrl}},
     Definition {"last", "Last parameter", {K::endKey, ctrl}},
     Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
+    Definition {"digiLearn", "Digi: learn sample note", {'M', alt}},
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
@@ -71,8 +72,14 @@ inline const std::array definitions {
     Definition {"sidCtlFaster", "SID Player: Faster tempo", {K::pageUpKey, ctrl}},
     Definition {"sidCtlInfo", "SID Player: SID information", {'I', alt}},
     Definition {"sidCtlExport", "SID Player: Export WAV", {'W', alt}},
-    Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", {K::pageDownKey, ctrl | shift}},
-    Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", {K::pageUpKey, ctrl | shift}},
+    Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", disabledChord},
+    Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", disabledChord},
+    Definition {"sidCtlScanDown", "SID Player: Decrease seek speed", {K::pageDownKey, ctrl | shift}},
+    Definition {"sidCtlScanUp", "SID Player: Increase seek speed", {K::pageUpKey, ctrl | shift}},
+    Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step", {K::pageDownKey, alt}},
+    Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step", {K::pageUpKey, alt}},
+    Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
+    Definition {"sidCtlExtractDigi", "SID Player: Extract Digi from current subsong", {'M', alt}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -178,8 +185,14 @@ public:
             if(child->getStringAttribute("id")=="sidPlayer")sidExplicit=true;
         const auto autoIndex=static_cast<size_t>(indexOf("sidCtlAuto")), aliasIndex=static_cast<size_t>(indexOf("sidCtlAutoAlias"));
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
+        // Move only the former DEFAULT varispeed assignments to the new seek commands.
+        if(!xml->hasAttribute("sidSeekKeys")){
+            const auto down=static_cast<size_t>(indexOf("sidCtlVarispeedDown")),up=static_cast<size_t>(indexOf("sidCtlVarispeedUp"));
+            if(result.values[down]==Chord{K::pageDownKey,ctrl|shift})result.values[down]=disabledChord;
+            if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
+        }
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp"}){
+        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlExtractDigi"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
@@ -187,6 +200,10 @@ public:
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&!playerScope(i)&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
+        // Preserve old custom Alt+M mappings when introducing Digi learn.
+        const auto digiIndex=static_cast<size_t>(indexOf("digiLearn"));bool digiExplicit=false;
+        for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")=="digiLearn")digiExplicit=true;
+        if(!digiExplicit)for(size_t i=0;i<result.values.size();++i)if(i!=digiIndex&&!playerScope(i)&&result.values[i]==result.values[digiIndex]){result.values[digiIndex]=disabledChord;break;}
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
@@ -197,6 +214,7 @@ public:
     {
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("sidTransportKeys",1);
+        xml.setAttribute("sidSeekKeys",1);
         for (size_t i = 0; i < values.size(); ++i)
         {
             auto* child = xml.createNewChildElement ("KEY");

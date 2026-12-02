@@ -470,5 +470,54 @@
       "11/12"
     ],
     "description": "Exclusive stereo destination in synth Stereo / Routing mode"
+  },
+  {
+    "index": 269,
+    "name": "Filter Resonance Boost",
+    "default": 0,
+    "min": 0,
+    "max": 100,
+    "step": 1,
+    "enum": [],
+    "description": "Extended resonance offset; same DSP as SID Player"
+  },
+  {
+    "index": 270,
+    "name": "Op1 Noise Combine",
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "step": 1,
+    "enum": [
+      "Off",
+      "On"
+    ],
+    "description": "Combine the existing selected waveform with noise using the shared oscillator core"
+  },
+  {
+    "index": 271,
+    "name": "Op2 Noise Combine",
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "step": 1,
+    "enum": [
+      "Off",
+      "On"
+    ],
+    "description": "Combine the existing selected waveform with noise using the shared oscillator core"
+  },
+  {
+    "index": 272,
+    "name": "Op3 Noise Combine",
+    "default": 0,
+    "min": 0,
+    "max": 1,
+    "step": 1,
+    "enum": [
+      "Off",
+      "On"
+    ],
+    "description": "Combine the existing selected waveform with noise using the shared oscillator core"
   }
 ]

@@ -221,3 +221,11 @@ def restore_test10_synth_routing(dsp: str) -> str:
     signature='void BiscotProcessor::renderOne(float& left,float& right,std::array<float,10>& stems){'
     assert dsp.count(signature)==1
     return dsp.replace(signature,signature.replace('float,10','float,8'),1)
+
+
+def restore_test17_shared_pwm(dsp: str) -> str:
+    """Normalize only the audited TEST18 common oscillator/noise dispatch."""
+    new = '   const int source=(i+2)%3;\n   const int shape=integer(param(22+i));\n   double sample=waveCore.render(shape,v.phase,\n      increments[(size_t)i]/oversample,widths[(size_t)i],v.noise,\n      param(5)>0.5f,ring[(size_t)i],sync[(size_t)i],\n      voices[(size_t)source].phase,increments[(size_t)source]/oversample);\n   if(param(270+i)>0.5f&&shape!=3)sample=SidWaveCore::combineNoise(shape,shape==2?-sample:sample,v.noise,widths[(size_t)i]);\n   accumulated[(size_t)i]+=sample;'
+    old = '   const int source=(i+2)%3;\n   accumulated[(size_t)i]+=waveCore.render(integer(param(22+i)),v.phase,\n      increments[(size_t)i]/oversample,widths[(size_t)i],v.noise,\n      param(5)>0.5f,ring[(size_t)i],sync[(size_t)i],\n      voices[(size_t)source].phase,increments[(size_t)source]/oversample);'
+    assert dsp.count(new)==1, "Unreviewed oscillator dispatch change"
+    return dsp.replace(new, old, 1)

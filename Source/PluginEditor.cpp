@@ -123,7 +123,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nCtrl+Shift+A preserves existing automation points; NVDA announces , Auto when active."
   +"\nFrom 0.99.5: LFO Phase Drift and Lace on all three LFOs."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nExperimental Native SID Player TEST15: Alt+P focuses Open SID. Alt+L toggles Grid / Player with separate focus memories. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files and focuses the current SID List row; Alt+O opens a playlist and announces its selected row; Alt+I focuses read-only SID Information after the list (Ctrl+C copies all metadata); Ctrl+G Subsong; Ctrl+E list (title, subsong count, duration; Delete removes links); Ctrl+D length mode. Space Play/Stop, Ctrl+Space Pause, Ctrl+T Songlengths, Alt+O Open Playlist, Ctrl+S Save Playlist As. Ctrl+Up/Down changes SID, Ctrl+Shift+Up/Down changes subsong, Ctrl+Left/Right seeks 5 seconds with audible accelerated preview and coalesced worker requests; these preserve focus and play state. Escape returns to synth and stops SID. Ctrl+Shift+A automation (Ctrl+Alt+A alternate). F1: SID Transport Off/Pause/Play, Song, Subsong, Seek, SID Varispeed, SID BPM Sync, SID Original BPM, SID Tempo. Ctrl+PageUp/Down changes Tempo by 1%; Ctrl+Shift+PageUp/Down changes Varispeed. Alt+W Export WAV. Export WAV asks for a render name and creates Stereo and/or Multitrack subfolders in Documents/Biscot1-Synth/Audio Export/<SID>/<render name>. Multitrack captures six real stereo outputs simultaneously (Delay 1/2, Op1 3/4, Op2 5/6, Op3 7/8, Filter 9/10, Digi 11/12) without changes to live routing. Delay receives all five split sources and is wet only. Finite song length required. BPM sync uses the manually specified original BPM and compensates oscillator pitch; Digi volume-DAC samples can still change pitch. Varispeed intentionally changes tempo and pitch. The scan clock reaches 64x output sampling ratio; actual execution is CPU-dependent. Backward seek reconstructs C64 state from the beginning, with approximate analogue history. Player shortcuts editable independently in Edit Shortcuts. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio. Current-row accessibility, decimal Cutoff Offset (0.01%), per-playlist-entry mixer memories, Saw+Pulse calibration. Independent filter Low/Band/High Pass Volume in the synth and player (0-400%, defaults 100/150/125). TEST09: restore the exact control after file dialogs; stronger positive SID Resonance Offset. TEST10: exclusive Op1/Op2/Op3/Filter/Digi/Delay Output choices (1/2 to 11/12), all default 1/2; shared destinations sum; per-song recall and automation. Delay receives Main only; its wet return is separately assignable. Filtered operators follow Filter Output. Enable the required host buses. TEST11: main synth Op1/Op2/Op3 Output and Filter Output Routing, six selectable stereo pairs; default Stereo / Routing is exclusive, Legacy Multichannel retains the older duplicated stems. Digi and wet delay are SID Player sources only."
+  +"\nExperimental Native SID Player TEST18: Alt+P focuses Open SID on first entry and restores the exact last player control and grid parameter thereafter. Alt+L toggles Grid / Player with separate focus memories. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files and focuses the current SID List row; Alt+O opens a playlist and announces its selected row; Alt+I focuses read-only SID Information after the list (Ctrl+C copies all metadata); Ctrl+G Subsong; Ctrl+E list (title, subsong count, duration; Delete removes links); Ctrl+D length mode. Space Play/Stop, Ctrl+Space Pause, Ctrl+T Songlengths, Alt+O Open Playlist, Ctrl+S Save Playlist As. Ctrl+Up/Down changes SID, Ctrl+Shift+Up/Down changes subsong, Ctrl+Left/Right seeks silently using the adjustable Seek Step (1-60 seconds, default 5) and coalesced worker requests; these preserve focus and play state. Escape returns to synth and stops SID. Ctrl+Shift+A automation (Ctrl+Alt+A alternate). Backspace resets Grid/Value. F1: SID Transport Off/Play/Pause (host automation retains 0=Off, 0.5=Pause, 1=Play), Song, Subsong, Seek, SID Varispeed, SID BPM Sync, SID Original BPM, SID Tempo. Ctrl+PageUp/Down changes Tempo by 1%; Ctrl+Shift+PageUp/Down changes Seek Speed (1-64x, default 32x) by 1x; Alt+PageUp/Down changes Seek Step by 1 second. Varispeed remains in F1; its former default shortcuts are now unassigned. Alt+W Export WAV. Export WAV asks for a render name and creates Stereo and/or Multitrack subfolders in Documents/Biscot1-Synth/Audio Export/<SID>/<render name>. Multitrack captures six real stereo outputs simultaneously (Delay 1/2, Op1 3/4, Op2 5/6, Op3 7/8, Filter 9/10, Digi 11/12) without changes to live routing. Delay receives all five split sources and is wet only. Finite song length required. BPM sync uses the manually specified original BPM and compensates oscillator pitch; Digi volume-DAC samples can still change pitch. Varispeed intentionally changes tempo and pitch. The adjustable silent scan clock defaults to 32x output sampling ratio; actual execution is CPU-dependent. Backward seek reconstructs C64 state from the beginning, with approximate analogue history. Player shortcuts editable independently in Edit Shortcuts. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio. Current-row accessibility, decimal Cutoff Offset (0.01%), per-playlist-entry mixer memories. TEST18: MIDI synth and SID Player share the same mixed Pulse waveform DSP and duty-dependent AC gain before ADSR; Noise Combine in each main operator page enables the shared noise combinations. Pure waveforms and OSC3 readback unchanged. Filter Resonance Boost in the main Filter page uses the same extended resonance law as SID Resonance Offset (0-100%, default 0). Independent filter Low/Band/High Pass Volume in the synth and player (0-400%, defaults 100/150/125). TEST09: restore the exact control after file dialogs; stronger positive SID Resonance Offset. TEST10: exclusive Op1/Op2/Op3/Filter/Digi/Delay Output choices (1/2 to 11/12), all default 1/2; shared destinations sum; per-song recall and automation. Delay receives Main only; its wet return is separately assignable. Filtered operators follow Filter Output. Enable the required host buses. TEST11: main synth Op1/Op2/Op3 Output and Filter Output Routing, six selectable stereo pairs; default Stereo / Routing is exclusive, Legacy Multichannel retains the older duplicated stems. Wet delay is a SID Player source. TEST19: Digi sampler between Op3 and Filter. Auto-extract D418 bursts on SID import; Alt+M learns a MIDI note in the synth (default channel 2), or scans the current subsong in the player. Per-note samples and edits belong to synth presets, not playlists."
 #endif
   +"\nLicense: "+biscotLicense
   +"\nProject: "+biscotProjectUrl
@@ -256,17 +256,24 @@ std::unique_ptr<juce::AccessibilityHandler> BiscotEditor::createAccessibilityHan
 void BiscotEditor::createGroups(){
  for(const auto& d:catalog){
   int i=d.index,g=0;
-  if(i>=122 && i<=190) g=5+(i-122)/23;
+  if(i>=273)g=12;
+  else if(i>=122 && i<=190) g=5+(i-122)/23;
   else if(i>=76 && i<=93)g=8;
   else if((i>=94&&i<=103)||(i>=191&&i<=202))g=9;
   else if((i>=104&&i<=107)||(i>=203&&i<=210))g=10;
   else if((i>=58&&i<=63)||(i>=211&&i<=225))g=11;
   else if((i>=108&&i<=121)||i==255)g=4;
-  else if((i>=262&&i<=264)||i==268)g=4;
+  else if((i>=262&&i<=264)||i==268||i==269)g=4;
   else if(juce::String(d.name).startsWith("Op1 "))g=1;
   else if(juce::String(d.name).startsWith("Op2 "))g=2;
   else if(juce::String(d.name).startsWith("Op3 "))g=3;
   groups[(size_t)g].push_back(i);
+ }
+ // TEST18: adjacent to each existing Wave control; do not extend its enum.
+ for(int op=0;op<3;++op){auto& page=groups[(size_t)(1+op)];const int extra=270+op;
+  page.erase(std::remove(page.begin(),page.end(),extra),page.end());
+  const auto pos=std::find(page.begin(),page.end(),22+op);
+  page.insert(pos==page.end()?pos:pos+1,extra);
  }
  // Append-only LFO Square PWM parameters belong beside each LFO Wave,
  // not at the end of the Global page. Existing IDs and presets stay stable.
@@ -344,6 +351,8 @@ void BiscotEditor::createGroups(){
   const auto pos=std::find(global.begin(),global.end(),3)+1;
   global.insert(pos,{226,230});
  }
+ // Keep legacy group construction intact, then insert Digi after Operator 3.
+ std::rotate(groups.begin()+4,groups.begin()+12,groups.end());
 }
 // The selected catalog ID is already the physical VST3 parameter ID.
 // No new parameters and no changes to .biscot or REAPER project serialization.
@@ -471,7 +480,7 @@ juce::String BiscotEditor::formatValue(int i) const{
 }
 juce::String BiscotEditor::labelFor(int row) const{
  const int index=groups[(size_t)group][(size_t)row];
- return juce::String(catalog[(size_t)(index-2)].name)+", "+formatValue(index)
+ return juce::String(catalog[(size_t)(index-2)].name)+", "+(index==275?proc.digiNoteLabel():formatValue(index))
   +((row==selected && observedAutomationParameter==selectedAutomationParameter() && observedAutomationState==1)?", Auto":"");
 }
 void BiscotEditor::populateGroup(){
@@ -480,7 +489,7 @@ void BiscotEditor::populateGroup(){
  for(int row=0;row<(int)entries.size();++row)grid.addItem(labelFor(row),row+1);
  selected=juce::jlimit(0,(int)entries.size()-1,lastSelected[(size_t)group]);
  grid.setSelectedId(selected+1,juce::dontSendNotification);
- sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/12)",juce::dontSendNotification);
+ sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/"+juce::String(int(groups.size()))+")",juce::dontSendNotification);
  updating=false;selectedFromGrid();repaint();
 }
 void BiscotEditor::selectedFromGrid(){
@@ -489,7 +498,7 @@ void BiscotEditor::selectedFromGrid(){
  if(!juce::isPositiveAndBelow(n,(int)groups[(size_t)group].size()))return;
  selected=n;lastSelected[(size_t)group]=n;
  rememberLocation();
- attachment.reset();
+ attachment.reset();value.onValueChange={};
  syncAutomationIndicator(true);
  const auto& d=currentDef();
  value.setRange(d.low,d.high,d.step>0?d.step:0.001);
@@ -500,7 +509,8 @@ void BiscotEditor::selectedFromGrid(){
  value.setValue(proc.param(d.index),juce::dontSendNotification);
  updateAutomationAccessibilityNames();
  edit.setText(formatValue(d.index),juce::dontSendNotification);
- attachment=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.state,BiscotProcessor::id(d.index),value);
+ if(d.index>=275){value.onValueChange=[this]{if(!updating)setValue(value.getValue(),false);};}
+ else attachment=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.state,BiscotProcessor::id(d.index),value);
  refreshLabels(true);
  repaint(drawingArea);
 }
@@ -520,6 +530,10 @@ void BiscotEditor::timerCallback(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible()){sidPanel->refresh();return;}
 #endif
+ const auto learned=proc.digiLearned.exchange(-1);
+ if(learned>=48&&group==4){value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);announce(grid,"Digi sample "+proc.digiNoteLabel()+". "+labelFor(selected));}
+ else if(learned==-2&&group==4)announce(grid,"Digi note must be 48 to 127");
+ const int revision=proc.digiRevision.load();if(revision!=lastDigiRevision){lastDigiRevision=revision;if(group==4){value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
  const auto chord=shortcutSettings.get("theme");
  if(themeKeyDown && (chord==shortcuts::disabledChord || !juce::KeyPress::isKeyCurrentlyDown(chord.code)))themeKeyDown=false;
  if(shortcutEditor.isVisible())return;
@@ -544,7 +558,7 @@ void BiscotEditor::move(int rows,int cols){
 }
 void BiscotEditor::changeGroup(int dir){
  const int next=group+dir;
- if(next<0||next>=12)return;
+ if(next<0||next>=int(groups.size()))return;
  group=next;parameterSearch.reset();populateGroup();
  // One concise page announcement: no redundant value/title changes.
  announce(grid,groupNames[(size_t)group]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
@@ -552,7 +566,8 @@ void BiscotEditor::changeGroup(int dir){
 void BiscotEditor::setValue(double x,bool announceChange){
  const auto& d=currentDef();
  const float val=juce::jlimit(d.low,d.high,(float)x);
- if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
+ if(d.index>=275)proc.setDigiEditValue(d.index,val);
+ else if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
   p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(val));p->endChangeGesture();
  }
  value.setValue(proc.param(d.index),juce::dontSendNotification);
@@ -803,7 +818,7 @@ void BiscotEditor::toggleKeyboardTheme(){
  for(size_t i=0;i<groupNames.size();++i){auto* child=xml.createNewChildElement("SECTION");child->setAttribute("name",groupNames[i]);child->setAttribute("keyboard",keyboardThemes[i]);}
  const bool saved=file.getParentDirectory().createDirectory().wasOk() && file.replaceWithText(xml.toString());
  parameterSearch.reset();updateShortcutHints();
- sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/12)",juce::dontSendNotification);
+ sectionLabel.setText(groupNames[(size_t)group]+(keyboardTheme()?" | Keyboard":"")+" ("+juce::String(group+1)+"/"+juce::String(int(groups.size()))+")",juce::dontSendNotification);
  announce(grid,juce::String(keyboardTheme()?"Keyboard":"Standard")+(saved?"":". Could not save theme"));
  repaint();
 }
@@ -818,7 +833,7 @@ void BiscotEditor::updateShortcutHints(){
  const auto hint=[this](const char* id){return shortcutSettings.hint(id);};
  grid.setDescription(hint("grid"));edit.setDescription(hint("numeric"));
  auto desc=[&](const char* label,const char* id){const auto k=hint(id);return k.isEmpty()?juce::String{}:juce::String(label)+": "+k+" | ";};
- instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("SID Player","sidPlayer")+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme"),juce::dontSendNotification);
+ instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("SID Player","sidPlayer")+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme")+desc("Digi Learn","digiLearn"),juce::dontSendNotification);
 }
 bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
  const auto chord=shortcuts::fromKey(k);
@@ -848,6 +863,8 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  const int assigned=shortcutSettings.assigned(chord);
  const auto matches=[&](const char* id){return assigned>=0 && assigned==shortcuts::indexOf(id);};
  if(biscotParameterSearchCharacter(k)==0 || c==Control::edit || assigned>=0)parameterSearch.reset();
+ if(matches("digiLearn")){if(c==Control::edit&&!commitEdit())return true;
+  if(group!=4){group=4;populateGroup();}focus(Control::grid,true);const bool armed=!proc.digiLearn.load();proc.digiLearn.store(armed);announce(grid,armed?juce::String("Digi learn: play a note on MIDI channel ")+juce::String(int(proc.param(273))):juce::String("Digi learn cancelled"));return true;}
  if(matches("automation"))return handleAutomationShortcut(k,c==Control::grid?static_cast<juce::Component&>(grid):c==Control::value?static_cast<juce::Component&>(value):static_cast<juce::Component&>(edit));
  if(matches("theme")){if(c==Control::edit){if(!commitEdit())return true;focus(Control::grid,true);}toggleKeyboardTheme();return true;}
  if(matches("about")){openAbout();return true;}

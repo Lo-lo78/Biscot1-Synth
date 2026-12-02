@@ -8,6 +8,8 @@
 #include "TrackerSongFxCore.h"
 #include <memory>
 #include "SidOutputStage.h"
+#include "SidDigiSampler.h"
+#include <mutex>
 #include "SidPingPongPan.h"
 #include "SidPitchGlideMotion.h"
 #include "SidFilterCore.h"
@@ -74,6 +76,20 @@ public:
  void changeProgramName(int,const juce::String&) override {}
  void getStateInformation(juce::MemoryBlock&) override;
  void setStateInformation(const void*,int) override;
+ void getSynthPresetInformation(juce::MemoryBlock&);
+ void setSynthPresetInformation(const void*,int);
+ void restoreStateTree(juce::ValueTree,bool presetOnly);
+ float digiEditValue(int) const noexcept;
+ void setDigiEditValue(int,float);
+ juce::String digiNoteLabel() const;
+ std::atomic<int> digiSelected{48},digiLearned{-1};
+ std::atomic<bool> digiLearn{false};
+ std::atomic<int> digiRevision{0};
+ int digiCount() const noexcept;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ void extractCurrentDigi();
+ std::atomic<int> digiPendingJobs{0},digiCompletedJobs{0};
+#endif
  juce::AudioProcessorValueTreeState state;
  TrackerPatternBank trackerPatterns;
  TrackerSongBank trackerSongs; // 100 independent three-lane Songs, stored in .biscot and host state
@@ -98,6 +114,7 @@ public:
  std::atomic<int> trackerAudibleStep{-1}; // audio-clock position for accessible pause
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
  float param(int i) const noexcept {
+  if(i>=275&&i<=286)return digiEditValue(i);
   if(i<0 || i>=(int)parameters.size())return 0.f;
   if(trackerOverridesEnabled.load(std::memory_order_relaxed) &&
      trackerOverrideMask[(size_t)i].load(std::memory_order_relaxed))
@@ -132,6 +149,9 @@ public:
  juce::String setSidManualLength(int milliseconds);
  void refreshSidLengths();
  int currentSidEntry() const;
+ // Per-instance UI memory survives destruction/recreation of the editor.
+ struct SidPlayerUiMemory {int page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};};
+ SidPlayerUiMemory sidPlayerUi;
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1};
@@ -148,6 +168,23 @@ public:
  void setSidValue(size_t i,float value){if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
 #endif
 private:
+ std::atomic<std::shared_ptr<const DigiBank>> digiBank{std::make_shared<const DigiBank>()};
+ mutable std::mutex digiBankMutex;
+ DigiSampler digiSampler;
+ std::atomic<unsigned> digiEpoch{0};unsigned digiAudioEpoch=0;
+ std::atomic<bool> digiHasSamples{false};
+ juce::ValueTree serializeDigiBank() const;
+ void restoreDigiBank(juce::ValueTree);
+ void renderDigiBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ bool digiConsumes(const juce::MidiMessage&)const noexcept;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ struct DigiJob {juce::File file;unsigned song=0,epoch=0;int seconds=180;};
+ std::mutex digiJobMutex;std::condition_variable digiJobWake;
+ std::vector<DigiJob> digiJobs;std::thread digiWorker;
+ std::atomic<bool> digiExit{false};
+ void queueDigiExtraction(const juce::File&,unsigned song,int seconds=180);
+ void digiWorkerLoop();
+#endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
@@ -160,12 +197,6 @@ private:
  std::condition_variable sidSeekWake;
  std::thread sidSeekWorker;
  bool sidSeekExit=false;
- // A short, bounded stereo-bus audition FIFO, owned under sidMutex.
- static constexpr unsigned sidPreviewCapacity=8192;
- std::array<std::array<float,12>,sidPreviewCapacity> sidPreview{};
- unsigned sidPreviewRead=0,sidPreviewCount=0;
- void clearSidPreview() noexcept {sidPreviewRead=sidPreviewCount=0;}
-
  void applySidRenderControls();
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;
@@ -282,8 +313,8 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
- std::array<std::atomic<float>,269> trackerOverrideValues{};
- std::array<std::atomic<bool>,269> trackerOverrideMask{};
+ std::array<std::atomic<float>,287> trackerOverrideValues{};
+ std::array<std::atomic<bool>,287> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -306,7 +337,7 @@ private:
  std::array<SidOutputStage,12> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,269> parameters{};
+ std::array<std::atomic<float>*,287> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

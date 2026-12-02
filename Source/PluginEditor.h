@@ -54,7 +54,7 @@ private:
  } editShortcuts{*this};
  shortcuts::Settings shortcutSettings=shortcuts::Settings::load();
  shortcuts::EditorPanel shortcutEditor;
- std::array<bool,12> keyboardThemes{};
+ std::array<bool,13> keyboardThemes{};
  bool themeKeyDown=false;
  bool keyboardTheme() const {return keyboardThemes[(size_t)group];}
  void loadKeyboardThemes();
@@ -106,10 +106,11 @@ private:
  Control presetReturnControl=Control::grid;
  int presetReturnGroup=0, presetReturnSelection=0;
  juce::Label title, sectionLabel, instructions;
- std::array<juce::String,12> groupNames {{"Global / MIDI", "Operator 1", "Operator 2", "Operator 3", "Filter", "LFO 1", "LFO 2", "LFO 3", "Arpeggiators", "Ring / Sync", "OSC / ENV Cross", "LFO Cross / Rate"}};
- std::array<std::vector<int>,12> groups;
+ std::array<juce::String,13> groupNames {{"Global / MIDI", "Operator 1", "Operator 2", "Operator 3", "Digi", "Filter", "LFO 1", "LFO 2", "LFO 3", "Arpeggiators", "Ring / Sync", "OSC / ENV Cross", "LFO Cross / Rate"}};
+ std::array<std::vector<int>,13> groups;
  int group=0, selected=0;
- std::array<int,12> lastSelected{};
+ int lastDigiRevision=-1;
+ std::array<int,13> lastSelected{};
  std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
  juce::AudioProcessorParameter* observedAutomationParameter=nullptr;
  int observedAutomationState=-1;

@@ -12,15 +12,15 @@ struct SidFilterCore {
     void reset() noexcept {lp=bp=hp=body=0;}
     double process(double input, double reg, double resonance, double sampleRate,
                    bool model6581, bool onLP,bool onBP,bool onHP,
-                   double lpGain=1.,double bpGain=1.,double hpGain=1.,double extraResonance=0.) noexcept {
+                   double lpGain=1.,double bpGain=1.,double hpGain=1.,double resonanceOffset=0.) noexcept {
         static constexpr double pi=3.1415926535897932384626433832795;
         const double sr=std::max(1.,sampleRate);
         const double cutNorm=clamp(reg,0.,2047.)/2047.;
-        const double resNorm=clamp(resonance,0.,15.)/15.;
+        const double resNorm=clamp(resonance+15.*resonanceOffset,0.,15.)/15.;
         const double cutoff=std::min((model6581?28.+std::pow(cutNorm,2.12)*8170.
                                                   :4.+std::pow(cutNorm,1.38)*12500.),sr*0.42);
         const double f=clamp(2.*std::sin(pi*cutoff/sr),0.00015,0.98);
-        const double damping=(1.-0.60*clamp(extraResonance,0.,1.))*clamp(model6581?1.30-resNorm*0.36:1.16-resNorm*0.90,
+        const double damping=(1.-0.60*clamp(resonanceOffset,0.,1.))*clamp(model6581?1.30-resNorm*0.36:1.16-resNorm*0.90,
                                    model6581?1.06:0.62,1.55);
         const double stateLoss=model6581?0.99780-resNorm*0.00055:0.99980;
         const double bodyF=clamp(2.*std::sin(pi*135./sr),0.0001,0.20);
