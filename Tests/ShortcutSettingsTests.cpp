@@ -9,7 +9,15 @@ static int testShortcutSettings()
     const auto theme = indexOf ("theme");
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    check (definitions.size() == 28);
+    check (settings.get ("sidPlayer") == Chord {'P', alt});
+    check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
+#else
     check (definitions.size() == 27);
+    check (indexOf ("sidPlayer") < 0);
+    check (settings.assigned ({'P', alt}) < 0);
+#endif
     check (settings.get ("nextSection") == Chord {K::rightKey, alt | shift});
     check (settings.get ("previousSectionAlias") == Chord {K::tabKey, ctrl | shift});
     check (settings.assigned ({'K', alt}) < 0);
