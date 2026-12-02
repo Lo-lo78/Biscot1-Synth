@@ -233,7 +233,7 @@ jobs:
         run: python Tests/verify_test0234_browser_search_preview.py
       - name: Configure
         shell: pwsh
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel 4
@@ -241,6 +241,9 @@ jobs:
         run: .\build\Release\BiscotParameterKeyboardTest.exe
       - name: Verify shortcut persistence and conflicts
         run: .\build\Release\BiscotShortcutSettingsTest.exe
+      - name: Test native SID playback through Biscot1
+        shell: pwsh
+        run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Verify faithful file audition without mutating Patterns or Song timeline
         shell: pwsh
         run: python Tests/verify_test0235_faithful_file_preview.py

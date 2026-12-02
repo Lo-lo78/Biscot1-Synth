@@ -23,3 +23,7 @@ In the Edit Shortcuts list, NVDA+Up reads the current command and assigned short
 ## Previous features and compatibility
 
 All 0.99.7 audio, tracker, AHDSR Trigger, Ping Pong Pan and REAPER automation features are unchanged; see [0.99.7 guide](BISCOT1_0.99.7_GUIDE_EN.md). VST3 IDs and existing presets remain unchanged. About (default Alt+A) shows the release date and version. Verify the Windows build and NVDA before publishing `v0.99.9`, with `Biscot1-0.99.9-Windows-x64.zip` (and identical `.vst3.zip` alias if needed for the website).
+
+### Experimental native SID player (TEST03)
+
+Alt+P opens the player from the main parameter window. The 27 original assignments are preserved, plus the 28th customizable command, Open SID player. If Alt+P was already assigned, select another shortcut in Edit Shortcuts. Open SID, choose Subsong, then Play. Tab navigates transport and the master and three voice volume/mute controls. Escape closes and returns focus. Single-chip SID only; PSID recommended initially. Some RSID files require external ROMs not supported here. The C64 execution core is libsidplayfp 2.16.1; Biscot1 generates all audio. No MIDI conversion or reSID audio. Playback is exclusive of MIDI/tracker playback; no project persistence yet.

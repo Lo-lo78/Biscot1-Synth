@@ -41,7 +41,7 @@ public:
   heading.setText("SID Player - Biscot1 Synth",juce::dontSendNotification);heading.setTitle("SID Player - Biscot1 Synth");
   addAndMakeVisible(heading);addAndMakeVisible(status);addKeyListener(this);
   int order=1;
-  auto add=[&](juce::Component& c,const juce::String& name){addAndMakeVisible(c);c.setTitle(name);c.setName(name);c.setExplicitFocusOrder(order++);c.addKeyListener(this);};
+  auto add=[&](juce::Component& c,const juce::String& name){addAndMakeVisible(c);c.setTitle(name);c.setName(name);c.setExplicitFocusOrder(order++);c.setWantsKeyboardFocus(true);c.addKeyListener(this);};
   add(openButton,"Open SID");add(songs,"Subsong");add(playButton,"Play");add(pauseButton,"Pause");add(stopButton,"Stop");
   openButton.onClick=[this]{choose();};
   songs.onChange=[this]{if(file.existsAsFile()&&songs.getSelectedId()>0)load(file,unsigned(songs.getSelectedId()));};

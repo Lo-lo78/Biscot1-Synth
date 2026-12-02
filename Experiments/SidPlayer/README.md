@@ -1,9 +1,9 @@
-# Biscot1 0.99.9 — Native SID Player TEST02 (experimental, NOT a release)
+# Biscot1 0.99.9 — Native SID Player TEST03 (experimental, NOT a release)
 
 Goal: the C64 executes the original tune; ONLY Biscot1 produces its audio.
 No MIDI conversion or audio from reSID/reSIDfp. The earlier reference WAV renderer
 has been removed from this experiment. Existing instrument parameters, presets,
-trackers, plug-in ID, public release number and CI are unchanged.
+trackers, plug-in ID, public release number are unchanged. CI now builds the bundled C64 core.
 
 ## Architecture
 
@@ -27,29 +27,19 @@ trackers, plug-in ID, public release number and CI are unchanged.
 - PAL/NTSC and chip model are selected by libsidplayfp from the file metadata;
   unknown defaults PAL and 6581. Supports only single-chip tunes in this test.
 
-## Status / blockers
+## TEST03 status and build
 
-The standalone native DSP and register decoder tests are runnable without JUCE or
-libsidplayfp. The full backend and VST3 panel have NOT been compiled or run with
-the upstream library / JUCE in the current environment. No Windows, REAPER or
-NVDA test yet. This is not a GitHub-ready SID-player release.
+The complete supplied libsidplayfp 2.16.1 source distribution is preserved in
+`ThirdParty/libsidplayfp`, with upstream license and notices. Our CMake target
+`BiscotC64` compiles the C64 engine and tune loader only, not the reSID or
+reSIDfp synthesizer builders. The Windows GitHub workflow enables the native
+player explicitly; the default CMake configuration also enables it. There are
+no separately installed libraries or external DLLs required for this feature.
 
-Full upstream source could not be downloaded in the current environment.
-Required: libsidplayfp **2.16.1**, not a different ABI, and a matching static build
-with the internal headers and generated headers. Sources:
-
-- https://sourceforge.net/projects/sidplay-residfp/files/libsidplayfp/2.16/libsidplayfp-2.16.1.tar.gz/download
-- https://deb.debian.org/debian/pool/main/libs/libsidplayfp/libsidplayfp_2.16.1.orig.tar.gz
-- https://github.com/libsidplayfp/libsidplayfp/tree/v2.16.1
-
-The option `BISCOT_NATIVE_SID_PLAYER` is OFF by default to avoid breaking the
-existing public workflow. Do not publish this ZIP as a tested release. For the
-next build, vendor/build the dependency with the same compiler, platform and
-runtime as the VST3; ordinary installed public headers are insufficient.
-The static build may need additional dependency libraries and platform-specific
-static linkage defines. No dependency or ROM binary is bundled here.
-
-## Standalone regression test
+The standalone C++ test exercises the actual PSID loader, emulated CPU and
+native Biscot1 audio, at 44.1, 48 and 96 kHz, including the three voice mutes.
+All four standalone tests pass on Linux. Windows VST3, REAPER and NVDA still
+require verification. No external Commodore ROMs are included or loaded.
 
 From the source root, using CMake with a C++20 compiler:
 
@@ -59,23 +49,8 @@ cmake --build sid-native-tests --config Release
 ctest --test-dir sid-native-tests -C Release --output-on-failure
 ```
 
-Once the upstream 2.16.1 static library and its source/build trees are prepared,
-configure with these cache variables in either the above CMake (CLI) or the root
-CMake (VST3):
-
-```
--DBISCOT_NATIVE_SID_PLAYER=ON
--DBISCOT_SIDPLAYFP_SOURCE=<libsidplayfp-source-root>
--DBISCOT_SIDPLAYFP_BUILD=<libsidplayfp-configured-build-root>
--DBISCOT_SIDPLAYFP_STATIC=<matching-static-library>
--DBISCOT_SIDPLAYFP_EXTRA_LIBRARIES=<if-needed>
-```
-
-CLI smoke test after successful linking: `NativeSidRender TestTone.sid test.wav 10`.
-The fixture is a synthetic PSID file generated for the earlier experiment, not a
-commercial tune. For authentic testing, use single-chip PSID and RSID examples,
-including timer-driven songs, fast PWM, hard sync/ring, combined waveforms,
-register readback, filter modulation and volume-register digis.
+The fixture `Experiments/SidPlayer/TestTone.sid` is a synthetic PSID file,
+not a commercial tune. Use single-chip PSID tunes for the first REAPER tests.
 
 ## Fidelity limitations
 
@@ -83,7 +58,7 @@ No claim of bit/cycle-exact SID audio. Digital event ordering is designed to
 follow the C64 scheduler, but waveform sampling, OSC3/ENV3 readback, bus decay,
 TEST/noise interaction, envelope pipelines, combined-waveform lockups, PWM
 polarity for combined shapes, and high-rate DAC digis are still approximations.
-Some RSID/BASIC tunes require external ROMs not provided or loaded by TEST02.
+Some RSID/BASIC tunes require external ROMs not provided or loaded by TEST03.
 No multi-SID, seeking or song-length database. Rework of the ADSR/readback
 logic against reSIDfp tests can improve behavior without using its audio.
 

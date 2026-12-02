@@ -18,3 +18,8 @@ The full license text is at https://www.gnu.org/licenses/agpl-3.0.html .
 
 The accompanying original Biscot1 JSFX source remains attributed to its author;
 JUCE and any third-party dependencies retain their respective licenses.
+
+TEST03 incorporates the libsidplayfp 2.16.1 C64 engine (GPL-2.0-or-later).
+Upstream source and copyright/license notices are preserved under
+ThirdParty/libsidplayfp (see COPYING and AUTHORS). The linked combination is
+distributed under the applicable AGPLv3/GPLv3 compatible terms.
