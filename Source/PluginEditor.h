@@ -56,6 +56,7 @@ private:
  void paintListBoxItem(int,juce::Graphics&,int,int,bool) override;
  void selectedRowsChanged(int) override;
  void refreshDigiList();
+ void applyMappingNotes();
  bool handleDigiListKey(const juce::KeyPress&);
 
  struct ParameterValue final : juce::Slider {
@@ -77,7 +78,13 @@ private:
  } editShortcuts{*this};
  shortcuts::Settings shortcutSettings=shortcuts::Settings::load();
  shortcuts::EditorPanel shortcutEditor;
- std::array<bool,13> keyboardThemes{};
+ static constexpr size_t mainGroupCount=
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  14;
+#else
+  13;
+#endif
+ std::array<bool,mainGroupCount> keyboardThemes{};
  bool themeKeyDown=false;
  bool keyboardTheme() const {return keyboardThemes[(size_t)group];}
  void loadKeyboardThemes();
@@ -129,11 +136,17 @@ private:
  Control presetReturnControl=Control::grid;
  int presetReturnGroup=0, presetReturnSelection=0;
  juce::Label title, sectionLabel, instructions;
- std::array<juce::String,13> groupNames {{"Global / MIDI", "Operator 1", "Operator 2", "Operator 3", "Digi", "Filter", "LFO 1", "LFO 2", "LFO 3", "Arpeggiators", "Ring / Sync", "OSC / ENV Cross", "LFO Cross / Rate"}};
- std::array<std::vector<int>,13> groups;
+ std::array<juce::String,mainGroupCount> groupNames {{"Global / MIDI", "Operator 1", "Operator 2", "Operator 3", "Digi", "Filter", "LFO 1", "LFO 2", "LFO 3", "Arpeggiators", "Ring / Sync", "OSC / ENV Cross", "LFO Cross / Rate"
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ ,"SID Fragments"
+#endif
+ }};
+ std::array<std::vector<int>,mainGroupCount> groups;
  int group=0, selected=0;
- int lastDigiRevision=-1;
- std::array<int,13> lastSelected{};
+ int lastDigiRevision=-1,lastFragmentRevision=-1,lastFragmentStatus=0;
+ bool fragmentPage()const noexcept{return group==13;}
+ static const ParameterDef& editorDef(int);
+ std::array<int,mainGroupCount> lastSelected{};
  std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
  juce::AudioProcessorParameter* observedAutomationParameter=nullptr;
  int observedAutomationState=-1;

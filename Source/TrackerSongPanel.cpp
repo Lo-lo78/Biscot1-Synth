@@ -632,6 +632,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
  if(code==juce::KeyPress::F1Key){close();if(onPattern)onPattern();return true;}
  if(code==juce::KeyPress::F2Key){announce(positionText(true));return true;}
  if(code==32){
+  if(processor.sidTransportBlocksSong()){announce("Song Transport Stop. SID Player active");return true;}
   if(m.isCtrlDown()){
    if(processor.songPlaybackStatus.load(std::memory_order_relaxed)==1){
     processor.requestSongPause();

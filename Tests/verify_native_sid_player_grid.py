@@ -27,11 +27,11 @@ print('OK: personal song lengths and manual edit routing')
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
 for token in ['SidPlayerParameter,65', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
-for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
+for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
 for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(captureSidMix()){sidMixDirty=true;', 'captureSidMix();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'sidSession->setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
-assert 'if(sidMixSwitching.load())return;' in p
+assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
 # TEST09: native dialog return must not reopen the player, and all six stereo buses exist.
 for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.reset();safe->restoreFocus();','returnFocus->grabKeyboardFocus()','handler->grabFocus()','restoreAfterHostFocus()']:
@@ -121,3 +121,27 @@ for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise
 assert 'param(269)/100.' in p and 'resonanceOffset);' in register
 assert 'resonance+15.*resonanceOffset' in (r/'Source/SidFilterCore.h').read_text()
 print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only main controls')
+
+# TEST23.1: host transport cannot depend on editor visibility.
+block=p[p.index('void BiscotProcessor::processBlock'):p.index(' // UI -> audio command only;') ]
+assert 'if(sidActive.load())' in block
+assert 'if(sidMode.load()&&sidActive.load())' not in block
+assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested(sidMode.load()') < block.index('sidSession->render(')
+assert 'sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);' in p
+assert 'sidActive.store(true);sidMode.store(true)' not in p
+assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;return;}' in p
+assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0)return;' in p
+print('OK: TEST23.1 host transport is independent of panel visibility')
+
+# TEST23.2: arbitration occurs before both audio paths, with no GUI requirement.
+assert block.index('songHasTransportPriority(') < block.index('sidHostAction(trigger')
+assert 'songPriority?SidHostAction::stop' in block
+assert 'if(command&&!songPriority)' in block
+assert 'if(!songPriority && sidRenderRequested(' in block
+assert 'sidTransportEngaged.store(true)' in block
+assert 'rejectedSongTransport.store(rawSongTransport)' in block
+assert 'rejectedSidTransport.store(requested)' in block
+assert 'songRequested.exchange(0)' in block
+assert 'if(proc.songTransportBlocksSid())' in s
+assert 'return v<.25?0.:v<.75?.5:1.;' in params
+print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play order')

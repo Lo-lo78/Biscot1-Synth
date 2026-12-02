@@ -31,6 +31,7 @@
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
+#include "SidFragment.h"
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
 #include "SidPersonalLengths.h"
@@ -84,6 +85,9 @@ public:
  juce::String digiNoteLabel() const;
  std::atomic<int> digiSelected{0},digiLearned{-1},digiPreview{-1};
  std::atomic<bool> digiLearn{false};
+ std::atomic<bool> mappingListen{false};
+ std::atomic<int> mappingTarget{-1};
+ std::array<std::atomic<int>,2> mappingNotes{{-1,-1}};
  std::atomic<int> digiRevision{0};
  int digiCount() const noexcept;
  int digiLibrarySize() const noexcept {return int(digiBank.load()->size());}
@@ -120,6 +124,9 @@ public:
  std::atomic<int> trackerAudibleStep{-1}; // audio-clock position for accessible pause
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
  float param(int i) const noexcept {
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  if(i>=1000)return fragmentValue(i);
+#endif
   if(i>=275&&i<=294)return digiEditValue(i);
   if(i<0 || i>=(int)parameters.size())return 0.f;
   if(trackerOverridesEnabled.load(std::memory_order_relaxed) &&
@@ -158,20 +165,44 @@ public:
  // Per-instance UI memory survives destruction/recreation of the editor.
  struct SidPlayerUiMemory {int page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};};
  SidPlayerUiMemory sidPlayerUi;
+ // Synthetic fragment library is independent of the playlist.
+ std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
+ std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
+ int fragmentCount()const noexcept;
+ juce::String fragmentLabel(int)const;
+ std::array<int,3> fragmentMapping(int)const;
+ bool setFragmentMapping(int,int,int,int);
+ void removeFragment(int);
+ float fragmentValue(int)const noexcept;
+ void setFragmentValue(int,float);
+ void previewFragment(int);
+ void stopFragment() noexcept;
+ juce::String markFragment(bool end);
+ juce::String toggleFragmentLoop();
+ bool captureReady();
+ juce::String captureFragment();
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1};
  std::atomic<double> sidCurrentBpm{120.};
  std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
- void setNativeSidPlaying(bool playing) noexcept {sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ bool songTransportBlocksSid() const noexcept {return songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0;}
+ bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
+ void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid())return;sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
  int seekNativeSid(int deltaMs);
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
  float sidValue(size_t i) const noexcept {return sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial;}
- void setSidValue(size_t i,float value){if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
+ void setSidValue(size_t i,float value){if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
+#else
+ bool sidTransportBlocksSong() const noexcept {return false;}
+ std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
+ int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
+ std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
+ void removeFragment(int){} void previewFragment(int){} void setFragmentValue(int,float){}
 #endif
 private:
  std::atomic<std::shared_ptr<const DigiBank>> digiBank{std::make_shared<const DigiBank>()};
@@ -192,6 +223,30 @@ private:
  void digiWorkerLoop();
 #endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ using FragmentBank=std::vector<std::shared_ptr<const SidFragment>>;
+ std::atomic<std::shared_ptr<const FragmentBank>> fragmentBank{std::make_shared<const FragmentBank>()};
+ std::mutex fragmentBankMutex;
+ juce::ValueTree serializeFragments() const;
+ void restoreFragments(juce::ValueTree);
+ std::thread fragmentWorker;
+ std::atomic<bool> fragmentExit{false};
+ // One latest-wins request. Encodes monotonically increasing generation, slot and note.
+ std::atomic<uint64_t> fragmentRequest{0};
+ std::atomic<int> fragmentPlayingNote{-1};
+ std::atomic<bool> fragmentHeld{false},fragmentOneShot{false};
+ std::atomic<float> fragmentVelocity{1};
+ std::mutex fragmentEngineMutex;
+ std::unique_ptr<PreparedSidFragment> fragmentEngine;
+ std::shared_ptr<const SidFragment> fragmentPlaying;
+ uint64_t fragmentEngineRequest=0;
+ SidAmpEnvelope fragmentEnv;
+ bool fragmentReleased=false;
+ void requestFragment(int,int) noexcept;
+ void fragmentWorkerLoop();
+ void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
+ double captureStart=-1,captureEnd=-1; // source timeline in seconds, guarded by sidMutex
+ bool captureLoop=false,capturePending=false;
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};
@@ -229,6 +284,9 @@ private:
  bool sidWasActive=false;
  std::array<std::atomic<float>*,sidPlayerParameters.size()> sidParams{};
  std::atomic<int> sidCommand{0};
+ std::atomic<bool> songTransportLock{false};
+ std::atomic<bool> sidTransportEngaged{false}; // manual or automated Play/Pause, independent of panel
+ std::atomic<int> rejectedSongTransport{0},rejectedSidTransport{0};
  int sidTriggerLast=0;
  std::array<int,3> sidNavigationLast{{1,1,1}};
  bool sidHostWasPlaying=false,sidTriggerOwns=false,sidStopped=true;

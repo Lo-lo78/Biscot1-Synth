@@ -1,0 +1,28 @@
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+read=lambda p:(r/p).read_text(encoding='utf-8')
+p=read('Source/PluginProcessor.cpp'); h=read('Source/PluginProcessor.h'); ui=read('Source/PluginEditor.cpp'); player=read('Source/SidPlayerPanel.h'); keys=read('Source/ShortcutPreferences.h'); clip=read('Source/SidFragment.h')
+for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop'):
+    assert cmd in keys and f'matches("{cmd}")' in player
+assert 'capturePending=true;captureLoop=true' in p and 'proc.captureReady()' in player
+assert 'sidSeekTarget=std::llround(captureStart*sidHostRate.load())' in p
+assert 'for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i)' in p
+assert 'f->sid.assign(bytes,bytes+data.getSize())' in p
+assert 'PCM' not in clip or 'No PCM stored' in clip
+assert 'std::vector<std::uint8_t> sid' in clip and 'SidOfflineRender' in clip
+assert 'tree.addChild(serializeFragments(),-1,nullptr)' in p
+assert p.count('tree.addChild(serializeFragments(),-1,nullptr)')==2
+assert 'restoreFragments(tree.getChildWithName("SIDFragments"))' in p
+assert 'if(bool(n.getProperty("mapped",false)))' in p
+assert 'for(const auto& item:*bank)' in p and 'n.setProperty("mapped",f.mapped,nullptr)' in p
+playlist=p[p.index('juce::String BiscotProcessor::saveSidPlaylist'):p.index('juce::String BiscotProcessor::openSidPlaylist')]
+assert 'serializeFragments' not in playlist
+assert 'groups[13].push_back' in ui and 'sidIsMixParameter(i)' in ui
+assert 'proc.previewFragment(' in ui and 'proc.setFragmentMapping(' in ui
+assert 'proc.mappingNotes[i].exchange(-1)' in ui and 'digiMapDraft[i+1]=note' in ui
+assert 'mappingNotes[size_t(target)].store(m.getNoteNumber())' in p
+assert 'fragmentWorker=std::thread' in p and 'fragmentRequest.notify_one()' in p
+assert 'fragmentRequest.wait(seen)' in p
+assert 'renderFragmentBlock(buffer,midi)' in p
+assert 'fragmentChannel{5}' in h
+print('OK: synthetic SID capture, independent preset library, MIDI range entry and worker playback wiring')

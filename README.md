@@ -863,3 +863,7 @@ In Digi, Tab from Grid focuses Open SID Samples, Digi Samples, then Value and Ed
 
 ## TEST22 — Measured reSID combined Pulse waveforms
 The shared synth/player oscillator uses the original reSID P_T, PS_ and PST tables for both models, with PWM masking, sample-aperture averaging and bounded AC gain (maximum 4x). No artificial carrier. Silent duty ranges remain silent. Noise combinations retain the previous approximation. No reSID synthesis engine is linked.
+
+## TEST23 — Synthetic SID Fragments
+
+Ctrl+Q / Ctrl+W in SID Player mark the source interval, Ctrl+L toggles its preview loop, Enter captures it into the final synth grid page. The fragment stores the original SID program, subsong, interval and mixer snapshot (including Digi), not PCM. Space auditions, Enter maps, Delete removes. Low/High Key accept MIDI notes while focused in both Digi and SID Fragments. Presets embed all fragments, mapped or not; playlists remain independent. MIDI channel 5 by default. See [TEST23 notes](RELEASE_NOTES_NATIVE_SID_TEST23.md) for limitations (first monophonic implementation, preparation latency and non-gapless loops).

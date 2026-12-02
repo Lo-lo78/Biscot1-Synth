@@ -250,6 +250,10 @@ jobs:
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
       - name: Test SID speed and offline stereo and stem rendering
         run: .\build\Release\SidOfflineRenderTest.exe Experiments/SidPlayer/TestTone.sid
+      - name: Verify synthetic SID fragment integration
+        run: python Tests/verify_sid_fragments.py
+      - name: Test synthetic SID fragment resynthesis
+        run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test Digi sample extraction and per-note sampler
         run: .\build\Release\SidDigiSamplerTest.exe
       - name: Test native register DSP and digi mixer

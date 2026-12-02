@@ -1,4 +1,5 @@
 #include "../Source/SidPlayerParameters.h"
+#include "../Source/SidHostTransport.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidPlaylistTiming.h"
@@ -31,10 +32,37 @@ int main(int argc,char** argv) try {
   if(!session.render(nullptr,nullptr,4096,1.f)||!session.restart()||!session.render(nullptr,nullptr,4096,1.f)||!session.render(restart.data(),nullptr,256,1.f))return 31;
   for(size_t i=0;i<block.size();++i)if(std::abs(block[i]-restart[i])>1e-5f)return 32;
 
+  // TEST23.1: host transport with a closed panel, including a held Play
+  // after Escape and a fresh host playback pass. Test the production policy.
+  using biscot::SidHostAction; using biscot::sidHostAction; using biscot::sidRenderRequested;
+  if(sidHostAction(2,0,true,true,false)!=SidHostAction::play ||
+     sidHostAction(2,2,true,true,false)!=SidHostAction::none ||
+     sidHostAction(2,2,true,false,false)!=SidHostAction::play ||
+     sidHostAction(1,2,true,true,true)!=SidHostAction::pause ||
+     sidHostAction(2,1,true,true,true)!=SidHostAction::play ||
+     sidHostAction(0,2,true,true,true)!=SidHostAction::stop ||
+     sidHostAction(2,2,false,true,true)!=SidHostAction::stop ||
+     sidHostAction(2,2,false,true,false)!=SidHostAction::none ||
+     sidRenderRequested(false,false,false,false,false) ||
+     !sidRenderRequested(false,true,true,false,false) ||
+     !sidRenderRequested(false,false,true,false,false) ||
+     !sidRenderRequested(true,false,false,false,false))return 44;
+  std::cout<<rate<<" Hz: closed-panel host transport policy OK\n";
+  using biscot::songHasTransportPriority;
+  // Active Song (Play/Pause) wins, otherwise an active SID (Play/Pause)
+  // retains ownership; only idle simultaneous requests give Song priority.
+  static_assert(songHasTransportPriority(true,false,false));
+  static_assert(songHasTransportPriority(true,true,false));
+  static_assert(!songHasTransportPriority(false,true,true));
+  static_assert(songHasTransportPriority(false,true,false));
+  static_assert(!songHasTransportPriority(false,false,false));
+  static_assert(!songHasTransportPriority(false,false,true));
+  std::cout<<rate<<" Hz: exclusive Song/SID transport priority OK\n";
+
   // TEST17: parameter bounds and compatibility of the transport grid order.
   static_assert(biscot::sidPlayerParameters[biscot::sidSeekSpeedIndex].initial==32);
   static_assert(biscot::sidPlayerParameters[biscot::sidSeekSecondsIndex].initial==5);
-  static_assert(biscot::sidTransportGridValue(0.)==0.&&biscot::sidTransportGridValue(.5)==1.&&biscot::sidTransportGridValue(1.)==.5);
+  static_assert(biscot::sidTransportGridValue(0.)==0.&&biscot::sidTransportGridValue(.5)==.5&&biscot::sidTransportGridValue(1.)==1.);
   static_assert(biscot::sidSeekStepMs(5)==5000&&biscot::sidSeekStepMs(60)==60000&&biscot::sidSeekStepMs(0)==1000);
   if(biscot::sidScanRate(rate*2,rate,32.)!=32.||biscot::sidScanRate(rate*.5,rate,8.)!=8.||biscot::sidScanRate(rate*.1,rate,64.)!=1.)return 39;
   if(!session.restart())return 40;

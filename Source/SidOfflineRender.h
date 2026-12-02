@@ -19,10 +19,10 @@ class SidOfflineRender {
 public:
  static constexpr int blockSize=256;
  using AudioBlock=std::array<std::array<float,blockSize>,12>;
- SidOfflineRender(const std::vector<std::uint8_t>& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false):session(data,rate,song),params(p),bpm(std::max(1.,tempo)),speed(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).clock),tempoRate(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).tempo),delayOutput(unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,5))),multitrack(split){
+ SidOfflineRender(const std::vector<std::uint8_t>& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.):session(data,rate,song),params(p),bpm(std::max(1.,tempo)),speed(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).clock),tempoRate(sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]).tempo),delayOutput(unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,5))),multitrack(split){
   const bool solo=p[3]>0||p[12]>0||p[21]>0||p[30]>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=p[j+1]>0||(solo&&p[j+2]==0);
-   if(i<3){const double semitones=p[j+4]*12.+p[j+5]+p[j+6]/100.;session.setVoice(i,p[j]/100.,muted,p[j+3]/100.,std::exp2(semitones/12.),unsigned(p[j+7]),p[j+8]/100.);}
+   if(i<3){const double semitones=p[j+4]*12.+p[j+5]+p[j+6]/100.;session.setVoice(i,p[j]/100.,muted,p[j+3]/100.,std::exp2(semitones/12.)*pitch,unsigned(p[j+7]),p[j+8]/100.);}
    else session.setVoice(3,p[j]/100.,muted,p[j+3]/100.);
   }
   session.setDigiBoost(p[32]>0);session.setFilter(p[33]/100.,p[34]/100.,unsigned(p[35]),unsigned(p[36]),unsigned(p[37]),p[38]>0);

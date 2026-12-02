@@ -36,8 +36,8 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
 inline constexpr int sidTriggerIndex=0;
 inline constexpr size_t sidLegacyCount=56, sidSongStepIndex=56, sidSubsongStepIndex=57, sidSeekStepIndex=58, sidSpeedIndex=59, sidTempoSyncIndex=60, sidSourceBpmIndex=61, sidTempoIndex=62, sidSeekSpeedIndex=63, sidSeekSecondsIndex=64;
 inline constexpr bool sidIsMixParameter(size_t i){return i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex));}
-// The grid orders Off, Play, Pause; the original normalized host mapping is retained.
-inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?1.:.5;}
+// Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
+inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}
 inline constexpr int sidSeekStepMs(int seconds){return std::clamp(seconds,1,60)*1000;}
 inline double sidScanRate(double remaining,double sampleRate,double maximum){return std::min(std::clamp(maximum,1.,64.),remaining>sampleRate?64.:remaining>sampleRate*.25?16.:1.);}
 inline double sidPlaybackRate(double speed,bool sync,double hostBpm,double originalBpm){return std::clamp((1.+speed/100.)*(sync?hostBpm/std::max(1.,originalBpm):1.),.25,2.);}
