@@ -30,12 +30,19 @@
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
 #include "SidPlayerParameters.h"
+#include "SidPlaylistTiming.h"
+#include "SidPersonalLengths.h"
 #include <mutex>
+#include <utils/SidDatabase.h>
 #endif
 
 namespace biscot {
 class BiscotReaperHostExtension;
-class BiscotProcessor final : public juce::AudioProcessor {
+class BiscotProcessor final : public juce::AudioProcessor
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ , private juce::Timer
+#endif
+ {
 public:
  BiscotProcessor();
  ~BiscotProcessor() override;
@@ -101,8 +108,32 @@ public:
  juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0);
  juce::String selectNativeSidSong(unsigned song);
  void closeNativeSid();
- void setNativeSidPlaying(bool playing) noexcept {sidCommand.store(playing?1:2);}
- void stopNativeSid() noexcept {sidCommand.store(3);}
+ void enterSidMode() {std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}
+ void leaveSidMode();
+ static juce::File sidRoot();
+ static juce::File sidLibrary(){return sidRoot().getChildFile("SID");}
+ static juce::File sidPlaylistFolder(){return sidRoot().getChildFile("Playlists");}
+ juce::File sidBrowseFolder() const;
+ void rememberSidBrowseFolder(const juce::File&);
+ juce::String appendSidFiles(const juce::Array<juce::File>&);
+ juce::String selectSidEntry(int);
+ juce::String removeSidEntry(int);
+ juce::String saveSidPlaylist(const juce::File&);
+ juce::String openSidPlaylist(const juce::File&);
+ juce::String importSidLengths(const juce::File&);
+ juce::StringArray sidEntries() const;
+ SidLengthMode sidLengthMode() const;
+ void setSidLengthMode(SidLengthMode);
+ int sidSubsongLength(unsigned) const;
+ juce::String setSidManualLength(int milliseconds);
+ void refreshSidLengths();
+ int currentSidEntry() const;
+ std::atomic<int> sidPlaylistRevision{0};
+ std::atomic<bool> sidPlaylistSaveFailed{false};
+ std::atomic<int> sidDurationMs{-1};
+ std::atomic<bool> sidMode{false};
+ void setNativeSidPlaying(bool playing) noexcept {sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
  float sidValue(size_t i) const noexcept {return sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial;}
@@ -110,7 +141,27 @@ public:
 #endif
 private:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
+ std::atomic<bool> sidAdvance{false};
+ std::atomic<bool> sidAdvanceOwned{false};
+ std::int64_t sidRendered=0;
+ std::unique_ptr<SidDatabase> sidLengths;
+ juce::Time sidLengthsModified;
+ void timerCallback() override;
+ void restoreSidPlaylist();
+ int lookupSidDuration(const std::string&,unsigned);
+ int lookupHvscDuration(const std::string&,unsigned);
+ SidPersonalLengths personalSidLengths;
+ void readPersonalSidLengths();
+ bool writePersonalSidLengths();
+ bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false);
+ void updateSidDuration();
+ std::string sidCurrentHash;
+ void persistSidPlaylist();
+ juce::ValueTree sidPlaylistTree() const;
+ juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
+
  std::unique_ptr<SidNativeSession> sidSession;
  bool sidWasActive=false;
  std::array<std::atomic<float>*,sidPlayerParameters.size()> sidParams{};

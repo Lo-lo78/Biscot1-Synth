@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidNativeSession.h"
+#include "../Source/SidPlaylistTiming.h"
+#include <utils/SidDatabase.h>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 int main(int argc,char** argv) try {
- if(argc!=2) return 1;
+ if(argc<2||argc>3) return 1;
  std::ifstream in(argv[1],std::ios::binary);
  std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});
  if(data.empty()) return 2;
  for(double rate:{44100.,48000.,96000.}) {
   biscot::SidNativeSession session(data,rate);
+  if(session.md5().size()!=32)return 14;
+  if(std::string(argv[1]).ends_with("TestTone.sid")&&session.md5()!="d48d23ef09c80c094510496c7590b8d5")return 21;
+  if(biscot::sidLengthFrames(5108,rate)!=std::llround(5.108*rate))return 15;
+  if(biscot::sidFramesToRender(1000,900,256)!=100||biscot::sidFramesToRender(1000,1000,256)!=0||biscot::sidFramesToRender(-1,500,256)!=256)return 16;
   std::array<float,256> block{},right{}; double energy=0;
   std::array<float,4096> initial{},restart{};
   if(!session.render(initial.data(),nullptr,int(initial.size()),1.f))return 9;
@@ -31,6 +37,13 @@ int main(int argc,char** argv) try {
   double muted=0;
   for(int n=0;n<100;++n){if(!session.render(block.data(),nullptr,256,1.f))return 6; if(n>50)for(float x:block)muted+=x*x;}
   if(muted>0.01){std::cerr<<"Muted energy="<<muted<<std::endl;return 7;}
+ }
+ if(argc==3){
+  SidDatabase db;if(!db.open(argv[2]))return 17;
+  if(db.lengthMs("c7c299ce06ec5ccffb2261fb11b42a73",1)!=273108)return 18;
+  if(db.lengthMs("0abd3403504a324100ac70168a2e8d3c",6)!=17255)return 19;
+  if(db.lengthMs("0abd3403504a324100ac70168a2e8d3c",7)!=-1)return 20;
+  if(std::string(argv[2]).ends_with("SidLengthFixture.md5")){biscot::SidNativeSession session(data,44100.);if(db.lengthMs(session.md5().c_str(),session.song())!=5108)return 22;}
  }
  return 0;
 } catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 8;}

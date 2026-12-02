@@ -96,7 +96,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
  sidPanel->isAutomationShortcut=[this](const juce::KeyPress& k){const auto chord=shortcuts::fromKey(k);return chord!=shortcuts::disabledChord&&chord==shortcutSettings.get("automation");};
- sidPanel->onClose=[this]{sidPanel->setVisible(false);showSynthWidgets(true);if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);};
+ sidPanel->onClose=[this]{proc.leaveSidMode();sidPanel->setVisible(false);showSynthWidgets(true);if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);};
 #endif
  shortcutEditor.onSave=[this](const shortcuts::Settings& proposed){
   if(!proposed.save())return false;
@@ -123,7 +123,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nCtrl+Shift+A preserves existing automation points; NVDA announces , Auto when active."
   +"\nFrom 0.99.5: LFO Phase Drift and Lace on all three LFOs."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nExperimental Native SID Player TEST05: Alt+P. Grid / Value / Edit. F1-F8 or Ctrl+Tab sections. Ctrl+O Open SID, Ctrl+G Subsong, Space Play/Stop, Ctrl+Space Pause, Alt+Space Stop. Ctrl+Alt+A or Ctrl+Shift+A automation. Embedded SID project state. libsidplayfp executes C64 code; Biscot1 generates audio."
+  +"\nExperimental Native SID Player TEST07: Alt+P. Grid / Value / Edit. F1-F8 or Ctrl+Tab sections. Ctrl+O adds SID files, Ctrl+G Subsong, SID List after Subsong (arrows, Delete removes links). Space Play/Stop, Ctrl+Space Pause, Alt+Space Stop, Escape returns to synth and stops SID. Ctrl+Alt+A or Ctrl+Shift+A automation. Song Length Mode: Database, Manual (Enter on SID List/Subsong to edit), Infinite. Open Songlengths imports lengths into Songlengths_User.tsv. Open Playlist, Save Playlist As. Managed copies in Documents/Biscot1-Synth/SIDPlayer. libsidplayfp executes C64 code; Biscot1 generates audio."
 #endif
   +"\nLicense: "+biscotLicense
   +"\nProject: "+biscotProjectUrl
@@ -231,6 +231,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  restoreLocation();
  populateGroup();
  startTimerHz(8);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(proc.sidMode.load()&&proc.sidActive.load()){showSynthWidgets(false);sidPanel->setVisible(true);}
+#endif
  // No eager focus handoff: REAPER announces its own FX window once.
  // As soon as the editor receives keyboard focus, initialFocus() selects Grid.
 }
@@ -601,7 +604,7 @@ void BiscotEditor::focus(Control c,bool deferred){
 }
 void BiscotEditor::initialFocus(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(sidPanel&&sidPanel->isVisible())return;
+ if(sidPanel&&sidPanel->isVisible()){if(!sidPanel->hasKeyboardFocus(true))sidPanel->activate();return;}
 #endif
  if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  if(initialFocusPending)return;

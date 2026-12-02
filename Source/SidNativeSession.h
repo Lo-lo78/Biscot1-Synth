@@ -74,6 +74,7 @@ public:
   if(!player.config(cfg)||!player.load(&tune))throw std::runtime_error(player.error());
   if(player.installedSIDs()!=1)throw std::runtime_error("Unexpected SID count");
  }
+ std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}

@@ -125,7 +125,7 @@ public:
  void reset(std::uint8_t volume=0) noexcept {voice={};regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& o:outputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
  void setModel(bool m)noexcept{model6581=m;}
  void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{
-  if(i<4){mixer[i]={std::clamp(level,0.,4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
+  if(i<4){mixer[i]={std::clamp(level,0.,i==3?100.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
  }
  void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
  void setDigiBoost(bool on)noexcept{digiBoost=on;}

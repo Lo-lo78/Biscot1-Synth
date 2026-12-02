@@ -245,7 +245,9 @@ jobs:
         run: .\build\Release\BiscotShortcutSettingsTest.exe
       - name: Test native SID playback through Biscot1
         shell: pwsh
-        run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid
+        run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
+      - name: Test personal SID song lengths and manual duration editing
+        run: .\build\Release\SidPersonalLengthsTest.exe
       - name: Verify faithful file audition without mutating Patterns or Song timeline
         shell: pwsh
         run: python Tests/verify_test0235_faithful_file_preview.py

@@ -8,5 +8,17 @@ for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::S
 assert 'sidPanel->isAutomationShortcut=' in e
 assert 'std::array<juce::TextButton,sidPlayerParameters.size()>' not in s
 assert 'sidPanel->setVisible(false);showSynthWidgets(true)' in e
-assert 'proc.closeNativeSid()' in s and s.count('proc.closeNativeSid()')==1
+assert 'proc.leaveSidMode();sidPanel->setVisible(false)' in e
+assert 'unloadButton' not in s
+assert 'struct PlaylistList final : juce::ListBox' in s
+assert 'canSelectMultipleItems' in s
+assert 'returnFocus->grabKeyboardFocus()' in s
+assert 'code==K::deleteKey' in s
 print('OK: SID player grid controls, section boundaries, transport and automation wiring')
+
+for token in ['lengthMode.addItem("Manual",2)', 'beginDurationEdit(&playlist)', 'beginDurationEdit(&songs)', 'finishDurationEdit(true)', 'finishDurationEdit(false)', 'durationReturn->grabKeyboardFocus()', 'proc.sidSubsongLength(i)', 'proc.setSidManualLength(ms)']:
+    assert token in s, token
+p=(r/'Source/PluginProcessor.cpp').read_text(encoding='utf-8')
+for token in ['Songlengths_User.tsv', 'cacheSidEntryLengths', 'createMD5New(key)', 'entry.setProperty("startSong"', 'rec.manual=ms', 'effectiveSidLength(personalSidLengths', 'entry.setProperty("md5"']:
+    assert token in p, token
+print('OK: personal song lengths and manual edit routing')
