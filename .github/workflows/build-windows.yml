@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify native SID player grid and shortcuts
         run: python Tests/verify_native_sid_player_grid.py
+      - name: Verify independent Digi import and preset serialization
+        run: python Tests/verify_digi_independent_import.py
       - name: Verify shortcut list current-row accessibility
         run: python Tests/verify_shortcut_current_row.py
       - name: Verify TEST0.2.52 pitch-synchronous Ping Pong Pan

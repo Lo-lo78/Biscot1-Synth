@@ -54,7 +54,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  } playlist{*this};
  Button openButton{*this,"Open SID"},playButton{*this,"Play / Stop"},lengthButton{*this,"Open Songlengths"},loadPlaylistButton{*this,"Open Playlist"},savePlaylistButton{*this,"Save Playlist As"},exportButton{*this,"Export WAV"};
  std::unique_ptr<SidWavExportJob> exportJob;
- int playlistRevision=-1, digiJobsSeen=-1;
+ int playlistRevision=-1;
  bool updatingPlaylist=false;
  int getNumRows() override {return playlistNames.size();}
  juce::String getNameForRow(int row) override {return juce::isPositiveAndBelow(row,playlistNames.size())?playlistNames[row]:juce::String();}
@@ -346,7 +346,7 @@ public:
   hint(openButton,"sidCtlOpen");hint(songs,"sidCtlSubsong");hint(playlist,"sidCtlList");hint(lengthMode,"sidCtlLengthMode");hint(playButton,"sidCtlPlay");hint(lengthButton,"sidCtlLengths");hint(loadPlaylistButton,"sidCtlPlaylistOpen");hint(savePlaylistButton,"sidCtlPlaylistSave");hint(grid,"sidCtlToggle");
   auto buttonHint=[&](Button& b,const char* label,const char* id){const auto k=shortcutSettings->hint(id);b.setButtonText(juce::String(label)+(k.isEmpty()?juce::String():"  "+k));b.setName(label);b.setTitle(label);b.setDescription(k);};
   buttonHint(openButton,"Open SID","sidCtlOpen");buttonHint(playButton,"Play / Stop","sidCtlPlay");buttonHint(lengthButton,"Open Songlengths","sidCtlLengths");buttonHint(loadPlaylistButton,"Open Playlist","sidCtlPlaylistOpen");buttonHint(savePlaylistButton,"Save Playlist As","sidCtlPlaylistSave");buttonHint(exportButton,"Export WAV","sidCtlExport");info.setTitle("SID Information "+shortcutSettings->hint("sidCtlInfo"));
-  hints.setText("F1-F8 / Ctrl+Tab: sections | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlExtractDigi")+": Extract Digi",juce::dontSendNotification);
+  hints.setText("F1-F8 / Ctrl+Tab: sections | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop",juce::dontSendNotification);
  }
  bool handleKey(const juce::KeyPress& k,juce::Component* source){
   using K=juce::KeyPress;const auto chord=shortcuts::fromKey(k);const int code=chord.code,m=chord.mods;
@@ -383,7 +383,6 @@ public:
    else if(matches("sidCtlList"))playlist.grabKeyboardFocus();
    else if(matches("sidCtlInfo")){refreshInfo();info.grabKeyboardFocus();}
    else if(matches("sidCtlExport"))exportMenu();
-   else if(matches("sidCtlExtractDigi")){if(proc.sidActive.load()){proc.extractCurrentDigi();report("Digi extraction requested. "+juce::String(proc.digiCount())+" samples in synth bank");}else report("Open a SID first");}
    else if(matches("sidCtlLengthMode"))lengthMode.grabKeyboardFocus();
    else if(matches("sidCtlPlay"))playStop();
    else if(matches("sidCtlPause"))pause();
@@ -464,7 +463,7 @@ public:
   if(!target->isShowing()||!target->isEnabled())target=&openButton;
   rememberFocus(target);target->grabKeyboardFocus();rememberFocus(target);restoreFocus();
  }
- void refresh(){if(!isShowing())return;pollExport();const int jobs=proc.digiCompletedJobs.load();if(jobs!=digiJobsSeen){const bool notify=digiJobsSeen>=0&&proc.digiPendingJobs.load()==0;digiJobsSeen=jobs;if(notify)report("Digi extraction finished. "+juce::String(proc.digiCount())+" samples in synth bank");}if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
+ void refresh(){if(!isShowing())return;pollExport();if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
  void resized()override{
   auto a=getLocalBounds().reduced(12);heading.setBounds(a.removeFromTop(30));status.setBounds(a.removeFromTop(28));
   auto transport=a.removeFromTop(34);

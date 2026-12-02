@@ -60,59 +60,46 @@ int main(){
    }
    require(e0>0&&e1>e0*1.5&&e2<1e-20,"independent mode gain and zero");
   }
-  double oldEnergy=0,newEnergy=0,dc=0;
-  for(int i=0;i<4096;++i){const double ph=i/4096.;
-   const double a=waves.render(6,ph,440./44100.,.25,0.,model,false,false,0.,0.,false);
-   const double b=waves.render(6,ph,440./44100.,.25,0.,model,false,false,0.,0.,true);
-   require(std::isfinite(b),"finite native Saw+Pulse");oldEnergy+=a*a;newEnergy+=b*b;dc+=b;
-  }
-  require(newEnergy>oldEnergy*4&&newEnergy/4096.<1.5&&std::abs(dc/4096.)<.02,"Saw+Pulse PWM gain/polarity/DC calibration");
  }
- // Sweep all tonal Pulse combinations through every mip, including the two
- // comparator extremes and between calibration nodes. Measure AC, not DC.
- for(bool model:{false,true})for(int wave:{5,6,7}){
-  double worst=1.;
-  for(double inc:{.0001,.001,.002,.004,.008,.016,.032,.064,.128,.24}){
-   double lo=10.,hi=0.;
-   for(int width=0;width<=128;++width){
-    const double pw=width/128.;double sum=0.,energy=0.;
-    constexpr int n=1024;
-    for(int i=0;i<n;++i){const double v=waves.render(wave,i/double(n),inc,pw,0.,model,false,false,0.,0.,true);
-     require(std::isfinite(v),"finite combined PWM");sum+=v;energy+=v*v;}
-    const double dc=sum/n,rms=std::sqrt(std::max(0.,energy/n-dc*dc));
-    require(std::abs(dc)<.02,"combined PWM DC compensation");
-    lo=std::min(lo,rms);hi=std::max(hi,rms);
+ // Independent fixtures from the upstream 8-bit .dat files (expanded to 12 bits).
+ require(SidResidPulseTables::code(5,true,2047,0)==4080,"6581 PT measured sample");
+ require(SidResidPulseTables::code(5,true,2559,0)==0,"6581 PT measured falling half");
+ require(SidResidPulseTables::code(5,false,2559,0)==2048,"8580 PT measured falling half");
+ require(SidResidPulseTables::code(6,false,2047,0)==4080,"8580 PS measured sample");
+ require(SidResidPulseTables::code(7,true,4095,0)==2032,"6581 PST measured sample");
+ require(SidResidPulseTables::code(7,false,4095,0)==4080,"8580 PST measured sample");
+ // TEST22: the real reSID table is pulse-gated, not blended with a carrier.
+ // Independently integrate the raw lookup over a full period and check that
+ // the audio path is just the original waveform minus DC, times one gain.
+ for(bool model:{false,true})for(int shape:{5,6,7})for(bool flip:{false,true}){
+  if(flip&&shape!=5)continue;
+  for(unsigned width:{0u,410u,1024u,2048u,3072u,4055u,4095u,4096u}){
+   double mean=0.,energy=0.,cross=0.,audioEnergy=0.;
+   for(unsigned i=0;i<4096;++i)mean+=SidResidPulseTables::code(shape,model,i,width,flip)/2047.5;
+   mean/=4096.;
+   for(unsigned i=0;i<4096;++i){
+    const double ph=(i+.5)/4096.;
+    const double raw=SidResidPulseTables::code(shape,model,i,width,flip)/2047.5;
+    if(i<width)require(raw==0.,"closed comparator raw zero");
+    const double audio=waves.render(shape,ph,1e-8,width/4096.,0.,model,flip,false,0.,0.);
+    require(std::isfinite(audio),"finite table waveform");
+    const double v=raw-mean;energy+=v*v;cross+=v*audio;audioEnergy+=audio*audio;
+    const double digital=waves.render(shape,ph,1e-8,width/4096.,0.,model,flip,false,0.,0.,false);
+    require(close(digital,(SidResidPulseTables::code(shape,model,i,width,flip)>>4)/127.5-1.),"raw readback without gain");
    }
-   require(lo>.5&&lo>=hi*.80,"combined PWM does not disappear at extremes");
-   worst=std::min(worst,lo/hi);
-  }
-  double difference=0.;
-  for(int i=0;i<1024;++i){const double ph=i/1024.;
-   const double a=waves.render(wave,ph,.01,.25,0.,model,false,false,0.,0.,true);
-   const double b=waves.render(wave,ph,.01,.75,0.,model,false,false,0.,0.,true);
-   difference+=(a-b)*(a-b);
-  }
-  require(difference/1024.>.04,"PWM continues to change the waveform");
-  std::printf("Combined PWM model %d wave %d minimum/maximum AC RMS %.3f\n",int(model),wave,worst);
- }
- // Exercise the BLEP / ring / hard-sync paths with moving source phase,
- // not just fixed-duty free-running wavetables. Use a truncated sync period.
- for(bool model:{false,true})for(int shape:{5,6,7})for(int mode=0;mode<3;++mode){
-  double minimum=10.,maximum=0.;
-  for(int step=0;step<=32;++step){
-   double sum=0.,energy=0.;const double width=step/32.;
-   constexpr int n=4096;
-   for(int i=0;i<n;++i){
-    const double src=SidWaveCore::wrap(i*.004381);
-    const double phase=mode?SidWaveCore::wrap(src*1.72):SidWaveCore::wrap(i*.009173);
-    const double v=waves.render(shape,phase,.009173,width,0.,model,mode!=1,mode!=0,src,.004381);
-    const double player=waves.render(shape,phase,.009173,width,0.,model,mode!=1,mode!=0,src,.004381,true);
-    require(v==player,"shared MIDI/SID musical oscillator path");sum+=v;energy+=v*v;
+   if(energy<1e-12)require(audioEnergy<1e-12,"no artificial carrier on silent waveform");
+   else{
+    const double gain=cross/energy;
+    require(gain>=.999999&&gain<=4.000001,"bounded table gain");
+    require(std::abs(audioEnergy-cross*gain)<1e-7*std::max(1.,audioEnergy),"no unrelated waveform injected");
    }
-   const double rms=std::sqrt(std::max(0.,energy/n-std::pow(sum/n,2)));
-   minimum=std::min(minimum,rms);maximum=std::max(maximum,rms);
   }
-  require(minimum>.5&&minimum>maximum*.80,"ring/sync mixed Pulse remains audible across duty");
+  for(double sr:{44100.,48000.,96000.})for(int i=0;i<1000;++i){
+   const double ph=SidWaveCore::wrap(i*440./sr),pw=.5+.49*std::sin(i*.1);
+   const double a=waves.render(shape,ph,440./sr,pw,0.,model,flip,true,.1,.02);
+   const double b=waves.render(shape,ph,440./sr,pw,0.,model,flip,true,.1,.02,true);
+   require(a==b&&std::isfinite(a),"shared moving PWM with ring/sync");
+  }
  }
  // Resonance offset and boost use one filter law, preserving legacy at zero.
  for(bool model:{false,true})for(double sr:{44100.,48000.,96000.}){
@@ -125,5 +112,5 @@ int main(){
   }
   require(wet>dry,"extended resonance acts beyond the hardware register maximum");
  }
- std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, combined native PWM AC level, table/mip integrity");
+ std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, reSID combined PWM table fidelity, table/mip integrity");
 }

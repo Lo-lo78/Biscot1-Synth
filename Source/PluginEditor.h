@@ -18,7 +18,7 @@
 #include <memory>
 
 namespace biscot {
-class BiscotEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::KeyListener {
+class BiscotEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::KeyListener, private juce::ListBoxModel {
 public:
  explicit BiscotEditor(BiscotProcessor&);
  ~BiscotEditor() override;
@@ -35,6 +35,29 @@ private:
    void focusGained(FocusChangeType cause) override;
    BiscotEditor& owner;
  } grid;
+ struct DigiList final : juce::ListBox {
+  explicit DigiList(BiscotEditor& e):juce::ListBox("Digi Samples"),owner(e){}
+  bool keyPressed(const juce::KeyPress& k) override{return owner.handleDigiListKey(k)||juce::ListBox::keyPressed(k);}
+  BiscotEditor& owner;
+ } digiList{*this};
+ juce::TextButton digiOpen{"Open SID Samples"};
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ std::unique_ptr<juce::FileChooser> digiChooser;
+ juce::File digiLastFolder;
+ int digiImportSeen=0;
+ void openDigiSamples();
+#endif
+ std::vector<int> digiRows;
+ bool digiMappingOpen=false,digiListUpdating=false;
+ int digiMappingSlot=-1;
+ std::array<int,3> digiMapDraft{{60,60,60}};
+ int getNumRows() override;
+ juce::String getNameForRow(int row) override;
+ void paintListBoxItem(int,juce::Graphics&,int,int,bool) override;
+ void selectedRowsChanged(int) override;
+ void refreshDigiList();
+ bool handleDigiListKey(const juce::KeyPress&);
+
  struct ParameterValue final : juce::Slider {
    explicit ParameterValue(BiscotEditor& e) : owner(e) {}
    bool keyPressed(const juce::KeyPress& k) override {return owner.handleKey(k,Control::value);}

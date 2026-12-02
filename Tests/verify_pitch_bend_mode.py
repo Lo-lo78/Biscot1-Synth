@@ -14,10 +14,10 @@ assert len(original)==224 and len(native)==47
 assert original[0]['index']==2 and original[-1]['index']==225
 assert original==json.loads((root/'Reference/ParameterCatalog.json').read_text())
 assert len(re.findall(r'^slider\d+:',jsfx,re.M))==224
-assert len(re.findall(r'^  \{\d+, "',cat,re.M))==285
-assert 'std::array<ParameterDef,285> catalog' in cat
+assert len(re.findall(r'^  \{\d+, "',cat,re.M))==293
+assert 'std::array<ParameterDef,293> catalog' in cat
 assert '{226, "Pitch Bend Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Multi|Omni"}' in cat
-assert 'std::array<std::atomic<float>*,287> parameters' in header
+assert 'std::array<std::atomic<float>*,295> parameters' in header
 assert 'routePitchBend(ch,bend,mode,integer(param(226))' in processor
 assert 'global.insert(pos,{226,230});' in editor
 assert release_test in editor

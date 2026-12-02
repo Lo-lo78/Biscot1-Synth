@@ -89,7 +89,7 @@ void PresetManager::restore (const Snapshot& snapshot) const
 juce::Result PresetManager::readState (const juce::File& file, juce::MemoryBlock& state) const
 {
     if (! validPreset (file)) return juce::Result::fail ("Invalid Biscot1 preset");
-    if (file.getSize() > 16 * 1024 * 1024)
+    if (file.getSize() > 256 * 1024 * 1024)
         return juce::Result::fail ("Preset file is too large");
     auto lines = juce::StringArray::fromLines (file.loadFileAsString());
     if (lines.isEmpty() || lines[0].trim() != header)
@@ -169,6 +169,7 @@ juce::Result PresetManager::save (const juce::File& folder, const juce::String& 
     if (! snapshot.valid()) return juce::Result::fail ("Cannot capture instrument state");
     const auto text = juce::String (header) + "\nVersion: 1\nName: " + clean
         + "\nState: " + juce::Base64::toBase64 (snapshot.data.getData(), snapshot.data.getSize()) + "\n";
+    if (text.getNumBytesAsUTF8() > 256u * 1024u * 1024u) return juce::Result::fail ("Preset file is too large");
     if (! destination.replaceWithText (text))
         return juce::Result::fail ("Cannot write preset file");
     // Saving a patch is not confirming a preset load in the browser.

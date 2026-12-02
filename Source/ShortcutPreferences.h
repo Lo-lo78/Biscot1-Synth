@@ -79,7 +79,6 @@ inline const std::array definitions {
     Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step", {K::pageDownKey, alt}},
     Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step", {K::pageUpKey, alt}},
     Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
-    Definition {"sidCtlExtractDigi", "SID Player: Extract Digi from current subsong", {'M', alt}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -192,7 +191,7 @@ public:
             if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
         }
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlExtractDigi"}){
+        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}

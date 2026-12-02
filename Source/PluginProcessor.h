@@ -82,12 +82,18 @@ public:
  float digiEditValue(int) const noexcept;
  void setDigiEditValue(int,float);
  juce::String digiNoteLabel() const;
- std::atomic<int> digiSelected{48},digiLearned{-1};
+ std::atomic<int> digiSelected{0},digiLearned{-1},digiPreview{-1};
  std::atomic<bool> digiLearn{false};
  std::atomic<int> digiRevision{0};
  int digiCount() const noexcept;
+ int digiLibrarySize() const noexcept {return int(digiBank.load()->size());}
+ bool digiSampleExists(int slot) const;
+ juce::String digiSampleLabel(int) const;
+ std::array<int,3> digiMapping(int) const;
+ bool setDigiMapping(int,int,int,int);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- void extractCurrentDigi();
+ bool importDigiFile(const juce::File&);
+ std::atomic<int> digiImportResult{0};
  std::atomic<int> digiPendingJobs{0},digiCompletedJobs{0};
 #endif
  juce::AudioProcessorValueTreeState state;
@@ -114,7 +120,7 @@ public:
  std::atomic<int> trackerAudibleStep{-1}; // audio-clock position for accessible pause
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
  float param(int i) const noexcept {
-  if(i>=275&&i<=286)return digiEditValue(i);
+  if(i>=275&&i<=294)return digiEditValue(i);
   if(i<0 || i>=(int)parameters.size())return 0.f;
   if(trackerOverridesEnabled.load(std::memory_order_relaxed) &&
      trackerOverrideMask[(size_t)i].load(std::memory_order_relaxed))
@@ -182,7 +188,7 @@ private:
  std::mutex digiJobMutex;std::condition_variable digiJobWake;
  std::vector<DigiJob> digiJobs;std::thread digiWorker;
  std::atomic<bool> digiExit{false};
- void queueDigiExtraction(const juce::File&,unsigned song,int seconds=180);
+
  void digiWorkerLoop();
 #endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -313,8 +319,8 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
- std::array<std::atomic<float>,287> trackerOverrideValues{};
- std::array<std::atomic<bool>,287> trackerOverrideMask{};
+ std::array<std::atomic<float>,295> trackerOverrideValues{};
+ std::array<std::atomic<bool>,295> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -337,7 +343,7 @@ private:
  std::array<SidOutputStage,12> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,287> parameters{};
+ std::array<std::atomic<float>*,295> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

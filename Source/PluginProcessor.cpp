@@ -375,9 +375,9 @@ juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& file
   auto dest=copySidToLibrary(data,f.getFileName());if(!dest.existsAsFile()){++failed;lastError="Cannot copy SID";continue;}
   juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("title",f.getFileName(),nullptr);entry.setProperty("song",0,nullptr);
   if(first<0)first=tree.getNumChildren();tree.addChild(entry,-1,nullptr);
-  queueDigiExtraction(dest,0); // independent original C64 scan, never the live player
  }
- if(first>=0){refreshSidLengths();sidPlaylistRevision.fetch_add(1);persistSidPlaylist();if(currentSidEntry()<0||!sidActive.load()){auto error=selectSidEntry(first);if(error.isNotEmpty())return error;}}
+ if(first>=0){refreshSidLengths();
+  sidPlaylistRevision.fetch_add(1);persistSidPlaylist();if(currentSidEntry()<0||!sidActive.load()){auto error=selectSidEntry(first);if(error.isNotEmpty())return error;}}
  return failed?juce::String(failed)+" SID files skipped. "+lastError:(first<0?juce::String("No SID files selected"):juce::String());
 }
 juce::String BiscotProcessor::selectSidEntry(int index,bool keepTransport){
@@ -2384,28 +2384,35 @@ void BiscotProcessor::resetToFactoryState(){
 int BiscotProcessor::digiCount() const noexcept{
  auto bank=digiBank.load();int count=0;for(const auto& s:*bank)if(s.pcm)++count;return count;
 }
+bool BiscotProcessor::digiSampleExists(int slot) const {auto bank=digiBank.load();return slot>=0&&slot<int(bank->size())&&bool((*bank)[size_t(slot)].pcm);}
 float BiscotProcessor::digiEditValue(int i) const noexcept{
- const int note=std::clamp(digiSelected.load(),digiFirstNote,127);
+ const int note=std::max(0,digiSelected.load());
  if(i==275)return float(note);
- if(i<276||i>286)return 0.f;
- auto bank=digiBank.load();return (*bank)[size_t(note-digiFirstNote)].edit[size_t(i-276)];
+ if(i<276||i>294)return 0.f;
+ auto bank=digiBank.load();return note<int(bank->size())?(*bank)[size_t(note)].edit[size_t(i-276)]:catalog[size_t(i-2)].initial;
 }
 void BiscotProcessor::setDigiEditValue(int i,float v){
- if(i==275){digiSelected.store(std::clamp(int(std::lround(v)),digiFirstNote,127));digiRevision.fetch_add(1);return;}
- if(i<276||i>286)return;
+ if(i==275){auto bank=digiBank.load();const int next=std::clamp(int(std::lround(v)),0,std::max(0,int(bank->size())-1));if(digiSelected.exchange(next)!=next)digiRevision.fetch_add(1);return;}
+ if(i<276||i>294)return;
  const auto& d=catalog[size_t(i-2)];v=std::clamp(v,d.low,d.high);
  std::lock_guard<std::mutex> lock(digiBankMutex);auto bank=std::make_shared<DigiBank>(*digiBank.load());
- auto& slot=(*bank)[size_t(std::clamp(digiSelected.load(),digiFirstNote,127)-digiFirstNote)];
+ const int selected=digiSelected.load();if(selected<0||selected>=int(bank->size()))return;auto& slot=(*bank)[size_t(selected)];
  if(!slot.pcm)return;slot.edit[size_t(i-276)]=v;digiBank.store(std::move(bank));digiRevision.fetch_add(1);
 }
-juce::String BiscotProcessor::digiNoteLabel() const{
- auto bank=digiBank.load();const auto note=std::clamp(digiSelected.load(),digiFirstNote,127);const auto& s=(*bank)[size_t(note-digiFirstNote)];
- return juce::String(note)+", "+(s.pcm?juce::String(s.name)+", "+juce::String(double(s.pcm->size())/digiSampleRate,2)+" seconds":juce::String("Empty"));
+juce::String BiscotProcessor::digiSampleLabel(int slot) const{
+ auto bank=digiBank.load();if(slot<0||slot>=int(bank->size()))return "Empty";const auto& s=(*bank)[size_t(slot)];
+ return juce::String(slot)+", "+(s.pcm?juce::String(s.name)+", "+juce::String(double(s.pcm->size())/digiSampleRate,2)+" seconds, "+(s.low<0?juce::String("Unmapped"):juce::String("Keys ")+juce::String(s.low)+" to "+juce::String(s.high)+", original "+juce::String(s.root)):juce::String("Empty"));
+}
+juce::String BiscotProcessor::digiNoteLabel() const{return digiSampleLabel(digiSelected.load());}
+std::array<int,3> BiscotProcessor::digiMapping(int slot) const{auto bank=digiBank.load();if(slot<0||slot>=int(bank->size()))return {{60,60,60}};const auto& s=(*bank)[size_t(slot)];return {{s.root,s.low<0?s.root:s.low,s.high<0?s.root:s.high}};}
+bool BiscotProcessor::setDigiMapping(int slot,int root,int low,int high){
+ std::lock_guard<std::mutex> lock(digiBankMutex);auto bank=std::make_shared<DigiBank>(*digiBank.load());if(!digiMap(*bank,slot,root,low,high))return false;
+ digiBank.store(std::move(bank));digiRevision.fetch_add(1);return true;
 }
 juce::ValueTree BiscotProcessor::serializeDigiBank() const{
- juce::ValueTree tree("DigiBank");tree.setProperty("version",1,nullptr);tree.setProperty("selected",digiSelected.load(),nullptr);
- auto bank=digiBank.load();for(int i=0;i<digiSlots;++i){const auto& s=(*bank)[size_t(i)];if(!s.pcm)continue;
-  juce::ValueTree slot("Sample");slot.setProperty("note",i+digiFirstNote,nullptr);slot.setProperty("name",juce::String(s.name),nullptr);
+ juce::ValueTree tree("DigiBank");tree.setProperty("version",3,nullptr);tree.setProperty("selected",digiSelected.load(),nullptr);
+ auto bank=digiBank.load();for(int i=0;i<int(bank->size());++i){const auto& s=(*bank)[size_t(i)];if(!s.pcm)continue;
+  juce::ValueTree slot("Sample");slot.setProperty("note",i+digiFirstNote,nullptr);slot.setProperty("name",juce::String(s.name),nullptr);slot.setProperty("root",s.root,nullptr);slot.setProperty("low",s.low,nullptr);slot.setProperty("high",s.high,nullptr);
   juce::MemoryOutputStream bytes;for(auto v:*s.pcm)bytes.writeShort(v);
   slot.setProperty("pcm",juce::Base64::toBase64(bytes.getData(),bytes.getDataSize()),nullptr);
   for(int j=0;j<int(s.edit.size());++j)slot.setProperty(juce::Identifier("p"+juce::String(j)),s.edit[size_t(j)],nullptr);
@@ -2413,16 +2420,18 @@ juce::ValueTree BiscotProcessor::serializeDigiBank() const{
  }return tree;
 }
 void BiscotProcessor::restoreDigiBank(juce::ValueTree tree){
- auto bank=std::make_shared<DigiBank>();bool any=false;
- if(tree.isValid()&&int(tree.getProperty("version",0))==1){for(int i=0;i<tree.getNumChildren()&&i<digiSlots;++i){auto n=tree.getChild(i);int note=int(n.getProperty("note",-1));if(!n.hasType("Sample")||note<digiFirstNote||note>127)continue;
+ auto bank=std::make_shared<DigiBank>();bool any=false;size_t totalBytes=0;
+ const int version=int(tree.getProperty("version",0));
+ if(tree.isValid()&&(version==1||version==2||version==3)){for(int i=0;i<tree.getNumChildren()&&i<digiSlots;++i){auto n=tree.getChild(i);int note=int(n.getProperty("note",-1));if(!n.hasType("Sample")||note<digiFirstNote||note>=(version<3?128:digiSlots))continue;
   auto encoded=n.getProperty("pcm").toString();if(encoded.length()>digiMaxFrames*3)continue;
   juce::MemoryOutputStream decoded;if(!juce::Base64::convertFromBase64(decoded,encoded))continue;
-  const auto size=decoded.getDataSize();if(size<4||size%2||size>size_t(digiMaxFrames*2))continue;
+  const auto size=decoded.getDataSize();if(size<4||size%2||size>size_t(digiMaxFrames*2)||totalBytes+size>digiMaxBankBytes)continue;totalBytes+=size;
   juce::MemoryInputStream in(decoded.getData(),size,false);DigiPCM pcm(size/2);for(auto& x:pcm)x=in.readShort();
-  auto& slot=(*bank)[size_t(note-digiFirstNote)];slot.pcm=std::make_shared<const DigiPCM>(std::move(pcm));slot.name=n.getProperty("name").toString().substring(0,512).toStdString();any=true;
+  if(bank->size()<=size_t(note))bank->resize(size_t(note)+1);auto& slot=(*bank)[size_t(note)];slot.pcm=std::make_shared<const DigiPCM>(std::move(pcm));slot.name=n.getProperty("name").toString().substring(0,512).toStdString();any=true;
+  slot.root=std::clamp(int(n.getProperty("root",note)),0,127);slot.low=std::clamp(int(n.getProperty("low",version==1?note:-1)),-1,127);slot.high=std::clamp(int(n.getProperty("high",version==1?note:-1)),-1,127);if(slot.low<0||slot.high<slot.low)slot.low=slot.high=-1;
   for(int j=0;j<int(slot.edit.size());++j){const auto& d=catalog[size_t(276+j-2)];const float v=float(n.getProperty(juce::Identifier("p"+juce::String(j)),d.initial));slot.edit[size_t(j)]=std::isfinite(v)?std::clamp(v,d.low,d.high):d.initial;}
  }}
- std::lock_guard<std::mutex> lock(digiBankMutex);digiEpoch.fetch_add(1);digiBank.store(std::move(bank));digiHasSamples.store(any);digiSelected.store(std::clamp(int(tree.isValid()?tree.getProperty("selected",48):juce::var(48)),48,127));digiLearn.store(false);digiRevision.fetch_add(1);
+ std::lock_guard<std::mutex> lock(digiBankMutex);digiEpoch.fetch_add(1);const int last=std::max(0,int(bank->size())-1);digiBank.store(std::move(bank));digiHasSamples.store(any);digiSelected.store(std::clamp(int(tree.isValid()?tree.getProperty("selected",0):juce::var(0)),0,last));digiLearn.store(false);digiPreview.store(-1);digiRevision.fetch_add(1);
 }
 bool BiscotProcessor::digiConsumes(const juce::MidiMessage& m) const noexcept{
  // A populated Digi bank owns its configured MIDI channel. Internal tracker
@@ -2432,13 +2441,13 @@ bool BiscotProcessor::digiConsumes(const juce::MidiMessage& m) const noexcept{
 void BiscotProcessor::renderDigiBlock(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
  auto epoch=digiEpoch.load();if(epoch!=digiAudioEpoch){digiAudioEpoch=epoch;digiSampler.reset();}
  if(!digiHasSamples.load()&&!digiLearn.load()&&!digiSampler.active())return;
- auto bank=digiBank.load();bool solo=false;for(const auto& s:*bank)solo=solo||(s.pcm&&s.edit[2]>.5f);
+ auto bank=digiBank.load();const int preview=digiPreview.exchange(-1);if(preview>=0)digiSampler.preview(*bank,preview);bool solo=false;for(const auto& s:*bank)solo=solo||(s.pcm&&s.edit[2]>.5f);
  const int ch=int(param(273));const float volume=float(std::pow(10.,param(8)/20.))*param(274)*.01f;
  std::array<float*,12> outputs{};for(int bus=0;bus<6;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage m;int pos=0;bool more=it.getNextEvent(m,pos);
  for(int i=0;i<buffer.getNumSamples();++i){
   while(more&&pos<=i){if(m.getChannel()==ch){if(m.isNoteOn()){
-    const int note=m.getNoteNumber();if(digiLearn.exchange(false)){if(note>=digiFirstNote&&note<=127){digiSelected.store(note);digiLearned.store(note);}else digiLearned.store(-2);}
+    const int note=m.getNoteNumber();if(digiLearn.exchange(false)){const int slot=digiMappedSample(*bank,note);if(slot>=0){digiSelected.store(slot);digiLearned.store(slot);}else digiLearned.store(-2);}
     digiSampler.noteOn(*bank,note,ch,m.getFloatVelocity());
    }else if(m.isNoteOff())digiSampler.noteOff(*bank,m.getNoteNumber(),ch);else if(m.isAllNotesOff()||m.isAllSoundOff())digiSampler.allOff(ch);}
    else if(m.isNoteOff())digiSampler.noteOff(*bank,m.getNoteNumber(),m.getChannel());else if(m.isAllNotesOff()||m.isAllSoundOff())digiSampler.allOff(m.getChannel());
@@ -2449,19 +2458,17 @@ void BiscotProcessor::renderDigiBlock(juce::AudioBuffer<float>& buffer,const juc
  }
 }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-void BiscotProcessor::queueDigiExtraction(const juce::File& file,unsigned song,int seconds){
- if(!file.existsAsFile()||digiCount()>=digiSlots)return;
- std::lock_guard<std::mutex> lock(digiJobMutex);if(digiJobs.size()>=256)return;
- const auto epoch=digiEpoch.load();for(const auto& job:digiJobs)if(job.file==file&&job.song==song&&job.epoch==epoch)return;
- digiJobs.push_back({file,song,epoch,std::clamp(seconds,1,600)});digiPendingJobs.fetch_add(1);digiJobWake.notify_one();
-}
-void BiscotProcessor::extractCurrentDigi(){
- std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);const auto path=state.state.getProperty("nativeSidPath").toString();if(path.isEmpty())return;
- const int ms=sidDurationMs.load();queueDigiExtraction(juce::File(path),sidSong.load(),ms>0?std::clamp((ms+999)/1000,1,600):300);
+bool BiscotProcessor::importDigiFile(const juce::File& file){
+ if(!file.existsAsFile()||!file.hasFileExtension("sid")||digiCount()>=digiSlots)return false;
+ const unsigned song=0;const int seconds=300;
+ std::lock_guard<std::mutex> lock(digiJobMutex);if(digiPendingJobs.load()>0)return false;
+ const auto epoch=digiEpoch.load();for(const auto& job:digiJobs)if(job.file==file&&job.song==song&&job.epoch==epoch)return false;
+ digiJobs.push_back({file,song,epoch,std::clamp(seconds,1,600)});digiPendingJobs.fetch_add(1);digiJobWake.notify_one();return true;
 }
 void BiscotProcessor::digiWorkerLoop(){
  while(!digiExit.load()){
   DigiJob job;{std::unique_lock<std::mutex> lock(digiJobMutex);digiJobWake.wait(lock,[this]{return digiExit.load()||!digiJobs.empty();});if(digiExit.load())return;job=digiJobs.front();digiJobs.erase(digiJobs.begin());}
+  int result=-1;
   try{if(job.epoch==digiEpoch.load()&&digiCount()<digiSlots){juce::MemoryBlock data;
    if(job.file.getSize()>0&&job.file.getSize()<=1024*1024&&job.file.loadFileAsData(data)){
     auto* p=static_cast<const std::uint8_t*>(data.getData());auto session=std::make_unique<SidNativeSession>(std::vector<std::uint8_t>(p,p+data.getSize()),8000.,job.song);
@@ -2471,13 +2478,14 @@ void BiscotProcessor::digiWorkerLoop(){
     session->setDigiCapture(nullptr);auto samples=capture.take();
     if(!digiExit.load()&&job.epoch==digiEpoch.load()){
      std::lock_guard<std::mutex> lock(digiBankMutex);if(job.epoch==digiEpoch.load()){
-      auto bank=std::make_shared<DigiBank>(*digiBank.load());int n=0,added=0;for(auto& pcm:samples){const auto name=job.file.getFileNameWithoutExtension()+" S"+juce::String(session->song())+" Digi "+juce::String(++n);if(appendDigiSample(*bank,std::move(pcm),name.toStdString())>=0)++added;}
+      auto bank=std::make_shared<DigiBank>(*digiBank.load());int n=0,added=0;bool limit=false;for(auto& pcm:samples){const auto name=job.file.getFileNameWithoutExtension()+" S"+juce::String(session->song())+" Digi "+juce::String(++n);const int r=appendDigiSample(*bank,std::move(pcm),name.toStdString());if(r>=0)++added;else if(r==-2){limit=true;break;}}
+      result=added?added:(limit?-3:samples.empty()?0:-2);
       if(added){digiBank.store(std::move(bank));digiHasSamples.store(true);digiRevision.fetch_add(1);}
      }
     }
    }
   }}catch(...){/* Malformed/unsupported SID must not affect live playback. */}
-  digiCompletedJobs.fetch_add(1);digiPendingJobs.fetch_sub(1);
+  digiImportResult.store(result);digiPendingJobs.fetch_sub(1);digiCompletedJobs.fetch_add(1);
  }
 }
 #endif

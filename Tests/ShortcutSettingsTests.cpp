@@ -10,8 +10,8 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 59);
-    check (settings.get ("sidCtlExtractDigi") == Chord {'M', alt});
+    check (definitions.size() == 58);
+    check (indexOf ("sidCtlExtractDigi") < 0);
     check (settings.get ("sidPlayer") == Chord {'P', alt});
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});

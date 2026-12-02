@@ -111,7 +111,7 @@ print('OK: TEST17 seek settings, silence, focus memory, reset, preserved automat
 # TEST18: same calibrated oscillator in synth and player, new main controls at tail.
 wave=(r/'Source/SidWaveCore.h').read_text()
 register=(r/'Source/SidRegisterSynth.h').read_text()
-assert 'bool musicalPulse=true' in wave and 'prepareCombinedPulse();' in wave
+assert 'bool musicalPulse=true' in wave and 'SidResidPulseTables::prepare();' in wave and 'SidResidPulseTables::render(' in wave
 assert 'double sample=waveCore.render(shape,v.phase,' in p
 assert 'SidWaveCore::combineNoise(shape,' in p and 'SidWaveCore::combineNoise(map[tonal]' in register
 assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register

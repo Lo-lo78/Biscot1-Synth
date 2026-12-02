@@ -100,7 +100,7 @@ class SidRegisterSynth {
   if(tonal==4&&(c&8))value=1.;
   else if(tonal==4&&(width==0))value=1.;
   else if(tonal==4)value=-wave.render(2,phase,inc,width,noise,original?model6581:audioModel());
-  else if(tonal)value=wave.render(map[tonal],phase,inc,width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
+  else if(tonal)value=wave.render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
   if(!original&&(mask&8))value=SidWaveCore::combineNoise(map[tonal],value,noise,width);
   else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
