@@ -54,8 +54,13 @@ static int testShortcutSettings()
     const auto legacyFile=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-seek-migration", ".xml");
     juce::XmlElement legacy("SHORTCUTS");legacy.setAttribute("sidTransportKeys",1);
     auto* legacyKey=legacy.createNewChildElement("KEY");legacyKey->setAttribute("id","sidCtlVarispeedUp");legacyKey->setAttribute("code",K::pageUpKey);legacyKey->setAttribute("mods",ctrl|shift);
+    auto* retiredKey=legacy.createNewChildElement("KEY");retiredKey->setAttribute("id","sidCtlScanUp");retiredKey->setAttribute("code",'J');retiredKey->setAttribute("mods",alt);
+    auto* retiredIncomplete=legacy.createNewChildElement("KEY");retiredIncomplete->setAttribute("id","sidCtlScanDown");
+    auto* customKey=legacy.createNewChildElement("KEY");customKey->setAttribute("id","sidCtlOpen");customKey->setAttribute("code",'J');customKey->setAttribute("mods",alt);
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
-    check(migrated.get("sidCtlVarispeedUp")==disabledChord);check(migrated.get("sidCtlScanUp")==disabledChord);legacyFile.deleteFile();
+    check(migrated.get("sidCtlVarispeedUp")==disabledChord);
+    check(migrated.get("sidCtlScanUp")==disabledChord);check(migrated.get("sidCtlScanDown")==disabledChord);
+    check(migrated.get("sidCtlOpen")==Chord{'J',alt});legacyFile.deleteFile();
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
     check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));
     check (settings.assigned ({'O', ctrl},true) == indexOf ("sidCtlOpen"));

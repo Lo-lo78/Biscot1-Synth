@@ -243,10 +243,11 @@ public:
             if (! child->hasTagName ("KEY")) continue;
             const int row = indexOf (child->getStringAttribute ("id").toRawUTF8());
             if (row < 0) continue;
+            // Obsolete seek-speed bindings must not invalidate the remaining settings.
+            if (retiredSeekCommand(static_cast<size_t>(row))) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
-            if(retiredSeekCommand(static_cast<size_t>(row)))return "Retired command";
-        if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
+            if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
