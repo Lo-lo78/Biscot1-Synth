@@ -6,6 +6,10 @@
 #include <iterator>
 int main(int argc,char** argv) try {
  if(argc<2||argc>3)return 1;
+ // Optional output must be a WAV, never a test database or SID fixture.
+ if(argc==3&&std::filesystem::path(argv[2]).extension()!=".wav"){
+  std::cerr<<"Optional export path must end in .wav; refusing to overwrite "<<argv[2]<<'\n';return 27;
+ }
  std::ifstream in(argv[1],std::ios::binary);std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 2;
  biscot::SidMixSnapshot p{};for(size_t i=0;i<p.size();++i)p[i]=biscot::sidPlayerParameters[i].initial;
  if(biscot::sidPlaybackRate(0,false,90,120)!=1||biscot::sidPlaybackRate(-50,false,120,120)!=.5||biscot::sidPlaybackRate(0,true,90,120)!=.75)return 3;

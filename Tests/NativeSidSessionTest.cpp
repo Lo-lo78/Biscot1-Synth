@@ -108,11 +108,17 @@ int main(int argc,char** argv) try {
   if(muted>0.01){std::cerr<<"Muted energy="<<muted<<std::endl;return 7;}
  }
  if(argc==3){
-  SidDatabase db;if(!db.open(argv[2]))return 17;
-  if(db.lengthMs("c7c299ce06ec5ccffb2261fb11b42a73",1)!=273108)return 18;
-  if(db.lengthMs("0abd3403504a324100ac70168a2e8d3c",6)!=17255)return 19;
+  std::ifstream fixture(argv[2],std::ios::binary);
+  char magic[4]{};fixture.read(magic,4);
+  if(!fixture||std::string(magic,4)=="RIFF"){
+   std::cerr<<"Invalid SID song-length database: "<<argv[2]<<" (missing or WAV data)\n";return 17;
+  }
+  SidDatabase db;if(!db.open(argv[2])){std::cerr<<"Cannot open SID song-length database: "<<argv[2]<<'\n';return 17;}
+  if(db.lengthMs("c7c299ce06ec5ccffb2261fb11b42a73",1)!=273108){std::cerr<<"Song-length fixture mismatch: expected 273108 ms\n";return 18;}
+  if(db.lengthMs("0abd3403504a324100ac70168a2e8d3c",6)!=17255){std::cerr<<"Song-length fixture mismatch: expected 17255 ms\n";return 19;}
   if(db.lengthMs("0abd3403504a324100ac70168a2e8d3c",7)!=-1)return 20;
-  if(std::string(argv[2]).ends_with("SidLengthFixture.md5")){biscot::SidNativeSession session(data,44100.);if(db.lengthMs(session.md5().c_str(),session.song())!=5108)return 22;}
+  if(std::string(argv[2]).ends_with("SidLengthFixture.md5")){biscot::SidNativeSession session(data,44100.);if(db.lengthMs(session.md5().c_str(),session.song())!=5108){std::cerr<<"TestTone duration mismatch: expected 5108 ms\n";return 22;}}
+  std::cout<<"SID song-length database checks OK\n";
  }
  return 0;
 } catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 8;}
