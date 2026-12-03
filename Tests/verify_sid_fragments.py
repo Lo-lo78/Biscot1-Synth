@@ -2,14 +2,20 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 read=lambda p:(r/p).read_text(encoding='utf-8')
 p=read('Source/PluginProcessor.cpp'); h=read('Source/PluginProcessor.h'); ui=read('Source/PluginEditor.cpp'); player=read('Source/SidPlayerPanel.h'); keys=read('Source/ShortcutPreferences.h'); clip=read('Source/SidFragment.h')
-for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop'):
+for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop','sidCtlCapturePrev','sidCtlCaptureNext','sidCtlCaptureNearestPrev','sidCtlCaptureNearestNext'):
     assert cmd in keys and f'matches("{cmd}")' in player
-assert 'capturePending=true;captureLoop=true' in p and 'proc.captureReady()' in player
-assert 'sidSeekTarget=std::llround(captureStart*sidHostRate.load())' in p
+assert 'captureRegions.moveNearest(pos,direction)' in p
+assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
+assert 'captureRegions.markSaved()' in p and 'if(!region.saved)' in p
+assert 'captureRegions.seek(double(target)/rate)' in p
+assert 'editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered)' in p
+assert 'proc.previewFragment(proc.fragmentSelected.load())' in ui
+assert 'sidSeekTarget=std::llround(r->start*sidHostRate.load())' in p
 assert 'for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i)' in p
-assert 'f->sid.assign(bytes,bytes+data.getSize())' in p
+assert 'f->sid=source' in p and 'SidFragmentSourcePool pool' in p
+assert 'n.setProperty("source",id->second,nullptr)' in p and 'else f->sid=decode' in p
 assert 'PCM' not in clip or 'No PCM stored' in clip
-assert 'std::vector<std::uint8_t> sid' in clip and 'SidOfflineRender' in clip
+assert 'SidFragmentSource sid' in clip and 'SidOfflineRender' in clip
 assert 'tree.addChild(serializeFragments(),-1,nullptr)' in p
 assert p.count('tree.addChild(serializeFragments(),-1,nullptr)')==2
 assert 'restoreFragments(tree.getChildWithName("SIDFragments"))' in p
@@ -26,3 +32,9 @@ assert 'fragmentRequest.wait(seen)' in p
 assert 'renderFragmentBlock(buffer,midi)' in p
 assert 'fragmentChannel{5}' in h
 print('OK: synthetic SID capture, independent preset library, MIDI range entry and worker playback wiring')
+
+assert 'void BiscotProcessor::setFragmentValue(int id,double entered)' in p
+assert 'fragmentBoundaryStepIndex=2' in read('Source/PluginEditor.h')
+assert 'currentIndex()!=1007 && currentIndex()!=1008' in ui
+assert 'id==1007||fragmentStatus.load()==1' in p
+print('OK: independent fragment trim step, double precision edit, preview refresh')

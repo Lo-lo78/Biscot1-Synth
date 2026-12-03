@@ -32,6 +32,7 @@
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
 #include "SidFragment.h"
+#include "SidCaptureRegions.h"
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
 #include "SidPersonalLengths.h"
@@ -174,11 +175,12 @@ public:
  bool setFragmentMapping(int,int,int,int);
  void removeFragment(int);
  float fragmentValue(int)const noexcept;
- void setFragmentValue(int,float);
+ void setFragmentValue(int,double);
  void previewFragment(int);
  void stopFragment() noexcept;
  juce::String markFragment(bool end);
  juce::String toggleFragmentLoop();
+ juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
  juce::String captureFragment();
  std::atomic<int> sidPlaylistRevision{0};
@@ -245,8 +247,8 @@ private:
  void fragmentWorkerLoop();
  void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
- double captureStart=-1,captureEnd=-1; // source timeline in seconds, guarded by sidMutex
- bool captureLoop=false,capturePending=false;
+ SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
+ void seekCaptureStartLocked();
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};

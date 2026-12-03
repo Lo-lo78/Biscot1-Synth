@@ -867,3 +867,15 @@ The shared synth/player oscillator uses the original reSID P_T, PS_ and PST tabl
 ## TEST23 — Synthetic SID Fragments
 
 Ctrl+Q / Ctrl+W in SID Player mark the source interval, Ctrl+L toggles its preview loop, Enter captures it into the final synth grid page. The fragment stores the original SID program, subsong, interval and mixer snapshot (including Digi), not PCM. Space auditions, Enter maps, Delete removes. Low/High Key accept MIDI notes while focused in both Digi and SID Fragments. Presets embed all fragments, mapped or not; playlists remain independent. MIDI channel 5 by default. See [TEST23 notes](RELEASE_NOTES_NATIVE_SID_TEST23.md) for limitations (first monophonic implementation, preparation latency and non-gapless loops).
+
+## TEST24 — Multiple SID capture regions
+
+Ctrl+Q / Ctrl+W mark multiple non-overlapping intervals, Ctrl+Alt+Left/Right navigate them, Ctrl+L enables/disables looping of the current region, and Enter captures all new regions with current player settings. Space auditions from Fragment Grid/Value as well as the list. End updates during playback; Start/End editing uses millisecond precision. Working markers are session-only for the current SID/subsong. See [TEST24 notes](RELEASE_NOTES_NATIVE_SID_TEST24.md).
+
+## TEST24.1 — Fragment trimming
+
+Independent 0.100-second Start/End step, decimal seconds and preview refresh. Multiple capture regions remain unchanged. See [TEST24.1 notes](RELEASE_NOTES_NATIVE_SID_TEST24.1.md).
+
+
+## TEST25 — Slice navigation and shared SID sources
+Ctrl+Alt+Left/Right traverse the selected slice list in chronological order; Ctrl+Alt+Up/Down jump to the nearest previous/next slice relative to the current or pending seek position (skip the current slice when inside it). Ctrl+Left/Right remain normal time seeking. All navigation preserves focus, with silent edges. Ctrl+Q/Ctrl+W create non-overlapping intervals, Ctrl+L controls preview looping, and Enter imports all unsaved slices. A preset embeds each distinct SID source once, even when hundreds of fragments use it. Earlier per-fragment embedded SID presets are still readable. See [TEST25 notes](RELEASE_NOTES_NATIVE_SID_TEST25.md).

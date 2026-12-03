@@ -382,6 +382,8 @@ public:
    if(matches("sidCtlCaptureStart"))report(proc.markFragment(false));
    else if(matches("sidCtlCaptureEnd")){report(proc.markFragment(true));if(source==&edit&&proc.captureReady())grid.grabKeyboardFocus();}
    else if(matches("sidCtlCaptureLoop"))report(proc.toggleFragmentLoop());
+   else if(matches("sidCtlCapturePrev")||matches("sidCtlCaptureNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCapturePrev")?-1:1);if(message.isNotEmpty())report(message);}
+   else if(matches("sidCtlCaptureNearestPrev")||matches("sidCtlCaptureNearestNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCaptureNearestPrev")?-1:1,true);if(message.isNotEmpty())report(message);}
    else if(matches("sidCtlOpen"))choose();
    else if(matches("sidCtlSubsong")){if(songs.isEnabled())songs.grabKeyboardFocus();}
    else if(matches("sidCtlList"))playlist.grabKeyboardFocus();

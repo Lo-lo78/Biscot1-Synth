@@ -122,6 +122,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
   +"\nNew in 0.99.9: persistent per-section Keyboard theme (default Ctrl+Alt+K) and customizable shortcuts (Edit Shortcuts after Edit). NVDA current-row reading and silent numeric Edit to Edit Shortcuts Tab navigation."
+  +"\nTEST25: Ctrl+Alt+Left/Right navigate ordered SID slices; Ctrl+Alt+Up/Down find the closest previous/next slice from the playhead. Silent boundaries, no focus change. Multiple captures share one embedded SID source per file in presets; legacy presets remain readable."
+  +"\nTEST24.1: SID Fragments Start/End independent 0.100 second step (adjustable to 0.001), precise numeric entry, Start refreshes the current audition and End updates live. Multiple captures and marker navigation unchanged."
+  +"\nTEST24: multiple non-overlapping SID capture regions. Ctrl+Q Start, Ctrl+W End and loop preview, Ctrl+L toggle loop, Ctrl+Alt+Left/Right previous/next region (silent edges), Enter captures all new regions without duplicates. With loop off, regions act as markers. Ordinary seek outside the region disables preview looping. Grid/Value Space auditions the selected fragment. Start/End millisecond editing; End applies during playback, Start at next preparation. Pending markers are session-only for the current SID/subsong; saved fragments belong to presets."
   +"\nTEST23: SID Player Ctrl+Q Start, Ctrl+W End and loop preview, Ctrl+L toggle loop, Enter capture. Final SID Fragments grid: all captures in synth presets, not playlists; MIDI channel 5, Space audition, Enter map, Delete remove; Low/High Key accept MIDI notes in Digi and Fragments. Synthetic SID code and mixer snapshot, not PCM. Monophonic first implementation, worker preparation may delay playback and loop."
   +"\nFrom 0.99.7: independent Op1-3 AHDSR Trigger switches and signed Op1-3 Ping Pong Pan (-1 to +1)."
   +"\nPing Pong follows MIDI Attack, SID Seq and classical arpeggiator steps, including 2/4/6/8-note chords."
@@ -593,6 +596,7 @@ void BiscotEditor::selectedFromGrid(){
  // Native Value announces the same four-decimal duty cycle as Grid.
  if((d.index>=231 && d.index<=233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
+ else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
  else value.textFromValueFunction={};
  value.setValue(proc.param(d.index),juce::dontSendNotification);
  updateAutomationAccessibilityNames();
@@ -669,8 +673,11 @@ void BiscotEditor::changeGroup(int dir){
 void BiscotEditor::setValue(double x,bool announceChange){
  const auto& d=currentDef();
  const float val=juce::jlimit(d.low,d.high,(float)x);
- if(d.index>=1000)proc.setFragmentValue(d.index,val);
- else if(d.index>=275)proc.setDigiEditValue(d.index,val);
+ #if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(d.index>=1000)proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
+ else
+#endif
+ if(d.index>=275)proc.setDigiEditValue(d.index,val);
  else if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
   p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(val));p->endChangeGesture();
  }
@@ -680,16 +687,20 @@ void BiscotEditor::setValue(double x,bool announceChange){
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
- const double step=(d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepScaleIndex]);
+ const bool fragmentBoundary=d.index==1007||d.index==1008;
+ const int stepIndex=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
+ const double step=(d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
  const double next=juce::jlimit((double)d.low,(double)d.high,(double)proc.param(d.index)+step*multiplier*direction);
  if(std::abs(next-proc.param(d.index))<0.0000001)return;
  setValue(next);
 }
 void BiscotEditor::boundary(bool maximum){setValue(maximum?currentDef().high:currentDef().low);}
 void BiscotEditor::changeStep(int direction){
- const int n=juce::jlimit(0,(int)stepScales.size()-1,stepScaleIndex+direction);
- if(n==stepScaleIndex)return;
- stepScaleIndex=n;announce(grid,"Step "+juce::String(stepScales[(size_t)stepScaleIndex],3));
+ const bool fragmentBoundary=currentIndex()==1007||currentIndex()==1008;
+ auto& index=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
+ const int n=juce::jlimit(0,(int)stepScales.size()-1,index+direction);
+ if(n==index)return;
+ index=n;announce(grid,"Step "+juce::String(stepScales[(size_t)index],3)+(fragmentBoundary?" seconds":""));
 }
 void BiscotEditor::resetValue(){setValue(currentDef().initial);}
 void BiscotEditor::enterEdit(){edit.setText(formatValue(currentIndex()),juce::dontSendNotification);focus(Control::edit);edit.selectAll();}
@@ -973,6 +984,9 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  const int assigned=shortcutSettings.assigned(chord);
  const auto matches=[&](const char* id){return assigned>=0 && assigned==shortcuts::indexOf(id);};
  if(biscotParameterSearchCharacter(k)==0 || c==Control::edit || assigned>=0)parameterSearch.reset();
+ if(fragmentPage()&&c!=Control::edit&&chord.mods==0&&code==juce::KeyPress::spaceKey){
+  proc.previewFragment(proc.fragmentSelected.load());return true;
+ }
  if(matches("digiLearn")){if(c==Control::edit&&!commitEdit())return true;
   if(fragmentPage()){digiList.grabKeyboardFocus();announce(digiList,"Select a fragment and press Enter to map its keys");return true;}
   if(group!=4){group=4;populateGroup();}focus(Control::grid,true);const bool armed=!proc.digiLearn.load();proc.digiLearn.store(armed);announce(grid,armed?juce::String("Digi learn: play a note on MIDI channel ")+juce::String(int(proc.param(273))):juce::String("Digi learn cancelled"));return true;}
@@ -997,7 +1011,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
 #endif
  if(matches("up") || matches("down")){
   const int dir=matches("up")?1:-1;
-  if(keyboardTheme() && c!=Control::edit)moveKeyboardBlock(-dir);else adjustValue(dir,1);
+  if(keyboardTheme() && c!=Control::edit && currentIndex()!=1007 && currentIndex()!=1008)moveKeyboardBlock(-dir);else adjustValue(dir,1);
   return true;
  }
  if(matches("fastUp") || matches("fastDown")){adjustValue(matches("fastUp")?1:-1,10);return true;}

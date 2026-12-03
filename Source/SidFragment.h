@@ -4,12 +4,31 @@
 #include <cstdint>
 #include <limits>
 #include <functional>
+#include <memory>
+#include <vector>
+#include <algorithm>
 namespace biscot {
 // No PCM stored. This self-contained descriptor embeds the original SID program
 // plus its non-destructive mix settings and an interval on the original timeline.
+using SidFragmentBytes=std::vector<std::uint8_t>;
+using SidFragmentSource=std::shared_ptr<const SidFragmentBytes>;
+// One immutable program per distinct SID, regardless of how many slices refer to it.
+class SidFragmentSourcePool {
+ std::vector<SidFragmentSource> sources;
+ size_t total=0;
+public:
+ static constexpr size_t maxBytes=16*1024*1024;
+ SidFragmentSource intern(SidFragmentSource data){
+  if(!data||data->empty())return {};
+  for(const auto& s:sources)if(s==data||*s==*data)return s;
+  if(data->size()>maxBytes-total)return {};
+  total+=data->size();sources.push_back(data);return data;
+ }
+ size_t bytes()const noexcept{return total;}
+};
 struct SidFragment {
  std::string name;
- std::vector<std::uint8_t> sid;
+ SidFragmentSource sid;
  unsigned subsong=0;
  double startSeconds=0., endSeconds=1., referenceHostBpm=120.;
  SidMixSnapshot mix{};
@@ -31,7 +50,8 @@ struct SidFragment {
 // Processor prepares on a cancellable worker; one voice in the first integration.
 class PreparedSidFragment {
  std::unique_ptr<SidOfflineRender> engine;
- std::uint64_t left=0;
+ std::uint64_t left=0,position=0;
+ double sampleRate=48000.;
  static std::uint64_t frameAt(double seconds,double rate,double speed){
   const double n=seconds*rate/speed;
   if(!std::isfinite(n)||n<0||n>double(std::numeric_limits<std::int64_t>::max()/2))throw std::invalid_argument("Invalid fragment position");
@@ -40,14 +60,22 @@ class PreparedSidFragment {
 public:
  PreparedSidFragment(const SidFragment& clip,double rate,int note=-1,std::function<bool()> cancelled={}){
   if(!std::isfinite(clip.startSeconds)||!std::isfinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds||!std::isfinite(clip.referenceHostBpm)||clip.referenceHostBpm<=0)throw std::invalid_argument("Invalid fragment interval or BPM");
-  engine=std::make_unique<SidOfflineRender>(clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.));
+  if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");
+  engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.));
   const auto start=frameAt(clip.startSeconds,rate,engine->playbackRate()),end=frameAt(clip.endSeconds,rate,engine->playbackRate());
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
   for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!engine->renderBuses(discard,n))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
-  left=end-start;
+  sampleRate=rate;position=start;left=end-start;
  }
  std::uint64_t remaining()const noexcept{return left;}
+ // End can be shortened or extended during an audition without rebuilding
+ // the C64. Position is an absolute rendered frame on the prepared timeline.
+ void updateEnd(double seconds)noexcept{
+  const double n=seconds*sampleRate/engine->playbackRate();
+  if(!std::isfinite(n)||n<0||n>double(std::numeric_limits<std::int64_t>::max()/2))return;
+  const auto end=std::uint64_t(std::llround(n));left=end>position?end-position:0;
+ }
  // Returns actual frames generated. Any unused frames are zeroed.
  // All six stereo buses are retained, following the captured routing.
  int render(SidOfflineRender::AudioBlock& out,int requested)noexcept{
@@ -55,7 +83,7 @@ public:
   const int count=int(std::min<std::uint64_t>(left,requested));
   if(count&&!engine->renderBuses(out,count)){left=0;for(auto& channel:out)channel.fill(0);return -1;}
   for(auto& channel:out)std::fill(channel.begin()+count,channel.end(),0.f);
-  left-=count;return count;
+  left-=count;position+=count;return count;
  }
 };
 }

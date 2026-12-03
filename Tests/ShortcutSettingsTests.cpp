@@ -10,7 +10,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 61);
+    check (definitions.size() == 65);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check (settings.get ("sidPlayer") == Chord {'P', alt});
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
@@ -26,6 +26,10 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlCaptureStart") == Chord {'Q', ctrl});
     check (settings.get ("sidCtlCaptureEnd") == Chord {'W', ctrl});
     check (settings.get ("sidCtlCaptureLoop") == Chord {'L', ctrl});
+    check (settings.get ("sidCtlCapturePrev") == Chord {K::leftKey, ctrl | alt});
+    check (settings.get ("sidCtlCaptureNext") == Chord {K::rightKey, ctrl | alt});
+    check (settings.get ("sidCtlCaptureNearestPrev") == Chord {K::upKey, ctrl | alt});
+    check (settings.get ("sidCtlCaptureNearestNext") == Chord {K::downKey, ctrl | alt});
     check (settings.get ("sidCtlVarispeedUp") == disabledChord);
     // Test a legacy shortcut file with the old default varispeed chords.
     const auto legacyFile=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-seek-migration", ".xml");

@@ -82,6 +82,10 @@ inline const std::array definitions {
     Definition {"sidCtlCaptureStart", "SID Player: Capture Start", {'Q', ctrl}},
     Definition {"sidCtlCaptureEnd", "SID Player: Capture End", {'W', ctrl}},
     Definition {"sidCtlCaptureLoop", "SID Player: Toggle capture loop", {'L', ctrl}},
+    Definition {"sidCtlCapturePrev", "SID Player: Previous capture region", {K::leftKey, ctrl | alt}},
+    Definition {"sidCtlCaptureNext", "SID Player: Next capture region", {K::rightKey, ctrl | alt}},
+    Definition {"sidCtlCaptureNearestPrev", "SID Player: Nearest previous slice", {K::upKey, ctrl | alt}},
+    Definition {"sidCtlCaptureNearestNext", "SID Player: Nearest next slice", {K::downKey, ctrl | alt}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -194,7 +198,7 @@ public:
             if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
         }
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop"}){
+        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
