@@ -13,13 +13,13 @@ int main(){
  const auto all=synthBusMix({{0,0,0,0}},sources);
  assert(all.dry[0][0]==9.f && all.dry[0][1]==12.f);
  assert(all.filtered[0][0]==7.f && all.filtered[0][1]==8.f);
- for(int bus=1;bus<6;++bus)assert(!all.assigned[bus]&&all.dry[bus][0]==0&&all.filtered[bus][0]==0);
+ for(int bus=1;bus<7;++bus)assert(!all.assigned[bus]&&all.dry[bus][0]==0&&all.filtered[bus][0]==0);
  const auto split=synthBusMix({{1,1,2,5}},sources);
  assert(!split.assigned[0]&&split.dry[0][0]==0&&split.filtered[0][0]==0);
  assert(split.dry[1][0]==4.f&&split.dry[1][1]==6.f);
  assert(split.dry[2][0]==5.f&&split.dry[2][1]==6.f);
  assert(split.filtered[5][0]==7.f&&split.filtered[5][1]==8.f);
- for(int bus=0;bus<6;++bus){const auto r=synthBusMix({{bus,bus,bus,bus}},sources);for(int b=0;b<6;++b)assert(r.assigned[b]==(b==bus));}
+ for(int bus=0;bus<7;++bus){const auto r=synthBusMix({{bus,bus,bus,bus}},sources);for(int b=0;b<7;++b)assert(r.assigned[b]==(b==bus));}
  // The old all-main arithmetic uses the same float additions and 6581 weighting.
  for(bool model:{false,true}){
   SidOutputStage a,b;a.prepare(48000);b.prepare(48000);
@@ -33,5 +33,5 @@ int main(){
    assert(a.process(old,model)==b.process(now,model));
   }
  }
- std::cout<<"OK: six exclusive destinations, summing, empty Main, unchanged all-Main arithmetic\n";
+ std::cout<<"OK: seven exclusive destinations, summing, empty Main, unchanged all-Main arithmetic\n";
 }

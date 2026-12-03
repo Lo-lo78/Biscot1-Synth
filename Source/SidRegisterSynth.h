@@ -32,10 +32,10 @@ struct SidRegisterEnvelope {
   switch(level){case 255:divider=1;break;case 93:divider=2;break;case 54:divider=4;break;case 26:divider=8;break;case 14:divider=16;break;case 6:divider=30;break;case 0:divider=1;break;default:break;}
  }
 };
-// Six stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
-// In routed mode: six exclusive destination buses.
+// Seven stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
+// In routed mode: seven exclusive destination buses.
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
-using SidAudioFrame = std::array<double,12>;
+using SidAudioFrame = std::array<double,14>;
 class SidRegisterSynth {
  struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;};
  std::array<Voice,3> voice{};
@@ -44,7 +44,7 @@ class SidRegisterSynth {
  static const SidWaveCore& waveCore(){static const auto w=[](){auto q=std::make_unique<SidWaveCore>();q->prepare();return q;}();return *w;}
  std::array<SidFilterCore,2> filters;
  std::array<SidOutputStage,2> outputs;
- std::array<SidOutputStage,10> stemOutputs;
+ std::array<SidOutputStage,12> stemOutputs;
  SidBusRouting busRouting{};
  bool exclusiveRouting=false;
  SidOutputStage& busStage(unsigned bus,unsigned ch) noexcept {return bus==0?outputs[ch]:stemOutputs[(bus-1)*2+ch];}
@@ -128,12 +128,12 @@ class SidRegisterSynth {
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent
     // nonlinear amplifiers. With all sources on Main this is the old mix.
-    std::array<double,6> dryBus{},filterBus{},digiBus{};
-    std::array<bool,6> assigned{};
+    std::array<double,7> dryBus{},filterBus{},digiBus{};
+    std::array<bool,7> assigned{};
     for(unsigned i=0;i<3;++i){dryBus[busRouting[i]]+=result[2+2*i+c];assigned[busRouting[i]]=true;}
     filterBus[busRouting[3]]=(mode&7)?filtered:0.;assigned[busRouting[3]]=true;
     digiBus[busRouting[4]]=digi*p;assigned[busRouting[4]]=true;
-    for(unsigned bus=0;bus<6;++bus){
+    for(unsigned bus=0;bus<7;++bus){
      double mix=(dryBus[bus]*(model?1.122018454:1.)+filterBus[bus])/3.;
      if(model)mix=.88*mix+.12*SidOutputStage::softclip(mix*1.006)/1.006;
      // A destination with no assigned source must be truly silent, including DC history.
@@ -156,7 +156,7 @@ public:
   std::array<std::uint32_t,33> voices{};
   std::array<std::uint8_t,32> registers{};
   std::array<double,8> filter{};
-  std::array<double,36> output{};
+  std::array<double,42> output{};
   double clock=985248.,rate=44100.,phase=0.,digi=0.;
   std::uint32_t digiCount=0;
   bool model=true;
@@ -165,18 +165,18 @@ public:
   Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;
   for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;}
   for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
-  for(unsigned i=0;i<12;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
+  for(unsigned i=0;i<14;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
   return s;
  }
  void restoreSnapshot(const Snapshot& s) noexcept {
   regs=s.registers;model6581=s.model;samplePhase=std::clamp(s.phase,0.,std::nextafter(clockHz,0.));digiSum=s.digi;digiCycles=s.digiCount;
   for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;updateFrequency(i);}
   for(unsigned i=0;i<2;++i){auto& f=filters[i];f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];}
-  for(unsigned i=0;i<12;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
+  for(unsigned i=0;i<14;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
  }
  unsigned cyclesUntilFrame()const noexcept {return std::max(1u,unsigned(std::ceil((clockHz-samplePhase)*playbackRate/sampleRate)));}
  bool setOutputRouting(SidBusRouting routes) noexcept {
-  for(auto& route:routes)route=std::min(route,5u);
+  for(auto& route:routes)route=std::min(route,6u);
   if(exclusiveRouting&&routes==busRouting)return false;
   if(!exclusiveRouting){for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();}
   else for(unsigned i=0;i<routes.size();++i)if(routes[i]!=busRouting[i])for(unsigned c=0;c<2;++c){busStage(routes[i],c).reset();busStage(busRouting[i],c).reset();}

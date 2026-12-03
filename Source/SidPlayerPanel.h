@@ -133,7 +133,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(id=="sidModel"){static constexpr const char* m[]{"Original SID","6581","8580"};return m[std::clamp(n,0,2)];}
   if(id=="sidFilterMode"){static constexpr const char* m[]{"Original SID","None","Low Pass","Band Pass","Low + Band","High Pass","Low + High","Band + High","Low + Band + High"};return m[std::clamp(n,0,8)];}
   if(id=="sidFilterRoute"){static constexpr const char* m[]{"Original SID","None","Op1","Op2","Op1 + Op2","Op3","Op1 + Op3","Op2 + Op3","All operators"};return m[std::clamp(n,0,8)];}
-  if(id.endsWith("Output")){static constexpr const char* pairs[]{"1/2","3/4","5/6","7/8","9/10","11/12"};return pairs[std::clamp(n,0,5)];}
+  if(id.endsWith("Output")){static constexpr const char* pairs[]{"1/2","3/4","5/6","7/8","9/10","11/12","13/14"};return pairs[std::clamp(n,0,6)];}
   if(id=="sidDelayDivision"){static constexpr const char* m[]{"1/1","1/2","1/4","1/8","1/16","1/32"};return m[std::clamp(n,0,5)];}
   if(id.endsWith("Pan"))return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?" Left":" Right");
   if(id.endsWith("Oct"))return juce::String(n)+" octaves";
@@ -339,7 +339,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(exportNameDialog)return;
   if(!proc.sidActive.load()){report("Open a SID first");return;}
   if(proc.sidDurationMs.load()<=0){report("Set a finite song length in Manual mode before exporting");return;}
-  juce::PopupMenu menu;menu.addItem(1,"Stereo and Multitrack WAV");menu.addItem(2,"Stereo WAV only");menu.addItem(3,"Multitrack WAV only (six stereo outputs)");
+  juce::PopupMenu menu;menu.addItem(1,"Stereo and Multitrack WAV");menu.addItem(2,"Stereo WAV only");menu.addItem(3,"Multitrack WAV only (six stereo stems)");
   juce::Component::SafePointer<SidPlayerPanel> safe(this);
   menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&exportButton),[safe](int result){if(safe&&result>0)safe->askExportName(result==1?SidExportMode::both:result==2?SidExportMode::stereo:SidExportMode::multitrack);else if(safe)safe->exportButton.grabKeyboardFocus();});
  }

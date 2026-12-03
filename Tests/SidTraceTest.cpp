@@ -12,6 +12,7 @@ int main(int argc,char** argv) try{
  auto data=encodeSidTrace(*captured[1]);clip.trace=decodeSidTrace(data.data(),data.size());if(!clip.trace||clip.sid||clip.trace->cycles!=captured[1]->cycles)return 4;
  // A trace for the late slice has no program and no events from the first 30 s.
  if(clip.trace->cycles>250000||encodeSidTrace(*clip.trace)!=data)return 5;
+ auto old=data;old[3]='1';constexpr size_t oldOutputEnd=4+8+33*4+32+8*8+36*8;old.erase(old.begin()+oldOutputEnd,old.begin()+oldOutputEnd+6*8);auto legacy=decodeSidTrace(old.data(),old.size());if(!legacy||legacy->cycles!=clip.trace->cycles||legacy->events.size()!=clip.trace->events.size())return 31;
  data.pop_back();if(decodeSidTrace(data.data(),data.size()))return 6;
  std::cout<<"Late capture at 30 s: "<<clip.trace->events.size()<<" events, "<<data.size()+1<<" bytes, no original SID\n";
  for(double sr:{44100.,48000.,96000.}){

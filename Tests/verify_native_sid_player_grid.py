@@ -38,9 +38,9 @@ for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.rese
     assert token in s,token
 assert 'sidPanel->restoreAfterHostFocus()' in e
 assert '.withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)' in p
-assert 'l.outputBuses.size()!=6' in p
-assert 'sidSession->render(l,r,count,1.f,sidStems,&advanced)' in p
-print('OK: native dialog focus restoration and six stereo output buses')
+assert 'l.outputBuses.size()!=7' in p
+assert 'sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step)' in p
+print('OK: native dialog focus restoration and seven stereo output buses')
 
 # TEST10: choice IDs, accessible labels, per-song recall and host order.
 for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','sidDigiOutput','sidDelayOutput','1/2|3/4|5/6|7/8|9/10|11/12']:
@@ -48,7 +48,7 @@ for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','si
 assert 'id.endsWith("Output")' in s
 assert p.index('if(d.index>=262&&d.index<=264)addCatalogParameter(d)') < p.index('for(size_t i=sidOutputFirst;')
 assert 'device.setOutputRouting(routing)' in p
-assert 'if(dl)dl[i]+=a-l[i]' in p
+assert 'sidProcessWet(frame,sidDelay,delayOutput,bpm,master,width)' in p
 print('OK: TEST10 exclusive routing, wet return and stable parameter order')
 
 # TEST11 synth output IDs, order and accessible pages.
@@ -84,11 +84,11 @@ print('OK: TEST13 appended transport controls, speed, BPM reference, offline exp
 # TEST14: named exports and simultaneous real output capture.
 offline=(r/'Source/SidOfflineRender.h').read_text(encoding='utf-8')
 export=(r/'Source/SidWavExport.h').read_text(encoding='utf-8')
-for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:originalRoutes', 'renderBuses', 'multitrack?0:delayOutput']:
+for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:originalRoutes', 'renderBuses', 'multitrack?6:delayOutput']:
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*j]','06 Digi']:
+for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*trackBuses[j]]','06 Digi']:
     assert token in export,token
 print('OK: TEST14 named stereo and six-bus exports')
 

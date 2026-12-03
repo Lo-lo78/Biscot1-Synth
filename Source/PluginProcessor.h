@@ -430,7 +430,7 @@ private:
  SidIdleSleep idleSleep{};
  std::array<bool,3> lfoUsedCached{};
  // Mix L/R and the four optional stereo stems use independent JSFX output circuits.
- std::array<SidOutputStage,12> outputStages{};
+ std::array<SidOutputStage,14> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
  std::array<std::atomic<float>*,295> parameters{};
@@ -457,7 +457,7 @@ private:
  void triggerFilterAndLfos(int,bool,int);
  void onMidi(const juce::MidiMessage&);
  void releasePedalLatches();
- void renderOne(float&,float&,std::array<float,10>&);
+ void renderOne(float&,float&,std::array<float,12>&);
  void advanceIdleLfos(int samples) noexcept;
  void enterColdIdle() noexcept;
  float processFilter(float,float,int,float);

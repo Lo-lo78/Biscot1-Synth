@@ -218,7 +218,8 @@ BiscotProcessor::BiscotProcessor():AudioProcessor(BusesProperties().withOutput("
  .withOutput("Output 5/6",juce::AudioChannelSet::stereo(),false)
  .withOutput("Output 7/8",juce::AudioChannelSet::stereo(),false)
  .withOutput("Output 9/10",juce::AudioChannelSet::stereo(),false)
- .withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)),
+ .withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)
+ .withOutput("Output 13/14",juce::AudioChannelSet::stereo(),false)),
  state(*this,nullptr,"BISCOT1",createLayout()){
  reaperHostExtension=std::make_unique<BiscotReaperHostExtension>();
  for(const auto& d:catalog)parameters[(size_t)d.index]=state.getRawParameterValue(id(d.index));
@@ -253,8 +254,8 @@ BiscotProcessor::~BiscotProcessor(){
 #endif
 }
 bool BiscotProcessor::isBusesLayoutSupported(const BusesLayout& l)const{
- if(l.outputBuses.size()!=6 || !l.inputBuses.isEmpty())return false;
- for(int i=0;i<6;++i){const auto a=l.outputBuses[(size_t)i];
+ if(l.outputBuses.size()!=7 || !l.inputBuses.isEmpty())return false;
+ for(int i=0;i<7;++i){const auto a=l.outputBuses[(size_t)i];
   if(i==0 && a!=juce::AudioChannelSet::stereo())return false;
   if(i>0 && a!=juce::AudioChannelSet::stereo() && !a.isDisabled())return false;
  }
@@ -558,7 +559,7 @@ void BiscotProcessor::applySidRenderControls(){
     device.setFilter(sidValue(33)/100.,sidValue(34)/100.,unsigned(sidValue(35)),unsigned(sidValue(36)),unsigned(sidValue(37)),sidValue(38)>0);
     device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.);
     SidBusRouting routing{};
-    for(size_t i=0;i<routing.size();++i)routing[i]=unsigned(std::clamp(integer(sidValue(sidOutputFirst+i)),0,5));
+    for(size_t i=0;i<routing.size();++i)routing[i]=unsigned(std::clamp(integer(sidValue(sidOutputFirst+i)),0,6));
     // Clear old echoes when dry routing changes so a moved source cannot leak into Main.
     if(device.setOutputRouting(routing))sidDelay.clearDelay();
  };
@@ -1119,7 +1120,7 @@ float BiscotProcessor::processFilter(float input,float registerCutoff,int channe
    param(110)>0.5f,param(111)>0.5f,param(112)>0.5f,
    param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.);
 }
-void BiscotProcessor::renderOne(float& left,float& right,std::array<float,10>& stems){
+void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){
  // All parameter groups are used by this intermediate DSP. Exact JSFX parity,
  // JSFX-derived wavetable and filter core retained; SID Seq uses a native clocked memory.
  std::array<float,3> amp{},mod{},lfo{},previous{},pitchMod{},pwmMod{},levelMod{},panMod{},oscOut{};
@@ -1424,7 +1425,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,10>& s
   for(int ch=0;ch<2;++ch)sources[6+ch]=processFilter(filterInput[ch],filterRegister,ch,resMod)*filterGain;
   const auto routed=synthBusMix(routes,sources);
   stems.fill(0.f);
-  for(int bus=0;bus<6;++bus){
+  for(int bus=0;bus<7;++bus){
    if(!routed.assigned[bus])continue;
    for(int ch=0;ch<2;++ch){
     double mix=(routed.dry[bus][ch]*(model6581?1.122018454:1.0)+routed.filtered[bus][ch])/normTotal;
@@ -1938,10 +1939,8 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
    if(sidSeekTarget>=0){midi.clear();return;}
    if(sidPlaying.load()){
     applySidRenderControls();
-    const unsigned delayOutput=unsigned(std::clamp(integer(sidValue(sidDelayOutputIndex)),0,5));
+    const unsigned delayOutput=unsigned(std::clamp(integer(sidValue(sidDelayOutputIndex)),0,6));
     auto main=getBusBuffer(buffer,false,0);
-    auto* l=main.getNumChannels()>0?main.getWritePointer(0):nullptr;
-    auto* r=main.getNumChannels()>1?main.getWritePointer(1):nullptr;
     const int length=sidDurationMs.load();const auto limit=sidLengthFrames(length,sidHostRate.load());
     const auto rates=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,bpm,sidValue(sidSourceBpmIndex));
     const double speed=rates.clock;if(playerTrace)playerTrace->setPlaybackRate(speed,rates.tempo);else sidSession->setPlaybackRate(speed,rates.tempo);
@@ -1949,33 +1948,31 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     const bool looping=sidMode.load()&&captureRegions.loop&&region;
     const double end=(looping||(playerTrace&&region))?region->end*sidHostRate.load():double(limit);
     const int count=playerTrace&&looping?main.getNumSamples():end<0?main.getNumSamples():int(std::clamp(std::ceil((end-sidRendered)/speed),0.,double(main.getNumSamples())));
-    std::array<float*,10> sidStems{};
-    for(int bus=1;bus<=5;++bus){auto out=getBusBuffer(buffer,false,bus);for(int ch=0;ch<out.getNumChannels()&&ch<2;++ch)sidStems[2*(bus-1)+ch]=out.getWritePointer(ch);}
-    double advanced=0.;
-    bool rendered=true;
-    if(playerTrace&&looping){
-     int offset=0;double position=sidRendered;
-     while(offset<count){const int n=int(std::clamp(std::ceil((end-position)/speed),1.,double(count-offset)));auto stems=sidStems;for(auto& p:stems)if(p)p+=offset;double step=0.;rendered=playerTrace->render(l?l+offset:nullptr,r?r+offset:nullptr,n,1.f,stems,&step);if(!rendered)break;position+=step;offset+=n;if(position>=end){playerTrace->resetTrace();position=region->start*sidHostRate.load();}}
-     advanced=position-sidRendered;
-    }else if(playerTrace)rendered=playerTrace->render(l,r,count,1.f,sidStems,&advanced);else rendered=sidSession->render(l,r,count,1.f,sidStems,&advanced);
-    if(!rendered){buffer.clear();sidError.store(true);sidPlaying.store(false);sidStopped=true;sidTransportEngaged.store(false);sidTriggerOwns=false;}
-    else if(l&&r){
-     constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
-     const double ms=sidValue(42)>0?60000./bpm*divisions[std::clamp(int(sidValue(43)),0,5)]:sidValue(39);
-     sidDelay.delaySpeed=float(60000./(bpm*ms));sidDelay.feedback=sidValue(40)/100.;sidDelay.volume=sidValue(41)/100.;sidDelay.pingpong=sidValue(44)>0?1.f:0.f;
-     const float master=sidValue(45)/100.f,width=sidValue(46)/100.f;
-     if(sidDelay.volume<=0)sidDelay.clearDelay();
-     // The existing global delay takes only the Main signal. Its wet return can
-     // be sent anywhere without adding another copy of the dry signal.
-     for(int i=0;i<count;++i){
-      if(sidDelay.volume>0){float a=l[i],b=r[i];sidDelay.process(a,b,a,b,bpm);
-       if(delayOutput==0){l[i]=a;r[i]=b;}
-       else {auto* dl=sidStems[2*(delayOutput-1)];auto* dr=sidStems[2*(delayOutput-1)+1];if(dl)dl[i]+=a-l[i];if(dr)dr[i]+=b-r[i];}
-      }
-      for(unsigned j=0;j<sidStems.size();j+=2){auto* a=sidStems[j];auto* b=sidStems[j+1];if(a&&b){const float mid=(a[i]+b[i])*.5f,side=(a[i]-b[i])*.5f*width;a[i]=(mid+side)*master;b[i]=(mid-side)*master;}}
-      const float mid=(l[i]+r[i])*.5f,side=(l[i]-r[i])*.5f*width;l[i]=(mid+side)*master;r[i]=(mid-side)*master;
+    // Render all logical destinations, including disabled host buses. Delay send
+    // must not depend on host pin configuration. Fixed stack blocks, no allocation.
+    std::array<float*,14> destinations{};
+    for(int bus=0;bus<7;++bus){auto out=getBusBuffer(buffer,false,bus);for(int ch=0;ch<std::min(2,out.getNumChannels());++ch)destinations[2*bus+ch]=out.getWritePointer(ch);}
+    constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
+    const double ms=sidValue(42)>0?60000./bpm*divisions[std::clamp(int(sidValue(43)),0,5)]:sidValue(39);
+    sidDelay.delaySpeed=float(60000./(bpm*ms));sidDelay.feedback=sidValue(40)/100.;sidDelay.volume=sidValue(41)/100.;sidDelay.pingpong=sidValue(44)>0?1.f:0.f;
+    const float master=sidValue(45)/100.f,width=sidValue(46)/100.f;
+    if(sidDelay.volume<=0)sidDelay.clearDelay();
+    double advanced=0.,position=sidRendered;bool rendered=true;
+    for(int offset=0;offset<count;){
+     int n=std::min(count-offset,SidOfflineRender::blockSize);
+     if(playerTrace&&looping)n=int(std::clamp(std::ceil((end-position)/speed),1.,double(n)));
+     SidOfflineRender::AudioBlock audio{};std::array<float*,12> sidStems{};
+     for(size_t c=0;c<sidStems.size();++c)sidStems[c]=audio[c+2].data();
+     double step=0.;rendered=playerTrace?playerTrace->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step):sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step);
+     if(!rendered)break;
+     for(int i=0;i<n;++i){std::array<float,14> frame{};for(size_t c=0;c<frame.size();++c)frame[c]=audio[c][i];
+      sidProcessWet(frame,sidDelay,delayOutput,bpm,master,width);
+      for(size_t c=0;c<frame.size();++c)if(destinations[c])destinations[c][offset+i]=frame[c];
      }
+     position+=step;offset+=n;if(playerTrace&&looping&&position>=end){playerTrace->resetTrace();position=region->start*sidHostRate.load();}
     }
+    advanced=position-sidRendered;
+    if(!rendered){buffer.clear();sidError.store(true);sidPlaying.store(false);sidStopped=true;sidTransportEngaged.store(false);sidTriggerOwns=false;}
     if(sidPlaying.load()){sidRendered+=advanced;if(looping&&sidRendered>=end){seekCaptureStartLocked();}else if(playerTrace&&sidRendered>=end){const auto target=std::llround(end);dropPlayerTraceLocked();if(sidStopped||std::abs(sidRendered-target)>sidHostRate.load()*.05){sidSeekTarget=target;sidSeekWake.notify_one();}}else if(limit>=0&&sidRendered>=limit){sidPlaying.store(false);sidStopped=true;sidDelay.clearDelay();sidAdvanceOwned.store(sidTriggerOwns);const bool keyed=sidKeyTriggered.exchange(false);sidAdvance.store(!isNonRealtime()&&!keyed);if(keyed)sidKeyFinished.store(true);if(isNonRealtime()||keyed){sidTransportEngaged.store(false);sidTriggerOwns=false;}}}
    }
    midi.clear();return;
@@ -2147,6 +2144,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  auto op3=getBusBuffer(buffer,false,3);
  auto filterOut=getBusBuffer(buffer,false,4);
  auto extraOut=getBusBuffer(buffer,false,5);
+ auto extraOut2=getBusBuffer(buffer,false,6);
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage message;int offset=0;bool more=it.getNextEvent(message,offset);
  // One immutable snapshot per block. The editor may publish newer rows,
  // but the sample loop never copies or allocates Pattern contents.
@@ -2244,7 +2242,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
    sample=next;
    continue;
   }
-  float left=0,right=0;std::array<float,10> stems{};
+  float left=0,right=0;std::array<float,12> stems{};
   renderOne(left,right,stems);
   if(mix.getNumChannels()>0)mix.setSample(0,sample,left);
   if(mix.getNumChannels()>1)mix.setSample(1,sample,right);
@@ -2254,7 +2252,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     if(out.getNumChannels()>1)out.setSample(1,sample,r);
    };
    put(op1,stems[0],stems[1]);put(op2,stems[2],stems[3]);
-   put(op3,stems[4],stems[5]);put(filterOut,stems[6],stems[7]);put(extraOut,stems[8],stems[9]);
+   put(op3,stems[4],stems[5]);put(filterOut,stems[6],stems[7]);put(extraOut,stems[8],stems[9]);put(extraOut2,stems[10],stems[11]);
   }
   float peak=std::max(std::abs(left),std::abs(right));
   for(const float x:stems)peak=std::max(peak,std::abs(x));
@@ -2582,7 +2580,7 @@ void BiscotProcessor::renderDigiBlock(juce::AudioBuffer<float>& buffer,const juc
  if(!digiHasSamples.load()&&!digiLearn.load()&&!digiSampler.active())return;
  auto bank=digiBank.load();const int preview=digiPreview.exchange(-1);if(preview>=0)digiSampler.preview(*bank,preview);bool solo=false;for(const auto& s:*bank)solo=solo||(s.pcm&&s.edit[2]>.5f);
  const int ch=int(param(273));const float volume=float(std::pow(10.,param(8)/20.))*param(274)*.01f;
- std::array<float*,12> outputs{};for(int bus=0;bus<6;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
+ std::array<float*,14> outputs{};for(int bus=0;bus<7;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage m;int pos=0;bool more=it.getNextEvent(m,pos);
  for(int i=0;i<buffer.getNumSamples();++i){
   while(more&&pos<=i){if(m.getChannel()==ch||(samplerAudioPage==1&&m.getChannel()>0)){if(m.isNoteOn()){
@@ -2593,7 +2591,7 @@ void BiscotProcessor::renderDigiBlock(juce::AudioBuffer<float>& buffer,const juc
    more=it.getNextEvent(m,pos);
   }
   if(!digiSampler.active()){if(!more)break;i=std::max(i,pos-1);continue;}
-  std::array<float,12> frame{};digiSampler.tick(*bank,sampleRateHz,volume,frame,solo);for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][i]+=frame[c];
+  std::array<float,14> frame{};digiSampler.tick(*bank,sampleRateHz,volume,frame,solo);for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][i]+=frame[c];
  }
 }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -2798,7 +2796,7 @@ bool BiscotProcessor::fragmentConsumes(const juce::MidiMessage& m)const noexcept
 void BiscotProcessor::renderFragmentBlock(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
  if(samplerAudioPage==1)return;
  const int ch=fragmentChannel.load();auto b=fragmentBank.load();if(b->empty()&&fragmentStatus.load()==0)return;
- std::array<float*,12> outputs{};for(int bus=0;bus<6;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
+ std::array<float*,14> outputs{};for(int bus=0;bus<7;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
  auto play=[&](int from,int to){std::unique_lock<std::mutex> lock(fragmentEngineMutex,std::try_to_lock);if(!lock.owns_lock()||!fragmentEngine||fragmentEngineRequest!=fragmentRequest.load()||fragmentStatus.load()!=2||!fragmentPlaying)return;
   // Resolve the PLAYING slot, never the currently selected GUI row. The bank
   // is an immutable snapshot for this audio block; ordinary edits never seek.

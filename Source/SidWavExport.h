@@ -23,13 +23,14 @@ class SidWavExportJob final:public juce::Thread {
   std::array<std::unique_ptr<SidWavWriter>,6> writers;
   constexpr const char* labels[]{"01 Delay","02 Op1","03 Op2","04 Op3","05 Filter","06 Digi"};
   const unsigned count=split?6:1;
+  constexpr unsigned trackBuses[]{6,1,2,3,4,5};
   for(unsigned j=0;j<count;++j){const auto label=split?" - "+juce::String(labels[j]):juce::String();
    writers[j]=std::make_unique<SidWavWriter>(nativePath(target.getChildFile(base+label+".wav")),unsigned(std::lround(rate)),frames);}
   SidOfflineRender::AudioBlock audio{};std::array<float,SidOfflineRender::blockSize> l{},r{};
   for(std::int64_t pos=0;pos<frames;){
    if(threadShouldExit())throw std::runtime_error("Export cancelled");
    const int n=int(std::min<std::int64_t>(l.size(),frames-pos));
-   if(split){if(!render->renderBuses(audio,n))throw std::runtime_error("SID rendering failed");for(unsigned j=0;j<6;++j)writers[j]->write(audio[2*j].data(),audio[2*j+1].data(),n);}
+   if(split){if(!render->renderBuses(audio,n))throw std::runtime_error("SID rendering failed");for(unsigned j=0;j<6;++j)writers[j]->write(audio[2*trackBuses[j]].data(),audio[2*trackBuses[j]+1].data(),n);}
    else{if(!render->render(l.data(),r.data(),n))throw std::runtime_error("SID rendering failed");writers[0]->write(l.data(),r.data(),n);}
    pos+=n;progress.store(float(offset+span*double(pos)/frames));
   }

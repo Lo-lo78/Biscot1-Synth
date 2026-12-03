@@ -109,7 +109,7 @@ public:
  }
  void noteOff(const DigiBank& bank,int note,int channel){if(note<0||note>127)return;auto& v=voices[size_t(note)];if(v.active&&v.channel==channel){if(v.slot<0||size_t(v.slot)>=bank.size()){v.active=false;return;}const auto& s=bank[size_t(v.slot)];if(s.edit[10]>.5f||s.edit[16]>.5f)v.held=false;}}
  void allOff(int ch){for(auto& v:voices)if(v.channel==ch)v.active=false;}
- void tick(const DigiBank& bank,double sr,float master,std::array<float,12>& out,bool anySolo){
+ void tick(const DigiBank& bank,double sr,float master,std::array<float,14>& out,bool anySolo){
   for(size_t i=0;i<voices.size();++i){auto& v=voices[i];if(!v.active)continue;if(v.slot<0||size_t(v.slot)>=bank.size()){v.active=false;continue;}const auto& s=bank[size_t(v.slot)];if(!s.pcm||s.pcm->size()<2){v.active=false;continue;}const auto& p=*s.pcm;const double end=double(p.size()-1)*std::max(s.edit[7],s.edit[8])/100.,start=double(p.size()-1)*std::min(s.edit[7],s.edit[8])/100.;
    const bool reverse=s.edit[9]>.5f;const double ls=std::clamp(double(p.size()-1)*std::min(s.edit[17],s.edit[18])/100.,start,end),le=std::clamp(double(p.size()-1)*std::max(s.edit[17],s.edit[18])/100.,start,end);
    if(v.held&&!v.preview&&s.edit[16]>.5f&&le-ls>=1.){if(!reverse&&v.pos>le)v.pos=ls+std::fmod(v.pos-le,le-ls);else if(reverse&&v.pos<ls)v.pos=le-std::fmod(ls-v.pos,le-ls);}
@@ -121,7 +121,7 @@ public:
    if(v.env.stage==0){v.active=false;continue;}
    const auto at=static_cast<size_t>(v.pos);const auto next=std::min(at+1,p.size()-1);const float f=float(v.pos-at);
    const float gain=s.edit[0]*.01f*master*v.velocity*env;const float x=(p[at]+(p[next]-p[at])*f)/32768.f*gain;
-   const float pan=std::clamp(s.edit[3]*.01f,-1.f,1.f);const auto bus=v.preview?size_t(0):size_t(std::clamp(int(s.edit[6]),0,5))*2;
+   const float pan=std::clamp(s.edit[3]*.01f,-1.f,1.f);const auto bus=v.preview?size_t(0):size_t(std::clamp(int(s.edit[6]),0,6))*2;
    if(v.preview||(s.edit[1]<.5f&&(!anySolo||s.edit[2]>.5f))){out[bus]+=x*std::sqrt((1-pan)*.5f);out[bus+1]+=x*std::sqrt((1+pan)*.5f);}
    const double ratio=std::pow(2.,(double(v.note)-s.root+s.edit[4]+s.edit[5]/100.)/12.);v.pos+=(reverse?-1.:1.)*ratio*digiSampleRate/sr;
   }

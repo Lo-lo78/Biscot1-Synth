@@ -16,7 +16,7 @@ inline constexpr std::array<SidPlayerParameter,65> sidPlayerParameters{{
  SidPlayerParameter{"sidDelayTime","SID Delay Time (ms)",7,10,2000,1,350}, {"sidDelayFeedback","SID Delay Feedback",7,0,95,1,30}, {"sidDelayMix","SID Delay Mix",7,0,100,1,0}, {"sidDelaySync","SID Delay Sync",7,0,1,1,0}, {"sidDelayDivision","SID Delay Division",7,0,5,1,2}, {"sidDelayPingPong","SID Delay Ping Pong",7,0,1,1,0},
  SidPlayerParameter{"sidMaster","SID Master Volume",8,0,200,1,100}, {"sidWidth","SID Stereo Width",8,0,200,1,100},
  SidPlayerParameter{"sidLPGain","Filter Low Pass Volume",6,0,400,1,100}, {"sidBPGain","Filter Band Pass Volume",6,0,400,1,150}, {"sidHPGain","Filter High Pass Volume",6,0,400,1,125},
- SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,5,1,0}, {"sidOp2Output","Op2 Output",3,0,5,1,0}, {"sidOp3Output","Op3 Output",4,0,5,1,0}, {"sidFilterOutput","Filter Output",6,0,5,1,0}, {"sidDigiOutput","Digi Output",5,0,5,1,0}, {"sidDelayOutput","Delay Output",7,0,5,1,0},
+ SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,6,1,0}, {"sidOp2Output","Op2 Output",3,0,6,1,0}, {"sidOp3Output","Op3 Output",4,0,6,1,0}, {"sidFilterOutput","Filter Output",6,0,6,1,0}, {"sidDigiOutput","Digi Output",5,0,6,1,0}, {"sidDelayOutput","Delay Output",7,0,6,1,0},
  {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Varispeed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}, {"sidTempo","SID Tempo",1,-75,100,1,0}, {"sidSeekSpeed","Seek Speed",1,1,64,1,32}, {"sidSeekSeconds","Seek Step",1,1,60,1,5}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
@@ -29,7 +29,7 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
  if(id=="sidModel")return "Original SID|6581|8580";
  if(id=="sidFilterMode")return "Original SID|None|Low Pass|Band Pass|Low + Band|High Pass|Low + High|Band + High|Low + Band + High";
  if(id=="sidFilterRoute")return "Original SID|None|Op1|Op2|Op1 + Op2|Op3|Op1 + Op3|Op2 + Op3|All operators";
- if(id.ends_with("Output"))return "1/2|3/4|5/6|7/8|9/10|11/12";
+ if(id.ends_with("Output"))return "1/2|3/4|5/6|7/8|9/10|11/12|13/14";
  if(id=="sidDelayDivision")return "1/1|1/2|1/4|1/8|1/16|1/32";
  return nullptr;
 }

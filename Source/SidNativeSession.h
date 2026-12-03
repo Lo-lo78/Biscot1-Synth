@@ -22,7 +22,7 @@ class NativeSidDevice final : public libsidplayfp::sidemu {
  SidDigiCapture* capture=nullptr;
  SidTraceRecorder* traceRecorder=nullptr;
  std::array<short,8192> pcm{};
- std::array<std::array<float,12>,8192> frames{};
+ std::array<std::array<float,14>,8192> frames{};
 public:
  explicit NativeSidDevice(sidbuilder* b):sidemu(b){m_buffer=pcm.data();}
  void reset(std::uint8_t v) override {m_accessClk=0;m_bufferpos=0;chip.reset(v);}
@@ -32,7 +32,7 @@ public:
   if(now<m_accessClk){m_accessClk=now;return;}
   const auto elapsed=now-m_accessClk;m_accessClk=now;
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
-  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<12;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
+  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<14;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
@@ -46,7 +46,7 @@ public:
  void setFilterGains(double lp,double bp,double hp){chip.setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
- const std::array<float,12>& frame(unsigned i)const{return frames[i];}
+ const std::array<float,14>& frame(unsigned i)const{return frames[i];}
  double systemClock()const{return chip.systemClock();}
  void setPlaybackRate(double r,double tempo=1.){chip.setPlaybackRate(r,tempo);}
 };
@@ -68,7 +68,7 @@ class SidNativeSession {
  SidTune tune;
  NativeSidBuilder builder;
  sidplayfp player; // destroyed before builder/tune
- std::array<std::array<float,12>,8192> pending{};
+ std::array<std::array<float,14>,8192> pending{};
  unsigned readPos=0,writePos=0;
  double rate=44100, speed=1., pendingSpeed=1.;
  unsigned selected=1,total=1;
@@ -116,7 +116,7 @@ public:
  bool restart() noexcept {readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.
- bool render(float* l,float* r,int n,float gain,const std::array<float*,10>& stems={},double* advanced=nullptr) noexcept {
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr) noexcept {
   if(advanced)*advanced=0.;
   if(n>0)hasRendered=true;
   for(int i=0;i<n;++i){

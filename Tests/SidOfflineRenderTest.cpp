@@ -25,21 +25,32 @@ int main(int argc,char** argv) try {
   auto split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,routed,120,true);
   auto reference=std::make_unique<biscot::SidNativeSession>(data,rate);
   reference->setFilter(0,0,0,0,0,true);reference->setOutputRouting(biscot::sidExportRoutes);
-  biscot::SidOfflineRender::AudioBlock audio{},ref{};std::array<float*,10> pointers{};
-  for(unsigned j=0;j<10;++j)pointers[j]=ref[j+2].data();
+  biscot::SidOfflineRender::AudioBlock audio{},ref{};std::array<float*,12> pointers{};
+  for(unsigned j=0;j<12;++j)pointers[j]=ref[j+2].data();
   double splitEnergy=0;
   for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 7;
-   for(int c=0;c<12;++c)for(int i=0;i<256;++i){if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 8;if(c<2&&audio[c][i]!=0)return 9;if(c>=2)splitEnergy+=audio[c][i]*audio[c][i];}}
+   for(int c=0;c<14;++c)for(int i=0;i<256;++i){if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 8;if(c<2&&audio[c][i]!=0)return 9;if(c>=2)splitEnergy+=audio[c][i]*audio[c][i];}}
   if(splitEnergy<.01||routed!=saved)return 10;
   auto muted=p;muted[2]=1;muted[38]=1;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
   reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setVoice(0,1.,true);reference->setOutputRouting(biscot::sidExportRoutes);
-  for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
-  // Wet-only output is captured on Main, even when original routing has no Main send.
+  for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
+  // Wet-only output is captured on 13/14, even when original routing has no Main send.
   auto fx=p;for(unsigned i=0;i<5;++i)fx[biscot::sidOutputFirst+i]=5;fx[38]=1;fx[39]=10;fx[41]=100;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,true);double wet=0;auto dryFx=fx;dryFx[41]=0;auto dry=std::make_unique<biscot::SidOfflineRender>(data,rate,0,dryFx,120,true);
-  for(int n=0;n<100;++n){if(!split->renderBuses(audio,256)||!dry->renderBuses(ref,256))return 19;for(int c=2;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 20;for(int i=0;i<256;++i){wet+=audio[0][i]*audio[0][i]+audio[1][i]*audio[1][i];}}
+  for(int n=0;n<100;++n){if(!split->renderBuses(audio,256)||!dry->renderBuses(ref,256))return 19;for(int c=0;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 20;for(int i=0;i<256;++i){wet+=audio[12][i]*audio[12][i]+audio[13][i]*audio[13][i];if(audio[0][i]!=0||audio[1][i]!=0)return 28;}}
   if(wet<.001)return 21;
+  // User routing: dry on 13/14, delay on 3/4, then sum both on 13/14.
+  fx[biscot::sidDelayOutputIndex]=1;dryFx[biscot::sidDelayOutputIndex]=1;
+  for(unsigned j=0;j<5;++j){fx[biscot::sidOutputFirst+j]=6;dryFx[biscot::sidOutputFirst+j]=6;}
+  auto liveFx=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,false);
+  dry=std::make_unique<biscot::SidOfflineRender>(data,rate,0,dryFx,120,false);
+  fx[biscot::sidDelayOutputIndex]=6;auto summed=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,false);
+  biscot::SidOfflineRender::AudioBlock sum{};wet=0;
+  for(int n=0;n<100;++n){if(!liveFx->renderBuses(audio,256)||!dry->renderBuses(ref,256)||!summed->renderBuses(sum,256))return 29;
+   for(int i=0;i<256;++i){for(int c=0;c<14;++c){if(c!=2&&c!=3&&c!=12&&c!=13&&audio[c][i]!=0)return 30;if(c<12&&sum[c][i]!=0)return 31;}
+    for(int c=0;c<2;++c){if(audio[12+c][i]!=ref[12+c][i]||std::abs(sum[12+c][i]-audio[12+c][i]-audio[2+c][i])>1e-6f)return 32;wet+=audio[2+c][i]*audio[2+c][i];}}}
+  if(wet<.001)return 33;
   for(float speed:{-75.f,-50.f,50.f,100.f}){auto adjusted=p;adjusted[biscot::sidSpeedIndex]=speed;mix=std::make_unique<biscot::SidOfflineRender>(data,rate,0,adjusted,120);double energy2=0;for(int n=0;n<40;++n){if(!mix->render(l.data(),r.data(),256))return 11;for(float x:l){if(!std::isfinite(x))return 12;energy2+=x*x;}}if(energy2<.01)return 13;}
-  std::cout<<rate<<" Hz: stereo parity, six simultaneous outputs, mute and delay and speed rendering OK\n";
+  std::cout<<rate<<" Hz: stereo parity, seven simultaneous buses, mute and delay and speed rendering OK\n";
  }
  // TEST15: oscillator pitch is preserved while the C64 timeline moves at
  // a different rate. Verify the AUDIO crossings, not only the register ratio.

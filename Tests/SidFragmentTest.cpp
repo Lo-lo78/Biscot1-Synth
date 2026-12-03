@@ -71,7 +71,7 @@ int main(int argc,char** argv)try{
   double energy=0;
   while(fragment.remaining()){
    const int n=int(std::min<std::uint64_t>(fragment.remaining(),256));if(fragment.render(actual,256)!=n||!reference->renderBuses(expected,n))return 6;
-   for(int c=0;c<12;++c){for(int i=0;i<n;++i){if(actual[c][i]!=expected[c][i])return 7;energy+=double(actual[c][i])*actual[c][i];}for(int i=n;i<256;++i)if(actual[c][i]!=0)return 8;}
+   for(int c=0;c<14;++c){for(int i=0;i<n;++i){if(actual[c][i]!=expected[c][i])return 7;energy+=double(actual[c][i])*actual[c][i];}for(int i=n;i<256;++i)if(actual[c][i]!=0)return 8;}
   }
   if(energy<.001||fragment.render(actual,256)!=0||clip.mix!=saved)return 9;
   std::cout<<sr<<" Hz, tempo "<<tempo<<": exact six-bus excerpt, no mutation, no stored PCM\n";

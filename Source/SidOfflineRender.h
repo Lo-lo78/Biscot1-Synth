@@ -2,7 +2,7 @@
 #pragma once
 #include "SidNativeSession.h"
 #include "SidPlayerParameters.h"
-#include "TrackerSongFxCore.h"
+#include "SidWetRouting.h"
 namespace biscot {
 using SidMixSnapshot=std::array<float,sidPlayerParameters.size()>;
 inline constexpr SidBusRouting sidExportRoutes{1,2,3,4,5};
@@ -19,7 +19,7 @@ template<class Session> class BasicSidOfflineRender {
  SidBusRouting originalRoutes{};
 public:
  static constexpr int blockSize=256;
- using AudioBlock=std::array<std::array<float,blockSize>,12>;
+ using AudioBlock=std::array<std::array<float,blockSize>,14>;
  template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),delayOutput(0),multitrack(split){
   delay.prepare(rate);applyMix(p,tempo,pitch,true);
   if constexpr (requires {session.resetTrace();}) session.resetTrace();
@@ -37,10 +37,10 @@ public:
   }
   session.setDigiBoost(p[32]>0);session.setFilter(p[33]/100.,p[34]/100.,unsigned(p[35]),unsigned(p[36]),unsigned(p[37]),p[38]>0);
   session.setFilterGains(p[47]/100.,p[48]/100.,p[49]/100.);
-  for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(p[sidOutputFirst+i]),0,5));
+  for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(p[sidOutputFirst+i]),0,6));
   // Preserve the short pending audio queue so no C64 time is lost on routing edits.
   if(session.setOutputRouting(multitrack?sidExportRoutes:originalRoutes,!initial))delay.clearDelay();
-  delayOutput=unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,5));
+  delayOutput=unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,6));
   const auto rates=sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]);
   speed=rates.clock;tempoRate=rates.tempo;session.setPlaybackRate(speed,tempoRate);
   constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
@@ -56,28 +56,20 @@ public:
  std::uint64_t framesUntil(double sourceFrames)const noexcept{return session.framesUntil(sourceFrames);}
  bool renderBuses(AudioBlock& audio,int n,double* advanced=nullptr) noexcept {
   if(n<0||n>blockSize)return false;
-  std::array<float*,10> buses{};
+  std::array<float*,12> buses{};
   for(size_t j=0;j<buses.size();++j)buses[j]=audio[j+2].data();
   if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced))return false;
   const float master=params[45]/100.f,width=params[46]/100.f;
   for(int i=0;i<n;++i){
-   if(delay.volume>0){
-    float inL=audio[0][i],inR=audio[1][i];
-    // In split mode all dry sources feed the independent wet delay bus.
-    if(multitrack)for(unsigned j=1;j<6;++j){inL+=audio[2*j][i];inR+=audio[2*j+1][i];}
-    float a=inL,b=inR;delay.process(inL,inR,a,b,bpm);
-    // Bus 1/2 is wet only in the multitrack export.
-    const unsigned dest=multitrack?0:delayOutput;
-    if(!multitrack&&dest==0){audio[0][i]=a;audio[1][i]=b;}
-    else{audio[2*dest][i]+=a-inL;audio[2*dest+1][i]+=b-inR;}
-   }
-   for(unsigned j=0;j<12;j+=2){const float mid=(audio[j][i]+audio[j+1][i])*.5f,side=(audio[j][i]-audio[j+1][i])*.5f*width;audio[j][i]=(mid+side)*master;audio[j+1][i]=(mid-side)*master;}
+   std::array<float,14> frame{};for(unsigned j=0;j<frame.size();++j)frame[j]=audio[j][i];
+   sidProcessWet(frame,delay,multitrack?6:delayOutput,bpm,master,width);
+   for(unsigned j=0;j<frame.size();++j)audio[j][i]=frame[j];
   }return true;
  }
  bool render(float* l,float* r,int n) noexcept {
   if(!l||!r)return false;
   AudioBlock audio{};if(!renderBuses(audio,n))return false;
-  for(int i=0;i<n;++i){float left=0,right=0;for(unsigned j=0;j<12;j+=2){left+=audio[j][i];right+=audio[j+1][i];}l[i]=left;r[i]=right;}
+  for(int i=0;i<n;++i){float left=0,right=0;for(unsigned j=0;j<14;j+=2){left+=audio[j][i];right+=audio[j+1][i];}l[i]=left;r[i]=right;}
   return true;
  }
 };

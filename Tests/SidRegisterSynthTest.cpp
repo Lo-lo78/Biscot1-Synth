@@ -38,8 +38,8 @@ int main(){
    d.setFilter(0.,resonance,0,0,0,false);
    d.write(0,0x68);d.write(1,0x1d);d.write(5,0);d.write(6,0xf0);d.write(4,digi?0:0x21);
    d.write(21,0);d.write(22,model?59:23);d.write(23,0xf0|route);d.write(24,0x1f);
-   std::array<double,12> e{};
-   for(int n=0;n<8000;++n){if(digi)d.write(24,n%2?0x1f:0x10);d.clockFrame(160,[&](const SidAudioFrame& x){if(n>4000)for(unsigned c=0;c<12;++c){check(std::isfinite(x[c]),"finite stems");e[c]+=x[c]*x[c];}});}return e;
+   std::array<double,14> e{};
+   for(int n=0;n<8000;++n){if(digi)d.write(24,n%2?0x1f:0x10);d.clockFrame(160,[&](const SidAudioFrame& x){if(n>4000)for(unsigned c=0;c<14;++c){check(std::isfinite(x[c]),"finite stems");e[c]+=x[c]*x[c];}});}return e;
   };
   auto dry=energy(0,false,true,0.),filtered=energy(1,false,true,0.),res=energy(1,false,true,1.),digi=energy(0,true,false,0.),muted=energy(0,true,true,0.);
   check(dry[2]>0.01&&dry[8]<dry[2]*.001,"dry op1 stem");
@@ -65,13 +65,13 @@ int main(){
    legacy.clockFrame(23,[&](const SidAudioFrame& x){a=x;});main.clockFrame(23,[&](const SidAudioFrame& x){b=x;});combined.clockFrame(23,[&](const SidAudioFrame& x){c=x;});split.clockFrame(23,[&](const SidAudioFrame& x){d=x;});
    for(unsigned ch=0;ch<2;++ch){check(a[ch]==b[ch],"all Main bit-exact");check(a[ch]==c[2+ch],"two ops on same pair preserve full mix");check(c[ch]==0&&d[ch]==0,"empty main exact zero");}
    for(unsigned j=0;j<6;++j)energy[j]+=d[j*2]*d[j*2];
-   for(unsigned j=2;j<12;++j)check(b[j]==0,"no duplicate auxiliary signal");
-   for(unsigned j=4;j<12;++j)check(c[j]==0,"no duplicate combined signal");
+   for(unsigned j=2;j<14;++j)check(b[j]==0,"no duplicate auxiliary signal");
+   for(unsigned j=4;j<14;++j)check(c[j]==0,"no duplicate combined signal");
   }
   check(energy[1]>.01&&energy[2]>.01&&energy[0]==0&&energy[3]==0&&energy[4]==0&&energy[5]==0,"split outputs exclusive");
   check(!split.setOutputRouting({1,2,1,1,1}),"unchanged routes preserve state");
-  check(split.setOutputRouting({5,5,5,5,5}),"live route change");
-  split.clockFrame(100,[&](const SidAudioFrame& x){for(unsigned j=0;j<10;++j)check(x[j]==0,"old output instantly silent");});
+  check(split.setOutputRouting({6,6,6,6,6}),"live route change");
+  split.clockFrame(100,[&](const SidAudioFrame& x){for(unsigned j=0;j<12;++j)check(x[j]==0,"old output instantly silent");});
   auto filteredStorage=std::make_unique<SidRegisterSynth>(); auto& filtered=*filteredStorage;filtered.prepare(985248,44100);filtered.setModel(model);filtered.setOutputRouting({1,1,1,4,5});
   filtered.write(0,0x68);filtered.write(1,0x1d);filtered.write(5,0);filtered.write(6,0xf0);filtered.write(4,0x21);filtered.write(22,60);filtered.write(23,1);
   std::array<double,6> e{};for(int n=0;n<6000;++n){filtered.write(24,n%2?0x1f:0x10);filtered.clockFrame(80,[&](const SidAudioFrame& x){if(n>3000)for(unsigned j=0;j<6;++j)e[j]+=x[2*j]*x[2*j];});}

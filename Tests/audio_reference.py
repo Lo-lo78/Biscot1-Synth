@@ -216,11 +216,11 @@ def restore_test10_synth_routing(dsp: str) -> str:
     end=' for(int ch=0;ch<2;++ch){\n  const float filtered=processFilter'
     assert dsp.count(start)==1 and dsp.count(end)==1
     block=dsp[dsp.index(start):dsp.index(end,dsp.index(start))]
-    assert hashlib.sha256(block.encode()).hexdigest()=='77ca54bbe404eb5a2ab079f166e8a49dc5b528a2ecf19ee86ba508f4b488b812'
+    assert hashlib.sha256(block.replace('bus<7','bus<6').encode()).hexdigest()=='77ca54bbe404eb5a2ab079f166e8a49dc5b528a2ecf19ee86ba508f4b488b812'
     dsp=dsp.replace(block,'',1)
-    signature='void BiscotProcessor::renderOne(float& left,float& right,std::array<float,10>& stems){'
+    signature='void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){'
     assert dsp.count(signature)==1
-    return dsp.replace(signature,signature.replace('float,10','float,8'),1)
+    return dsp.replace(signature,signature.replace('float,12','float,8'),1)
 
 
 def restore_test17_shared_pwm(dsp: str) -> str:

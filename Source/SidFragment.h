@@ -104,7 +104,7 @@ public:
   traceEngine->rewindLoopPoint();sourcePosition=preparedPosition;updateControls(clip);return true;
  }
  // Returns actual frames generated. Any unused frames are zeroed.
- // All six stereo buses are retained, following the captured routing.
+ // All seven stereo buses are retained, following the captured routing.
  int render(SidOfflineRender::AudioBlock& out,int requested)noexcept{
   if(requested<0||requested>SidOfflineRender::blockSize)return -1;
   const int count=int(std::min<std::uint64_t>(remaining(),requested));
