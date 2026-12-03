@@ -206,6 +206,15 @@ public:
         return -1;
     }
     bool matches(const char* id, Chord chord) const { return chord!=disabledChord && get(id)==chord; }
+    int samplerPageForPlayer(Chord chord) const
+    {
+        if (chord == disabledChord || assigned(chord,sidScope)>=0) return -1;
+        if (matches("digiPage",chord)) return 4;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+        if (matches("fragmentPage",chord)) return 13;
+#endif
+        return -1;
+    }
     juce::String change (int row, Chord chord)
     {
         if (! juce::isPositiveAndBelow (row, static_cast<int> (values.size()))) return "Select a command first";

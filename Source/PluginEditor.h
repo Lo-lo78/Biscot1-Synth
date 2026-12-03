@@ -98,7 +98,12 @@ private:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::unique_ptr<SidPlayerPanel> sidPanel;
  juce::Component::SafePointer<juce::Component> sidReturnFocus;
+ int sidReturnGroup=0;
+ bool samplerReturnsToPlayer=false;
  void openSidPlayer();
+ void openSamplerFromSidPlayer(int target);
+ void resumeSidPlayer();
+ void closeSidPlayer();
 #endif
  PresetManager presetManager;
  std::unique_ptr<PresetBrowser> presetBrowser;

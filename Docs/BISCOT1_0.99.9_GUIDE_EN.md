@@ -111,10 +111,16 @@ Ctrl+Q/Ctrl+W and Enter in the player are unchanged. Enter starts one worker pas
 
 - Ctrl+Tab / Ctrl+Shift+Tab and Alt+Shift+Left/Right browse the 12 synth sections only, skipping Digi and SID Fragments. Alt+D opens Digi Tune; Alt+S opens SID Fragments. Escape or the same shortcut returns to the last synth section. Each page retains its parameter selection. MIDI audition follows the active page.
 - Ctrl+S in synth, Digi or SID Fragments saves the complete `.biscot` preset, including samples, captures, MIDI maps, Patterns and Songs, excluding the playlist. In Alt+P, Ctrl+S saves the playlist including MIDI song mappings, mix, locks and Auto Save. F1–F8 and Alt+Shift+Left/Right navigate player sections.
-- Tracker Ctrl+S exports the current Pattern/Song; F2 Alt+S exports all Songs, while F1 Alt+S saves the preset as before. Ctrl+O opens the tracker library. These six commands are independently customizable in Edit Shortcuts for F1 and F2. Alt+D/Alt+S do not open sampler pages from tracker or player. The tracker parameter picker's internal navigation is unchanged. Alt+D, Alt+S and Ctrl+S are configurable in the main window; old conflicting custom bindings are preserved.
+- Tracker Ctrl+S exports the current Pattern/Song; F2 Alt+S exports all Songs, while F1 Alt+S saves the preset as before. Ctrl+O opens the tracker library. These six commands are independently customizable in Edit Shortcuts for F1 and F2. Alt+D/Alt+S do not open sampler pages from the tracker. The tracker parameter picker's internal navigation is unchanged. Alt+D, Alt+S and Ctrl+S are configurable in the main window; old conflicting custom bindings are preserved.
 
 ### TEST30 — Grouped shortcut editor and direct page shortcuts
 
 - In Edit Shortcuts, Left/Right switches General, Tracker and SID Player; Up/Down browses the selected group. Each group remembers its selected row; boundaries are silent. Enter assigns, Delete disables, Alt+S searches by chord (current context first), OK saves all groups.
 - General includes all twelve direct synth section commands, initially Unassigned. Existing Digi Tune and SID Fragments commands stay assigned to Alt+D and Alt+S. Tracker Pattern and Song navigation defaults to F1/F2; SID Player direct page keys default to F1–F8, and previous/next section defaults to Alt+Shift+Left/Right. All are editable.
 - Contextual saving and other existing shortcuts are unchanged. Shared tracker navigation keys cannot conflict with either Pattern or Song commands.
+
+### TEST30.2 — Return to originating context
+
+- From Alt+P, Alt+D opens Digi Tune and Alt+S opens SID Fragments. Escape or the same shortcut returns to the player, with its previous parameter and focus. Alt+P also returns directly to the player.
+- Entering the player from the synth or either sampler page makes Escape return to that origin. Sampler pages opened from the synth return to the synth. Switching between Digi and Fragments retains the origin.
+- Temporarily leaving the player stops transport as Escape does, allowing sampler MIDI audition; playlist and captured fragments are retained. Ctrl+S remains context-sensitive. General sampler bindings are reused inside the player unless an existing custom local player binding occupies the same chord. Tracker behavior is unchanged.

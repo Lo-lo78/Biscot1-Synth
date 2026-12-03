@@ -7,7 +7,7 @@ for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::S
     assert token in s, token
 assert 'sidPanel->shortcutSettings=&shortcutSettings' in e
 assert 'std::array<juce::TextButton,sidPlayerParameters.size()>' not in s
-assert 'sidPanel->setVisible(false);showSynthWidgets(true)' in e
+assert 'void BiscotEditor::closeSidPlayer()' in e and 'sidPanel->setVisible(false)' in e and 'showSynthWidgets(true)' in e
 assert 'proc.leaveSidMode();sidPanel->setVisible(false)' in e
 assert 'unloadButton' not in s
 assert 'struct PlaylistList final : juce::ListBox' in s
@@ -181,7 +181,7 @@ for panel,commands in [('TrackerPatternPanel.cpp',('patSave','patOpen','patSaveP
         assert f'if(matches("{cmd}"))' in content
         assert f'Definition {{"{cmd}"' in shortcuts
     assert 'openSamplerPage' not in content
-assert 'openSamplerPage' not in s
+assert 'onOpenSampler(target)' in s and 'samplerPageForPlayer(chord)' in s
 print('OK TEST29.1: tracker library defaults and scoped customizable shortcuts')
 
 # TEST30: page shortcuts and a three-group, row-safe shortcut editor.
@@ -206,3 +206,17 @@ for token in ('activeGroup=0','rememberedRows','definitionRow(list.getSelectedRo
 assert 'pending.change (row, chord)' in panel
 assert 'const int row = definitionRow(list.getSelectedRow());' in panel
 print('OK TEST30: all direct page bindings, three groups, scoped conflicts and local/global row mapping')
+
+# TEST30.2: shared sampler entry keys with context-aware return.
+assert 'sidPanel->onOpenSampler=[this](int target){openSamplerFromSidPlayer(target);}' in e
+assert 'if(samplerReturnsToPlayer){resumeSidPlayer();return;}' in e
+assert e.count('if(samplerReturnsToPlayer){resumeSidPlayer();return;}')==2
+assert 'sidReturnGroup=group;sidReturnFocus=' in e
+assert 'samplerReturnsToPlayer=true;group=target;' in e
+assert 'samplerReturnsToPlayer=false;showSynthWidgets(false);sidPanel->activate()' in e
+assert 'group=juce::jlimit(0,int(groups.size())-1,sidReturnGroup)' in e
+assert 'rememberFocus(source);onOpenSampler(target);return true;' in s
+assert 'if (matches("digiPage",chord)) return 4;' in shortcuts
+assert 'if (matches("fragmentPage",chord)) return 13;' in shortcuts
+assert 'assigned(chord,sidScope)>=0' in shortcuts
+print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and contextual return')

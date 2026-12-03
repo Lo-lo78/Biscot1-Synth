@@ -364,6 +364,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
 public:
  std::function<void()> onClose;
+ std::function<void(int)> onOpenSampler;
  const shortcuts::Settings* shortcutSettings=nullptr;
  void updateShortcutHints(){
   if(!shortcutSettings)return;
@@ -405,6 +406,12 @@ public:
   const int assigned=shortcutSettings?shortcutSettings->assigned(chord,true):-1;
   const auto matches=[&](const char* id){return assigned>=0&&assigned==shortcuts::indexOf(id);};
   if(code==K::escapeKey&&m==0){rememberFocus(source);if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);proc.setSidValue(sidTriggerIndex,0);if(onClose)onClose();return true;}
+  // Use General's actual assignments, not hardcoded Alt+D / Alt+S. A local
+  // SID command wins if an existing custom map uses the same combination.
+  if(assigned<0&&shortcutSettings&&onOpenSampler){
+   const int target=shortcutSettings->samplerPageForPlayer(chord);
+   if(target>=0){if(source==&edit&&!commitEdit(false))return true;rememberFocus(source);onOpenSampler(target);return true;}
+  }
   if(assigned>=0){
    int directPage=0;
    if(matches("sidCtlPage1"))directPage=1;

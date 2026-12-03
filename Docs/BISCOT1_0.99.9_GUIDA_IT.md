@@ -111,10 +111,16 @@ Ctrl+Q/Ctrl+W e Invio nel player rimangono invariati. Invio avvia una sola scans
 
 - Ctrl+Tab / Ctrl+Shift+Tab e Alt+Shift+Sinistra/Destra scorrono solo le 12 sezioni del synth, senza Digi e SID Fragments. Alt+D apre Digi Tune, Alt+S apre SID Fragments. Escape o la stessa scorciatoia ritorna all'ultima sezione del synth; le selezioni dei parametri sono indipendenti. La tastiera MIDI segue l'ambiente attivo.
 - Ctrl+S da synth, Digi o SID Fragments salva il preset `.biscot` completo, con campioni, catture, mappature MIDI, Pattern e Song; non salva la playlist. In Alt+P Ctrl+S salva la playlist, comprese mappature MIDI dei brani, mix, lucchetti e Auto Save. F1–F8 e Alt+Shift+Sinistra/Destra navigano le sezioni del player.
-- Nel tracker Ctrl+S esporta il Pattern/Song corrente; Alt+S in F2 esporta tutti i Song, mentre Alt+S in F1 salva il preset come prima. Ctrl+O apre la libreria del tracker. Questi sei comandi sono personalizzabili in Edit Shortcuts, separatamente per F1 e F2. Alt+D/Alt+S non aprono i campionatori nel tracker o nel player. La navigazione interna del selettore parametri del tracker resta invariata. Alt+D, Alt+S e Ctrl+S sono personalizzabili nella finestra principale; una vecchia assegnazione personalizzata in conflitto viene conservata.
+- Nel tracker Ctrl+S esporta il Pattern/Song corrente; Alt+S in F2 esporta tutti i Song, mentre Alt+S in F1 salva il preset come prima. Ctrl+O apre la libreria del tracker. Questi sei comandi sono personalizzabili in Edit Shortcuts, separatamente per F1 e F2. Alt+D/Alt+S non aprono i campionatori nel tracker. La navigazione interna del selettore parametri del tracker resta invariata. Alt+D, Alt+S e Ctrl+S sono personalizzabili nella finestra principale; una vecchia assegnazione personalizzata in conflitto viene conservata.
 
 ### TEST30 — Gruppi Edit Shortcuts e accesso diretto alle pagine
 
 - In Edit Shortcuts, Sinistra/Destra cambia gruppo (General, Tracker, SID Player), Su/Giù percorre i comandi del gruppo. Ogni gruppo ricorda la riga selezionata; bordi silenziosi. Invio assegna, Canc disabilita, Alt+S cerca una combinazione (prima nel contesto corrente), OK salva tutti i gruppi.
 - General comprende le dodici sezioni dirette del synth, inizialmente non assegnate. Digi Tune e SID Fragments restano Alt+D e Alt+S. Nel tracker F1/F2 selezionano Pattern/Song; nel player F1–F8 selezionano le otto pagine e Alt+Shift+Sinistra/Destra cambia sezione. Tutti questi comandi sono personalizzabili.
 - Salvataggi contestuali e scorciatoie precedenti invariati. Le scorciatoie condivise di navigazione del tracker non possono confliggere con Pattern o Song.
+
+### TEST30.2 — Ritorno al contesto di provenienza
+
+- Da Alt+P, Alt+D apre Digi Tune e Alt+S apre SID Fragments. Escape o la ripetizione della scorciatoia ritorna al player con il parametro e il focus precedenti. Alt+P dalla pagina temporanea ritorna direttamente al player.
+- Se si entra nel player dalla griglia synth o da una pagina campionatore, Escape torna alla pagina di provenienza. Da Digi/Fragments aperti dalla griglia principale, Escape o la stessa scorciatoia torna al synth. Passare da Digi a Fragments mantiene la provenienza.
+- Uscire temporaneamente dal player arresta il trasporto come Escape, per consentire l'ascolto MIDI del campionatore; non elimina playlist o frammenti. Ctrl+S conserva il salvataggio contestuale. Le assegnazioni General si applicano anche al player se non già occupate da un comando locale personalizzato. Il tracker resta invariato.

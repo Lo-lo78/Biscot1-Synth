@@ -17,6 +17,20 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlPlaylistSave") == Chord {'S', ctrl});
     check (settings.assigned({'S',ctrl},true)==indexOf("sidCtlPlaylistSave"));
     check (settings.get ("sidPlayer") == Chord {'P', alt});
+    {
+        Settings navigation;
+        check(navigation.samplerPageForPlayer({'D',alt})==4);
+        check(navigation.samplerPageForPlayer({'S',alt})==13);
+        check(navigation.samplerPageForPlayer({'S',ctrl})==-1);
+        check(navigation.samplerPageForPlayer({'P',alt})==-1);
+        check(navigation.change(indexOf("digiPage"),{'J',alt}).isEmpty());
+        check(navigation.samplerPageForPlayer({'D',alt})==-1);
+        check(navigation.samplerPageForPlayer({'J',alt})==4);
+        check(navigation.change(indexOf("sidCtlOpen"),{'J',alt}).isEmpty());
+        check(navigation.samplerPageForPlayer({'J',alt})==-1);
+        check(navigation.change(indexOf("fragmentPage"),disabledChord).isEmpty());
+        check(navigation.samplerPageForPlayer({'S',alt})==-1);
+    }
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});

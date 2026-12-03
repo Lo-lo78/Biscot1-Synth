@@ -103,7 +103,8 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
  sidPanel->shortcutSettings=&shortcutSettings;
- sidPanel->onClose=[this]{proc.leaveSidMode();sidPanel->setVisible(false);showSynthWidgets(true);if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);};
+ sidPanel->onClose=[this]{closeSidPlayer();};
+ sidPanel->onOpenSampler=[this](int target){openSamplerFromSidPlayer(target);};
 #endif
  shortcutEditor.onSave=[this](const shortcuts::Settings& proposed){
   if(!proposed.save())return false;
@@ -122,8 +123,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
   +"\nNew in 0.99.9: persistent per-section Keyboard theme (default Ctrl+Alt+K) and customizable shortcuts (Edit Shortcuts after Edit). NVDA current-row reading and silent numeric Edit to Edit Shortcuts Tab navigation."
-  +"\nTEST30: Edit Shortcuts is grouped into General, Tracker and SID Player. Left/Right switches groups, Up/Down selects commands. All 12 synth page shortcuts start unassigned; tracker Pattern/Song defaults F1/F2 and SID Player pages F1-F8 are editable. Existing assignments and save contexts remain unchanged."
-  +"\nTEST29: Alt+D opens Digi Tune; Alt+S opens SID Fragments. Escape or the same shortcut returns to the last synth section. Ctrl+Tab / Ctrl+Shift+Tab only browse synth sections. Ctrl+S saves the entire synth preset (including Digi, fragments and tracker); in Alt+P it saves the playlist with MIDI mapping. TEST29.1: original tracker saves restored (F1/F2 Ctrl+S, F2 Alt+S all Songs, F1 Alt+S preset); tracker save/open commands are independently customizable in Edit Shortcuts. Alt+D/Alt+S open sampler pages only from the main parameter interface."
+  +"\nTEST30.2: Alt+D and Alt+S also open Digi Tune / SID Fragments from the SID Player. Escape or the same shortcut returns to the originating environment. Alt+P returns directly to the player. Local customized player shortcuts retain priority. Tracker shortcuts unchanged."
+ +"\nTEST30: Edit Shortcuts is grouped into General, Tracker and SID Player. Left/Right switches groups, Up/Down selects commands. All 12 synth page shortcuts start unassigned; tracker Pattern/Song defaults F1/F2 and SID Player pages F1-F8 are editable. Existing assignments and save contexts remain unchanged."
+  +"\nTEST29: Alt+D opens Digi Tune; Alt+S opens SID Fragments. Escape or the same shortcut returns to the last synth section. Ctrl+Tab / Ctrl+Shift+Tab only browse synth sections. Ctrl+S saves the entire synth preset (including Digi, fragments and tracker); in Alt+P it saves the playlist with MIDI mapping. TEST29.1: original tracker saves restored (F1/F2 Ctrl+S, F2 Alt+S all Songs, F1 Alt+S preset); tracker save/open commands are independently customizable in Edit Shortcuts. Tracker shortcuts remain independent."
   +"\nTEST28: Live SID slice recording and cached loops; temporary Digi/Fragments keyboard audition, normal synth restored outside those pages. Alt+Enter maps playlist songs to MIDI keys; Ctrl+Alt+S locks/unlocks a SID, Ctrl+Alt+Shift+S toggles playlist autosave. Locked songs remain playable."
   +"\nTEST27: Autonomous SID Fragments capture chip state and cycle-timed register writes, including Digi. No original SID program or PCM in new fragments. Capture worker scans once; playback and prepared loops do not re-execute C64. Trim within captured region; recapture older fragments for fast playback."
   +"\nTEST26: SID Fragments live editing during audition and held MIDI notes: operator/Digi mix, filter, delay, output routing, tempo, varispeed, pitch, pan and AHDSR. Start applies to the next loop for held MIDI; preview Start edits seek immediately. No retrigger for ordinary edits."
@@ -250,7 +252,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  populateGroup();
  startTimerHz(8);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(proc.sidMode.load()&&proc.sidActive.load()){showSynthWidgets(false);sidPanel->setVisible(true);}
+ if(proc.sidMode.load()&&proc.sidActive.load()){sidReturnGroup=group;showSynthWidgets(false);sidPanel->setVisible(true);}
 #endif
  // No eager focus handoff: REAPER announces its own FX window once.
  // As soon as the editor receives keyboard focus, initialFocus() selects Grid.
@@ -690,6 +692,9 @@ void BiscotEditor::openSamplerPage(int target){
 }
 void BiscotEditor::closeSamplerPage(){
  if(!samplerPage())return;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(samplerReturnsToPlayer){resumeSidPlayer();return;}
+#endif
  group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;
  parameterSearch.reset();populateGroup();focus(Control::grid,true);
  announce(grid,(group==4?juce::String("Digi Tune"):groupNames[(size_t)group])+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
@@ -926,6 +931,9 @@ void BiscotEditor::finishFactoryReset(bool approved){
  if(approved){
   proc.resetToFactoryState();
   lastTrackerWasSong=false;group=0;synthReturnGroup=0;selected=0;lastSelected.fill(0);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  samplerReturnsToPlayer=false;sidReturnGroup=0;
+#endif
   if(trackerPanel)trackerPanel->restoreAfterPreset();
   if(songPanel)songPanel->restoreAfterPreset();
   populateGroup();refreshLabels(true);
@@ -1039,7 +1047,11 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  }();
  if(directSection>=0){
   if(c==Control::edit&&!commitEdit())return true;
-  if(group!=directSection){group=directSection;synthReturnGroup=group;parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,groupNames[size_t(group)]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));}
+  if(group!=directSection){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+   samplerReturnsToPlayer=false;
+#endif
+   group=directSection;synthReturnGroup=group;parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,groupNames[size_t(group)]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));}
   else if(!grid.hasKeyboardFocus(true))focus(Control::grid,true);
   return true;
  }
@@ -1192,7 +1204,29 @@ void BiscotEditor::showSynthWidgets(bool showing){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 void BiscotEditor::openSidPlayer(){
  if(!sidPanel || sidPanel->isVisible())return;
- if(samplerPage()){group=synthReturnGroup;populateGroup();sidReturnFocus=&grid;}else sidReturnFocus=juce::Component::getCurrentlyFocusedComponent();showSynthWidgets(false);sidPanel->activate();repaint();
+ if(samplerReturnsToPlayer){resumeSidPlayer();return;}
+ // Remember the actual origin, including either sampler page.
+ sidReturnGroup=group;sidReturnFocus=juce::Component::getCurrentlyFocusedComponent();
+ showSynthWidgets(false);sidPanel->activate();repaint();
+}
+void BiscotEditor::openSamplerFromSidPlayer(int target){
+ if(!sidPanel||!sidPanel->isVisible()||(target!=4&&target!=13))return;
+ // A temporary visit uses the same transport exit policy as Escape, so MIDI
+ // audition cannot be intercepted by the player. Keep its saved UI location.
+ proc.setSidValue(sidTriggerIndex,0);proc.leaveSidMode();sidPanel->setVisible(false);
+ samplerReturnsToPlayer=true;group=target;parameterSearch.reset();populateGroup();
+ showSynthWidgets(true);focus(Control::grid,true);
+ announce(grid,sectionCaption()+". "+labelFor(selected));
+}
+void BiscotEditor::resumeSidPlayer(){
+ if(!sidPanel||!samplerReturnsToPlayer)return;
+ samplerReturnsToPlayer=false;showSynthWidgets(false);sidPanel->activate();repaint();
+}
+void BiscotEditor::closeSidPlayer(){
+ proc.leaveSidMode();sidPanel->setVisible(false);
+ samplerReturnsToPlayer=false;
+ group=juce::jlimit(0,int(groups.size())-1,sidReturnGroup);parameterSearch.reset();populateGroup();showSynthWidgets(true);
+ if(sidReturnFocus!=nullptr&&sidReturnFocus->isShowing())sidReturnFocus->grabKeyboardFocus();else focus(Control::grid);
 }
 #endif
 void BiscotEditor::openTracker(){
