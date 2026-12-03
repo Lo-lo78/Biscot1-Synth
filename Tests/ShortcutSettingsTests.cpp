@@ -11,7 +11,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 70);
+    check (definitions.size() == 100);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check (settings.get ("fragmentPage") == Chord {'S', alt});
     check (settings.get ("sidCtlPlaylistSave") == Chord {'S', ctrl});
@@ -50,10 +50,43 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() == 29);
+    check (definitions.size() == 49);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
+    // Separate editor groups and navigation bindings, including conflicts with both tracker contexts.
+    std::array<int,3> counts{};
+    for(size_t i=0;i<definitions.size();++i)++counts[size_t(editorGroup(i))];
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    check(counts[0]==43&&counts[1]==8&&counts[2]==49);
+    check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
+    check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
+    check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());
+    check(settings.change(indexOf("sidCtlPage1"),{K::F9Key,0}).isEmpty());
+    check(settings.assigned({K::F1Key,0},sidScope)<0);
+#else
+    check(counts[0]==41&&counts[1]==8&&counts[2]==0);
+#endif
+    check(settings.get("synthPageGlobal")==disabledChord);
+    check(settings.get("synthPageLfoCross")==disabledChord);
+    check(settings.change(indexOf("synthPageGlobal"),{K::F1Key,0}).isEmpty());
+    check(settings.assigned({K::F1Key,0})==indexOf("synthPageGlobal"));
+    check(settings.assigned({K::F1Key,0},patternScope)==indexOf("trackerPagePattern"));
+    check(settings.assigned({K::F1Key,0},songScope)==indexOf("trackerPagePattern"));
+    check(settings.change(indexOf("trackerPagePattern"),{'S',ctrl}).isNotEmpty());
+    check(settings.change(indexOf("trackerPageSong"),{K::F1Key,0}).isNotEmpty());
+    check(settings.change(indexOf("trackerPagePattern"),{K::F9Key,0}).isEmpty());
+    check(settings.assigned({K::F9Key,0},songScope)==indexOf("trackerPagePattern"));
+    check(settings.assigned({'S',ctrl},patternScope)==indexOf("patSave"));
+    check(settings.assigned({'S',ctrl},songScope)==indexOf("songSave"));
+    check(settings.assigned({'S',alt},patternScope)==indexOf("patSavePreset"));
+    check(settings.assigned({'S',alt},songScope)==indexOf("songSaveAll"));
+    check(settings.change(indexOf("patSave"),{'O',ctrl}).isNotEmpty());
+    check(settings.change(indexOf("patSave"),{'E',alt}).isNotEmpty());
+    check(settings.change(indexOf("patSave"),{'S',ctrl|shift}).isEmpty());
+    check(!settings.matches("patSave",{'S',ctrl}));
+    check(settings.matches("patSave",{'S',ctrl|shift}));
+    check(settings.matches("songSave",{'S',ctrl}));
     check (settings.get ("save") == Chord {'S', ctrl});
     check (settings.get ("digiPage") == Chord {'D', alt});
     check (settings.assigned({'S',ctrl})==indexOf("save"));
@@ -93,6 +126,13 @@ static int testShortcutSettings()
     check (restored.get("sidCtlOpen")==Chord{'B',alt});
     check (restored.get("browser")==Chord{'B',alt});
 #endif
+    check(restored.get("synthPageGlobal")==Chord{K::F1Key,0});
+    check(restored.get("trackerPagePattern")==Chord{K::F9Key,0});
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    check(restored.get("sidCtlPage1")==Chord{K::F9Key,0});
+#endif
+    check(restored.get("patSave")==Chord{'S',ctrl|shift});
+    check(restored.get("songSave")==Chord{'S',ctrl});
     check (restored.get (theme) == Chord {K::F4Key, 0});
     check (restored.get (grid) == defaultTheme);
     check (restored.hint ("grid") == name (defaultTheme));

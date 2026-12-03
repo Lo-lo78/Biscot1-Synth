@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "ShortcutPreferences.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "TrackerParameterCatalog.h"
@@ -30,10 +31,12 @@ public:
  void restoreAfterPreset();
  std::function<void()> onClose;
  std::function<void()> onOpenSong;
+ const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
  std::function<void(bool)> onPresetBrowser;
 private:
+ const shortcuts::Settings defaultShortcuts;
  struct Navigator : juce::ComboBox {
   explicit Navigator(TrackerPatternPanel& parent):owner(parent){}
   bool keyPressed(const juce::KeyPress& k) override {return owner.handle(k,false);}

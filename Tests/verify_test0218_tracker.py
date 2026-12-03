@@ -29,7 +29,7 @@ assert (root/'Reference/LegacyTracker/Biscot1_Tracker_0.166.jsfx').exists()
 assert (root/'Reference/LegacyTracker/Biscot1_TrackerControl_0.166.lua').exists()
 assert (root/'Reference/LegacyTracker/Biscot1_Tracker_Project_Startup_Loader_0.166.lua').exists()
 assert len(re.findall(r'^ \{\d+,"', (root/'Source/TrackerParameterCatalog.h').read_text(), re.M))>=106
-assert 'paramHeight' in panel and 'code==juce::KeyPress::F1Key' in panel
+assert 'paramHeight' in panel and 'bindings.matches("trackerPagePattern",shortcut)' in panel
 # Preserve the original synth/MIDI baseline, allowing only the separately
 # fingerprint-verified SID noise-clock experiment (see audio_reference.py).
 for begin,end,expected in [

@@ -16,7 +16,7 @@ assert 'trackerF1EndTarget(row,pat.length,pat.repeat,lastRealStep)' in ui
 assert 'trackerF1AreaEdge(' in header and 'return {length,0,true}' in header
 assert 'return {length+1+idx/5, (idx%5)*2+1, true}' in header
 assert 'if(row==length && repeats>0)return length+1' not in header
-assert 'if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter(\'s\'))' in ui
+assert 'if(matches("patSave"))' in ui
 assert 'openNumericEditor(NumericPurpose::savePatternName,' in ui
 assert 'saveCurrentPattern(txt);return true;' in ui
 assert 'getChildFile("patterns")' in ui

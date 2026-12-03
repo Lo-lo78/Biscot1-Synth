@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "ShortcutPreferences.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "TrackerSongParameters.h"
@@ -28,10 +29,12 @@ public:
  void announceLibraryResult(const juce::String&);
  void close();
  std::function<void()> onPattern, onExit;
+ const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
  std::function<void(bool)> onPresetBrowser;
 private:
+ const shortcuts::Settings defaultShortcuts;
  struct Navigator:juce::ComboBox {
   explicit Navigator(TrackerSongPanel& p):owner(p){}
   bool keyPressed(const juce::KeyPress& k) override{return owner.handle(k,false);}

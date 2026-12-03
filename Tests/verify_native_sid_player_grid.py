@@ -170,3 +170,39 @@ assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'seria
 assert 'e.setProperty("root",root,nullptr);e.setProperty("low",lo,nullptr);e.setProperty("high",hi,nullptr);e.setProperty("mapped",mapped,nullptr)' in p
 assert 'auto copy=tree.createCopy();copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
+
+# TEST29.1: local tracker save/open bindings and independent scopes.
+assert 'trackerPanel->shortcutSettings=&shortcutSettings;' in e
+assert 'songPanel->shortcutSettings=&shortcutSettings;' in e
+assert 'scopesOverlap(commandScope(i),commandScope(j))' in shortcuts
+for panel,commands in [('TrackerPatternPanel.cpp',('patSave','patOpen','patSavePreset')),('TrackerSongPanel.cpp',('songSave','songOpen','songSaveAll'))]:
+    content=(r/'Source'/panel).read_text()
+    for cmd in commands:
+        assert f'if(matches("{cmd}"))' in content
+        assert f'Definition {{"{cmd}"' in shortcuts
+    assert 'openSamplerPage' not in content
+assert 'openSamplerPage' not in s
+print('OK TEST29.1: tracker library defaults and scoped customizable shortcuts')
+
+# TEST30: page shortcuts and a three-group, row-safe shortcut editor.
+import re
+panel=(r/'Source'/'ShortcutEditorPanel.h').read_text()
+main_pages=re.findall(r'Definition \{"(synthPage\w+)", "[^"]+", disabledChord\}', shortcuts)
+assert len(main_pages)==12 and len(set(main_pages))==12
+assert all(f'matches("{cmd}")' in e for cmd in main_pages)
+for i in range(1,9):
+    assert re.search(r'Definition \{"sidCtlPage'+str(i)+r'", "[^"]+", \{K::F'+str(i)+r'Key, 0\}\}', shortcuts)
+    assert f'if(matches("sidCtlPage{i}"))directPage={i};' in s
+for cmd in ('trackerPagePattern','trackerPageSong'):
+    assert f'Definition {{"{cmd}"' in shortcuts
+    for f in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp'):
+        assert f'bindings.matches("{cmd}",shortcut)' in (r/'Source'/f).read_text()
+assert 'trackerNavScope=4' in shortcuts
+assert 'scopesOverlap(commandScope(i),scope)' in shortcuts
+assert 'if(!shortcutSettings&&code>=K::F1Key' in s
+assert 'if(!shortcutSettings&&alt&&shift' in s
+for token in ('activeGroup=0','rememberedRows','definitionRow(list.getSelectedRow())','localRow(found)','switchGroup(next)','list.deselectAllRows()','editorGroup(i)==activeGroup','"Unassigned"','list.setTitle (title);'):
+    assert token in panel, token
+assert 'pending.change (row, chord)' in panel
+assert 'const int row = definitionRow(list.getSelectedRow());' in panel
+print('OK TEST30: all direct page bindings, three groups, scoped conflicts and local/global row mapping')

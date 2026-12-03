@@ -1,6 +1,6 @@
-## TEST29 — Separate sampler pages
+## TEST29.1 — Separate sampler pages
 
-Alt+D opens Digi Tune; Alt+S opens SID Fragments; Escape or the same shortcut returns to the previous synth section. Ctrl+Tab / Ctrl+Shift+Tab traverse only the 12 synth sections. Ctrl+S saves the complete preset; in Alt+P it saves the playlist with its MIDI key mappings. Tracker standalone exports: Ctrl+Shift+S (current Pattern/Song), Alt+Shift+S (all Songs).
+Alt+D opens Digi Tune; Alt+S opens SID Fragments; Escape or the same shortcut returns to the previous synth section. Ctrl+Tab / Ctrl+Shift+Tab traverse only the 12 synth sections. Ctrl+S saves the complete preset; in Alt+P it saves the playlist with its MIDI key mappings. Tracker original commands retained: Ctrl+S (current Pattern/Song), F2 Alt+S (all Songs), F1 Alt+S (preset), Ctrl+O (library); all six bindings are independently customizable.
 
 # Biscot1 Synth — Windows VST3
 
@@ -122,8 +122,8 @@ issue has not yet been confirmed resolved without an actual saved Song file.
 
 # Biscot1 Synth VST3 — TEST0.2.35 (faithful file-browser playback)
 
-**Current tracker library (TEST29):** in Alt+Q, F1 Ctrl+Shift+S opens an accessible Pattern
-file-name edit; F2 Ctrl+Shift+S opens a single Song name edit, and F2 Alt+Shift+S opens
+**Current tracker library (TEST29.1):** in Alt+Q, F1 Ctrl+S opens an accessible Pattern
+file-name edit; F2 Ctrl+S opens a single Song name edit, and F2 Alt+S opens
 an all-100-Songs file-name edit. The initial name is selected for easy typing;
 Enter writes the file and Esc cancels. In these name fields, pressing Space
 inserts a real space and explicitly announces `spazio` to NVDA. The same

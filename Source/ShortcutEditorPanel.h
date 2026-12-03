@@ -34,8 +34,8 @@ public:
     {
         setTitle ("Edit Shortcuts");
         setFocusContainerType (FocusContainerType::keyboardFocusContainer);
-        heading.setText ("Edit Shortcuts - Main window / SID Player", juce::dontSendNotification);
-        instructions.setText ("Enter: change. Delete: disable. Alt+S: search. OK saves; Cancel discards.", juce::dontSendNotification);
+        heading.setText ("Edit Shortcuts - General", juce::dontSendNotification);
+        instructions.setText ("Left/Right: General / Tracker / SID Player. Enter: change. Delete: disable. Alt+S: search.", juce::dontSendNotification);
         list.setModel (this);
         list.setWantsKeyboardFocus (true);
         list.onKey = [this] (const juce::KeyPress& key) { return keyPressed (key, &list); };
@@ -74,6 +74,7 @@ public:
         capturing = false;
         capture.setVisible (false);
         status.setText ("", juce::dontSendNotification);
+        activeGroup = 0; rememberedRows.fill(0); updateHeading();
         list.updateContent();
         list.selectRow (0);
         updateCurrentRowAccessibility();
@@ -118,12 +119,41 @@ private:
     CommandList list;
     CaptureField capture;
     juce::TextButton changeButton {"Change"}, disableButton {"Disable selected"}, resetButton {"Reset selected"}, resetAllButton {"Reset all"}, okButton {"OK"}, cancelButton {"Cancel"};
-    int getNumRows() override { return static_cast<int> (definitions.size()); }
+    int activeGroup=0;
+    std::array<int,3> rememberedRows{};
+    static constexpr int groupCount =
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+        3;
+#else
+        2;
+#endif
+    const char* groupName() const { return activeGroup==0?"General":activeGroup==1?"Tracker":"SID Player"; }
+    void updateHeading() { heading.setText (juce::String("Edit Shortcuts - ")+groupName(), juce::dontSendNotification); }
+    int definitionRow(int row) const {
+        if(row<0)return -1;
+        for(size_t i=0;i<definitions.size();++i) if(editorGroup(i)==activeGroup && row--==0)return int(i);
+        return -1;
+    }
+    int localRow(int definition) const {
+        int row=0;for(int i=0;i<definition;++i)if(editorGroup(size_t(i))==activeGroup)++row;return row;
+    }
+    int getNumRows() override { int count=0; for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)==activeGroup)++count;return count; }
+    void switchGroup(int group, int target=-1) {
+        if(group<0||group>=groupCount)return;
+        if(group==activeGroup&&target<0)return;
+        rememberedRows[size_t(activeGroup)]=juce::jmax(0,list.getSelectedRow());
+        activeGroup=group;updateHeading();
+        const bool wasCapturing=capturing;capturing=true;
+        list.deselectAllRows();list.updateContent();
+        if(getNumRows()>0){const int row=juce::jlimit(0,getNumRows()-1,target<0?rememberedRows[size_t(group)]:target);list.selectRow(row);list.scrollToEnsureRowIsOnscreen(row);}
+        capturing=wasCapturing;updateCurrentRowAccessibility();list.repaint();
+    }
     juce::String getNameForRow (int row) override
     {
         if (! juce::isPositiveAndBelow (row, getNumRows())) return {};
-        const auto& d = definitions[static_cast<size_t> (row)];
-        return juce::String (d.name) + ", " + name (pending.get (row));
+        const int global=definitionRow(row);
+        const auto& d = definitions[static_cast<size_t> (global)];
+        return juce::String (d.name) + ", " + (d.original==disabledChord && pending.get(global)==disabledChord ? juce::String("Unassigned") : name (pending.get (global)));
     }
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
@@ -158,6 +188,11 @@ private:
     bool navigateList (Chord chord)
     {
         if (chord.mods != 0) return false;
+        if(chord.code==K::leftKey||chord.code==K::rightKey){
+            const int next=activeGroup+(chord.code==K::leftKey?-1:1);
+            if(next>=0&&next<groupCount){switchGroup(next);report(juce::String(groupName())+". "+getNameForRow(list.getSelectedRow()));}
+            return true;
+        }
         const auto count = getNumRows();
         if (count <= 0) return false;
         const auto row = list.getSelectedRow();
@@ -208,7 +243,7 @@ private:
     }
     void disableSelected()
     {
-        const auto row = list.getSelectedRow();
+        const auto row = definitionRow(list.getSelectedRow());
         if (row < 0) return;
         const auto error = pending.change (row, disabledChord);
         refresh();
@@ -216,7 +251,7 @@ private:
     }
     void resetSelected()
     {
-        const auto row = list.getSelectedRow();
+        const auto row = definitionRow(list.getSelectedRow());
         if (row < 0) return;
         const auto error = pending.change (row, definitions[static_cast<size_t> (row)].original);
         refresh();
@@ -231,15 +266,20 @@ private:
             if (chord.code == K::tabKey && (chord.mods == 0 || chord.mods == shift)) { finishCapture(); announceSelectedRow(); return true; }
             if (lookup)
             {
-                auto row = pending.assigned (chord, list.getSelectedRow()>=0 && playerScope(static_cast<size_t>(list.getSelectedRow())));
-                if(row<0) row=pending.assigned(chord, !(list.getSelectedRow()>=0 && playerScope(static_cast<size_t>(list.getSelectedRow()))));
-                if (row < 0) { report ("No command assigned to " + name (chord)); return true; }
+                const int selected=definitionRow(list.getSelectedRow());
+                int found=selected>=0?pending.assigned(chord,commandScope(size_t(selected))):-1;
+                if(found<0)for(int scope:{synthScope,patternScope,songScope,sidScope}){found=pending.assigned(chord,scope);if(found>=0)break;}
+                if(found<0){report("No command assigned to "+name(chord));return true;}
+                const int group=editorGroup(size_t(found));
+                if(group!=activeGroup)switchGroup(group);
+                const int row=localRow(found);
                 list.selectRow (row);
+                list.scrollToEnsureRowIsOnscreen(row);
                 finishCapture();
-                report (getNameForRow (row));
+                report(juce::String(groupName())+". "+getNameForRow(row));
                 return true;
             }
-            const int row = list.getSelectedRow();
+            const int row = definitionRow(list.getSelectedRow());
             const auto error = pending.change (row, chord);
             if (error.isNotEmpty()) { report (error); return true; }
             refresh();

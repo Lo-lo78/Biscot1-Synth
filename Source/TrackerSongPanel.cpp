@@ -23,7 +23,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  title.setText("Biscot1 Tracker - F2 Song",juce::dontSendNotification);
- help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Ctrl+S: Preset | Enter: Song parameters | Alt+E: edit | Tab: position | Esc: exit",juce::dontSendNotification);
+ help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Esc: exit",juce::dontSendNotification);
  for(auto* l:{&title,&help}){l->setAccessible(false);l->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*l);}
  navigator.setName("Song Grid");navigator.setWantsKeyboardFocus(true);navigator.setEditableText(false);
  navigator.setExplicitFocusOrder(1);
@@ -629,8 +629,11 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   close();if(onExit)onExit();return true;
  }
  if(m.isAltDown()&&letter('q')){close();if(onExit)onExit();return true;}
- if(code==juce::KeyPress::F1Key){close();if(onPattern)onPattern();return true;}
- if(code==juce::KeyPress::F2Key){announce(positionText(true));return true;}
+ const auto shortcut=shortcuts::fromKey(k);
+ const auto& bindings=shortcutSettings?*shortcutSettings:defaultShortcuts;
+ if(bindings.matches("trackerPagePattern",shortcut)){close();if(onPattern)onPattern();return true;}
+ if(bindings.matches("trackerPageSong",shortcut)){announce(positionText(true));return true;}
+ if(shortcut==shortcuts::Chord{juce::KeyPress::F1Key,0}||shortcut==shortcuts::Chord{juce::KeyPress::F2Key,0})return true;
  if(code==32){
   if(processor.sidTransportBlocksSong()){announce("Song Transport Stop. SID Player active");return true;}
   if(m.isCtrlDown()){
@@ -656,20 +659,27 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   }return true;
  }
  if(m.isAltDown()&&!m.isCtrlDown()&&letter('b'))return true; // disabled and silent inside Alt+Q
- if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
- if(m.isAltDown()&&!m.isCtrlDown()&&m.isShiftDown()&&letter('s')){
+ const auto matches=[&](const char* id){
+  if(bindings.matches(id,shortcut))return true;
+  // Preserve the legacy Shift variants when the original assignment is unchanged.
+  const int index=shortcuts::indexOf(id);
+  const auto original=shortcuts::definitions[size_t(index)].original;
+  const bool legacyShift=true;
+  return legacyShift&&bindings.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::songScope)<0;
+ };
+ if(matches("songSaveAll")){
   openNumeric(EditPurpose::saveAllSongsName,
    "Save all 100 Songs file name. Enter to save; Escape to cancel", "All_Songs");
   return true;
  }
- if(m.isCtrlDown()&&!m.isAltDown()&&m.isShiftDown()&&letter('s')){
+ if(matches("songSave")){
   const auto songName=juce::String::fromUTF8(song().name.c_str());
   openNumeric(EditPurpose::saveSongName,
    "Save current Song file name. Enter to save; Escape to cancel",
    songName.isNotEmpty()?songName:"Song_"+juce::String(processor.trackerSongs.activeSong));
   return true;
  }
- if(m.isCtrlDown()&&!m.isAltDown()&&letter('o')){
+ if(matches("songOpen")){
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }

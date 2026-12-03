@@ -7,7 +7,7 @@ workflow=(r/'.github/workflows/build-windows.yml').read_text()
 # Enter opens the picker only while on a real Pattern step.
 assert 'if(!m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey){\n  if(row>=0 && row<currentPattern().length){\n   clearSelection();page=2;parameterSearch.reset();refresh(true);' in s
 # No F2 branch can open the old parameter picker.
-assert 'if(code==juce::KeyPress::F2Key){if(onOpenSong)onOpenSong();return true;}' in s
+assert 'if(bindings.matches("trackerPageSong",shortcut)){if(onOpenSong)onOpenSong();return true;}' in s
 assert "if(letter('e')){openSelectedValueEditor();return true;}" in s
 assert 'if(code==juce::KeyPress::homeKey){setCurrentValueExtreme(true);return true;}' in s
 assert 'if(code==juce::KeyPress::endKey){setCurrentValueExtreme(false);return true;}' in s

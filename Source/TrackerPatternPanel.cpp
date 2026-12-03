@@ -28,7 +28,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  header.setText("Biscot1 Tracker - F1 Patterns",juce::dontSendNotification);
- help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Ctrl+S: Preset | Space: play | Esc: back",juce::dontSendNotification);
+ help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Esc: back",juce::dontSendNotification);
  for(auto* label:{&header,&help}){label->setAccessible(false);label->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*label);}
  navigator.setName("Tracker Grid");navigator.setDescription({});navigator.setWantsKeyboardFocus(true);
  navigator.setEditableText(false);navigator.setExplicitFocusOrder(1);
@@ -560,19 +560,29 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  // Esc leaves Alt+Q. Alt+Q always returns directly to the synthesizer.
  if(code==juce::KeyPress::escapeKey && page==2){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==juce::KeyPress::escapeKey || (m.isAltDown() && letter('q'))){parameterSearch.reset();clearSelection();close();return true;}
- if(m.isCtrlDown() && !m.isAltDown() && m.isShiftDown() && letter('s')){
+ const auto shortcut=shortcuts::fromKey(k);
+ const auto& bindings=shortcutSettings?*shortcutSettings:defaultShortcuts;
+ const auto matches=[&](const char* id){
+  if(bindings.matches(id,shortcut))return true;
+  // Preserve the legacy Shift variants when the original assignment is unchanged.
+  const int index=shortcuts::indexOf(id);
+  const auto original=shortcuts::definitions[size_t(index)].original;
+  const bool legacyShift=juce::String(id)=="patSavePreset";
+  return legacyShift&&bindings.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
+ };
+ if(matches("patSave")){
   openNumericEditor(NumericPurpose::savePatternName,
    "Save Pattern file name. Enter to save; Escape to cancel",
    "Pattern_"+juce::String(processor.trackerPatterns.activePattern).paddedLeft('0',3));
   return true;
  }
- if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter('o')){
+ if(matches("patOpen")){
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }
- if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(matches("patSavePreset")){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown() && !m.isCtrlDown() && letter('b'))return true; // disabled and silent inside Alt+Q
- if(code==juce::KeyPress::F1Key){page=1;parameterSearch.reset();refresh(true);return true;}
+ if(bindings.matches("trackerPagePattern",shortcut)){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==32){
   if(m.isCtrlDown() && !m.isAltDown()){pauseAtAudibleStep();return true;}
   if(!m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && page==1){playFromCursor();return true;}
@@ -580,7 +590,8 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  }
  // F2 is reserved for the forthcoming Song page. The old F2 parameter
  // picker is now opened with Enter from an actual Pattern step.
- if(code==juce::KeyPress::F2Key){if(onOpenSong)onOpenSong();return true;}
+ if(bindings.matches("trackerPageSong",shortcut)){if(onOpenSong)onOpenSong();return true;}
+ if(shortcut==shortcuts::Chord{juce::KeyPress::F1Key,0}||shortcut==shortcuts::Chord{juce::KeyPress::F2Key,0})return true;
  if(code>=juce::KeyPress::F3Key&&code<=juce::KeyPress::F6Key){announce("Song, browser and diagnostics arrive in later tracker versions");return true;}
  if(m.isCtrlDown()&&code==juce::KeyPress::tabKey&&page==2){setTab((tab+(m.isShiftDown()?2:1))%3);return true;}
  if(!m.isCtrlDown() && code==juce::KeyPress::tabKey){

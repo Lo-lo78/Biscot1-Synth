@@ -8,7 +8,7 @@ pp=(r/'Source/TrackerPatternPanel.cpp').read_text()
 play=(r/'Source/TrackerSongPlayback.h').read_text()
 proc=(r/'Source/PluginProcessor.cpp').read_text()
 assert 'songpkg::exportSong(' in sp and 'songpkg::importSong(' in browser
-assert 'deserializeTrackerPattern(' in browser and 'letter(\'o\')' in pp
+assert 'deserializeTrackerPattern(' in browser and 'if(matches("patOpen"))' in pp
 assert 'BISCOT1_SONG_BUNDLE_V2' in package
 assert 'serializeTrackerPattern(*patterns.find(id),id)' in package
 assert 'decode(payload,song,decodedId,embedded)' in package and 'TrackerPatternBank newPatterns;' in package

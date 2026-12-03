@@ -122,7 +122,8 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
   +"\nNew in 0.99.9: persistent per-section Keyboard theme (default Ctrl+Alt+K) and customizable shortcuts (Edit Shortcuts after Edit). NVDA current-row reading and silent numeric Edit to Edit Shortcuts Tab navigation."
-  +"\nTEST29: Alt+D opens Digi Tune; Alt+S opens SID Fragments. Escape or the same shortcut returns to the last synth section. Ctrl+Tab / Ctrl+Shift+Tab only browse synth sections. Ctrl+S saves the entire synth preset (including Digi, fragments and tracker); in Alt+P it saves the playlist with MIDI mapping. Tracker library exports: Ctrl+Shift+S current Pattern/Song, Alt+Shift+S all Songs."
+  +"\nTEST30: Edit Shortcuts is grouped into General, Tracker and SID Player. Left/Right switches groups, Up/Down selects commands. All 12 synth page shortcuts start unassigned; tracker Pattern/Song defaults F1/F2 and SID Player pages F1-F8 are editable. Existing assignments and save contexts remain unchanged."
+  +"\nTEST29: Alt+D opens Digi Tune; Alt+S opens SID Fragments. Escape or the same shortcut returns to the last synth section. Ctrl+Tab / Ctrl+Shift+Tab only browse synth sections. Ctrl+S saves the entire synth preset (including Digi, fragments and tracker); in Alt+P it saves the playlist with MIDI mapping. TEST29.1: original tracker saves restored (F1/F2 Ctrl+S, F2 Alt+S all Songs, F1 Alt+S preset); tracker save/open commands are independently customizable in Edit Shortcuts. Alt+D/Alt+S open sampler pages only from the main parameter interface."
   +"\nTEST28: Live SID slice recording and cached loops; temporary Digi/Fragments keyboard audition, normal synth restored outside those pages. Alt+Enter maps playlist songs to MIDI keys; Ctrl+Alt+S locks/unlocks a SID, Ctrl+Alt+Shift+S toggles playlist autosave. Locked songs remain playable."
   +"\nTEST27: Autonomous SID Fragments capture chip state and cycle-timed register writes, including Digi. No original SID program or PCM in new fragments. Capture worker scans once; playback and prepared loops do not re-execute C64. Trim within captured region; recapture older fragments for fast playback."
   +"\nTEST26: SID Fragments live editing during audition and held MIDI notes: operator/Digi mix, filter, delay, output routing, tempo, varispeed, pitch, pan and AHDSR. Start applies to the next loop for held MIDI; preview Start edits seek immediately. No retrigger for ordinary edits."
@@ -187,8 +188,10 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   lastTrackerWasSong=(int)proc.state.state.getProperty(juce::Identifier("trackerLastMode"),0)==1;
   refreshLabels(true);if(trackerPanel)trackerPanel->restoreAfterPreset();if(songPanel)songPanel->restoreAfterPreset();};
  trackerPanel=std::make_unique<TrackerPatternPanel>(proc);
+ trackerPanel->shortcutSettings=&shortcutSettings;
  addAndMakeVisible(*trackerPanel);trackerPanel->setVisible(false);
  songPanel=std::make_unique<TrackerSongPanel>(proc);
+ songPanel->shortcutSettings=&shortcutSettings;
  addAndMakeVisible(*songPanel);songPanel->setVisible(false);
  libraryBrowser=std::make_unique<TrackerLibraryBrowser>(proc);
  addAndMakeVisible(*libraryBrowser);libraryBrowser->setVisible(false);
@@ -1019,6 +1022,27 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(matches("digiLearn")){if(c==Control::edit&&!commitEdit())return true;
   if(fragmentPage()){digiList.grabKeyboardFocus();announce(digiList,"Select a fragment and press Enter to map its keys");return true;}
   if(group!=4){openSamplerPage(4);}focus(Control::grid,true);const bool armed=!proc.digiLearn.load();proc.digiLearn.store(armed);announce(grid,armed?juce::String("Digi learn: play a note on MIDI channel ")+juce::String(int(proc.param(273))):juce::String("Digi learn cancelled"));return true;}
+ const auto directSection=[&]()->int {
+  if(matches("synthPageGlobal"))return 0;
+  if(matches("synthPageOp1"))return 1;
+  if(matches("synthPageOp2"))return 2;
+  if(matches("synthPageOp3"))return 3;
+  if(matches("synthPageFilter"))return 5;
+  if(matches("synthPageLfo1"))return 6;
+  if(matches("synthPageLfo2"))return 7;
+  if(matches("synthPageLfo3"))return 8;
+  if(matches("synthPageArp"))return 9;
+  if(matches("synthPageRing"))return 10;
+  if(matches("synthPageOscEnv"))return 11;
+  if(matches("synthPageLfoCross"))return 12;
+  return -1;
+ }();
+ if(directSection>=0){
+  if(c==Control::edit&&!commitEdit())return true;
+  if(group!=directSection){group=directSection;synthReturnGroup=group;parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,groupNames[size_t(group)]+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));}
+  else if(!grid.hasKeyboardFocus(true))focus(Control::grid,true);
+  return true;
+ }
  if(matches("digiPage")||matches("fragmentPage")){if(c==Control::edit&&!commitEdit())return true;openSamplerPage(matches("digiPage")?4:13);return true;}
  if(samplerPage()&&chord.mods==0&&code==juce::KeyPress::escapeKey&&c!=Control::edit){closeSamplerPage();return true;}
  if(matches("automation"))return handleAutomationShortcut(k,c==Control::grid?static_cast<juce::Component&>(grid):c==Control::value?static_cast<juce::Component&>(value):static_cast<juce::Component&>(edit));

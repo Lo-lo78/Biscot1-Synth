@@ -49,6 +49,18 @@ inline const std::array definitions {
     Definition {"last", "Last parameter", {K::endKey, ctrl}},
     Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
     Definition {"digiLearn", "Digi: learn sample note", {'M', alt}},
+    Definition {"synthPageGlobal", "Synth page: Global / MIDI", disabledChord},
+    Definition {"synthPageOp1", "Synth page: Operator 1", disabledChord},
+    Definition {"synthPageOp2", "Synth page: Operator 2", disabledChord},
+    Definition {"synthPageOp3", "Synth page: Operator 3", disabledChord},
+    Definition {"synthPageFilter", "Synth page: Filter", disabledChord},
+    Definition {"synthPageLfo1", "Synth page: LFO 1", disabledChord},
+    Definition {"synthPageLfo2", "Synth page: LFO 2", disabledChord},
+    Definition {"synthPageLfo3", "Synth page: LFO 3", disabledChord},
+    Definition {"synthPageArp", "Synth page: Arpeggiators", disabledChord},
+    Definition {"synthPageRing", "Synth page: Ring / Sync", disabledChord},
+    Definition {"synthPageOscEnv", "Synth page: OSC / ENV Cross", disabledChord},
+    Definition {"synthPageLfoCross", "Synth page: LFO Cross / Rate", disabledChord},
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     Definition {"fragmentPage", "Open SID Fragments", {'S', alt}},
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
@@ -91,7 +103,25 @@ inline const std::array definitions {
     Definition {"sidCtlLock", "SID Player: Lock or unlock selected SID", {'S', ctrl | alt}},
     Definition {"sidCtlAutosave", "SID Player: Toggle playlist auto save", {'S', ctrl | alt | shift}},
     Definition {"sidCtlMap", "SID Player: Map selected SID to MIDI keys", {K::returnKey, alt}},
+    Definition {"sidCtlPage1", "SID Player page: File and transport", {K::F1Key, 0}},
+    Definition {"sidCtlPage2", "SID Player page: Operator 1", {K::F2Key, 0}},
+    Definition {"sidCtlPage3", "SID Player page: Operator 2", {K::F3Key, 0}},
+    Definition {"sidCtlPage4", "SID Player page: Operator 3", {K::F4Key, 0}},
+    Definition {"sidCtlPage5", "SID Player page: Digi", {K::F5Key, 0}},
+    Definition {"sidCtlPage6", "SID Player page: Filter", {K::F6Key, 0}},
+    Definition {"sidCtlPage7", "SID Player page: Effects", {K::F7Key, 0}},
+    Definition {"sidCtlPage8", "SID Player page: Master", {K::F8Key, 0}},
+    Definition {"sidCtlPagePrevious", "SID Player: Previous section", {K::leftKey, alt | shift}},
+    Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
 #endif
+    Definition {"trackerPagePattern", "Tracker page: Pattern", {K::F1Key, 0}},
+    Definition {"trackerPageSong", "Tracker page: Song", {K::F2Key, 0}},
+    Definition {"patSave", "Tracker Pattern: Save current Pattern", {'S', ctrl}},
+    Definition {"patOpen", "Tracker Pattern: Open tracker library", {'O', ctrl}},
+    Definition {"patSavePreset", "Tracker Pattern: Save synth preset", {'S', alt}},
+    Definition {"songSave", "Tracker Song: Save current Song", {'S', ctrl}},
+    Definition {"songSaveAll", "Tracker Song: Save all Songs", {'S', alt}},
+    Definition {"songOpen", "Tracker Song: Open tracker library", {'O', ctrl}},
 };
 inline Chord fromKey (const K& key)
 {
@@ -114,15 +144,33 @@ inline int indexOf (const char* id)
         if (juce::String (definitions[i].id) == id) return static_cast<int> (i);
     return -1;
 }
-inline bool playerScope(size_t row) { return juce::String(definitions[row].id).startsWith("sidCtl"); }
+inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trackerNavScope=4;
+inline int commandScope(size_t row) {
+    const juce::String id(definitions[row].id);
+    if(id.startsWith("sidCtl"))return sidScope;
+    if(id.startsWith("trackerPage"))return trackerNavScope;
+    if(id.startsWith("pat"))return patternScope;
+    if(id.startsWith("song"))return songScope;
+    return synthScope;
+}
+inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
+inline bool scopesOverlap(int a,int b) { return a==b || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
+inline int editorGroup(size_t row) { const auto scope=commandScope(row);return trackerScope(scope)?1:scope==sidScope?2:0; }
+inline bool playerScope(size_t row) { return commandScope(row)==sidScope; }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }
-inline bool assignable (Chord chord, bool player=false)
+inline bool assignable (Chord chord, int scope=synthScope)
 {
     if (chord == disabledChord) return true;
     if ((chord.mods & ~modifierMask) != 0) return false;
     // The existing command defaults are valid, including the few reserved navigation chords.
-    for (size_t i=0;i<definitions.size();++i) if (playerScope(i)==player && chord == definitions[i].original) return true;
-    if(player && ((chord.mods==0&&chord.code>=K::F1Key&&chord.code<=K::F8Key) || (chord.code=='E'&&chord.mods==alt))) return false;
+    for (size_t i=0;i<definitions.size();++i) if (commandScope(i)==scope && chord == definitions[i].original) return true;
+    if(scope==sidScope && chord.code=='E'&&chord.mods==alt) return false;
+    // Tracker library bindings must not take over fixed editing/navigation keys.
+    if(trackerScope(scope)){
+        if(scope!=trackerNavScope && isFunctionKey(chord.code))return false;
+        if((chord.mods&alt)&&juce::String("ABEQ").containsChar(static_cast<juce::juce_wchar>(chord.code)))return false;
+        if((chord.mods&ctrl)&&juce::String("ACVXYZJR").containsChar(static_cast<juce::juce_wchar>(chord.code)))return false;
+    }
     if (chord.code == K::F4Key && (chord.mods & alt)) return false;
     if (isFunctionKey (chord.code)) return true;
     const bool letter = chord.code >= 'A' && chord.code <= 'Z';
@@ -145,23 +193,24 @@ public:
         const auto chord = get (id);
         return chord == disabledChord ? juce::String {} : name (chord);
     }
-    int assigned (Chord chord, bool player = false) const
+    int assigned (Chord chord, int scope = synthScope) const
     {
         if (chord == disabledChord) return -1;
-        for (size_t i = 0; i < values.size(); ++i) if (playerScope(i)==player && values[i] == chord) return static_cast<int> (i);
+        for (size_t i = 0; i < values.size(); ++i) if (scopesOverlap(commandScope(i),scope) && values[i] == chord) return static_cast<int> (i);
         return -1;
     }
-    int original (Chord chord, bool player = false) const
+    int original (Chord chord, int scope = synthScope) const
     {
         for (size_t i = 0; i < definitions.size(); ++i)
-            if (playerScope(i)==player && definitions[i].original == chord) return static_cast<int> (i);
+            if (scopesOverlap(commandScope(i),scope) && definitions[i].original == chord) return static_cast<int> (i);
         return -1;
     }
+    bool matches(const char* id, Chord chord) const { return chord!=disabledChord && get(id)==chord; }
     juce::String change (int row, Chord chord)
     {
         if (! juce::isPositiveAndBelow (row, static_cast<int> (values.size()))) return "Select a command first";
-        if (! assignable (chord, playerScope(static_cast<size_t>(row)))) return "Reserved or unsupported shortcut";
-        const int conflict = assigned (chord, playerScope(static_cast<size_t>(row)));
+        if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return "Reserved or unsupported shortcut";
+        const int conflict = assigned (chord, commandScope(static_cast<size_t>(row)));
         if (conflict >= 0 && conflict != row)
             return "Shortcut already used by " + juce::String (definitions[static_cast<size_t> (conflict)].name);
         values[static_cast<size_t> (row)] = chord;
@@ -184,7 +233,7 @@ public:
             if (row < 0) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             const Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
-            if (! assignable (chord, playerScope(static_cast<size_t>(row)))) return Settings {};
+            if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -209,27 +258,27 @@ public:
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
         }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
-            if(i!=sidIndex&&!playerScope(i)&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
+            if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
         // Preserve old custom Alt+M mappings when introducing Digi learn.
         const auto digiIndex=static_cast<size_t>(indexOf("digiLearn"));bool digiExplicit=false;
         for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")=="digiLearn")digiExplicit=true;
-        if(!digiExplicit)for(size_t i=0;i<result.values.size();++i)if(i!=digiIndex&&!playerScope(i)&&result.values[i]==result.values[digiIndex]){result.values[digiIndex]=disabledChord;break;}
+        if(!digiExplicit)for(size_t i=0;i<result.values.size();++i)if(i!=digiIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[digiIndex]){result.values[digiIndex]=disabledChord;break;}
         // Migrate the old default Save binding without losing unrelated custom keys.
         if(!xml->hasAttribute("samplerPageKeys")){
             auto save=static_cast<size_t>(indexOf("save"));
-            bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=save&&!playerScope(i)&&result.values[i]==Chord{'S',ctrl})busy=true;
+            bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=save&&commandScope(i)==synthScope&&result.values[i]==Chord{'S',ctrl})busy=true;
             if(result.values[save]==Chord{'S',alt}&&!busy)result.values[save]=Chord{'S',ctrl};
             else if(result.values[save]==Chord{'S',ctrl}&&busy)result.values[save]=disabledChord;
             for(const auto* id:{"digiPage","fragmentPage"}){
                 const int row=indexOf(id);if(row<0)continue;const auto idx=static_cast<size_t>(row);
-                for(size_t i=0;i<result.values.size();++i)if(i!=idx&&!playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
+                for(size_t i=0;i<result.values.size();++i)if(i!=idx&&commandScope(i)==synthScope&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
             }
         }
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
-                if (playerScope(i)==playerScope(j) && result.values[i] == result.values[j] && result.values[i] != disabledChord) return Settings {};
+                if (scopesOverlap(commandScope(i),commandScope(j)) && result.values[i] == result.values[j] && result.values[i] != disabledChord) return Settings {};
         return result;
     }
     bool save (const juce::File& destination = file()) const

@@ -19,8 +19,8 @@ assert 'state.state.setProperty(trackerSongStateKey,' in processor
 assert 'trackerSongs=std::move(restoredSongs);' in processor
 assert 'getStateInformation(juce::MemoryBlock& out)' in processor
 assert 'void BiscotProcessor::trackerApplyStep(' in processor
-assert 'code==juce::KeyPress::F1Key' in song
-assert 'code==juce::KeyPress::F2Key' in song
+assert 'bindings.matches("trackerPagePattern",shortcut)' in song
+assert 'bindings.matches("trackerPageSong",shortcut)' in song
 assert 'changeLane(code-\'1\')' in song
 assert 'openNumeric(EditPurpose::songNumber' in song
 assert 'if(realStep()){picker=true;' in song
