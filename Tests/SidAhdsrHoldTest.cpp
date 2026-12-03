@@ -14,7 +14,9 @@
 using namespace biscot;
 int main(){
  constexpr double sr=1000.;
- static_assert(catalog.size()==293);
+ static_assert(catalog.size()==294);
+ static_assert(catalog.back().index==295);
+ static_assert(catalog.back().initial==0.f);
  static_assert(trackerCatalog.size()==126);
  for (int i=0;i<7;++i){
   const auto& def=catalog[(size_t)(247+i)];

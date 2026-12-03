@@ -8,7 +8,9 @@
 #include <iostream>
 using namespace biscot;
 int main(){
- static_assert(catalog.size()==293);
+ static_assert(catalog.size()==294);
+ static_assert(catalog.back().index==295);
+ static_assert(catalog.back().initial==0.f);
  const std::array<float,8> sources{{1.f,2.f,3.f,4.f,5.f,6.f,7.f,8.f}};
  const auto all=synthBusMix({{0,0,0,0}},sources);
  assert(all.dry[0][0]==9.f && all.dry[0][1]==12.f);
