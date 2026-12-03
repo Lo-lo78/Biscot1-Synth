@@ -1,9 +1,10 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include "SidResidFilter.h"
 namespace biscot {
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,293> catalog {{
+inline constexpr std::array<ParameterDef,294> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -300,5 +301,6 @@ inline constexpr std::array<ParameterDef,293> catalog {{
   {292, "Digi Loop", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
   {293, "Digi Loop Start", 0.0f, 100.0f, 0.1f, 0.0f, ""},
   {294, "Digi Loop End", 0.0f, 100.0f, 0.1f, 100.0f, ""},
+  {295, "Filter Engine", 0.0f, 5.0f, 1.0f, 0.0f, sidFilterEngineChoices},
 }};
 }

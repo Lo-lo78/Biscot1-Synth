@@ -21,6 +21,7 @@
 #include "Integrator6581.h"
 
 #include <cstdint>
+#include <algorithm>
 
 #ifdef SLOPE_FACTOR
 #  include <cmath>
@@ -32,22 +33,16 @@ namespace reSIDfp
 
 int Integrator6581::solve(int vi) const
 {
-    // Make sure Vgst>0 so we're not in subthreshold mode
-    assert(vx < nVddt);
-
-    // Check that transistor is actually in triode mode
-    // Vds < Vgs - Vth
-    assert(vi < nVddt);
-
-    // "Snake" voltages for triode mode calculation.
-    const unsigned int Vgst = nVddt - vx;
-    const unsigned int Vgdt = nVddt - vi;
+    // Biscot's drive control can exceed normal voice voltage. Keep the
+    // transistor and capacitor in their valid voltage domain at the rails.
+    const unsigned int Vgst = vx < nVddt ? nVddt - vx : 0;
+    const unsigned int Vgdt = vi < nVddt ? nVddt - vi : 0;
 
     const unsigned int Vgst_2 = Vgst * Vgst;
     const unsigned int Vgdt_2 = Vgdt * Vgdt;
 
     // "Snake" current, scaled by (1/m)*2^13*m*2^16*m*2^16*2^-15 = m*2^30
-    const int n_I_snake = fmc.getNormalizedCurrentFactor<13>(wlSnake) * (static_cast<int>(Vgst_2 - Vgdt_2) >> 15);
+    const auto n_I_snake = std::int64_t(fmc.getNormalizedCurrentFactor<13>(wlSnake)) * ((std::int64_t(Vgst_2) - Vgdt_2) >> 15);
 
     // VCR gate voltage.       // Scaled by m*2^16
     // Vg = Vddt - sqrt(((Vddt - Vw)^2 + Vgdt^2)/2)
@@ -60,10 +55,8 @@ int Integrator6581::solve(int vi) const
 #endif
 
     // VCR voltages for EKV model table lookup.
-    const int kVgt_Vs = (kVgt - vx) - INT16_MIN;
-    assert((kVgt_Vs >= 0) && (kVgt_Vs <= UINT16_MAX));
-    const int kVgt_Vd = (kVgt - vi) - INT16_MIN;
-    assert((kVgt_Vd >= 0) && (kVgt_Vd <= UINT16_MAX));
+    const int kVgt_Vs = std::clamp((kVgt - vx) - INT16_MIN, 0, int(UINT16_MAX));
+    const int kVgt_Vd = std::clamp((kVgt - vi) - INT16_MIN, 0, int(UINT16_MAX));
 
     // VCR current, scaled by m*2^15*2^15 = m*2^30
     const unsigned int If = static_cast<unsigned int>(fmc.getVcr_n_Ids_term(kVgt_Vs)) << 15;
@@ -72,7 +65,7 @@ int Integrator6581::solve(int vi) const
     const double iVcr = static_cast<double>(If - Ir);
     const int n_I_vcr = static_cast<int>(iVcr * n);
 #else
-    const int n_I_vcr = If - Ir;
+    const auto n_I_vcr = std::int64_t(If) - Ir;
 #endif
 
 #ifdef SLOPE_FACTOR
@@ -85,7 +78,7 @@ int Integrator6581::solve(int vi) const
 #endif
 
     // Change in capacitor charge.
-    vc += n_I_snake + n_I_vcr;
+    vc = int(std::clamp(std::int64_t(vc)+n_I_snake+n_I_vcr, -std::int64_t(1<<30), std::int64_t((1<<30)-1)));
 
     // vx = g(vc)
     const int tmp = (vc >> 15) - INT16_MIN;

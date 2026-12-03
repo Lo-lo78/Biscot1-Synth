@@ -1,4 +1,4 @@
-# Biscot1 integration: upstream C64 execution core only. No reSID objects linked.
+# Biscot1 integration: C64 execution sources; the separate reSIDfp filter-only target is declared in the root CMakeLists.txt.
 set(LIB_MAJOR 2)
 set(LIB_MINOR 16)
 set(LIB_LEVEL 1)

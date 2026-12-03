@@ -176,6 +176,8 @@ public:
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
  juce::String nativeSidInformation();
+ juce::String nativeSidInformation(bool includeMetadata);
+ juce::String importSidStil(const juce::File&);
  SidLengthMode sidLengthMode() const;
  void setSidLengthMode(SidLengthMode);
  int sidSubsongLength(unsigned) const;
@@ -330,6 +332,8 @@ private:
  bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false);
  void updateSidDuration();
  std::string sidCurrentHash;
+ struct SidMetadataCache;
+ std::unique_ptr<SidMetadataCache> sidMetadataCache; // UI-only, never used by processBlock.
  void persistSidPlaylist();
  bool captureSidMix();
  void restoreSidMix(juce::ValueTree);
@@ -436,8 +440,8 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
- std::array<std::atomic<float>,295> trackerOverrideValues{};
- std::array<std::atomic<bool>,295> trackerOverrideMask{};
+ std::array<std::atomic<float>,296> trackerOverrideValues{};
+ std::array<std::atomic<bool>,296> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -453,6 +457,7 @@ private:
  SidAmpEnvelope filterEnvelope;
  std::array<bool,16> pedalDown{};
  std::array<SidFilterCore,2> filters{};
+ std::array<SidResidFilter,2> residFilters{};
  SidWaveCore waveCore;
  SidIdleSleep idleSleep{};
  std::array<bool,3> lfoUsedCached{};
@@ -460,7 +465,7 @@ private:
  std::array<SidOutputStage,14> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,295> parameters{};
+ std::array<std::atomic<float>*,296> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

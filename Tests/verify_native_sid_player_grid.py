@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,165', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,168', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -118,7 +118,7 @@ assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
 assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
     assert f'{{{i}, "{name}",' in cat
-assert 'param(269)/100.' in p and 'resonanceOffset)*filterOutputGain' in register
+assert 'param(269)/100.' in p and 'resonanceOffset))*filterOutputGain' in register
 assert 'resonance+15.*resonanceOffset' in (r/'Source/SidFilterCore.h').read_text()
 print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only main controls')
 
@@ -334,3 +334,22 @@ assert 'Unlock before removing' not in p
 assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
 assert 'capacity=24' in cache and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
 print('OK TEST11: independent playlist marks, batch deletion including locked rows and dense seek prefetch')
+
+# 0.99.10 TEST13: the row name (not only a transient status message) carries position.
+row=s.split('juce::String getNameForRow(int row) override',1)[1].split('void paintListBoxItem',1)[0]
+assert 'playlistNames[row]+"  "+juce::String(row+1)+" of "+juce::String(playlistNames.size())' in row
+assert row.index('if(mappingOpen')<row.index('playlistNames[row]')
+assert 'currentRowTitle()' in s and 'safe->dialogResult+". "+(returnFocus==&safe->playlist?safe->currentRowTitle():label)' in s
+assert 'juce::String("SID opened")' in s and '"Playlist opened"' in s
+assert 'if(target.getComponent()==&safe->playlist&&row!=safe->playlist.getSelectedRow())return;' in s
+# Named, focused modal choices, not pre-focus popup announcements.
+menu=s.split('class ExportChoiceDialog',1)[1].split('void pollExport()',1)[0]
+assert 'juce::AlertWindow' in menu and 'list.selectRow(0)' in menu
+assert 'safe->list.hasKeyboardFocus(true)' in menu and 'peer->isFocused()' in menu
+assert 'safe->menuTitle+". "+safe->labels[row],true' in menu
+assert 'showExportChoices("Audio Export Format",{"WAV, 32 bit float"' in menu
+assert 'showExportChoices("Audio Export",' in menu and 'ids.insert(ids.end(),{4,5,6})' in menu
+assert 'result==-1?dialog->selectedId():result' in menu
+assert 'owner.exitModalState(0)' in menu and 'lastFocus=&exportButton;dialogResult.clear();restoreFocus()' in menu
+assert 'showMenuAsync' not in menu
+print('OK TEST13: accessible row position, combined open result, focused export choices and Escape restoration')

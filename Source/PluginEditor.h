@@ -56,7 +56,11 @@ private:
  std::unique_ptr<juce::FileChooser> digiChooser;
  juce::File digiLastFolder;
  int digiImportSeen=0;
+ juce::uint32 digiImportSpeechAt=0;
  void openDigiSamples(bool fromEmpty=false);
+ void startDigiImportAfterFocus(const juce::File&,bool fromEmpty,bool fromPlayer,int origin,int attempt=0);
+ void announceDigiImportResult(const juce::String&,int attempt=0);
+ bool digiImportStarting=false;
  bool enterDigiAfterImport=false, digiImportFromPlayer=false;
  int digiImportOriginGroup=0;
 #endif

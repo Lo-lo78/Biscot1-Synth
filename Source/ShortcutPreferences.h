@@ -71,7 +71,7 @@ inline const std::array definitions {
     Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", {'D', ctrl}},
     Definition {"sidCtlPlay", "SID Player: Play / Stop", {K::spaceKey, 0}},
     Definition {"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}},
-    Definition {"sidCtlLengths", "SID Player: Open Songlengths", {'T', ctrl}},
+    Definition {"sidCtlLengths", "SID Player: Open Songlengths / STIL", {'T', ctrl}},
     Definition {"sidCtlPlaylistOpen", "SID Player: Open Playlist", {'O', alt}},
     Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {'S', ctrl}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},

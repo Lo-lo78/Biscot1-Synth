@@ -37,6 +37,10 @@ protected:
         vc(0) {}
 
 public:
+    // Biscot: snapshot capacitor state for register-trace loops and capture.
+    int biscotVx() const noexcept { return vx; }
+    int biscotVc() const noexcept { return vc; }
+    void biscotRestore(int x, int c) noexcept { vx=x; vc=c; }
     virtual int solve(int vi) const = 0;
 
     virtual ~Integrator() = default;

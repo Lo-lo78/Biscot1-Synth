@@ -21,3 +21,15 @@ assert 'digiMaxFrames=10*digiSampleRate' in h
 assert 'inline std::optional<EmbeddedDigiBank> polly' in read('Source/SidEmbeddedDigi.h')
 assert 'inline std::optional<EmbeddedDigiBank> thcm' in read('Source/SidEmbeddedDigi.h')
 print('OK: direct sample banks and multi-chip/multi-subsong DAC fallback')
+
+# 0.99.10 TEST13: asynchronous loading and completion for both entry paths.
+start=e.split('void BiscotEditor::startDigiImportAfterFocus(',1)[1].split('void BiscotEditor::announceDigiImportResult(',1)[0]
+assert 'peer->isFocused()' in start and 'handler->getNativeImplementation()' in start
+assert 'safe->proc.importDigiFile(file)' in start and '"Loading Digi samples"' in start
+assert 'safe->enterDigiAfterImport=started&&fromEmpty' in start
+assert 'true);' in start
+poll=e.split('void BiscotEditor::timerCallback()',1)[1].split('if(digiMappingOpen)',1)[0]
+assert 'digiSpeechReady' in poll and 'std::exchange(enterDigiAfterImport,false)' in poll
+assert poll.index('announceDigiImportResult(digiImportMessage(result,proc.digiCount()))')<poll.index('sidPanel->refresh();return;')
+assert 'refreshDigiList()' in poll and 'openSamplerPage(4)' in poll
+print('OK TEST13: focus-aware Digi loading and completion in both import paths')

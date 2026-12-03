@@ -40,6 +40,7 @@ public:
    else session.setVoice(3,v(j)/100.,muted,v(j+3)/100.);
   }
   session.setDigiBoost(v(32)>0);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
+  if constexpr(requires {session.setFilterEngine(0u);})session.setFilterEngine(unsigned(v(sidFilterEngineIndex)));
   session.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);
   session.setFilterIO(v(sidFilterInputGainIndex),v(sidFilterOutputGainIndex));
   for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(v(sidOutputFirst+i)),0,6));
@@ -100,6 +101,7 @@ public:
  void setPlaybackRate(double r,double t=1.){for(auto& c:chips)c->setPlaybackRate(r,t);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){current().setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){current().setFilter(c,r,m,route,model,bypass);}
+ void setFilterEngine(unsigned e){current().setFilterEngine(e);}
  void setFilterIO(double i,double o){current().setFilterIO(i,o);}
  void setFilterGains(double l,double b,double h){current().setFilterGains(l,b,h);}
  void setDigiBoost(bool on){current().setDigiBoost(on);}

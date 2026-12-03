@@ -81,7 +81,7 @@ private:
     {
     private:
         double buffer[1024];
-        mutable int index = 0;
+
     public:
         Randomnoise()
         {
@@ -90,7 +90,7 @@ private:
             for (int i=0; i<1024; i++)
                 buffer[i] = unif(re);
         }
-        double getNoise() const { index = (index + 1) & 0x3ff; return buffer[index]; }
+        double getNoise() const { static thread_local int index=0; index = (index + 1) & 0x3ff; return buffer[index]; }
     };
 
 protected:
@@ -288,6 +288,10 @@ public:
     inline unsigned short getOpampRev(int i) const { return opamp_rev[i]; }
     inline double getVddt() const { return Vddt; }
     inline double getVth() const { return Vth; }
+
+    // Biscot: deterministic, immutable input scaling for a shared stereo DSP.
+    unsigned short biscotNormalizedVoltage(double value) const { return to_ushort(N16*(value-vmin)); }
+    double biscotNormalizedVoice(double value) const { return N16*(value*voice_voltage_range+getVoiceDC(0)-vmin); }
 
     // helper functions
 

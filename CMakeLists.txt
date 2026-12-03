@@ -193,6 +193,8 @@ target_compile_features(TrackerSongLibraryPreviewTest PRIVATE cxx_std_20)
 
 add_executable(DigiExportTest Tests/DigiExportTest.cpp)
 target_compile_features(DigiExportTest PRIVATE cxx_std_20)
+add_executable(SidMetadataTest Tests/SidMetadataTest.cpp)
+target_compile_features(SidMetadataTest PRIVATE cxx_std_20)
 add_executable(SidPlaylistSelectionTest Tests/SidPlaylistSelectionTest.cpp)
 target_compile_features(SidPlaylistSelectionTest PRIVATE cxx_std_20)
 add_executable(BiscotParameterKeyboardTest Tests/ParameterKeyboardThemeTests.cpp)
@@ -202,10 +204,34 @@ target_compile_features(BiscotShortcutSettingsTest PRIVATE cxx_std_20)
 target_compile_definitions(BiscotShortcutSettingsTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(BiscotShortcutSettingsTest PRIVATE juce::juce_gui_basics)
 
+# Real reSIDfp analog filter circuits, independent of the C64 / oscillator core.
+set(BISCOT_RESIDFP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libsidplayfp/src/builders/residfp-builder/residfp)
+set(RESID_BRANCH_HINTS 0)
+set(HAVE_BUILTIN_EXPECT 0)
+set(RESID_INLINING 0)
+set(RESID_INLINE "")
+configure_file(${BISCOT_RESIDFP_DIR}/siddefs-fp.h.in ${CMAKE_CURRENT_BINARY_DIR}/residfp/siddefs-fp.h @ONLY)
+find_package(Threads REQUIRED)
+add_library(BiscotResidFilter STATIC Source/SidResidFilter.cpp
+  ${BISCOT_RESIDFP_DIR}/FilterModelConfig.cpp ${BISCOT_RESIDFP_DIR}/FilterModelConfig6581.cpp
+  ${BISCOT_RESIDFP_DIR}/FilterModelConfig8580.cpp ${BISCOT_RESIDFP_DIR}/Integrator6581.cpp
+  ${BISCOT_RESIDFP_DIR}/Integrator8580.cpp ${BISCOT_RESIDFP_DIR}/OpAmp.cpp
+  ${BISCOT_RESIDFP_DIR}/Spline.cpp ${BISCOT_RESIDFP_DIR}/Dac.cpp)
+set_target_properties(BiscotResidFilter PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_features(BiscotResidFilter PUBLIC cxx_std_20)
+target_compile_definitions(BiscotResidFilter PRIVATE HAVE_CXX20 NOMINMAX)
+target_include_directories(BiscotResidFilter PRIVATE ${BISCOT_RESIDFP_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libsidplayfp/src ${CMAKE_CURRENT_BINARY_DIR}/residfp)
+target_link_libraries(BiscotResidFilter PUBLIC Threads::Threads)
+target_link_libraries(Biscot1 PRIVATE BiscotResidFilter)
+add_executable(SidResidFilterTest Tests/SidResidFilterTest.cpp)
+target_link_libraries(SidResidFilterTest PRIVATE BiscotResidFilter)
+
 # Bundled C64 execution core, compiled with the same compiler and CRT as the plugin.
 option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)
 if(BISCOT_NATIVE_SID_PLAYER)
   add_subdirectory(ThirdParty/libsidplayfp)
+  target_link_libraries(BiscotC64 PUBLIC BiscotResidFilter)
   target_compile_definitions(Biscot1 PRIVATE BISCOT_NATIVE_SID_PLAYER=1)
   target_compile_definitions(BiscotShortcutSettingsTest PRIVATE BISCOT_NATIVE_SID_PLAYER=1)
   target_link_libraries(Biscot1 PRIVATE BiscotC64)
@@ -228,6 +254,7 @@ if(BISCOT_NATIVE_SID_PLAYER)
 endif()
 add_executable(SidRegisterSynthTest Tests/SidRegisterSynthTest.cpp)
 target_compile_features(SidRegisterSynthTest PRIVATE cxx_std_20)
+target_link_libraries(SidRegisterSynthTest PRIVATE BiscotResidFilter)
 add_executable(SidPersonalLengthsTest Tests/SidPersonalLengthsTest.cpp)
 target_compile_features(SidPersonalLengthsTest PRIVATE cxx_std_20)
 add_executable(SynthOutputRoutingTest Tests/SynthOutputRoutingTest.cpp)

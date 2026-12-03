@@ -188,8 +188,8 @@ public:
         n(1.4),
 #endif
         nVddt_Vw_2(0),
-        nVddt(fmc.getNormalizedValue(fmc.getVddt())),
-        nVt(fmc.getNormalizedValue(fmc.getVth())),
+        nVddt(fmc.biscotNormalizedVoltage(fmc.getVddt())),
+        nVt(fmc.biscotNormalizedVoltage(fmc.getVth())),
         nVmin(fmc.getNVmin()),
         fmc(fmc) {}
 

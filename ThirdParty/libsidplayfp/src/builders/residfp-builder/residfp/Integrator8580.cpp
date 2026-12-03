@@ -21,27 +21,26 @@
 #include "Integrator8580.h"
 
 #include <cstdint>
+#include <algorithm>
 
 namespace reSIDfp
 {
 
 int Integrator8580::solve(int vi) const
 {
-    // Make sure we're not in subthreshold mode
-    assert(vx < nVgt);
-
-    // DAC voltages
-    const unsigned int Vgst = nVgt - vx;
+    // Biscot exposes external drive beyond hardware voice level. In the
+    // overdriven corner the transistor is cut off, not an unsigned underflow.
+    const unsigned int Vgst = vx < nVgt ? nVgt - vx : 0;
     const unsigned int Vgdt = (vi < nVgt) ? nVgt - vi : 0;  // triode/saturation mode
 
     const unsigned int Vgst_2 = Vgst * Vgst;
     const unsigned int Vgdt_2 = Vgdt * Vgdt;
 
     // DAC current, scaled by (1/m)*2^13*m*2^16*m*2^16*2^-15 = m*2^30
-    const int n_I_dac = (n_dac * (static_cast<int>(Vgst_2 - Vgdt_2) >> 15)) >> 4;
+    const auto n_I_dac = (std::int64_t(n_dac) * ((std::int64_t(Vgst_2) - Vgdt_2) >> 15)) >> 4;
 
     // Change in capacitor charge.
-    vc += n_I_dac;
+    vc = int(std::clamp(std::int64_t(vc)+n_I_dac, -std::int64_t(1<<30), std::int64_t((1<<30)-1)));
 
     // vx = g(vc)
     const int tmp = (vc >> 15) - INT16_MIN;

@@ -89,8 +89,10 @@ public:
 
         // Vg - Vth, normalized so that translated values can be subtracted:
         // Vgt - x = (Vgt - t) - (x - t)
-        nVgt = fmc.getNormalizedValue(Vgt);
+        nVgt = fmc.biscotNormalizedVoltage(Vgt);
     }
+
+    void biscotSetCoefficients(unsigned short gate, unsigned short dac) noexcept { nVgt=gate; n_dac=dac; }
 
     int solve(int vi) const override;
 };

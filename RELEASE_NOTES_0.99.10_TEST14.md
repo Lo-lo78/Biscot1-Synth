@@ -1,0 +1,8 @@
+# Biscot1 Synth 0.99.10 TEST14
+
+- Add the genuine bundled reSIDfp analog filter model and integrators as an optional filter-only DSP engine. Oscillators, envelopes, digital playback and final output remain Biscot.
+- Filter Engine offers Biscot, reSIDfp Default, Bright, Dark, Very Bright and Very Dark, independently of the 6581/8580 chip model. The five curves use reSIDfp controls 0.5, 0.25, 0.75, 0.10 and 0.90 respectively; they are not measured revision-specific R2/R3/R4 profiles.
+- Synth Global: Filter Engine follows Model; default Biscot. Player F6: SID Filter Engine follows SID Model; default reSIDfp Default, honoring the source chip model when Original SID is selected. Ctrl+F1/F2/F3 selects each existing chip. Fragments also expose the filter engine per chip.
+- Preserve filter input/output, mode gains and master controls. The reSIDfp resonance register is limited to the hardware range. No automatic loudness matching.
+- Preserve existing host parameter indices; append four new parameters. Older unlocked playlist rows default to reSIDfp, old locked rows and old fragments retain Biscot. Explicit choices persist; new fragments capture the selected engine and its analog state. Older trace states remain readable.
+- Tests: analog curves, overload stability, exact state restore, legacy register DSP, native SID playback, seek, offline render, playlist export, fragments, trace, multi-Digi and Digi sampler. Four real single/dual/triple SID files rendered successfully. Windows VST3 and NVDA still require testing. reSIDfp is more CPU intensive than Biscot; the hybrid is not a bit-identical full reSIDfp player.

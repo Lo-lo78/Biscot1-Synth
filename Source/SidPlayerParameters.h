@@ -3,10 +3,11 @@
 #include <cstddef>
 #include <algorithm>
 #include <string_view>
+#include "SidResidFilter.h"
 namespace biscot {
 // IDs appended after the established synth and tracker parameters.
 struct SidPlayerParameter { const char* id; const char* name; int page; float min,max,step,initial; };
-inline constexpr std::array<SidPlayerParameter,165> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,168> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -115,7 +116,10 @@ inline constexpr std::array<SidPlayerParameter,165> sidPlayerParameters{{
  {"sidFilterOutput_sid3", "SID 3 Filter Output Routing", 6,0,6,1,0},
  {"sidDigiOutput_sid3", "SID 3 Digi Output", 5,0,6,1,0},
  {"sidFilterInputGain_sid3", "SID 3 Filter Input", 6,-24,24,0.1f,0},
- {"sidFilterOutputGain_sid3", "SID 3 Filter Output", 6,-24,24,0.01f,0}
+ {"sidFilterOutputGain_sid3", "SID 3 Filter Output", 6,-24,24,0.01f,0},
+ {"sidFilterEngine","SID Filter Engine",6,0,5,1,1},
+ {"sidFilterEngine_sid2","SID 2 Filter Engine",6,0,5,1,1},
+ {"sidFilterEngine_sid3","SID 3 Filter Engine",6,0,5,1,1}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;
@@ -125,6 +129,7 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
  if(id=="sidSeekStep")return "Backward|Idle|Forward";
  if(d.min==0&&d.max==1)return "Off|On";
  if(id.ends_with("Wave"))return "Original SID|Triangle|Saw|Triangle + Saw|Pulse|Triangle + Pulse|Saw + Pulse|Triangle + Saw + Pulse|Noise|Noise + Triangle|Noise + Saw|Noise + Triangle + Saw|Noise + Pulse|Noise + Triangle + Pulse|Noise + Saw + Pulse|All";
+ if(id=="sidFilterEngine")return sidFilterEngineChoices;
  if(id=="sidModel")return "Original SID|6581|8580";
  if(id=="sidFilterMode")return "Original SID|None|Low Pass|Band Pass|Low + Band|High Pass|Low + High|Band + High|Low + Band + High";
  if(id=="sidFilterRoute")return "Original SID|None|Op1|Op2|Op1 + Op2|Op3|Op1 + Op3|Op2 + Op3|All operators";
@@ -139,13 +144,17 @@ inline constexpr size_t sidLegacyCount=56, sidSongStepIndex=56, sidSubsongStepIn
 inline constexpr size_t sidFilterInputGainIndex=65, sidFilterOutputGainIndex=66;
 inline constexpr size_t sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68;
 inline constexpr size_t sidSingleParameterCount=69, sidChipParameterCount=48;
+inline constexpr size_t sidFilterEngineIndex=165;
+inline constexpr bool sidIsFilterEngine(size_t i){return i>=sidFilterEngineIndex&&i<sidPlayerParameters.size();}
+inline constexpr float sidStoredFilterDefault(size_t i,bool legacyLocked){return sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial;}
 inline constexpr std::array<size_t,sidChipParameterCount> sidChipBaseParameters{{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,47,48,49,50,51,52,53,54,65,66}};
 inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
  if(chip==0)return base;
+ if(base==sidFilterEngineIndex)return sidFilterEngineIndex+std::min(chip,2u);
  for(size_t n=0;n<sidChipBaseParameters.size();++n)if(sidChipBaseParameters[n]==base)return sidSingleParameterCount+(chip-1)*sidChipParameterCount+n;
  return base;
 }
-inline constexpr size_t sidBaseParameter(size_t i){return i<sidSingleParameterCount?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
+inline constexpr size_t sidBaseParameter(size_t i){return sidIsFilterEngine(i)?sidFilterEngineIndex:i<sidSingleParameterCount?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
 inline constexpr bool sidIsMixParameter(size_t i){return i>=sidSingleParameterCount||(i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex)||i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex));}
 // Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
 inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}

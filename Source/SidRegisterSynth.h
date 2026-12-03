@@ -2,6 +2,8 @@
 #pragma once
 #include "SidWaveCore.h"
 #include "SidFilterCore.h"
+#include "SidResidFilter.h"
+#include <bit>
 #include "SidOutputStage.h"
 #include <array>
 #include <cstdint>
@@ -51,6 +53,8 @@ class SidRegisterSynth {
  std::array<std::uint8_t,32> regs{};
  static const SidWaveCore& waveCore(){static const auto w=[](){auto q=std::make_unique<SidWaveCore>();q->prepare();return q;}();return *w;}
  std::array<SidFilterCore,2> filters;
+ std::array<SidResidFilter,2> residFilters;
+ unsigned filterEngine=0;
  std::array<SidOutputStage,2> outputs;
  std::array<SidOutputStage,12> stemOutputs;
  SidBusRouting busRouting{};
@@ -162,7 +166,9 @@ class SidRegisterSynth {
   const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
   digiSum=0.;digiCycles=0;
   const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
-  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset)*filterOutputGain;
+  for(unsigned c=0;c<2;++c){
+   const auto routed=filterBypass?0u:unsigned(std::popcount(routing&7u));
+   const double filtered=(filterEngine?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset))*filterOutputGain;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent
@@ -197,6 +203,7 @@ public:
   std::array<std::uint32_t,9> digiHold{};
   std::array<double,3> digiSample{};
   std::array<double,8> filter{};
+  std::array<SidResidFilter::State,2> residFilter{};
   std::array<double,42> output{};
   double clock=985248.,rate=44100.,phase=0.,digi=0.;
   std::uint32_t digiCount=0;
@@ -206,6 +213,7 @@ public:
   Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;
   for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;s.digiHold[i*3]=v.digiStage;s.digiHold[i*3+1]=v.digiAge;s.digiHold[i*3+2]=v.digiHeld;s.digiSample[i]=v.digiSample;}
   for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
+  for(unsigned i=0;i<2;++i)s.residFilter[i]=residFilters[i].snapshot();
   for(unsigned i=0;i<14;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
   return s;
  }
@@ -213,6 +221,7 @@ public:
   regs=s.registers;model6581=s.model;samplePhase=std::clamp(s.phase,0.,std::nextafter(clockHz,0.));digiSum=s.digi;digiCycles=s.digiCount;
   for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;v.digiStage=std::min(s.digiHold[i*3],4u);v.digiAge=std::min(s.digiHold[i*3+1],1024u);v.digiHeld=s.digiHold[i*3+2]!=0;v.digiSample=std::clamp(s.digiSample[i],-1.,1.);updateFrequency(i);}
   for(unsigned i=0;i<2;++i){auto& f=filters[i];f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];}
+  for(unsigned i=0;i<2;++i)residFilters[i].restore(s.residFilter[i]);
   for(unsigned i=0;i<14;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
  }
  unsigned cyclesUntilFrame()const noexcept {return std::max(1u,unsigned(std::ceil((clockHz-samplePhase)*playbackRate/sampleRate)));}
@@ -223,13 +232,14 @@ public:
   else for(unsigned i=0;i<routes.size();++i)if(routes[i]!=busRouting[i])for(unsigned c=0;c<2;++c){busStage(routes[i],c).reset();busStage(busRouting[i],c).reset();}
   busRouting=routes;exclusiveRouting=true;return true;
  }
- void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){(void)waveCore();ready=true;}for(auto& o:outputs)o.prepare(sampleRate);for(auto& o:stemOutputs)o.prepare(sampleRate);reset(0);}
- void reset(std::uint8_t volume=0) noexcept {voice={};regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
+ void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){(void)waveCore();ready=true;}for(auto& f:residFilters)f.prepare();for(auto& o:outputs)o.prepare(sampleRate);for(auto& o:stemOutputs)o.prepare(sampleRate);reset(0);}
+ void reset(std::uint8_t volume=0) noexcept {voice={};regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& f:residFilters)f.reset();for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
  void setModel(bool m)noexcept{model6581=m;}
  void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{
   if(i<4){mixer[i]={std::clamp(level,0.,i==3?100.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
  }
  void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
+ void setFilterEngine(unsigned e)noexcept{e=std::min(e,5u);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
  void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
  void setDigiBoost(bool on)noexcept{digiBoost=on;}

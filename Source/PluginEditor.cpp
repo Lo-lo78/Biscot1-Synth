@@ -274,7 +274,8 @@ std::unique_ptr<juce::AccessibilityHandler> BiscotEditor::createAccessibilityHan
 void BiscotEditor::createGroups(){
  for(const auto& d:catalog){
   int i=d.index,g=0;
-  if(i>=273)g=12;
+  if(i==295)g=0;
+  else if(i>=273)g=12;
   else if(i>=122 && i<=190) g=5+(i-122)/23;
   else if(i>=76 && i<=93)g=8;
   else if((i>=94&&i<=103)||(i>=191&&i<=202))g=9;
@@ -287,6 +288,7 @@ void BiscotEditor::createGroups(){
   else if(juce::String(d.name).startsWith("Op3 "))g=3;
   groups[(size_t)g].push_back(i);
  }
+ {auto& global=groups[0];global.erase(std::remove(global.begin(),global.end(),295),global.end());const auto at=std::find(global.begin(),global.end(),5);global.insert(at==global.end()?at:at+1,295);}
  // TEST18: adjacent to each existing Wave control; do not extend its enum.
  for(int op=0;op<3;++op){auto& page=groups[(size_t)(1+op)];const int extra=270+op;
   page.erase(std::remove(page.begin(),page.end(),extra),page.end());
@@ -373,7 +375,7 @@ void BiscotEditor::createGroups(){
  std::rotate(groups.begin()+4,groups.begin()+12,groups.begin()+13);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(int id=1000;id<=1013;++id)groups[13].push_back(id);
- for(size_t page=1;page<=8;++page)for(size_t i=0;i<sidSingleParameterCount;++i)if(sidIsMixParameter(i)&&sidPlayerParameters[i].page==int(page))groups[13].push_back(1100+int(i));
+ for(size_t page=1;page<=8;++page)for(size_t i=0;i<sidSingleParameterCount;++i)if(sidIsMixParameter(i)&&sidPlayerParameters[i].page==int(page)){groups[13].push_back(1100+int(i));if(i==37)groups[13].push_back(1100+int(sidFilterEngineIndex));}
 #endif
 }
 // The selected catalog ID is already the physical VST3 parameter ID.
@@ -536,14 +538,49 @@ void BiscotEditor::populateGroup(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 void BiscotEditor::openDigiSamples(bool fromEmpty){
  if(digiChooser)return;
- if(proc.digiPendingJobs.load()>0){auto* c=juce::Component::getCurrentlyFocusedComponent();announce(c&&isParentOf(c)?*c:static_cast<juce::Component&>(*this),"Digi import already running");return;}
+ if(digiImportStarting||proc.digiPendingJobs.load()>0||proc.digiCompletedJobs.load()!=digiImportSeen){auto* c=juce::Component::getCurrentlyFocusedComponent();announce(c&&isParentOf(c)?*c:static_cast<juce::Component&>(*this),"Digi import already running");return;}
  const bool fromPlayer=sidPanel&&sidPanel->isVisible();const int origin=group;
  const auto initial=digiLastFolder.isDirectory()?digiLastFolder:juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
  digiChooser=std::make_unique<juce::FileChooser>("Open SID Samples",initial,"*.sid");
  digiChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe=juce::Component::SafePointer<BiscotEditor>(this),fromEmpty,fromPlayer,origin](const juce::FileChooser& fc){
   if(!safe)return;const auto file=fc.getResult();
-  juce::MessageManager::callAsync([safe,file,fromEmpty,fromPlayer,origin]{if(!safe)return;safe->digiChooser.reset();if(!fromEmpty&&!safe->digiOpen.isShowing())return;if(!fromEmpty)safe->digiOpen.grabKeyboardFocus();if(file==juce::File{})return;safe->digiLastFolder=file.getParentDirectory();safe->digiImportSeen=safe->proc.digiCompletedJobs.load();const bool started=safe->proc.importDigiFile(file);safe->enterDigiAfterImport=started&&fromEmpty;safe->digiImportFromPlayer=fromPlayer;safe->digiImportOriginGroup=origin;auto* c=juce::Component::getCurrentlyFocusedComponent();safe->announce(c&&safe->isParentOf(c)?*c:static_cast<juce::Component&>(*safe),started?juce::String("Scanning SID for Digi samples"):juce::String("Unable to start Digi import"));});
+  juce::MessageManager::callAsync([safe,file,fromEmpty,fromPlayer,origin]{
+   if(!safe)return;safe->digiChooser.reset();if(!fromEmpty&&!safe->digiOpen.isShowing())return;
+   if(!fromEmpty)safe->digiOpen.grabKeyboardFocus();if(file==juce::File{})return;
+   safe->digiImportStarting=true;safe->startDigiImportAfterFocus(file,fromEmpty,fromPlayer,origin);
+  });
  });
+}
+void BiscotEditor::startDigiImportAfterFocus(const juce::File& file,bool fromEmpty,bool fromPlayer,int origin,int attempt){
+ // The native file chooser can steal or overwrite UIA notifications until
+ // focus has returned to the editor. Do not start a fast import before the
+ // loading message can be delivered from the restored focus.
+ juce::Timer::callAfterDelay(attempt==0?180:75,[safe=juce::Component::SafePointer<BiscotEditor>(this),file,fromEmpty,fromPlayer,origin,attempt]{
+  if(!safe)return;
+  if(!fromEmpty&&!safe->digiOpen.isShowing()){safe->digiImportStarting=false;return;}
+  auto* peer=safe->getPeer();auto* c=juce::Component::getCurrentlyFocusedComponent();
+  if(peer&&peer->isFocused()&&!fromEmpty&&!safe->hasKeyboardFocus(true)){safe->digiOpen.grabKeyboardFocus();c=juce::Component::getCurrentlyFocusedComponent();}
+  auto* target=c&&(c==safe.getComponent()||safe->isParentOf(c))?c:static_cast<juce::Component*>(safe.getComponent());
+  auto* handler=target->getAccessibilityHandler();
+  if(attempt<12&&safe->isShowing()&&(!peer||!peer->isFocused()||!safe->hasKeyboardFocus(true)||!handler||!handler->getNativeImplementation())){safe->startDigiImportAfterFocus(file,fromEmpty,fromPlayer,origin,attempt+1);return;}
+  safe->digiImportStarting=false;safe->digiLastFolder=file.getParentDirectory();safe->digiImportSeen=safe->proc.digiCompletedJobs.load();safe->digiImportSpeechAt=juce::Time::getMillisecondCounter();
+  const bool started=safe->proc.importDigiFile(file);safe->enterDigiAfterImport=started&&fromEmpty;safe->digiImportFromPlayer=fromPlayer;safe->digiImportOriginGroup=origin;
+  if(safe->isShowing()&&peer&&peer->isFocused())announceToActiveScreenReader(*target,started?juce::String("Loading Digi samples"):juce::String("Unable to start Digi import"),true);
+ });
+}
+void BiscotEditor::announceDigiImportResult(const juce::String& message,int attempt){
+ juce::Timer::callAfterDelay(attempt==0?180:75,[safe=juce::Component::SafePointer<BiscotEditor>(this),message,attempt]{
+  if(!safe||!safe->isShowing()||safe->digiChooser||safe->digiImportStarting)return;
+  auto* peer=safe->getPeer();auto* c=juce::Component::getCurrentlyFocusedComponent();
+  if(!peer||!peer->isFocused()||!c||(c!=safe.getComponent()&&!safe->isParentOf(c))){if(attempt<12)safe->announceDigiImportResult(message,attempt+1);return;}
+  auto* handler=c->getAccessibilityHandler();if(!handler||!handler->getNativeImplementation()){if(attempt<12)safe->announceDigiImportResult(message,attempt+1);return;}
+  announceToActiveScreenReader(*c,message,true);
+ });
+}
+namespace {
+juce::String digiImportMessage(int result,int count){
+ return result>0?juce::String(result)+" new Digi samples. "+juce::String(count)+" in library":result==0?juce::String("No Digi samples found"):result==-2?juce::String("No new Digi samples, duplicates skipped"):result==-3?juce::String("Digi library memory limit reached"):juce::String("Unable to import SID samples");
+}
 }
 #endif
 void BiscotEditor::restoreDigiExportFocus(const juce::String& message){
@@ -707,27 +744,26 @@ void BiscotEditor::refreshLabels(bool force){
 void BiscotEditor::timerCallback(){
  pollDigiExport();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(enterDigiAfterImport&&proc.digiCompletedJobs.load()!=digiImportSeen){
-  enterDigiAfterImport=false;digiImportSeen=proc.digiCompletedJobs.load();
-  const bool inPlayer=sidPanel&&sidPanel->isVisible();
-  if(inPlayer==digiImportFromPlayer&&group==digiImportOriginGroup&&sectionLabel.isVisible()!=inPlayer){
-   if(proc.digiImportResult.load()>0&&proc.digiCount()>0){if(inPlayer)openSamplerFromSidPlayer(4,true);else openSamplerPage(4);}
-   else {auto* c=juce::Component::getCurrentlyFocusedComponent();announce(c&&isParentOf(c)?*c:static_cast<juce::Component&>(*this),"No new Digi samples found");}
-  }
- }
- if(sidPanel&&sidPanel->isVisible()){sidPanel->refresh();return;}
-#endif
-#if defined(BISCOT_NATIVE_SID_PLAYER)
- if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())announce(grid,message);
+ // Give even a direct, almost instantaneous import time to announce Loading
+ // before changing the focused control. The worker itself is not delayed.
+ const bool digiSpeechReady=juce::Time::getMillisecondCounter()-digiImportSpeechAt>=650u;
  const int importDone=proc.digiCompletedJobs.load();
- if(importDone!=digiImportSeen){digiImportSeen=importDone;const int result=proc.digiImportResult.load();
-  if(group==4&&digiOpen.isShowing()){
+ if(digiSpeechReady&&importDone!=digiImportSeen){
+  digiImportSeen=importDone;const int result=proc.digiImportResult.load();
+  const bool enter=std::exchange(enterDigiAfterImport,false);
+  const bool inPlayer=sidPanel&&sidPanel->isVisible();
+  if(enter&&inPlayer==digiImportFromPlayer&&group==digiImportOriginGroup&&sectionLabel.isVisible()!=inPlayer){
+   if(result>0&&proc.digiCount()>0){if(inPlayer)openSamplerFromSidPlayer(4,true);else openSamplerPage(4);}
+  }else if(!inPlayer&&group==4&&digiOpen.isShowing()){
    refreshDigiList();
    if(result>0&&digiOpen.hasKeyboardFocus(true))digiList.grabKeyboardFocus();
-   const auto message=result>0?juce::String(result)+" new Digi samples. "+juce::String(proc.digiCount())+" in library":result==0?juce::String("No Digi samples found"):result==-2?juce::String("No new Digi samples, duplicates skipped"):result==-3?juce::String("Digi library memory limit reached"):juce::String("Unable to import SID samples");
-   announce(digiList.hasKeyboardFocus(true)?static_cast<juce::Component&>(digiList):static_cast<juce::Component&>(digiOpen),message);
   }
+  // Check completion before the SID Player early return, including when
+  // the user has left Digi while the worker was running.
+  announceDigiImportResult(digiImportMessage(result,proc.digiCount()));
  }
+ if(sidPanel&&sidPanel->isVisible()){sidPanel->refresh();return;}
+ if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())announce(grid,message);
 #endif
  if(digiMappingOpen){const int row=digiList.getSelectedRow();proc.mappingTarget.store(row);proc.mappingListen.store(row>=0&&row<3&&digiList.hasKeyboardFocus(true));applyMappingNotes();}
  const int fr=proc.fragmentRevision.load();if(fr!=lastFragmentRevision){lastFragmentRevision=fr;if(fragmentPage()&&!digiMappingOpen){refreshDigiList();fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}

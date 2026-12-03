@@ -248,6 +248,8 @@ jobs:
       - name: Test native SID playback through Biscot1
         shell: pwsh
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
+      - name: Test SIDId signatures and HVSC STIL metadata
+        run: .\build\Release\SidMetadataTest.exe
       - name: Test SID playlist multi-selection and range reversal
         run: .\build\Release\SidPlaylistSelectionTest.exe
       - name: Test fast SID seek and digital state equivalence
@@ -270,6 +272,8 @@ jobs:
         run: .\build\Release\SidMultiDigiTest.exe
       - name: Test Digi sample extraction and per-note sampler
         run: .\build\Release\SidDigiSamplerTest.exe
+      - name: Test reSIDfp filter curves, drive and state
+        run: .\build\Release\SidResidFilterTest.exe
       - name: Test native register DSP and digi mixer
         run: .\build\Release\SidRegisterSynthTest.exe
       - name: Verify native synth output routing
@@ -416,6 +420,9 @@ jobs:
         run: |
           $plugin = "build/Biscot1_artefacts/Release/VST3/Biscot1 Synth.vst3"
           if (-not (Test-Path -LiteralPath $plugin)) { throw "VST3 bundle not found: $plugin" }
+          $resources = Join-Path $plugin "Contents/Resources"
+          New-Item -ItemType Directory -Force -Path $resources | Out-Null
+          Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $resources "SIDId-LICENSE.txt")
           Compress-Archive -LiteralPath $plugin -DestinationPath "Biscot1-0.99.10-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
