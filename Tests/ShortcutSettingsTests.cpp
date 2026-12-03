@@ -1,5 +1,6 @@
 #include "../Source/ShortcutPreferences.h"
 #include <iostream>
+#include "../Source/SynthSectionNavigation.h"
 static int testShortcutSettings()
 {
     using namespace biscot::shortcuts;
@@ -10,8 +11,11 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 65);
+    check (definitions.size() == 70);
     check (indexOf ("sidCtlExtractDigi") < 0);
+    check (settings.get ("fragmentPage") == Chord {'S', alt});
+    check (settings.get ("sidCtlPlaylistSave") == Chord {'S', ctrl});
+    check (settings.assigned({'S',ctrl},true)==indexOf("sidCtlPlaylistSave"));
     check (settings.get ("sidPlayer") == Chord {'P', alt});
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
@@ -46,10 +50,23 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() == 28);
+    check (definitions.size() == 29);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
+    check (settings.get ("save") == Chord {'S', ctrl});
+    check (settings.get ("digiPage") == Chord {'D', alt});
+    check (settings.assigned({'S',ctrl})==indexOf("save"));
+    check (biscot::adjacentSynthSection(3,1)==5&&biscot::adjacentSynthSection(5,-1)==3);
+    check (biscot::adjacentSynthSection(0,-1)==0&&biscot::adjacentSynthSection(12,1)==12);
+    check (biscot::adjacentSynthSection(4,1)==4&&biscot::adjacentSynthSection(13,-1)==13);
+    const auto oldPages=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-page-migration",".xml");
+    juce::XmlElement oldPageKeys("SHORTCUTS");
+    auto* oldSave=oldPageKeys.createNewChildElement("KEY");oldSave->setAttribute("id","save");oldSave->setAttribute("code",'S');oldSave->setAttribute("mods",alt);
+    auto* oldCustom=oldPageKeys.createNewChildElement("KEY");oldCustom->setAttribute("id","grid");oldCustom->setAttribute("code",'D');oldCustom->setAttribute("mods",alt);
+    check(oldPages.replaceWithText(oldPageKeys.toString()));const auto migratedPages=Settings::load(oldPages);
+    check(migratedPages.get("save")==Chord{'S',ctrl});check(migratedPages.get("grid")==Chord{'D',alt});check(migratedPages.get("digiPage")==disabledChord);
+    oldPages.deleteFile();
     check (settings.get ("digiLearn") == Chord {'M', alt});
     check (settings.get ("nextSection") == Chord {K::rightKey, alt | shift});
     check (settings.get ("previousSectionAlias") == Chord {K::tabKey, ctrl | shift});

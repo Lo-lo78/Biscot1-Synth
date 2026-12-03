@@ -21,12 +21,15 @@ class SidTraceRecorder {
  std::vector<Region> regions;
  size_t index=0,bytes=0;
  std::uint64_t position=0;
- bool started=false,overflow=false;
+ bool started=false,overflow=false,live=false;
  void boundary(SidRegisterSynth& chip){
   while(index<regions.size()&&position>=regions[index].end){++index;started=false;}
   if(index<regions.size()&&!started&&position>=regions[index].begin){regions[index].trace->initial=chip.snapshot();started=true;}
  }
 public:
+ // Live capture starts at the next chip clock boundary. Reserve outside the callback.
+ explicit SidTraceRecorder(size_t maxEvents):live(true){auto t=std::make_shared<SidTrace>();t->events.reserve(maxEvents);regions.push_back({0,UINT64_MAX,std::move(t)});}
+ SidTracePtr finishLive(){if(!live||overflow||!started||!position)return {};auto t=regions.front().trace;t->cycles=position;while(!t->events.empty()&&t->events.back().cycle>=position)t->events.pop_back();t->events.shrink_to_fit();return t;}
  SidTraceRecorder(const std::vector<std::pair<double,double>>& ranges,double clock){
   for(auto [a,b]:ranges){if(!std::isfinite(a)||!std::isfinite(b)||a<0||b<=a||b>3600)throw std::invalid_argument("Invalid capture interval");auto start=std::uint64_t(std::llround(a*clock)),end=std::uint64_t(std::llround(b*clock));if(end<=start||(!regions.empty()&&start<regions.back().end))throw std::invalid_argument("Overlapping capture intervals");auto trace=std::make_shared<SidTrace>();trace->cycles=end-start;regions.push_back({start,end,std::move(trace)});}
  }
@@ -35,7 +38,7 @@ public:
    chip.clockFrame(n,emit);position+=n;count-=n;}
   boundary(chip);
  }
- void write(SidRegisterSynth& chip,unsigned addr,std::uint8_t value){boundary(chip);if(started&&index<regions.size()&&addr<25){if(bytes+10>SidTrace::maxBytes){overflow=true;return;}try{regions[index].trace->events.push_back({position-regions[index].begin,std::uint8_t(addr),value});bytes+=10;}catch(...){overflow=true;}}}
+ void write(SidRegisterSynth& chip,unsigned addr,std::uint8_t value){boundary(chip);if(started&&index<regions.size()&&addr<25){if(bytes+10>SidTrace::maxBytes||(live&&regions[index].trace->events.size()>=regions[index].trace->events.capacity())){overflow=true;return;}try{regions[index].trace->events.push_back({position-regions[index].begin,std::uint8_t(addr),value});bytes+=10;}catch(...){overflow=true;}}}
  bool complete()const noexcept{return index==regions.size();}
  bool failed()const noexcept{return overflow;}
  std::vector<SidTracePtr> result()const{if(!complete()||overflow)throw std::runtime_error("Incomplete capture or capture memory limit");std::vector<SidTracePtr> out;for(const auto& r:regions)out.push_back(r.trace);return out;}

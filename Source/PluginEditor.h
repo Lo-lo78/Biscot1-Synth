@@ -4,6 +4,7 @@
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
 #include "ParameterKeyboardTheme.h"
+#include "SynthSectionNavigation.h"
 #include "ShortcutEditorPanel.h"
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidPlayerPanel.h"
@@ -142,7 +143,12 @@ private:
 #endif
  }};
  std::array<std::vector<int>,mainGroupCount> groups;
- int group=0, selected=0;
+ int group=0, selected=0, synthReturnGroup=0;
+ bool samplerPage()const noexcept{return group==4||fragmentPage();}
+ static constexpr bool isSynthGroup(int g) noexcept{return isSynthSection(g);}
+ void openSamplerPage(int target);
+ void closeSamplerPage();
+ juce::String sectionCaption() const;
  int lastDigiRevision=-1,lastFragmentRevision=-1,lastFragmentStatus=0;
  bool fragmentPage()const noexcept{return group==13;}
  static const ParameterDef& editorDef(int);

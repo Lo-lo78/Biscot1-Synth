@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <memory>
 namespace biscot {
 inline constexpr double sidCaptureMaxSeconds=3600., sidCaptureMinSeconds=.001;
 // Edit in integer milliseconds to keep Grid, Value and the render interval in sync.
@@ -14,7 +15,8 @@ inline bool editSidFragmentBoundary(double& start,double& end,bool editEnd,doubl
  else start=std::clamp(ms,0.,std::max(0.,std::floor(end*1000.-1.+1.e-7)))/1000.;
  return old!=(editEnd?end:start);
 }
-struct SidCaptureRegion {double start,end;bool saved=false;};
+struct SidTrace;
+struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const SidTrace> trace;};
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
 struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;

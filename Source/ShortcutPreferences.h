@@ -28,7 +28,8 @@ inline const std::array definitions {
     Definition {"tracker", "Open tracker", {'Q', alt}},
     Definition {"browser", "Open preset browser", {'B', alt}},
     Definition {"browserAlias", "Open preset browser (alternate)", {'O', ctrl}},
-    Definition {"save", "Save preset", {'S', alt}},
+    Definition {"save", "Save preset", {'S', ctrl}},
+    Definition {"digiPage", "Open Digi Tune", {'D', alt}},
     Definition {"about", "About", {'A', alt}},
     Definition {"nextSection", "Next section", {K::rightKey, alt | shift}},
     Definition {"previousSection", "Previous section", {K::leftKey, alt | shift}},
@@ -49,6 +50,7 @@ inline const std::array definitions {
     Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
     Definition {"digiLearn", "Digi: learn sample note", {'M', alt}},
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+    Definition {"fragmentPage", "Open SID Fragments", {'S', alt}},
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
     Definition {"sidCtlSubsong", "SID Player: Focus Subsong", {'G', ctrl}},
@@ -86,6 +88,9 @@ inline const std::array definitions {
     Definition {"sidCtlCaptureNext", "SID Player: Next capture region", {K::rightKey, ctrl | alt}},
     Definition {"sidCtlCaptureNearestPrev", "SID Player: Nearest previous slice", {K::upKey, ctrl | alt}},
     Definition {"sidCtlCaptureNearestNext", "SID Player: Nearest next slice", {K::downKey, ctrl | alt}},
+    Definition {"sidCtlLock", "SID Player: Lock or unlock selected SID", {'S', ctrl | alt}},
+    Definition {"sidCtlAutosave", "SID Player: Toggle playlist auto save", {'S', ctrl | alt | shift}},
+    Definition {"sidCtlMap", "SID Player: Map selected SID to MIDI keys", {K::returnKey, alt}},
 #endif
 };
 inline Chord fromKey (const K& key)
@@ -198,7 +203,7 @@ public:
             if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
         }
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext"}){
+        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
@@ -210,6 +215,17 @@ public:
         const auto digiIndex=static_cast<size_t>(indexOf("digiLearn"));bool digiExplicit=false;
         for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")=="digiLearn")digiExplicit=true;
         if(!digiExplicit)for(size_t i=0;i<result.values.size();++i)if(i!=digiIndex&&!playerScope(i)&&result.values[i]==result.values[digiIndex]){result.values[digiIndex]=disabledChord;break;}
+        // Migrate the old default Save binding without losing unrelated custom keys.
+        if(!xml->hasAttribute("samplerPageKeys")){
+            auto save=static_cast<size_t>(indexOf("save"));
+            bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=save&&!playerScope(i)&&result.values[i]==Chord{'S',ctrl})busy=true;
+            if(result.values[save]==Chord{'S',alt}&&!busy)result.values[save]=Chord{'S',ctrl};
+            else if(result.values[save]==Chord{'S',ctrl}&&busy)result.values[save]=disabledChord;
+            for(const auto* id:{"digiPage","fragmentPage"}){
+                const int row=indexOf(id);if(row<0)continue;const auto idx=static_cast<size_t>(row);
+                for(size_t i=0;i<result.values.size();++i)if(i!=idx&&!playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
+            }
+        }
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
@@ -221,6 +237,7 @@ public:
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("sidTransportKeys",1);
         xml.setAttribute("sidSeekKeys",1);
+        xml.setAttribute("samplerPageKeys",1);
         for (size_t i = 0; i < values.size(); ++i)
         {
             auto* child = xml.createNewChildElement ("KEY");

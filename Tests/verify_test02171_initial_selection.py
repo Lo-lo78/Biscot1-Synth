@@ -9,8 +9,8 @@ workflow=(root/'.github/workflows/build-windows.yml').read_text(encoding='utf-8'
 restore=src.split('void BiscotEditor::restoreLocation(){',1)[1].split('void BiscotEditor::openPresetBrowser(',1)[0]
 assert 'getProperty(juce::Identifier("editorLastParameter"),2)' in restore
 assert 'getProperty(juce::Identifier("editorLastParameter"),3)' not in restore
-assert 'const auto found=std::find(entries.begin(),entries.end(),previous);' in restore
-assert 'group=g;' in restore and 'selected=lastSelected[(size_t)g];' in restore
+assert 'const auto found=std::find(entries.begin(),entries.end(),wanted);' in restore
+assert 'if(synth){group=g;synthReturnGroup=g;' in restore and 'selected=lastSelected[(size_t)g];' in restore
 assert 'proc.state.state.setProperty(juce::Identifier("editorLastParameter"),index,nullptr);' in src
 assert '{2, "Audio Mode",' in cat and '{3, "MIDI Mode",' in cat
 assert 'grid.setSelectedId(selected+1,juce::dontSendNotification);' in src

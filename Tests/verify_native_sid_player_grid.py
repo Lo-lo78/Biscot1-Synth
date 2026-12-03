@@ -29,7 +29,7 @@ for token in ['SidPlayerParameter,65', '"SID Cutoff Offset",6,-100,100,0.01f,0',
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
-for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(captureSidMix()){sidMixDirty=true;', 'captureSidMix();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'sidSession->setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
+for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(captureSidMix()){sidMixDirty=true;', 'captureSidMix();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
 assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
@@ -47,7 +47,7 @@ for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','si
     assert token in params,token
 assert 'id.endsWith("Output")' in s
 assert p.index('if(d.index>=262&&d.index<=264)addCatalogParameter(d)') < p.index('for(size_t i=sidOutputFirst;')
-assert 'sidSession->setOutputRouting(routing)' in p
+assert 'device.setOutputRouting(routing)' in p
 assert 'if(dl)dl[i]+=a-l[i]' in p
 print('OK: TEST10 exclusive routing, wet return and stable parameter order')
 
@@ -145,3 +145,28 @@ assert 'songRequested.exchange(0)' in block
 assert 'if(proc.songTransportBlocksSid())' in s
 assert 'return v<.25?0.:v<.75?.5:1.;' in params
 print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play order')
+
+# TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
+for token in ['sidCtlLock','sidCtlAutosave','sidCtlMap','beginMapping()','grid.setVisible(!locked)','proc.sidMappingListen.store(true)']:
+    assert token in s, token
+for token in ['consumeSidMidi(midi)','setNativeSidPlaying(true,true)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
+    assert token in p, token
+assert 'samplerAuditionPage.store(0)' in e
+print('OK: TEST28 live trace loops, MIDI page isolation, playlist protection and mapping wiring')
+
+# TEST29: distinct sampler pages and contextual save routes.
+nav=(r/'Source/SynthSectionNavigation.h').read_text()
+assert 'g>=0&&g<13&&g!=4' in nav
+assert 'if(next==4)next+=direction;' in nav
+assert 'adjacentSynthSection(group,dir)' in e
+for token in ['void BiscotEditor::openSamplerPage(int target)', 'void BiscotEditor::closeSamplerPage()', 'editorLastDigiParameter','editorLastFragmentParameter','matches("digiPage")||matches("fragmentPage")','if(presetBrowser->active())showSynthWidgets(false)']:
+    assert token in e,token
+assert 'if(code==K::tabKey&&ctrl&&!alt)return true;' in s
+assert 'Definition {"save", "Save preset", {\'S\', ctrl}}' in shortcuts
+assert 'Definition {"fragmentPage", "Open SID Fragments", {\'S\', alt}}' in shortcuts
+assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
+assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {\'S\', ctrl}}' in shortcuts
+assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
+assert 'e.setProperty("root",root,nullptr);e.setProperty("low",lo,nullptr);e.setProperty("high",hi,nullptr);e.setProperty("mapped",mapped,nullptr)' in p
+assert 'auto copy=tree.createCopy();copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
+print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')

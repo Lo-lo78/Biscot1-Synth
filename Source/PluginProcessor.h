@@ -7,6 +7,7 @@
 #include "TrackerSongPlayback.h"
 #include "TrackerSongFxCore.h"
 #include <memory>
+#include <optional>
 #include "SidOutputStage.h"
 #include "SidDigiSampler.h"
 #include <mutex>
@@ -87,6 +88,8 @@ public:
  std::atomic<int> digiSelected{0},digiLearned{-1},digiPreview{-1};
  std::atomic<bool> digiLearn{false};
  std::atomic<bool> mappingListen{false};
+ std::atomic<int> samplerAuditionPage{0}; // 0 normal, 1 Digi, 2 Fragments; editor only
+ int samplerAudioPage=0;
  std::atomic<int> mappingTarget{-1};
  std::array<std::atomic<int>,2> mappingNotes{{-1,-1}};
  std::atomic<int> digiRevision{0};
@@ -144,6 +147,7 @@ public:
  void closeNativeSid();
  void enterSidMode() {std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}
  void leaveSidMode();
+ void detachSidPanel();
  static juce::File sidRoot();
  static juce::File sidLibrary(){return sidRoot().getChildFile("SID");}
  static juce::File sidPlaylistFolder(){return sidRoot().getChildFile("Playlists");}
@@ -152,6 +156,13 @@ public:
  juce::String appendSidFiles(const juce::Array<juce::File>&);
  juce::String selectSidEntry(int,bool keepTransport=false);
  juce::String removeSidEntry(int);
+ bool sidEntryLocked()const noexcept{return sidLocked.load();}
+ juce::String toggleSidEntryLock();
+ juce::String toggleSidPlaylistAutosave();
+ std::array<int,3> sidEntryMapping(int)const;
+ bool setSidEntryMapping(int,int,int,int,bool mapped=true);
+ std::atomic<bool> sidMappingListen{false};
+ std::atomic<int> sidMappingNote{-1};
  juce::String saveSidPlaylist(const juce::File&);
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
@@ -192,14 +203,14 @@ public:
  std::atomic<bool> sidMode{false};
  bool songTransportBlocksSid() const noexcept {return songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0;}
  bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
- void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid())return;sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ void setNativeSidPlaying(bool playing,bool keyed=false) noexcept {if(songTransportBlocksSid())return;if(playing)sidKeyTriggered.store(keyed);sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
  int seekNativeSid(int deltaMs);
- void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
+ void stopNativeSid() noexcept {sidMidiStart.store(0);sidKeyTriggered.store(false);sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
- float sidValue(size_t i) const noexcept {return sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial;}
- void setSidValue(size_t i,float value){if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
+ float sidValue(size_t i) const noexcept {return sidLocked.load()&&sidIsMixParameter(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
+ void setSidValue(size_t i,float value){if(sidEntryLocked()&&sidIsMixParameter(i))return;if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
 #else
  bool sidTransportBlocksSong() const noexcept {return false;}
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
@@ -253,6 +264,21 @@ private:
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
  void seekCaptureStartLocked();
+ void cancelLiveCaptureLocked();
+ void dropPlayerTraceLocked();
+ std::unique_ptr<SidTraceRecorder> liveCapture;
+ std::optional<SidTraceSession> playerTrace;
+ SidTracePtr playerTraceData;
+ double sidNativePosition=0;
+ bool sidNativeNeedsRestart=false;
+ std::atomic<bool> sidLocked{false};
+ std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
+ std::array<std::atomic<int>,128> sidKeyRows{}; // row + 1, 0 unmapped
+ std::atomic<int> sidMidiStart{0};
+ std::atomic<bool> sidKeyTriggered{false},sidKeyFinished{false};
+ void rebuildSidKeyMap();
+ void applySidEntryLock(juce::ValueTree);
+ void consumeSidMidi(const juce::MidiBuffer&)noexcept;
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};

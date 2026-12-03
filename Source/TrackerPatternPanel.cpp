@@ -28,7 +28,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  header.setText("Biscot1 Tracker - F1 Patterns",juce::dontSendNotification);
- help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Esc: back",juce::dontSendNotification);
+ help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Ctrl+S: Preset | Space: play | Esc: back",juce::dontSendNotification);
  for(auto* label:{&header,&help}){label->setAccessible(false);label->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*label);}
  navigator.setName("Tracker Grid");navigator.setDescription({});navigator.setWantsKeyboardFocus(true);
  navigator.setEditableText(false);navigator.setExplicitFocusOrder(1);
@@ -560,7 +560,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  // Esc leaves Alt+Q. Alt+Q always returns directly to the synthesizer.
  if(code==juce::KeyPress::escapeKey && page==2){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==juce::KeyPress::escapeKey || (m.isAltDown() && letter('q'))){parameterSearch.reset();clearSelection();close();return true;}
- if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter('s')){
+ if(m.isCtrlDown() && !m.isAltDown() && m.isShiftDown() && letter('s')){
   openNumericEditor(NumericPurpose::savePatternName,
    "Save Pattern file name. Enter to save; Escape to cancel",
    "Pattern_"+juce::String(processor.trackerPatterns.activePattern).paddedLeft('0',3));
@@ -570,7 +570,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }
- if(m.isAltDown() && !m.isCtrlDown() && letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown() && !m.isCtrlDown() && letter('b'))return true; // disabled and silent inside Alt+Q
  if(code==juce::KeyPress::F1Key){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==32){

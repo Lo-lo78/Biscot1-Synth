@@ -23,7 +23,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  title.setText("Biscot1 Tracker - F2 Song",juce::dontSendNotification);
- help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Esc: exit",juce::dontSendNotification);
+ help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Ctrl+S: Preset | Enter: Song parameters | Alt+E: edit | Tab: position | Esc: exit",juce::dontSendNotification);
  for(auto* l:{&title,&help}){l->setAccessible(false);l->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*l);}
  navigator.setName("Song Grid");navigator.setWantsKeyboardFocus(true);navigator.setEditableText(false);
  navigator.setExplicitFocusOrder(1);
@@ -656,12 +656,13 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   }return true;
  }
  if(m.isAltDown()&&!m.isCtrlDown()&&letter('b'))return true; // disabled and silent inside Alt+Q
- if(m.isAltDown()&&!m.isCtrlDown()&&letter('s')){
+ if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(m.isAltDown()&&!m.isCtrlDown()&&m.isShiftDown()&&letter('s')){
   openNumeric(EditPurpose::saveAllSongsName,
    "Save all 100 Songs file name. Enter to save; Escape to cancel", "All_Songs");
   return true;
  }
- if(m.isCtrlDown()&&!m.isAltDown()&&letter('s')){
+ if(m.isCtrlDown()&&!m.isAltDown()&&m.isShiftDown()&&letter('s')){
   const auto songName=juce::String::fromUTF8(song().name.c_str());
   openNumeric(EditPurpose::saveSongName,
    "Save current Song file name. Enter to save; Escape to cancel",

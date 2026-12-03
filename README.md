@@ -1,3 +1,7 @@
+## TEST29 — Separate sampler pages
+
+Alt+D opens Digi Tune; Alt+S opens SID Fragments; Escape or the same shortcut returns to the previous synth section. Ctrl+Tab / Ctrl+Shift+Tab traverse only the 12 synth sections. Ctrl+S saves the complete preset; in Alt+P it saves the playlist with its MIDI key mappings. Tracker standalone exports: Ctrl+Shift+S (current Pattern/Song), Alt+Shift+S (all Songs).
+
 # Biscot1 Synth — Windows VST3
 
 **Current public release: 0.99.9 (30 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
@@ -118,8 +122,8 @@ issue has not yet been confirmed resolved without an actual saved Song file.
 
 # Biscot1 Synth VST3 — TEST0.2.35 (faithful file-browser playback)
 
-**Current tracker library:** in Alt+Q, F1 Ctrl+S opens an accessible Pattern
-file-name edit; F2 Ctrl+S opens a single Song name edit, and F2 Alt+S opens
+**Current tracker library (TEST29):** in Alt+Q, F1 Ctrl+Shift+S opens an accessible Pattern
+file-name edit; F2 Ctrl+Shift+S opens a single Song name edit, and F2 Alt+Shift+S opens
 an all-100-Songs file-name edit. The initial name is selected for easy typing;
 Enter writes the file and Esc cancels. In these name fields, pressing Space
 inserts a real space and explicitly announces `spazio` to NVDA. The same
@@ -131,7 +135,7 @@ Library files are under `Documents/Biscot1-Synth/patterns` and
 into any selected Song slot; `.biscot1-all-song` restores all 100 fixed slots.
 Both embed referenced Patterns; synth timbre is not overwritten. Colliding
 filenames receive a numeric suffix rather than overwriting unrelated exports.
-F1 Alt+S still opens the independent complete `.biscot` preset browser.
+F1/F2 Ctrl+S opens the independent complete `.biscot` preset browser.
 
 **Remaining migration priority:** advanced browser management and archive verification;
 Windows/REAPER/NVDA user acceptance tests. The following older release
@@ -377,7 +381,7 @@ Based on **TEST0.2.4**, retaining the exact same synthesis code from the sound-m
 - Grid/Value/Edit now have stable names without extra `Tab` or `Alt+L` descriptions. No redundant UIA descriptions are injected during normal navigation.
 - Typing letters/digits searches the **current section's parameter names** incrementally (first word or another word); repeated letter cycles; Shift reverses search. Alt+Shift+Left/Right changes section.
 - The **last selected parameter and section** are stored in the plugin's host snapshot (`editorLastParameter`) and restored when the editor is reopened and when the REAPER project is reloaded.
-- Alt+B opens a keyboard-driven preset browser; Alt+S saves the entire current patch as a `.biscot` file in `Documents/Biscot1-Synth`.
+- Alt+B opens a keyboard-driven preset browser; Ctrl+S saves the entire current patch as a `.biscot` file in `Documents/Biscot1-Synth`.
 - Browser: Up/Down preview; Enter confirms load; Escape cancels and restores the original sound. Backspace/Left parent folder, Ctrl+N new folder, F2 rename, Delete confirmation. Saves use an explicit name and overwrite confirmation. Focus returns to Grid, Value, or Edit.
 - Browser is **integrated into the same plug-in window**, reusing the LB-303 accessibility/browse workflow, without Lua, gmem, or a separate process. `Alt+Q` still reserves the future tracker.
 

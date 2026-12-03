@@ -42,5 +42,22 @@ int main(int argc,char** argv) try{
  auto ds=captureSidTraces(sid,48000.,0,digi.mix,120.,{{2.,2.2}});digi.trace=ds[0];if(digi.trace->events.size()<100)return 16;
  PreparedSidFragment voice(digi,48000.);SidOfflineRender::AudioBlock audio{};double energy=0;while(voice.remaining()){auto n=voice.render(audio,256);if(n<=0)return 17;for(int i=0;i<n;++i){for(unsigned c=0;c<10;++c)if(audio[c][i]!=0)return 18;energy+=audio[10][i]*audio[10][i];}}if(energy<.001)return 19;
  std::cout<<"Actual C64 volume-DAC program: "<<digi.trace->events.size()<<" events, autonomous Digi routing OK\n";
+ // Record from an already running device, immediately replay and rewind.
+ for(double sr:{44100.,48000.,96000.}){
+  auto liveNative=std::make_unique<SidNativeSession>(sid,sr);liveNative->setVoice(3,10,false);liveNative->setDigiBoost(true);liveNative->setOutputRouting({0,0,0,0,0});
+  for(int n=0;n<64;++n)if(!liveNative->render(nullptr,nullptr,256,1.f))return 23;
+  liveNative->discardPendingAudio();SidTraceRecorder live(65536);liveNative->setTraceRecorder(&live);
+  for(int n=0;n<32;++n)if(!liveNative->render(nullptr,nullptr,256,1.f))return 24;
+  liveNative->discardPendingAudio();liveNative->setTraceRecorder(nullptr);auto trace=live.finishLive();if(!trace||trace->events.size()<100||trace->cycles>std::uint64_t(liveNative->systemClock()*.5))return 25;
+  auto encoded=encodeSidTrace(*trace);if(!decodeSidTrace(encoded.data(),encoded.size()))return 26;
+  SidTraceSession replay(trace,sr,1);replay.setVoice(3,10,false);replay.setDigiBoost(true);replay.setOutputRouting({0,0,0,0,0});replay.resetTrace();
+  std::array<float,256> a{},b{};if(!replay.render(a.data(),nullptr,256,1.f))return 27;double energy=0;for(auto x:a)energy+=x*x;if(energy<.001)return 28;
+  replay.resetTrace();if(!replay.render(b.data(),nullptr,256,1.f)||a!=b)return 29;
+  replay.setVoice(3,0,true);replay.render(b.data(),nullptr,256,1.f); // live edit, no C64 reset
+  std::cout<<sr<<" Hz: live capture of "<<trace->events.size()<<" events and immediate deterministic rewind OK\n";
+ }
+ // Bounded live capture must fail closed instead of reallocating on the audio thread.
+ SidTraceRecorder limited(1);limited.clock(*chip,1,discard);limited.write(*chip,24,1);limited.write(*chip,24,2);if(!limited.failed()||limited.finishLive())return 30;
+
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}
