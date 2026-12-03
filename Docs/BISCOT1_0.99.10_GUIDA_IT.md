@@ -160,3 +160,7 @@ Valori: Biscot, reSIDfp Default, reSIDfp Bright, reSIDfp Dark, reSIDfp Very Brig
 In Alt+P, Alt+I apre Info. Music Player / Tracker (SIDId) mostra la prima firma riconosciuta nel file SID, con nome, autore, release e altre informazioni disponibili. Additional SIDId match indica eventuali altre routine musicali/digitali presenti. Unidentified significa che nessuna firma corrisponde; il riconoscimento riguarda il file intero, non garantisce il tracker usato per ogni singola subsong.
 
 Con Ctrl+T (Open Songlengths / STIL) seleziona Songlengths.md5 dalla cartella DOCUMENTS di HVSC: se STIL.txt si trova nella stessa cartella, viene importato automaticamente. Se hai già importato Songlengths.md5, puoi selezionare solo STIL.txt. Nei documenti di Biscot1-Synth/SIDPlayer i due file vengono conservati localmente. Info mostra il percorso HVSC ricavato dall'MD5 originale e le annotazioni STIL generali e della subsong corrente, quando disponibili. Non occorre installare SIDId separatamente. La ricerca avviene quando si accede a Info, senza elaborazione nel thread audio.
+
+### TEST16 — bordi silenziosi
+
+In Alt+P e Alt+S, i tentativi di oltrepassare il primo/ultimo elemento, i limiti della griglia e dei valori non ripetono il nome corrente. Vale anche per i limiti effettivi di Start/End dei fragment, le liste di mapping e i menu di export audio. Con Shift+freccia l'annuncio rimane quando cambia la selezione, anche sull'ultima riga. Restano invariati il ciclo Tab, la lettura della posizione nella playlist e il richiamo esplicito di un parametro nel tema Keyboard.

@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify native SID player grid and shortcuts
         run: python Tests/verify_native_sid_player_grid.py
+      - name: Verify silent SID Player and Fragments boundaries
+        run: python Tests/verify_sid_silent_edges.py
       - name: Verify independent Digi import and preset serialization
         run: python Tests/verify_digi_independent_import.py
       - name: Verify shortcut list current-row accessibility

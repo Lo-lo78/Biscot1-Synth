@@ -2956,7 +2956,7 @@ float BiscotProcessor::fragmentValue(int id)const noexcept{
 void BiscotProcessor::setFragmentValue(int id,double entered){
  if(!std::isfinite(entered))return;
  const float v=float(entered);
- if(id==1000){stopFragment();fragmentChannel.store(std::clamp(int(v),1,16));fragmentRevision.fetch_add(1);return;}
+ if(id==1000){const int next=std::clamp(int(v),1,16);if(fragmentChannel.load()==next)return;stopFragment();fragmentChannel.store(next);fragmentRevision.fetch_add(1);return;}
  std::lock_guard<std::mutex> lock(fragmentBankMutex);auto b=std::make_shared<FragmentBank>(*fragmentBank.load());const int i=fragmentSelected.load();if(i<0||i>=int(b->size()))return;
  auto f=std::make_shared<SidFragment>(*(*b)[size_t(i)]);
  switch(id){case 1001:f->loop=v>.5f;break;case 1002:f->attack=std::clamp(v,0.f,5.f);break;case 1003:f->hold=std::clamp(v,0.f,5.f);break;case 1004:f->decay=std::clamp(v,0.f,5.f);break;case 1005:f->sustain=std::clamp(v,0.f,100.f);break;case 1006:f->release=std::clamp(v,0.f,5.f);break;
@@ -2964,6 +2964,8 @@ void BiscotProcessor::setFragmentValue(int id,double entered){
   if(f->trace){const double lo=f->traceStart,hi=f->traceEnd();if(id==1007)f->startSeconds=std::clamp(f->startSeconds,lo,std::max(lo,f->endSeconds-.001));else f->endSeconds=std::clamp(f->endSeconds,std::min(hi,f->startSeconds+.001),hi);if(f->endSeconds<=f->startSeconds)return;}break;
  case 1009:f->transpose=std::clamp(v,-48.f,48.f);break;case 1010:f->fine=std::clamp(v,-100.f,100.f);break;case 1011:f->pan=std::clamp(v,-100.f,100.f);break;case 1012:f->velocitySensitivity=std::clamp(v,0.f,100.f);break;case 1013:f->oneShot=v>.5f;break;
  default:{const int j=id-1100;if(j<0||j>=int(sidPlayerParameters.size())||!sidIsMixParameter(size_t(j)))return;const auto& d=sidPlayerParameters[size_t(j)];f->mix[size_t(j)]=std::clamp(v,d.min,d.max);break;}}
+ const auto& old=*(*b)[size_t(i)];
+ if(f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds&&f->loop==old.loop&&f->attack==old.attack&&f->hold==old.hold&&f->decay==old.decay&&f->sustain==old.sustain&&f->release==old.release&&f->transpose==old.transpose&&f->fine==old.fine&&f->pan==old.pan&&f->velocitySensitivity==old.velocitySensitivity&&f->oneShot==old.oneShot&&f->mix==old.mix)return;
  (*b)[size_t(i)]=f;fragmentBank.store(b);fragmentRevision.fetch_add(1);
  // Start edits must be audible when previewing: prepare the new interval on
  // the existing worker. End is already read live by renderFragmentBlock.

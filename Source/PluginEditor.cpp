@@ -632,9 +632,10 @@ juce::String BiscotEditor::getNameForRow(int row){
 }
 void BiscotEditor::paintListBoxItem(int row,juce::Graphics& g,int w,int h,bool sel){if(sel)g.fillAll(juce::Colour(0xff365d82));g.setColour(juce::Colours::white);g.drawFittedText(getNameForRow(row),4,0,w-8,h,juce::Justification::centredLeft,1);}
 void BiscotEditor::selectedRowsChanged(int row){
- digiList.setTitle(row>=0&&row<getNumRows()?getNameForRow(row):juce::String(fragmentPage()?"SID Fragments, empty":"Digi Samples, empty"));
+ const auto title=row>=0&&row<getNumRows()?getNameForRow(row):juce::String(fragmentPage()?"SID Fragments, empty":"Digi Samples, empty");
+ const bool titleChanged=digiList.getTitle()!=title;if(titleChanged)digiList.setTitle(title);
  if(digiMappingOpen){proc.mappingTarget.store(row);proc.mappingListen.store(row>=0&&row<3&&digiList.hasKeyboardFocus(true));}
- if(digiListUpdating||row<0||row>=getNumRows())return;
+ if(digiListUpdating||row<0||row>=getNumRows()||!titleChanged)return;
  if(!digiMappingOpen){if(fragmentPage()){proc.fragmentSelected.store(digiRows[size_t(row)]);fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);}else proc.setDigiEditValue(275,float(digiRows[size_t(row)]));if(group==4||fragmentPage()){value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
  if(digiList.hasKeyboardFocus(true))announce(digiList,getNameForRow(row));
 }
@@ -648,7 +649,7 @@ void BiscotEditor::refreshDigiList(){
  digiListUpdating=true;std::vector<int> rows;if(fragmentPage()){for(int i=0;i<proc.fragmentCount();++i)rows.push_back(i);}else for(int i=0;i<proc.digiLibrarySize();++i)if(proc.digiSampleExists(i))rows.push_back(i);
  if(rows!=digiRows){digiRows=std::move(rows);digiList.updateContent();}
  auto it=std::find(digiRows.begin(),digiRows.end(),fragmentPage()?proc.fragmentSelected.load():proc.digiSelected.load());
- if(it!=digiRows.end())digiList.selectRow(int(it-digiRows.begin()),true,true);else if(!digiRows.empty()){if(fragmentPage())proc.fragmentSelected.store(digiRows.front());else proc.setDigiEditValue(275,float(digiRows.front()));digiList.selectRow(0,true,true);}else digiList.deselectAllRows();
+ if(it!=digiRows.end()){const int target=int(it-digiRows.begin());if(digiList.getSelectedRow()!=target)digiList.selectRow(target,true,true);}else if(!digiRows.empty()){if(fragmentPage())proc.fragmentSelected.store(digiRows.front());else proc.setDigiEditValue(275,float(digiRows.front()));if(digiList.getSelectedRow()!=0)digiList.selectRow(0,true,true);}else if(digiList.getSelectedRow()>=0)digiList.deselectAllRows();
  selectedRowsChanged(digiList.getSelectedRow());digiList.repaint();digiListUpdating=false;updateSamplerControls();
 }
 bool BiscotEditor::samplerGridAvailable()const{return !samplerPage()||(fragmentPage()?proc.hasMappedFragments():proc.hasMappedDigi());}
@@ -702,9 +703,10 @@ bool BiscotEditor::handleDigiListKey(const juce::KeyPress& k){
  }
  if(digiMappingOpen)return true;
  const auto chord=shortcuts::fromKey(k);
- if(shortcutSettings.assigned(chord)>=0||shortcutSettings.original(chord)>=0||(samplerPage()&&code==K::escapeKey&&chord.mods==0))return handleKey(k,Control::grid);
- if((code==K::leftKey||code==K::rightKey)&&!m.isCtrlDown()&&!m.isAltDown())return true;
- return false;
+ if(shortcutSettings.assigned(chord)>=0||shortcutSettings.original(chord)>=0||(samplerPage()&&code==K::escapeKey&&chord.mods==0)){if(handleKey(k,Control::grid))return true;}
+ // Never pass unused navigation keys to JUCE's native ListBox, which can
+ // select or announce the same row again at an edge.
+ return code==K::upKey||code==K::downKey||code==K::leftKey||code==K::rightKey||code==K::homeKey||code==K::endKey||code==K::pageUpKey||code==K::pageDownKey;
 }
 void BiscotEditor::selectedFromGrid(){
  if(updating)return;
@@ -734,12 +736,12 @@ void BiscotEditor::refreshLabels(bool force){
  bool changed=false;
  for(int i=0;i<(int)groups[(size_t)group].size();++i){
   const auto label=labelFor(i);
-  if(force || label!=grid.getItemText(i)){
+  if((force&&!samplerPage()) || label!=grid.getItemText(i)){
    grid.changeItemText(i+1,label);changed=true;
   }
  }
  if(changed){grid.setSelectedId(selected+1,juce::dontSendNotification);repaint(drawingArea);}
- if(!edit.hasKeyboardFocus(true))edit.setText(formatValue(currentIndex()),juce::dontSendNotification);
+ if(!edit.hasKeyboardFocus(true)){const auto text=formatValue(currentIndex());if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
 }
 void BiscotEditor::timerCallback(){
  pollDigiExport();
@@ -827,6 +829,12 @@ void BiscotEditor::changeGroup(int dir){
 void BiscotEditor::setValue(double x,bool announceChange){
  const auto& d=currentDef();
  const float val=juce::jlimit(d.low,d.high,(float)x);
+ const auto previous=proc.param(d.index);
+ if(samplerPage()&&val==previous){
+  // Explicit numeric commits and resets still confirm the current value.
+  if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
+  if(announceChange)announce(grid,labelFor(selected));return;
+ }
  #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(d.index>=1000)proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
  else
@@ -835,7 +843,13 @@ void BiscotEditor::setValue(double x,bool announceChange){
  else if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
   p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(val));p->endChangeGesture();
  }
- value.setValue(proc.param(d.index),juce::dontSendNotification);
+ const auto actual=proc.param(d.index);
+ if(samplerPage()&&actual==previous){ // actual trim/parameter limit
+  if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
+  if(value.getValue()!=actual)value.setValue(actual,juce::dontSendNotification);
+  if(announceChange)announce(grid,labelFor(selected));return;
+ }
+ value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
  if(announceChange)announce(grid,labelFor(selected));
 }
@@ -846,9 +860,14 @@ void BiscotEditor::adjustValue(int direction,double multiplier){
  const double step=(d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
  const double next=juce::jlimit((double)d.low,(double)d.high,(double)proc.param(d.index)+step*multiplier*direction);
  if(std::abs(next-proc.param(d.index))<0.0000001)return;
- setValue(next);
+ if(samplerPage()){const auto before=proc.param(d.index);setValue(next,false);if(proc.param(d.index)!=before)announce(grid,labelFor(selected));}
+ else setValue(next);
 }
-void BiscotEditor::boundary(bool maximum){setValue(maximum?currentDef().high:currentDef().low);}
+void BiscotEditor::boundary(bool maximum){
+ const auto& d=currentDef();const auto next=maximum?d.high:d.low;
+ if(samplerPage()){const auto before=proc.param(d.index);if(next==before)return;setValue(next,false);if(proc.param(d.index)!=before)announce(grid,labelFor(selected));}
+ else setValue(next);
+}
 void BiscotEditor::changeStep(int direction){
  const bool fragmentBoundary=currentIndex()==1007||currentIndex()==1008;
  auto& index=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
@@ -1145,7 +1164,7 @@ bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
  if(!fragmentPage())return false;
  const auto chord=shortcuts::fromKey(k);const char* ids[]={"sidCtlChip1","sidCtlChip2","sidCtlChip3"};
  for(unsigned i=0;i<3;++i)if(chord!=shortcuts::disabledChord&&shortcutSettings.get(ids[i])==chord){
-  if(i>=proc.fragmentChipCount()||!samplerGridAvailable())return true;
+  if(i>=proc.fragmentChipCount()||!samplerGridAvailable()||(i==fragmentChip&&grid.hasKeyboardFocus(true)))return true;
   if(c==Control::edit&&!commitEdit())return true;
   fragmentChip=i;parameterSearch.reset();sectionLabel.setText(sectionCaption(),juce::dontSendNotification);selectedFromGrid();refreshLabels(true);focus(Control::grid,true);announce(grid,"SID "+juce::String(i+1)+". "+labelFor(selected));return true;
  }
@@ -1288,7 +1307,10 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
    return true; // prevent native ComboBox one-letter cycling
   }
  }
- if(chord.mods!=0 && (keyboardTheme() || chord.mods!=shortcuts::shift))return false;
+ if(chord.mods!=0 && (keyboardTheme() || chord.mods!=shortcuts::shift)){
+  if(samplerPage()&&(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey||code==juce::KeyPress::homeKey||code==juce::KeyPress::endKey||code==juce::KeyPress::pageUpKey||code==juce::KeyPress::pageDownKey))return true;
+  return false;
+ }
  if(c==Control::value){
   if(code==juce::KeyPress::upKey){adjustValue(1,1);return true;}
   if(code==juce::KeyPress::downKey){adjustValue(-1,1);return true;}

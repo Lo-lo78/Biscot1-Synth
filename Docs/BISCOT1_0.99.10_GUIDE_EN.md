@@ -160,3 +160,7 @@ Choices: Biscot, reSIDfp Default, reSIDfp Bright, reSIDfp Dark, reSIDfp Very Bri
 In Alt+P, press Alt+I to open Info. Music Player / Tracker (SIDId) shows the first signature match, with player name, author, release and other available information. Additional SIDId match identifies other music or digital routines. Unidentified means no signature matched. The scanner identifies code in the entire SID file, not necessarily the exact tracker of each subsong.
 
 With Ctrl+T (Open Songlengths / STIL), select Songlengths.md5 in HVSC's DOCUMENTS folder; sibling STIL.txt is imported automatically. If Songlengths.md5 is already installed, select STIL.txt on its own. Both files are kept locally in Documents/Biscot1-Synth/SIDPlayer. Info shows the original HVSC path resolved by the full-file MD5, and the general and selected-subsong STIL annotations when available. SIDId is embedded and requires no separate installation. The lookup is performed when Info is accessed, outside audio processing.
+
+### TEST16 — silent boundaries
+
+In Alt+P and Alt+S, navigation beyond the first/last item, grid edges and value limits does not repeat the current item. This also covers actual fragment Start/End limits, mapping lists and audio export menus. Shift+arrow still speaks when the marks change, including the final row. Tab cycling, playlist positions and explicit Keyboard-theme parameter recall remain unchanged.
