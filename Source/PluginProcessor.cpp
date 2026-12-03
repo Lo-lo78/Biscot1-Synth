@@ -686,7 +686,7 @@ void BiscotProcessor::sidSeekLoop(){
       // Prefer the next backward step, then fill the nearby window.
       const double requested=std::max(0.,centre-step*key.rate);
       double candidate=sidCheckpointCandidate(step<=5?centre:requested,key.rate,step,0);
-      const auto usable=[&](double pos){return pos>0&&!sidCheckpoints.near(pos,.06*key.rate)&&sidCheckpoints.canPut(pos,step<=5?centre:requested);};
+      const auto usable=[&](double pos){return pos>0&&!sidCheckpoints.hasCheckpointNear(pos,.06*key.rate)&&sidCheckpoints.canPut(pos,step<=5?centre:requested);};
       if(!usable(candidate)){candidate=-1.;for(int i=0;i<int(Cache::capacity);++i){const auto pos=sidCheckpointCandidate(step<=5?centre:requested,key.rate,step,i);if(usable(pos)){candidate=pos;break;}}}
       if(candidate>0.){buildTarget=candidate;
        building=sidCheckpoints.recycle(buildTarget,step<=5?centre:requested);

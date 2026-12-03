@@ -25,7 +25,7 @@ private:
  SidSeekKey key{};
 public:
  void reset(const SidSeekKey& next){if(key==next)return;for(auto& p:points)p={};key=next;}
- bool near(double frame,double tolerance)const noexcept {for(const auto& p:points)if(p.session&&std::abs(p.frame-frame)<=tolerance)return true;return false;}
+ bool hasCheckpointNear(double frame,double tolerance)const noexcept {for(const auto& p:points)if(p.session&&std::abs(p.frame-frame)<=tolerance)return true;return false;}
  Point take(double limit,double after=-1) noexcept {
   Point* best=nullptr;for(auto& p:points)if(p.session&&p.frame<=limit&&p.frame>after&&(!best||p.frame>best->frame))best=&p;
   if(!best)return {};Point result=std::move(*best);*best={};return result;

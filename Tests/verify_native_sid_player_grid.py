@@ -316,3 +316,10 @@ assert 'sidChipCount.store(next->chipCount())' in p
 assert 'Multi-SID fragment capture is not supported yet' not in p
 assert 'sidSession->chipCount()==1&&!playerTrace' in p # live trace is single-chip; worker captures all chips
 print('OK TEST09/10: per-chip parameter banks, conditional navigation and multi-chip capture')
+
+# TEST10.1: Windows SDK defines the legacy near macro.
+cache=(r/"Source/SidSeekCache.h").read_text(encoding="utf-8")
+assert "bool hasCheckpointNear(" in cache
+assert "sidCheckpoints.hasCheckpointNear(" in p
+assert "bool near(" not in cache and "sidCheckpoints.near(" not in p
+print("OK: Windows-safe SID checkpoint lookup name")

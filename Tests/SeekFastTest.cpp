@@ -37,7 +37,7 @@ int main(int argc,char** argv){
   auto checkpoint=std::make_unique<SidNativeSession>(data,rate);double pos=0.;
   if(!advanceTo(*checkpoint,pos,checkpointTarget,false))return 11;
   cache.put({pos,std::move(checkpoint)},target);
-  if(cache.take(pos-1.).session||!cache.near(pos,1.))return 12;
+  if(cache.take(pos-1.).session||!cache.hasCheckpointNear(pos,1.))return 12;
   // Control run uses the same cut boundary to compare the exact execution state.
   SidNativeSession reference(data,rate);double ref=0.;
   auto start=std::chrono::steady_clock::now();if(!advanceTo(reference,ref,checkpointTarget,false)||!advanceTo(reference,ref,target,true))return 13;
