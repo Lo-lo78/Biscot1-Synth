@@ -64,7 +64,7 @@ int main(int argc,char** argv) try {
   static_assert(biscot::sidPlayerParameters[biscot::sidSeekSecondsIndex].initial==5);
   static_assert(biscot::sidTransportGridValue(0.)==0.&&biscot::sidTransportGridValue(.5)==.5&&biscot::sidTransportGridValue(1.)==1.);
   static_assert(biscot::sidSeekStepMs(5)==5000&&biscot::sidSeekStepMs(60)==60000&&biscot::sidSeekStepMs(0)==1000);
-  if(biscot::sidScanRate(rate*2,rate,32.)!=32.||biscot::sidScanRate(rate*.5,rate,8.)!=8.||biscot::sidScanRate(rate*.1,rate,64.)!=1.)return 39;
+  static_assert(biscot::sidSeekWarmupSeconds==.04);
   if(!session.restart())return 40;
   for(double scan:{8.,32.,64.}){
    session.setScanRate(scan);double progressed=0.;

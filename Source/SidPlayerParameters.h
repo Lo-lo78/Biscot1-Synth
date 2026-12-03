@@ -43,7 +43,8 @@ inline constexpr bool sidIsMixParameter(size_t i){return i>0&&(i<sidSongStepInde
 // Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
 inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}
 inline constexpr int sidSeekStepMs(int seconds){return std::clamp(seconds,1,60)*1000;}
-inline double sidScanRate(double remaining,double sampleRate,double maximum){return std::min(std::clamp(maximum,1.,64.),remaining>sampleRate?64.:remaining>sampleRate*.25?16.:1.);}
+inline constexpr double sidSeekWarmupSeconds=0.04; // normal DSP just before the target
+inline constexpr bool sidIsLegacySeekSpeed(size_t i){return i==sidSeekSpeedIndex;}
 inline double sidPlaybackRate(double speed,bool sync,double hostBpm,double originalBpm){return std::clamp((1.+speed/100.)*(sync?hostBpm/std::max(1.,originalBpm):1.),.25,2.);}
 
 // Tempo drives the C64 timeline; its reciprocal compensates the audible oscillators only.

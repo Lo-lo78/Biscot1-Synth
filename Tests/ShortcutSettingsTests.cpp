@@ -37,8 +37,8 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlExport") == Chord {'W', alt});
     check (settings.get ("sidCtlPause") == Chord {K::spaceKey, ctrl});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
-    check (settings.get ("sidCtlScanUp") == Chord {K::pageUpKey, ctrl|shift});
-    check (settings.get ("sidCtlScanDown") == Chord {K::pageDownKey, ctrl|shift});
+    check (settings.get ("sidCtlScanUp") == disabledChord);
+    check (settings.get ("sidCtlScanDown") == disabledChord);
     check (settings.get ("sidCtlSeekStepUp") == Chord {K::pageUpKey, alt});
     check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, alt});
     check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
@@ -55,7 +55,7 @@ static int testShortcutSettings()
     juce::XmlElement legacy("SHORTCUTS");legacy.setAttribute("sidTransportKeys",1);
     auto* legacyKey=legacy.createNewChildElement("KEY");legacyKey->setAttribute("id","sidCtlVarispeedUp");legacyKey->setAttribute("code",K::pageUpKey);legacyKey->setAttribute("mods",ctrl|shift);
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
-    check(migrated.get("sidCtlVarispeedUp")==disabledChord);check(migrated.get("sidCtlScanUp")==Chord{K::pageUpKey,ctrl|shift});legacyFile.deleteFile();
+    check(migrated.get("sidCtlVarispeedUp")==disabledChord);check(migrated.get("sidCtlScanUp")==disabledChord);legacyFile.deleteFile();
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
     check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));
     check (settings.assigned ({'O', ctrl},true) == indexOf ("sidCtlOpen"));
@@ -71,9 +71,9 @@ static int testShortcutSettings()
 #endif
     // Separate editor groups and navigation bindings, including conflicts with both tracker contexts.
     std::array<int,3> counts{};
-    for(size_t i=0;i<definitions.size();++i)++counts[size_t(editorGroup(i))];
+    for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(counts[0]==43&&counts[1]==8&&counts[2]==49);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==47);
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
     check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());

@@ -31,6 +31,14 @@ struct SidRegisterEnvelope {
   }
   switch(level){case 255:divider=1;break;case 93:divider=2;break;case 54:divider=4;break;case 26:divider=8;break;case 14:divider=16;break;case 6:divider=30;break;case 0:divider=1;break;default:break;}
  }
+ void advance(unsigned cycles,unsigned ad,unsigned sr) noexcept {
+  while(cycles){
+   const unsigned target=periods[state==attack?ad>>4:state==decay?ad&15:sr&15];
+   const unsigned distance=target>rateCounter?target-rateCounter:32767u-rateCounter+target;
+   if(cycles<distance){rateCounter+=cycles;if(rateCounter>32767u)rateCounter-=32767u;return;}
+   cycles-=distance;rateCounter=target-1;tick(ad,sr);
+  }
+ }
 };
 // Seven stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
 // In routed mode: seven exclusive destination buses.
@@ -86,6 +94,26 @@ class SidRegisterSynth {
    if((control(i)&2)&&rawRise[src]&&!((control(src)&2)&&rawRise[srcSrc]))voice[i].rawPhase=0;
   }
   if(busAge<1000000)++busAge;
+ }
+ // Exact oscillator/noise/envelope jumps for intervals without register writes.
+ // Hard sync and extreme pitch increments keep the original per-cycle path.
+ void advanceSilent(unsigned cycles) noexcept {
+  if(cycles<8){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}
+  constexpr std::uint64_t half=std::uint64_t(1)<<35,period=half*2;
+  for(unsigned i=0;i<3;++i)if((control(i)&2)||scaledFrequency[i]>=half){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}
+  auto advancePhase=[&](std::uint32_t& phase,std::uint32_t& noise,std::uint32_t& fraction,std::uint64_t increment){
+   const auto start=(std::uint64_t(phase)<<16)|fraction;
+   const auto end=start+increment*cycles;
+   auto edges=(end+half)/period-(start+half)/period;
+   while(edges--)noise=((noise<<1)|(((noise>>22)^(noise>>17))&1))&0x7fffff;
+   phase=std::uint32_t(end>>16)&0xffffff;fraction=std::uint32_t(end&65535);
+  };
+  for(unsigned i=0;i<3;++i){auto& v=voice[i];v.env.advance(cycles,regs[7*i+5],regs[7*i+6]);
+   if(control(i)&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
+   advancePhase(v.phase,v.noise,v.phaseFraction,scaledFrequency[i]);
+   std::uint32_t rawFraction=0;advancePhase(v.rawPhase,v.rawNoise,rawFraction,std::uint64_t(frequency(i))<<16);
+  }
+  busAge=std::min(1000000u,busAge+cycles);
  }
  double oscillator(unsigned i,bool original=false)const noexcept {
   const auto& v=voice[i];const auto c=control(i);const unsigned mask=original||!mixer[i].wave?c>>4:mixer[i].wave;
@@ -213,6 +241,9 @@ public:
   playbackRate=std::clamp(r,.0625,64.);tempo=std::clamp(tempo,.25,2.);
   if(tempo!=tempoCompensation){tempoCompensation=tempo;for(unsigned i=0;i<3;++i)updateFrequency(i);}
  }
+ // Silent seeking advances digital SID state without generating analogue frames.
+ // The seek worker warms the analogue path at normal sample rate before resuming.
+ void clockSilent(unsigned cycles) noexcept {advanceSilent(cycles);samplePhase=0.;digiSum=0.;digiCycles=0;}
  // Every write occurs between clock() calls, including multiple writes within one sample.
  // Audio is evaluated at sample boundaries; high-rate volume DAC is approximate.
  template<class Emit> void clockFrame(unsigned cycles,Emit&& emit) noexcept {

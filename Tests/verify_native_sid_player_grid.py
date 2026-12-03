@@ -62,7 +62,7 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','toPlayer?"Player. ":"Grid. "','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,true)','shortcutSettings->original(chord,true)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,true)','shortcutSettings->original(chord,true)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
@@ -95,13 +95,13 @@ print('OK: TEST14 named stereo and six-bus exports')
 # TEST15: separate timeline tempo, accessible metadata and worker seek.
 for token in ['sidTempoIndex=62','"sidSpeed","SID Varispeed"','"sidTempo","SID Tempo"','sidPlaybackRates']: assert token in params,token
 for token in ['setReadOnly(true)','matches("sidCtlInfo")','SystemClipboard::copyTextToClipboard(info.getText())','matches("sidCtlExport")','kind==Dialog::playlistOpen','proc.setSidValue(sidTempoIndex,next)']: assert token in s,token
-for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->setScanRate(scan)','if(sidSeekTarget>=0){midi.clear();return;}','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
+for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->scanSilent(','if(sidSeekTarget>=0){midi.clear();return;}','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
 print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning')
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
-for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidScanRate']: assert token in params,token
-for token in ['matches("sidCtlScanUp")','matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','rememberFocus(source);if(source==&edit)','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
-for token in ['sidScanRate(left,rate,sidValue(sidSeekSpeedIndex))','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){midi.clear();return;}']: assert token in p,token
+for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
+for token in ['matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','rememberFocus(source);if(source==&edit)','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
 shortcuts=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
@@ -129,7 +129,7 @@ assert 'if(sidMode.load()&&sidActive.load())' not in block
 assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested((sidMode.load()') < block.index('sidSession->render(')
 assert 'sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);' in p
 assert 'sidActive.store(true);sidMode.store(true)' not in p
-assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;return;}' in p
+assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;sidPreparingStart=false;return;}' in p
 assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0||sidMidiRequest.load()!=0)return;' in p
 print('OK: TEST23.1 host transport is independent of panel visibility')
 
@@ -270,7 +270,7 @@ assert '"sidCtlTrim", "SID Player: Edit Start and End", {\'T\', alt}' in shortcu
 assert 'expandSidPlaylistRows(tree)' in p and 'if(song!=old)' in p
 assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
 assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
-assert 'if(start>0&&(sidPlaying.load()||sidTransportEngaged.load())){sidSeekTarget=start;sidSeekWake.notify_one();}' in p
+assert 'if(start>0){if(sidPlaying.load()||sidTransportEngaged.load()){sidSeekTarget=start;sidSeekWake.notify_one();}else prepareSidStartLocked();}' in p
 assert 'SID Playlist MIDI Channel' in params and 'sidHostMidiConsumes(message)' in p
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
@@ -295,3 +295,13 @@ assert 'startTimerHz(30)' in p
 assert 'sidMidiRequest.load()==midiRequest' in p
 assert 'sidMidiExclusive() || sidMidiRequest.load()!=0 || sidTransportEngaged.load()' in h
 print('OK TEST06: F1 channel/exclusive controls, persistent routing, gated MIDI notes, stale-load protection and no auto-advance')
+
+# TEST07: fixed full-speed scan, pre-positioned Start and terse focus locations.
+assert 'sidIsLegacySeekSpeed(i)' in s
+assert 'matches("sidCtlScanUp")' not in s
+assert 'c==&grid?"Grid":c==&playlist?"List":c==&info?"Info":nullptr' in s
+assert 'sidPreparingStart' in h and 'prepareSidStartLocked()' in p
+assert 'sidSeekTarget>=0&&!sidPreparingStart' in block
+assert 'sidValue(sidSeekSpeedIndex)' not in p
+assert 'retiredSeekCommand' in shortcuts
+print('OK TEST07: full-speed seek, idle Start pre-positioning and focus words')

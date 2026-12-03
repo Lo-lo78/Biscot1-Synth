@@ -21,6 +21,8 @@ class NativeSidDevice final : public libsidplayfp::sidemu {
  SidRegisterSynth chip;
  SidDigiCapture* capture=nullptr;
  SidTraceRecorder* traceRecorder=nullptr;
+ bool silentScan=false;
+ std::uint64_t scanCycles=0;
  std::array<short,8192> pcm{};
  std::array<std::array<float,14>,8192> frames{};
 public:
@@ -31,12 +33,15 @@ public:
   const auto now=eventScheduler->getTime(libsidplayfp::EVENT_CLOCK_PHI1);
   if(now<m_accessClk){m_accessClk=now;return;}
   const auto elapsed=now-m_accessClk;m_accessClk=now;
+  if(silentScan){chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
   auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<14;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
  void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);if(traceRecorder)traceRecorder->write(chip,a&31,v);chip.write(a,v);}
+ void beginSilentScan(){silentScan=true;scanCycles=0;}
+ std::uint64_t endSilentScan(){silentScan=false;return scanCycles;}
  void setDigiCapture(SidDigiCapture* c){capture=c;}
  void setTraceRecorder(SidTraceRecorder* t){traceRecorder=t;}
  void sampling(float c,float r,SidConfig::sampling_method_t,bool) override {chip.prepare(c,r);m_status=true;}
@@ -88,11 +93,24 @@ public:
  }
  std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
  void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);builder.device->setPlaybackRate(speed,tempo);}
- // Only the seek worker may use the accelerated scan clock.
+ // Legacy accelerated audio sampling remains for Digi capture and diagnostics.
  void setScanRate(double r){speed=std::clamp(r,1.,64.);builder.device->setPlaybackRate(speed);}
  // Discard any final queued scan samples, accounting for the cycles already
  // executed. No accelerated sample can leak into normal playback.
  double discardPendingAudio() noexcept {const double advanced=(writePos-readPos)*pendingSpeed;readPos=writePos=0;return advanced;}
+ // Execute the real C64 event scheduler at full CPU speed, without audio.
+ // player.play() takes an event budget, not an audio-frame count. Measure the
+ // actual elapsed SID clock cycles, including intervals with no register writes.
+ bool scanSilent(double sourceFrames,double& advanced) noexcept {
+  advanced=0.;if(sourceFrames<=0)return true;
+  if(readPos!=writePos)return false; // caller must account for pending frames first
+  const auto clock=builder.device->systemClock();
+  const auto budget=unsigned(std::clamp(std::floor(sourceFrames*clock/rate),1.,20000.));
+  hasRendered=true;builder.device->beginSilentScan();
+  const int result=player.play(budget);
+  const auto cycles=builder.device->endSilentScan();
+  advanced=double(cycles)*rate/clock;return result>=0;
+ }
  const std::vector<std::uint8_t>& sourceBytes()const noexcept{return bytes;}
  const SidTuneInfo& info()const{return *tune.getInfo();}
  unsigned headerVersion()const noexcept{return bytes.size()>=6?(unsigned(bytes[4])<<8)|bytes[5]:0;}

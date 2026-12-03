@@ -297,6 +297,8 @@ private:
  std::atomic<bool> sidAdvanceOwned{false};
  double sidRendered=0;
  std::int64_t sidSeekTarget=-1; // guarded by sidMutex
+ bool sidPreparingStart=false; // idle pre-positioning or ready at Start; guarded by sidMutex
+ void prepareSidStartLocked();
  void serviceSidSeek();
  void sidSeekLoop();
  std::condition_variable sidSeekWake;

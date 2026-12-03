@@ -2,6 +2,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
+#include <string_view>
 
 namespace biscot::shortcuts
 {
@@ -88,8 +89,8 @@ inline const std::array definitions {
     Definition {"sidCtlExport", "SID Player: Export WAV", {'W', alt}},
     Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", disabledChord},
     Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", disabledChord},
-    Definition {"sidCtlScanDown", "SID Player: Decrease seek speed", {K::pageDownKey, ctrl | shift}},
-    Definition {"sidCtlScanUp", "SID Player: Increase seek speed", {K::pageUpKey, ctrl | shift}},
+    Definition {"sidCtlScanDown", "SID Player: Decrease seek speed (legacy)", disabledChord},
+    Definition {"sidCtlScanUp", "SID Player: Increase seek speed (legacy)", disabledChord},
     Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step", {K::pageDownKey, alt}},
     Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step", {K::pageUpKey, alt}},
     Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
@@ -155,7 +156,8 @@ inline int commandScope(size_t row) {
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
 inline bool scopesOverlap(int a,int b) { return a==b || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
-inline int editorGroup(size_t row) { const auto scope=commandScope(row);return trackerScope(scope)?1:scope==sidScope?2:0; }
+inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp";}
+inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:scope==sidScope?2:0; }
 inline bool playerScope(size_t row) { return commandScope(row)==sidScope; }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }
 inline bool assignable (Chord chord, int scope=synthScope)
@@ -218,6 +220,7 @@ public:
     juce::String change (int row, Chord chord)
     {
         if (! juce::isPositiveAndBelow (row, static_cast<int> (values.size()))) return "Select a command first";
+        if(retiredSeekCommand(static_cast<size_t>(row)))return "Retired command";
         if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return "Reserved or unsupported shortcut";
         const int conflict = assigned (chord, commandScope(static_cast<size_t>(row)));
         if (conflict >= 0 && conflict != row)
@@ -242,7 +245,8 @@ public:
             if (row < 0) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
-            if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
+            if(retiredSeekCommand(static_cast<size_t>(row)))return "Retired command";
+        if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -265,6 +269,7 @@ public:
             if(result.values[down]==Chord{K::pageDownKey,ctrl|shift})result.values[down]=disabledChord;
             if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
         }
+        for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
         for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
