@@ -75,12 +75,12 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistOpen", "SID Player: Open Playlist", {'O', alt}},
     Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {'S', ctrl}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
-    Definition {"sidCtlPrevFile", "SID Player: Previous SID", {K::upKey, ctrl}},
-    Definition {"sidCtlNextFile", "SID Player: Next SID", {K::downKey, ctrl}},
+    Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID", {K::upKey, ctrl}},
+    Definition {"sidCtlNextFile", "SID Player Grid: Next SID", {K::downKey, ctrl}},
     Definition {"sidCtlPrevSong", "SID Player: Previous track (alternate)", {K::upKey, ctrl | shift}},
     Definition {"sidCtlNextSong", "SID Player: Next track (alternate)", {K::downKey, ctrl | shift}},
-    Definition {"sidCtlBack", "SID Player: Seek backward", {K::leftKey, ctrl}},
-    Definition {"sidCtlForward", "SID Player: Seek forward", {K::rightKey, ctrl}},
+    Definition {"sidCtlBack", "SID Player Grid: Seek backward", {K::leftKey, ctrl}},
+    Definition {"sidCtlForward", "SID Player Grid: Seek forward", {K::rightKey, ctrl}},
     Definition {"sidCtlAuto", "SID Player: Toggle automation", {'A', ctrl | shift}},
     Definition {"sidCtlAutoAlias", "SID Player: Toggle automation (alternate)", {'A', ctrl | alt}},
     Definition {"sidCtlSlower", "SID Player: Slower tempo", {K::pageDownKey, ctrl}},
@@ -112,8 +112,16 @@ inline const std::array definitions {
     Definition {"sidCtlPage6", "SID Player page: Filter", {K::F6Key, 0}},
     Definition {"sidCtlPage7", "SID Player page: Effects", {K::F7Key, 0}},
     Definition {"sidCtlPage8", "SID Player page: Master", {K::F8Key, 0}},
+    Definition {"sidCtlChip1", "SID Player / Fragments: SID 1 grid", {K::F1Key, ctrl}},
+    Definition {"sidCtlChip2", "SID Player / Fragments: SID 2 grid", {K::F2Key, ctrl}},
+    Definition {"sidCtlChip3", "SID Player / Fragments: SID 3 grid", {K::F3Key, ctrl}},
     Definition {"sidCtlPagePrevious", "SID Player: Previous section", {K::leftKey, alt | shift}},
     Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
+    Definition {"sidCtlPlayerBack", "SID Player List / Controls: Seek backward", {K::leftKey, 0}},
+    Definition {"sidCtlPlayerForward", "SID Player List / Controls: Seek forward", {K::rightKey, 0}},
+    Definition {"sidCtlVolumeUp", "SID Player List / Controls: Song volume up", {K::upKey, ctrl}},
+    Definition {"sidCtlVolumeDown", "SID Player List / Controls: Song volume down", {K::downKey, ctrl}},
+    Definition {"sidCtlTheme", "SID Player: Toggle Standard / Keyboard theme", {'K', ctrl | alt}},
 #endif
     Definition {"trackerPagePattern", "Tracker page: Pattern", {K::F1Key, 0}},
     Definition {"trackerPageSong", "Tracker page: Song", {K::F2Key, 0}},
@@ -145,9 +153,12 @@ inline int indexOf (const char* id)
         if (juce::String (definitions[i].id) == id) return static_cast<int> (i);
     return -1;
 }
-inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trackerNavScope=4;
+inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trackerNavScope=4, sidGridScope=5, sidPlayerAreaScope=6;
+inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||scope==sidPlayerAreaScope;}
 inline int commandScope(size_t row) {
     const juce::String id(definitions[row].id);
+    if(id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
+    if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward"||id=="sidCtlVolumeUp"||id=="sidCtlVolumeDown")return sidPlayerAreaScope;
     if(id.startsWith("sidCtl"))return sidScope;
     if(id.startsWith("trackerPage"))return trackerNavScope;
     if(id.startsWith("pat"))return patternScope;
@@ -155,18 +166,18 @@ inline int commandScope(size_t row) {
     return synthScope;
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
-inline bool scopesOverlap(int a,int b) { return a==b || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
+inline bool scopesOverlap(int a,int b) { return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
 inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp";}
-inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:scope==sidScope?2:0; }
-inline bool playerScope(size_t row) { return commandScope(row)==sidScope; }
+inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:sidContext(scope)?2:0; }
+inline bool playerScope(size_t row) { return sidContext(commandScope(row)); }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }
 inline bool assignable (Chord chord, int scope=synthScope)
 {
     if (chord == disabledChord) return true;
     if ((chord.mods & ~modifierMask) != 0) return false;
     // The existing command defaults are valid, including the few reserved navigation chords.
-    for (size_t i=0;i<definitions.size();++i) if (commandScope(i)==scope && chord == definitions[i].original) return true;
-    if(scope==sidScope && chord.code=='E'&&chord.mods==alt) return false;
+    for (size_t i=0;i<definitions.size();++i) if ((commandScope(i)==scope || (sidContext(commandScope(i))&&sidContext(scope))) && chord == definitions[i].original) return true;
+    if(sidContext(scope) && chord.code=='E'&&chord.mods==alt) return false;
     // Tracker library bindings must not take over fixed editing/navigation keys.
     if(trackerScope(scope)){
         if(scope!=trackerNavScope && isFunctionKey(chord.code))return false;
@@ -208,9 +219,9 @@ public:
         return -1;
     }
     bool matches(const char* id, Chord chord) const { return chord!=disabledChord && get(id)==chord; }
-    int samplerPageForPlayer(Chord chord) const
+    int samplerPageForPlayer(Chord chord,int scope=sidScope) const
     {
-        if (chord == disabledChord || assigned(chord,sidScope)>=0) return -1;
+        if (chord == disabledChord || assigned(chord,scope)>=0) return -1;
         if (matches("digiPage",chord)) return 4;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
         if (matches("fragmentPage",chord)) return 13;
@@ -276,10 +287,10 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
-            if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
+            if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
         }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}

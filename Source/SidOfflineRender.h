@@ -30,17 +30,23 @@ public:
   const double newBpm=std::max(1.,tempo);
   if(!initial&&p==params&&newBpm==bpm&&pitch==pitchRatio)return;
   bpm=newBpm;pitchRatio=pitch;
-  const bool solo=p[3]>0||p[12]>0||p[21]>0||p[30]>0;
-  for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=p[j+1]>0||(solo&&p[j+2]==0);
-   if(i<3){const double semitones=p[j+4]*12.+p[j+5]+p[j+6]/100.;session.setVoice(i,p[j]/100.,muted,p[j+3]/100.,std::exp2(semitones/12.)*pitch,unsigned(p[j+7]),p[j+8]/100.);}
-   else session.setVoice(3,p[j]/100.,muted,p[j+3]/100.);
+  unsigned chips=1;if constexpr(requires {session.chipCount();})chips=session.chipCount();
+  for(unsigned chip=0;chip<chips;++chip){
+  if constexpr(requires {session.selectChip(chip);})session.selectChip(chip);
+  const auto v=[&](size_t i){return p[sidChipParameter(i,chip)];};
+  const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
+  for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=v(j+1)>0||(solo&&v(j+2)==0);
+   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,std::exp2(semitones/12.)*pitch,unsigned(v(j+7)),v(j+8)/100.);}
+   else session.setVoice(3,v(j)/100.,muted,v(j+3)/100.);
   }
-  session.setDigiBoost(p[32]>0);session.setFilter(p[33]/100.,p[34]/100.,unsigned(p[35]),unsigned(p[36]),unsigned(p[37]),p[38]>0);
-  session.setFilterGains(p[47]/100.,p[48]/100.,p[49]/100.);
-  session.setFilterIO(p[sidFilterInputGainIndex],p[sidFilterOutputGainIndex]);
-  for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(p[sidOutputFirst+i]),0,6));
+  session.setDigiBoost(v(32)>0);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
+  session.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);
+  session.setFilterIO(v(sidFilterInputGainIndex),v(sidFilterOutputGainIndex));
+  for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(v(sidOutputFirst+i)),0,6));
   // Preserve the short pending audio queue so no C64 time is lost on routing edits.
   if(session.setOutputRouting(multitrack?sidExportRoutes:originalRoutes,!initial))delay.clearDelay();
+  }
+  if constexpr(requires {session.selectChip(0);})session.selectChip(0);
   delayOutput=unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,6));
   const auto rates=sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]);
   speed=rates.clock;tempoRate=rates.tempo;session.setPlaybackRate(speed,tempoRate);
@@ -50,6 +56,8 @@ public:
   params=p;
  }
  double playbackRate()const noexcept{return speed;}
+ unsigned chipCount() const noexcept requires requires {session.chipCount();} {return session.chipCount();}
+ void setChipTraceRecorder(unsigned c,SidTraceRecorder* t) requires requires {session.setChipTraceRecorder(c,t);} {session.setChipTraceRecorder(c,t);}
  void setTraceRecorder(SidTraceRecorder* t) requires requires {session.setTraceRecorder(t);} {session.setTraceRecorder(t);}
  double systemClock()const requires requires {session.systemClock();} {return session.systemClock();}
  void markLoopPoint() noexcept requires requires {session.markLoopPoint();} {session.markLoopPoint();}
@@ -75,5 +83,36 @@ public:
  }
 };
 using SidOfflineRender=BasicSidOfflineRender<SidNativeSession>;
-using SidTraceRender=BasicSidOfflineRender<SidTraceSession>;
+// Render synchronized register sequencers into the same buses before the common master/delay.
+using SidTraceSet=std::vector<SidTracePtr>;
+class MultiSidTraceSession {
+ std::vector<std::unique_ptr<SidTraceSession>> chips;
+ unsigned selected=0;
+ SidTraceSession& current() noexcept{return *chips[selected];}
+public:
+ MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>3)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
+ MultiSidTraceSession(SidTracePtr t,double rate,unsigned song):MultiSidTraceSession(SidTraceSet{std::move(t)},rate,song){}
+ unsigned chipCount()const noexcept{return unsigned(chips.size());}
+ void selectChip(unsigned c)noexcept{selected=std::min(c,chipCount()-1);}
+ void resetTrace()noexcept{for(auto& c:chips)c->resetTrace();}
+ void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
+ void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
+ void setPlaybackRate(double r,double t=1.){for(auto& c:chips)c->setPlaybackRate(r,t);}
+ void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){current().setVoice(i,gain,mute,pan,ratio,wave,pw);}
+ void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){current().setFilter(c,r,m,route,model,bypass);}
+ void setFilterIO(double i,double o){current().setFilterIO(i,o);}
+ void setFilterGains(double l,double b,double h){current().setFilterGains(l,b,h);}
+ void setDigiBoost(bool on){current().setDigiBoost(on);}
+ bool setOutputRouting(SidBusRouting r,bool preserve=false){return current().setOutputRouting(r,preserve);}
+ std::uint64_t framesUntil(double f)const noexcept{return chips.front()->framesUntil(f);}
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr)noexcept{
+  if(n<0||n>256)return false;
+  if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced);
+  for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;}
+  std::array<std::array<float,256>,14> scratch{};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
+  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr))return false;const float norm=chips.size()==2?1.f/1.5f:1.f/2.5f;const float left=(k==chips.size()-1?.5f:1.f)*norm,right=(k==0?.5f:1.f)*norm;for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);}}
+  return true;
+ }
+};
+using SidTraceRender=BasicSidOfflineRender<MultiSidTraceSession>;
 }

@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,69', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,165', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -62,11 +62,11 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,true)','shortcutSettings->original(chord,true)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
-for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(sidLibrary().getChildFile(name)','sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','Subsong ']:
+for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(sidLibrary().getChildFile(name)','sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)','serviceSidSeek();','const bool rewind=sidStopped||sidSeekTarget<sidRendered','sidSeekTarget>=0','Subsong ']:
     assert token in p,token
 print('OK: TEST12 player focus, scoped commands, play-state preservation, SID seeking and list metadata')
 
@@ -181,7 +181,7 @@ for panel,commands in [('TrackerPatternPanel.cpp',('patSave','patOpen','patSaveP
         assert f'if(matches("{cmd}"))' in content
         assert f'Definition {{"{cmd}"' in shortcuts
     assert 'openSamplerPage' not in content
-assert 'onOpenSampler(target)' in s and 'samplerPageForPlayer(chord)' in s
+assert 'onOpenSampler(target)' in s and 'samplerPageForPlayer(chord,scope)' in s
 print('OK TEST29.1: tracker library defaults and scoped customizable shortcuts')
 
 # TEST30: page shortcuts and a three-group, row-safe shortcut editor.
@@ -218,7 +218,7 @@ assert 'group=juce::jlimit(0,int(groups.size())-1,sidReturnGroup)' in e
 assert 'rememberFocus(source);onOpenSampler(target);return true;' in s
 assert 'if (matches("digiPage",chord)) return 4;' in shortcuts
 assert 'if (matches("fragmentPage",chord)) return 13;' in shortcuts
-assert 'assigned(chord,sidScope)>=0' in shortcuts
+assert 'assigned(chord,scope)>=0' in shortcuts
 print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and contextual return')
 
 # Post-release: scoped modified Page keys, toggle transport with the same shortcut ID.
@@ -259,7 +259,7 @@ assert '"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0' in params
 assert p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)') < p.index('for(size_t i=sidFilterInputGainIndex;')
 assert 'wet[c]*filterInputGain' in register
 assert 'device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterOutputGainIndex))' in p
-assert 'session.setFilterIO(p[sidFilterInputGainIndex],p[sidFilterOutputGainIndex])' in (r/'Source/SidOfflineRender.h').read_text()
+assert 'session.setFilterIO(v(sidFilterInputGainIndex),v(sidFilterOutputGainIndex))' in (r/'Source/SidOfflineRender.h').read_text()
 assert 'setFilterIO(double input,double output)' in (r/'Source/SidTrace.h').read_text()
 print('OK: append-only filter input/output controls and shared rendering')
 
@@ -299,9 +299,20 @@ print('OK TEST06: F1 channel/exclusive controls, persistent routing, gated MIDI 
 # TEST07: fixed full-speed scan, pre-positioned Start and terse focus locations.
 assert 'sidIsLegacySeekSpeed(i)' in s
 assert 'matches("sidCtlScanUp")' not in s
-assert 'c==&grid?"Grid":c==&playlist?"List":c==&info?"Info":nullptr' in s
+assert 'c==&grid?"Grid":c==&info?"Info":nullptr' in s and 'juce::String("List. ")' in s
 assert 'sidPreparingStart' in h and 'prepareSidStartLocked()' in p
 assert 'sidSeekTarget>=0&&!sidPreparingStart' in block
 assert 'sidValue(sidSeekSpeedIndex)' not in p
 assert 'retiredSeekCommand' in shortcuts
 print('OK TEST07: full-speed seek, idle Start pre-positioning and focus words')
+
+# TEST09: independent chip banks, shared transport/master, dynamic chip count.
+assert 'sidSingleParameterCount=69, sidChipParameterCount=48' in params
+for i in range(1,4):
+    assert f'"sidCtlChip{i}"' in shortcuts and f'matches("sidCtlChip{i}")' in s
+assert 'next>=int(availableChips())' in s and 'sidChipParameter(i,c)' in s
+assert 'sidSession->selectChip(c);apply(*sidSession,c)' in p
+assert 'sidChipCount.store(next->chipCount())' in p
+assert 'Multi-SID fragment capture is not supported yet' not in p
+assert 'sidSession->chipCount()==1&&!playerTrace' in p # live trace is single-chip; worker captures all chips
+print('OK TEST09/10: per-chip parameter banks, conditional navigation and multi-chip capture')

@@ -14,3 +14,10 @@ assert 'version==1||version==2||version==3' in p
 preset=p.split('void BiscotProcessor::getSynthPresetInformation',1)[1].split('void BiscotProcessor::setSynthPresetInformation',1)[0]
 assert 'serializeDigiBank()' in preset and 'stripPlayerState(tree)' in preset
 print('OK: independent Digi import, dynamic bank and unmapped PCM preset serialization wiring')
+
+assert 'extractEmbeddedDigi(source)' in p and 'setThcmCapture' in p
+assert 'for(unsigned song=1;song<=songs' in p and 'scanSilent(target-elapsed' in p
+assert 'digiMaxFrames=10*digiSampleRate' in h
+assert 'inline std::optional<EmbeddedDigiBank> polly' in read('Source/SidEmbeddedDigi.h')
+assert 'inline std::optional<EmbeddedDigiBank> thcm' in read('Source/SidEmbeddedDigi.h')
+print('OK: direct sample banks and multi-chip/multi-subsong DAC fallback')

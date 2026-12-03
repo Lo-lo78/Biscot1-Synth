@@ -162,6 +162,9 @@ private:
  juce::String sectionCaption() const;
  int lastDigiRevision=-1,lastFragmentRevision=-1,lastFragmentStatus=0;
  bool fragmentPage()const noexcept{return group==13;}
+ unsigned fragmentChip=0;
+ int effectiveFragmentId(int id)const;
+ bool handleFragmentChipKey(const juce::KeyPress&,Control);
  static const ParameterDef& editorDef(int);
  std::array<int,mainGroupCount> lastSelected{};
  std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;

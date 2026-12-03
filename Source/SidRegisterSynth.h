@@ -45,7 +45,7 @@ struct SidRegisterEnvelope {
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
 using SidAudioFrame = std::array<double,14>;
 class SidRegisterSynth {
- struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;};
+ struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;unsigned digiStage=0,digiAge=0;bool digiHeld=false;double digiSample=0.;};
  std::array<Voice,3> voice{};
  std::array<std::uint64_t,3> scaledFrequency{};
  std::array<std::uint8_t,32> regs{};
@@ -78,9 +78,12 @@ class SidRegisterSynth {
   for(auto t:taps)v=(v<<1)|((n>>t)&1);
   return v;
  }
+ static void advanceDigi(Voice& v,unsigned cycles)noexcept{
+  if(v.digiStage||v.digiHeld){v.digiAge+=std::min(cycles,1024u);if(v.digiAge>1024){v.digiAge=0;v.digiStage=0;v.digiHeld=false;}}
+ }
  void advanceCycle() noexcept {
   std::array<bool,3> rise{},rawRise{};
-  for(unsigned i=0;i<3;++i){auto& v=voice[i];const auto c=control(i);v.env.tick(regs[7*i+5],regs[7*i+6]);
+  for(unsigned i=0;i<3;++i){auto& v=voice[i];const auto c=control(i);advanceDigi(v,1);v.env.tick(regs[7*i+5],regs[7*i+6]);
    if(c&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
    auto old=v.phase;const auto increment=scaledFrequency[i]+v.phaseFraction;v.phaseFraction=std::uint32_t(increment&0xffff);v.phase=(v.phase+std::uint32_t(increment>>16))&0xffffff;
    rise[i]=!(old&0x800000)&&(v.phase&0x800000);
@@ -108,7 +111,7 @@ class SidRegisterSynth {
    while(edges--)noise=((noise<<1)|(((noise>>22)^(noise>>17))&1))&0x7fffff;
    phase=std::uint32_t(end>>16)&0xffffff;fraction=std::uint32_t(end&65535);
   };
-  for(unsigned i=0;i<3;++i){auto& v=voice[i];v.env.advance(cycles,regs[7*i+5],regs[7*i+6]);
+  for(unsigned i=0;i<3;++i){auto& v=voice[i];advanceDigi(v,cycles);v.env.advance(cycles,regs[7*i+5],regs[7*i+6]);
    if(control(i)&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
    advancePhase(v.phase,v.noise,v.phaseFraction,scaledFrequency[i]);
    std::uint32_t rawFraction=0;advancePhase(v.rawPhase,v.rawNoise,rawFraction,std::uint64_t(frequency(i))<<16);
@@ -117,6 +120,8 @@ class SidRegisterSynth {
  }
  double oscillator(unsigned i,bool original=false)const noexcept {
   const auto& v=voice[i];const auto c=control(i);const unsigned mask=original||!mixer[i].wave?c>>4:mixer[i].wave;
+  // THCM toggles triangle for a few CPU cycles, then holds the DAC with no waveform.
+  if(v.digiHeld&&((original&&!mask)||(!original&&!mixer[i].wave)))return v.digiSample;
   if(!mask)return 0;
   const double phase=(original?v.rawPhase:v.phase)/16777216., inc=(original?frequency(i):effectiveFrequency(i))*clockHz/(16777216.*sampleRate)*(original?1.:playbackRate);
   const auto src=(i+2)%3;const double srcPhase=(original?voice[src].rawPhase:voice[src].phase)/16777216.;
@@ -147,7 +152,12 @@ class SidRegisterSynth {
     if(!filterBypass&&(routing&(1u<<i)))wet[c]+=x*p;else if(i!=2||!(originalMode&8)||(routing&4)){dry[c]+=x*p;result[2+2*i+c]=x*p;}
    }
   }
-  const double volume=(regs[24]&15)/15.;
+  const double lastVolume=(regs[24]&15)/15.;
+  // Pollytracker-style 4-bit PCM uses TEST-held pulse outputs as a DC bias.
+  // These constant voices must see the cycle-averaged D418 value as well as
+  // the volume DAC; sampling the final nibble alone introduces extra aliasing.
+  bool heldPulse=false;for(unsigned i=0;i<3;++i)heldPulse|=(control(i)&0xf9u)==0x49u;
+  const double volume=heldPulse&&digiCycles?std::clamp(1.+digiSum/digiCycles,0.,1.):lastVolume;
   // Average the volume DAC over all C64 cycles in this host sample, not just its last write.
   const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
   digiSum=0.;digiCycles=0;
@@ -184,6 +194,8 @@ public:
  struct Snapshot {
   std::array<std::uint32_t,33> voices{};
   std::array<std::uint8_t,32> registers{};
+  std::array<std::uint32_t,9> digiHold{};
+  std::array<double,3> digiSample{};
   std::array<double,8> filter{};
   std::array<double,42> output{};
   double clock=985248.,rate=44100.,phase=0.,digi=0.;
@@ -192,14 +204,14 @@ public:
  };
  Snapshot snapshot() const noexcept {
   Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;
-  for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;}
+  for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;s.digiHold[i*3]=v.digiStage;s.digiHold[i*3+1]=v.digiAge;s.digiHold[i*3+2]=v.digiHeld;s.digiSample[i]=v.digiSample;}
   for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
   for(unsigned i=0;i<14;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
   return s;
  }
  void restoreSnapshot(const Snapshot& s) noexcept {
   regs=s.registers;model6581=s.model;samplePhase=std::clamp(s.phase,0.,std::nextafter(clockHz,0.));digiSum=s.digi;digiCycles=s.digiCount;
-  for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;updateFrequency(i);}
+  for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;v.digiStage=std::min(s.digiHold[i*3],4u);v.digiAge=std::min(s.digiHold[i*3+1],1024u);v.digiHeld=s.digiHold[i*3+2]!=0;v.digiSample=std::clamp(s.digiSample[i],-1.,1.);updateFrequency(i);}
   for(unsigned i=0;i<2;++i){auto& f=filters[i];f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];}
   for(unsigned i=0;i<14;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
  }
@@ -221,10 +233,22 @@ public:
  void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
  void setDigiBoost(bool on)noexcept{digiBoost=on;}
+ int thcmDacWrite(unsigned addr,std::uint8_t value) const noexcept {
+  addr&=31;if(addr>=21||addr%7!=4||value!=0x09||regs[addr]!=0x11||voice[addr/7].digiStage!=4)return -1;
+  const auto phase=voice[addr/7].rawPhase&0xffffffu;const auto tri=(phase&0x800000u)?(0xffffffu-phase):phase;return int((tri*std::uint64_t(255)+4194303)/8388607);
+ }
  void write(unsigned addr,std::uint8_t value) noexcept {
   addr&=31;bus=value;busAge=0;
   if(addr>=25)return;
-  if(addr<21&&addr%7==4){auto& v=voice[addr/7];v.env.setGate(value&1);if(value&8){v.phase=v.rawPhase=v.phaseFraction=0;}if((regs[addr]&8)&&!(value&8))v.noise=v.rawNoise=0x7ffff8;}
+  if(addr<21&&addr%7==1){auto& v=voice[addr/7];if(v.digiStage==1&&control(addr/7)==0x09){v.digiStage=2;v.digiAge=0;}}
+  if(addr<21&&addr%7==4){auto& v=voice[addr/7];const auto previous=regs[addr];
+   if(value==0x09&&previous==0x11){
+    if(v.digiStage==4){const auto phase=v.rawPhase&0xffffffu;const auto tri=(phase&0x800000u)?(0xffffffu-phase):phase;v.digiSample=double(tri)/4194303.5-1.;v.digiHeld=true;}
+    v.digiStage=1;v.digiAge=0;
+   }else if(value==0x01&&previous==0x09&&v.digiStage==2){v.digiStage=3;v.digiAge=0;}
+   else if(value==0x11&&previous==0x01&&v.digiStage==3){v.digiStage=4;v.digiAge=0;}
+   else if(value!=previous){v.digiStage=0;v.digiAge=0;v.digiHeld=false;}
+   v.env.setGate(value&1);if(value&8){v.phase=v.rawPhase=v.phaseFraction=0;}if((regs[addr]&8)&&!(value&8))v.noise=v.rawNoise=0x7ffff8;}
   regs[addr]=value;if(addr<21&&addr%7<2)updateFrequency(addr/7);
  }
  std::uint8_t read(unsigned addr) noexcept {

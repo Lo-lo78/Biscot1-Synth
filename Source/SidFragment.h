@@ -30,6 +30,9 @@ struct SidFragment {
  std::string name;
  SidFragmentSource sid; // legacy only
  SidTracePtr trace;
+ SidTraceSet extraTraces; // chip 2 and 3, synchronized with trace
+ unsigned chipCount()const noexcept{return 1+unsigned(extraTraces.size());}
+ SidTraceSet traces()const{SidTraceSet result{trace};result.insert(result.end(),extraTraces.begin(),extraTraces.end());return result;}
  double traceStart=0.;
  double traceEnd()const noexcept{return trace?traceStart+double(trace->cycles)/trace->initial.clock:3600.;}
  unsigned subsong=0;
@@ -59,6 +62,17 @@ inline std::vector<SidTracePtr> captureSidTraces(const SidFragmentBytes& source,
  for(std::uint64_t pos=0;pos<maxFrames&&!recorder.complete()&&!recorder.failed();pos+=SidOfflineRender::blockSize){if(cancelled&&cancelled())throw std::runtime_error("Capture cancelled");if(!engine->renderBuses(discard,SidOfflineRender::blockSize))throw std::runtime_error("SID capture failed");}
  engine->setTraceRecorder(nullptr);return recorder.result();
 }
+// One execution of the C64; one independent recorder per installed chip.
+inline std::vector<SidTraceSet> captureMultiSidTraces(const SidFragmentBytes& source,double rate,unsigned song,const SidMixSnapshot& mix,double bpm,const std::vector<std::pair<double,double>>& ranges,std::function<bool()> cancelled={}){
+ if(ranges.empty())return {};
+ auto engine=std::make_unique<SidOfflineRender>(source,rate,song,mix,bpm);
+ std::vector<std::unique_ptr<SidTraceRecorder>> recorders;
+ for(unsigned c=0;c<engine->chipCount();++c){recorders.push_back(std::make_unique<SidTraceRecorder>(ranges,engine->systemClock()));engine->setChipTraceRecorder(c,recorders.back().get());}
+ SidOfflineRender::AudioBlock discard{};const auto maxFrames=std::uint64_t(std::ceil((ranges.back().second+2.)*rate/engine->playbackRate()));
+ auto done=[&]{return std::all_of(recorders.begin(),recorders.end(),[](const auto& r){return r->complete();});};
+ for(std::uint64_t pos=0;pos<maxFrames&&!done();pos+=SidOfflineRender::blockSize){if(cancelled&&cancelled())throw std::runtime_error("Capture cancelled");if(std::any_of(recorders.begin(),recorders.end(),[](const auto& r){return r->failed();})||!engine->renderBuses(discard,SidOfflineRender::blockSize))throw std::runtime_error("SID capture failed");}
+ std::vector<SidTraceSet> result(ranges.size());for(unsigned c=0;c<recorders.size();++c){engine->setChipTraceRecorder(c,nullptr);const auto traces=recorders[c]->result();for(size_t i=0;i<traces.size();++i)result[i].push_back(traces[i]);}return result;
+}
 class PreparedSidFragment {
  std::unique_ptr<SidOfflineRender> engine;
  std::unique_ptr<SidTraceRender> traceEngine;
@@ -75,7 +89,7 @@ public:
  PreparedSidFragment(const SidFragment& clip,double rate,int note=-1,std::function<bool()> cancelled={}){
   if(!std::isfinite(clip.startSeconds)||!std::isfinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds||!std::isfinite(clip.referenceHostBpm)||clip.referenceHostBpm<=0)throw std::invalid_argument("Invalid fragment interval or BPM");
   const double pitch=std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.trace,rate,0,clip.mix,clip.referenceHostBpm,false,pitch);capturedStart=clip.traceStart;}
+  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch);capturedStart=clip.traceStart;}
   else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch);}
   const double speed=traceEngine?traceEngine->playbackRate():engine->playbackRate();
   const auto start=frameAt(std::max(0.,clip.startSeconds-capturedStart),rate,speed),end=frameAt(clip.endSeconds-capturedStart,rate,speed);

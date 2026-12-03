@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 // Requires the INTERNAL headers and static library of libsidplayfp 2.16.1.
-// This backend is the only SID device installed in the emulated C64.
+// One Biscot DSP device for every SID address in the original C64 program.
 #include "SidRegisterSynth.h"
 #include "SidTrace.h"
 #include "SidDigiSampler.h"
@@ -20,6 +20,7 @@ namespace biscot {
 class NativeSidDevice final : public libsidplayfp::sidemu {
  SidRegisterSynth chip;
  SidDigiCapture* capture=nullptr;
+ std::array<SidDigiCapture*,3> thcmCapture{};
  SidTraceRecorder* traceRecorder=nullptr;
  bool silentScan=false;
  std::uint64_t scanCycles=0;
@@ -33,16 +34,18 @@ public:
   const auto now=eventScheduler->getTime(libsidplayfp::EVENT_CLOCK_PHI1);
   if(now<m_accessClk){m_accessClk=now;return;}
   const auto elapsed=now-m_accessClk;m_accessClk=now;
-  if(silentScan){chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
+  for(auto* c:thcmCapture)if(c)c->advance(static_cast<std::uint64_t>(now));
+  if(silentScan){chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
   auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<14;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
- void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);if(traceRecorder)traceRecorder->write(chip,a&31,v);chip.write(a,v);}
+ void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);if((a&31)<21&&(a&31)%7==4){if(auto* c=thcmCapture[(a&31)/7]){const int sample=chip.thcmDacWrite(a,v);if(sample>=0)c->write(static_cast<std::uint64_t>(m_accessClk),unsigned(sample));}}if(traceRecorder)traceRecorder->write(chip,a&31,v);chip.write(a,v);}
  void beginSilentScan(){silentScan=true;scanCycles=0;}
  std::uint64_t endSilentScan(){silentScan=false;return scanCycles;}
  void setDigiCapture(SidDigiCapture* c){capture=c;}
+ void setThcmCapture(unsigned voice,SidDigiCapture* c){if(voice<3)thcmCapture[voice]=c;}
  void setTraceRecorder(SidTraceRecorder* t){traceRecorder=t;}
  void sampling(float c,float r,SidConfig::sampling_method_t,bool) override {chip.prepare(c,r);m_status=true;}
  void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
@@ -59,12 +62,15 @@ public:
 class NativeSidBuilder final : public sidbuilder {
 public:
  NativeSidDevice* device=nullptr;
+ std::array<NativeSidDevice*,3> devices{};
  NativeSidBuilder():sidbuilder("Biscot1 native SID"){}
  ~NativeSidBuilder()override{remove();}
- unsigned availDevices()const override{return 1;}
+ unsigned availDevices()const override{return 3;}
  unsigned create(unsigned count)override{
-  if(count!=1 || device)return 0;
-  auto p=std::make_unique<NativeSidDevice>(this);sidobjs.insert(p.get());device=p.release();return 1;
+  if(count<1||count>3||device)return 0;
+  for(unsigned i=0;i<count;++i){auto p=std::make_unique<NativeSidDevice>(this);sidobjs.insert(p.get());p.release();}
+  // sidbuilder::lock visits this set in order, exactly as player.sidCreate does.
+  unsigned i=0;for(auto* p:sidobjs)devices[i++]=static_cast<NativeSidDevice*>(p);device=devices[0];return count;
  }
  const char* credits()const override{return "Biscot1 Synth native DSP; libsidplayfp C64 execution";}
  void filter(bool)override{} // We use the original register routing; no builder override.
@@ -77,24 +83,25 @@ class SidNativeSession {
  std::array<std::array<float,14>,8192> pending{};
  unsigned readPos=0,writePos=0;
  double rate=44100, speed=1., pendingSpeed=1.;
- unsigned selected=1,total=1;
+ unsigned selected=1,total=1,chips=1,controlChip=0;
+ NativeSidDevice* activeDevice()const noexcept{return builder.devices[controlChip];}
  bool hasRendered=false;
 public:
  SidNativeSession(std::vector<std::uint8_t> data,double sr,unsigned song=0):bytes(std::move(data)),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),rate(sr){
   if(!tune.getStatus())throw std::runtime_error(tune.statusString());
   if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
-  if(tune.getInfo()->sidChips()!=1)throw std::runtime_error("This experiment supports one SID chip (three voices) only");
+  const int count=tune.getInfo()->sidChips();if(count<1||count>3)throw std::runtime_error("Unsupported SID count");chips=unsigned(count);
   total=tune.getInfo()->songs();if(song>total)throw std::runtime_error("Invalid subsong");selected=tune.selectSong(song);
-  if(builder.create(1)!=1)throw std::runtime_error("Cannot create Biscot1 SID");
+  if(builder.create(chips)!=chips)throw std::runtime_error("Cannot create Biscot1 SID");
   auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(rate));cfg.playback=SidConfig::MONO;
   cfg.defaultC64Model=SidConfig::PAL;cfg.forceC64Model=false;cfg.defaultSidModel=SidConfig::MOS6581;cfg.forceSidModel=false;cfg.powerOnDelay=0x1000;
   if(!player.config(cfg)||!player.load(&tune))throw std::runtime_error(player.error());
-  if(player.installedSIDs()!=1)throw std::runtime_error("Unexpected SID count");
+  if(player.installedSIDs()!=chips)throw std::runtime_error("Unexpected SID count");
  }
  std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
- void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);builder.device->setPlaybackRate(speed,tempo);}
+ void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed,tempo);}
  // Legacy accelerated audio sampling remains for Digi capture and diagnostics.
- void setScanRate(double r){speed=std::clamp(r,1.,64.);builder.device->setPlaybackRate(speed);}
+ void setScanRate(double r){speed=std::clamp(r,1.,64.);for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed);}
  // Discard any final queued scan samples, accounting for the cycles already
  // executed. No accelerated sample can leak into normal playback.
  double discardPendingAudio() noexcept {const double advanced=(writePos-readPos)*pendingSpeed;readPos=writePos=0;return advanced;}
@@ -106,9 +113,9 @@ public:
   if(readPos!=writePos)return false; // caller must account for pending frames first
   const auto clock=builder.device->systemClock();
   const auto budget=unsigned(std::clamp(std::floor(sourceFrames*clock/rate),1.,20000.));
-  hasRendered=true;builder.device->beginSilentScan();
+  hasRendered=true;for(unsigned c=0;c<chips;++c)builder.devices[c]->beginSilentScan();
   const int result=player.play(budget);
-  const auto cycles=builder.device->endSilentScan();
+  const auto cycles=builder.device->endSilentScan();for(unsigned c=1;c<chips;++c)builder.devices[c]->endSilentScan();
   advanced=double(cycles)*rate/clock;return result>=0;
  }
  const std::vector<std::uint8_t>& sourceBytes()const noexcept{return bytes;}
@@ -116,15 +123,19 @@ public:
  unsigned headerVersion()const noexcept{return bytes.size()>=6?(unsigned(bytes[4])<<8)|bytes[5]:0;}
  unsigned headerFlags()const noexcept{return headerVersion()>=2&&bytes.size()>=120?(unsigned(bytes[118])<<8)|bytes[119]:0;}
  double systemClock()const{return builder.device->systemClock();}
- void setDigiCapture(SidDigiCapture* c){builder.device->setDigiCapture(c);}
- void setTraceRecorder(SidTraceRecorder* t){builder.device->setTraceRecorder(t);}
+ void setDigiCapture(SidDigiCapture* c,unsigned index=0){if(index<chips)builder.devices[index]->setDigiCapture(c);}
+ void setThcmCapture(unsigned index,unsigned voice,SidDigiCapture* c){if(index<chips)builder.devices[index]->setThcmCapture(voice,c);}
+ void setChipTraceRecorder(unsigned index,SidTraceRecorder* t){if(index<chips)builder.devices[index]->setTraceRecorder(t);}
+ void setTraceRecorder(SidTraceRecorder* t){if(t&&chips!=1)throw std::runtime_error("Multi-SID register capture is not supported yet");builder.device->setTraceRecorder(t);}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
- void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
- void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
- void setFilterIO(double input,double output){builder.device->setFilterIO(input,output);}
- void setFilterGains(double lp,double bp,double hp){builder.device->setFilterGains(lp,bp,hp);}
- void setDigiBoost(bool on){builder.device->setDigiBoost(on);}
- bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(!builder.device->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
+ unsigned chipCount()const noexcept{return chips;}
+ void selectChip(unsigned c)noexcept{controlChip=std::min(c,chips-1);}
+ void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
+ void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){activeDevice()->setFilter(c,r,m,route,model,bypass);}
+ void setFilterIO(double input,double output){activeDevice()->setFilterIO(input,output);}
+ void setFilterGains(double lp,double bp,double hp){activeDevice()->setFilterGains(lp,bp,hp);}
+ void setDigiBoost(bool on){activeDevice()->setDigiBoost(on);}
+ bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(!activeDevice()->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
  // A live rate change must account for already generated frames at the old rate.
  std::uint64_t framesUntil(double sourceFrames)const noexcept {
   if(sourceFrames<=0)return 0;
@@ -147,7 +158,15 @@ public:
     }
     if(count<=0||count>int(pending.size()))return false;
     short* buffers[3]{};player.buffers(buffers);if(!buffers[0])return false;
-    for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);
+    if(chips==1){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
+    else for(int k=0;k<count;++k){
+     auto& out=pending[k];out.fill(0.f);
+     // Match the C64 library's stereo convention (left/right; left/centre/right).
+     // Crossfeed keeps each independent voice pan usable. Normalize the sum.
+     const float norm=chips==2?1.f/1.5f:1.f/2.5f;
+     for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);const float left=c==chips-1?.5f:1.f,right=c==0?.5f:1.f;
+      for(unsigned j=0;j<14;j+=2){out[j]+=frame[j]*left*norm;out[j+1]+=frame[j+1]*right*norm;}}
+    }
     writePos=static_cast<unsigned>(count);pendingSpeed=speed;
    }
    const auto& frame=pending[readPos++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;

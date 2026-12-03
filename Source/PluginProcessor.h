@@ -33,6 +33,7 @@
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
+#include "SidSeekCache.h"
 #include "SidFragment.h"
 #include "SidCaptureRegions.h"
 #include "SidPlayerParameters.h"
@@ -177,12 +178,13 @@ public:
  void refreshSidLengths();
  int currentSidEntry() const;
  // Per-instance UI memory survives destruction/recreation of the editor.
- struct SidPlayerUiMemory {int page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};};
+ struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};};
  SidPlayerUiMemory sidPlayerUi;
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
  std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
  int fragmentCount()const noexcept;
+ unsigned fragmentChipCount()const noexcept;
  bool hasMappedFragments()const noexcept;
  juce::String fragmentLabel(int)const;
  std::array<int,3> fragmentMapping(int)const;
@@ -213,13 +215,14 @@ public:
  int seekNativeSid(int deltaMs);
  void stopNativeSid() noexcept {sidMidiRequest.store(0);sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
- std::atomic<unsigned> sidSong{1},sidSongs{1};
+ std::atomic<unsigned> sidSong{1},sidSongs{1},sidChipCount{1};
  float sidValue(size_t i) const noexcept {return sidLocked.load()&&sidIsMixParameter(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
  void setSidValue(size_t i,float value){if(sidEntryLocked()&&sidIsMixParameter(i))return;if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
 #else
  bool sidTransportBlocksSong() const noexcept {return false;}
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
  bool hasMappedFragments()const noexcept{return false;}
+ unsigned fragmentChipCount()const noexcept{return 1;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
  std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
  void removeFragment(int){} void previewFragment(int){} void setFragmentValue(int,float){}
@@ -304,6 +307,9 @@ private:
  std::condition_variable sidSeekWake;
  std::thread sidSeekWorker;
  bool sidSeekExit=false;
+ std::uint64_t sidCheckpointGeneration=1; // guarded by sidMutex
+ SidSeekCache<SidNativeSession> sidCheckpoints;
+ SidSeekKey sidCheckpointKey() const noexcept;
  void applySidRenderControls();
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;

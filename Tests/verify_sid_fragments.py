@@ -55,7 +55,7 @@ assert 'n.setProperty("trace",' in p and 'decodeSidTrace(' in p
 assert 'fragmentEngine->rewindCaptured(f)' in active
 assert 'traceEngine=std::make_unique<SidTraceRender>' in clip
 assert 'class SidTraceSession' in trace and 'chip.restoreSnapshot' in trace
-assert 'captureSidTraces(source,rate,' in p and 'takeCaptureMessage(&captured)' in player
+assert 'captureMultiSidTraces(source,rate,' in p and 'takeCaptureMessage(&captured)' in player
 print('OK: autonomous register capture, legacy compatibility, asynchronous capture and loop rewind')
 
 # TEST03: list-only unmapped libraries, capture completion and all three MIDI key fields.
@@ -68,3 +68,11 @@ assert 'proc.mappingTarget.store(row)' in ui
 assert 'target>=0&&target<3' in p
 assert 'i<3;++i){const int note=proc.mappingNotes[i].exchange(-1)' in ui
 print('OK: sampler mapping and capture focus wiring')
+
+# TEST10: additional chip traces remain synchronized and persist, with conditional chip grids.
+assert 'captureMultiSidTraces(source,rate,' in p and 'f->extraTraces.assign' in p
+assert 'traceSID' in p and 't->cycles!=f->trace->cycles' in p
+assert 'class MultiSidTraceSession' in read('Source/SidOfflineRender.h')
+assert 'std::make_unique<SidTraceRender>(clip.traces()' in clip
+assert 'i>=proc.fragmentChipCount()' in ui and 'effectiveFragmentId' in ui
+print('OK: multi-SID fragment capture, per-chip selection and preset persistence')

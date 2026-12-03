@@ -9,7 +9,7 @@
 #include <vector>
 #include "SidAmpEnvelope.h"
 namespace biscot {
-inline constexpr int digiFirstNote=0, digiSlots=65536, digiSampleRate=22050, digiMaxFrames=2*digiSampleRate;
+inline constexpr int digiFirstNote=0, digiSlots=65536, digiSampleRate=22050, digiMaxFrames=10*digiSampleRate, digiMaxBurstFrames=2*digiSampleRate;
 using DigiPCM=std::vector<std::int16_t>;
 struct DigiSample {
  std::shared_ptr<const DigiPCM> pcm;
@@ -41,9 +41,9 @@ inline bool digiSameSample(const DigiPCM& a,const DigiPCM& b){
  }
  return false;
 }
-inline int appendDigiSample(DigiBank& bank,DigiPCM pcm,const std::string& name){
+inline int appendDigiSample(DigiBank& bank,DigiPCM pcm,const std::string& name,bool exactOnly=false){
  if(pcm.empty())return -1;
- for(const auto& s:bank)if(s.pcm&&digiSameSample(*s.pcm,pcm))return -1;
+ for(const auto& s:bank)if(s.pcm&&(exactOnly?*s.pcm==pcm:digiSameSample(*s.pcm,pcm)))return -1;
  size_t bytes=pcm.size()*sizeof(std::int16_t);for(const auto& s:bank)if(s.pcm)bytes+=s.pcm->size()*sizeof(std::int16_t);
  if(bytes>digiMaxBankBytes)return -2;
  for(int i=0;i<int(bank.size());++i)if(!bank[i].pcm){bank[i].pcm=std::make_shared<const DigiPCM>(std::move(pcm));bank[i].name=name;return i;}
@@ -57,15 +57,16 @@ class SidDigiCapture {
  struct Event {std::uint64_t t;unsigned v;};
  std::vector<Event> events;
  double clock=985248.;
+ unsigned maximum=15;
  std::vector<DigiPCM> found;
  size_t foundBytes=0;
  void finishBurst(){
   if(events.size()<24){events.clear();return;}
   const auto t0=events.front().t,last=events.back().t;
   if(last<=t0 || double(events.size()-1)*clock/(last-t0)<450.){events.clear();return;}
-  unsigned lo=15,hi=0,changes=0;for(size_t i=0;i<events.size();++i){lo=std::min(lo,events[i].v);hi=std::max(hi,events[i].v);if(i&&events[i].v!=events[i-1].v)++changes;}
-  if(hi-lo<3||changes<16){events.clear();return;}
-  const int count=std::clamp(int(std::ceil((last-t0)*digiSampleRate/clock))+1,1,digiMaxFrames);
+  unsigned lo=maximum,hi=0,changes=0;for(size_t i=0;i<events.size();++i){lo=std::min(lo,events[i].v);hi=std::max(hi,events[i].v);if(i&&events[i].v!=events[i-1].v)++changes;}
+  if(hi-lo<(maximum==15?3u:8u)||changes<16){events.clear();return;}
+  const int count=std::clamp(int(std::ceil((last-t0)*digiSampleRate/clock))+1,1,digiMaxBurstFrames);
   if(count<100){events.clear();return;}
   DigiPCM pcm(static_cast<size_t>(count));size_t e=0;double mean=0.;std::vector<double> raw(static_cast<size_t>(count));
   // Integrate the held DAC over each output sample rather than sampling a single write.
@@ -77,17 +78,17 @@ class SidDigiCapture {
   }
   mean/=count;double peak=0;for(double v:raw)peak=std::max(peak,std::abs(v-mean));
   // Remove constant DAC bias; do not normalize individual samples' loudness.
-  if(peak>0.5){for(int i=0;i<count;++i){const double fade=std::min({1.,double(i)/16.,double(count-1-i)/16.});pcm[size_t(i)]=std::int16_t(std::lround(std::clamp((raw[size_t(i)]-mean)/15.*fade,-1.,1.)*32767.));}
+  if(peak>0.5){for(int i=0;i<count;++i){const double fade=std::min({1.,double(i)/16.,double(count-1-i)/16.});pcm[size_t(i)]=std::int16_t(std::lround(std::clamp((raw[size_t(i)]-mean)/double(maximum)*fade,-1.,1.)*32767.));}
    bool duplicate=false;for(const auto& x:found)if(digiSameSample(x,pcm)){duplicate=true;break;}if(!duplicate&&found.size()<digiSlots&&foundBytes+pcm.size()*2<=digiMaxBankBytes){foundBytes+=pcm.size()*2;found.push_back(std::move(pcm));}}
   events.clear();
  }
 public:
- explicit SidDigiCapture(double c):clock(std::clamp(c,800000.,1200000.)){events.reserve(65536);}
+ explicit SidDigiCapture(double c,unsigned maxValue=15):clock(std::clamp(c,800000.,1200000.)),maximum(std::clamp(maxValue,15u,255u)){events.reserve(65536);}
  void write(std::uint64_t t,unsigned value){
   if(found.size()>=digiSlots)return;
   if(!events.empty()&&(t<events.back().t || t-events.back().t>clock*.012 || t-events.front().t>=clock*2. || events.size()>=65536))finishBurst();
-  if(!events.empty()&&t==events.back().t){events.back().v=value&15;return;}
-  events.push_back({t,value&15});
+  if(!events.empty()&&t==events.back().t){events.back().v=(maximum==15?value&15:std::min(value,maximum));return;}
+  events.push_back({t,(maximum==15?value&15:std::min(value,maximum))});
  }
  void advance(std::uint64_t t){if(!events.empty()&&t>=events.back().t&&t-events.back().t>clock*.012)finishBurst();}
  // A burst cut off by the scan limit is incomplete; do not make a new sample.

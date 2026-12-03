@@ -45,15 +45,15 @@ public:
 };
 // Versioned little-endian serialization, never raw compiler struct layout.
 inline std::vector<std::uint8_t> encodeSidTrace(const SidTrace& t){
- std::vector<std::uint8_t> out{'B','S','T','2'};out.reserve(600+t.events.size()*10);
+ std::vector<std::uint8_t> out{'B','S','T','3'};out.reserve(700+t.events.size()*10);
  auto put=[&](std::uint64_t v,unsigned n){for(unsigned i=0;i<n;++i)out.push_back(std::uint8_t(v>>(8*i)));};
  auto real=[&](double v){put(std::bit_cast<std::uint64_t>(v),8);};
- put(t.cycles,8);const auto& s=t.initial;for(auto v:s.voices)put(v,4);for(auto v:s.registers)put(v,1);for(auto v:s.filter)real(v);for(auto v:s.output)real(v);real(s.clock);real(s.rate);real(s.phase);real(s.digi);put(s.digiCount,4);put(s.model,1);put(t.events.size(),4);for(auto e:t.events){put(e.cycle,8);put(e.address,1);put(e.value,1);}return out;
+ put(t.cycles,8);const auto& s=t.initial;for(auto v:s.voices)put(v,4);for(auto v:s.registers)put(v,1);for(auto v:s.filter)real(v);for(auto v:s.output)real(v);real(s.clock);real(s.rate);real(s.phase);real(s.digi);put(s.digiCount,4);put(s.model,1);for(auto v:s.digiHold)put(v,4);for(auto v:s.digiSample)real(v);put(t.events.size(),4);for(auto e:t.events){put(e.cycle,8);put(e.address,1);put(e.value,1);}return out;
 }
 inline SidTracePtr decodeSidTrace(const std::uint8_t* data,size_t n){
- if(!data||n<4||n>SidTrace::maxBytes+1024||data[0]!='B'||data[1]!='S'||data[2]!='T'||(data[3]!='1'&&data[3]!='2'))return {};
+ if(!data||n<4||n>SidTrace::maxBytes+1024||data[0]!='B'||data[1]!='S'||data[2]!='T'||(data[3]!='1'&&data[3]!='2'&&data[3]!='3'))return {};
  try{size_t pos=4;auto get=[&](unsigned count){if(count>n-pos)throw std::runtime_error("Truncated trace");std::uint64_t v=0;for(unsigned i=0;i<count;++i)v|=std::uint64_t(data[pos++])<<(8*i);return v;};auto real=[&](){auto v=std::bit_cast<double>(get(8));if(!std::isfinite(v))throw std::runtime_error("Bad trace state");return v;};
-  auto t=std::make_shared<SidTrace>();t->cycles=get(8);auto& s=t->initial;for(auto& v:s.voices)v=std::uint32_t(get(4));for(auto& v:s.registers)v=std::uint8_t(get(1));for(auto& v:s.filter)v=real();for(size_t i=0;i<(data[3]=='1'?36u:s.output.size());++i)s.output[i]=real();s.clock=real();s.rate=real();s.phase=real();s.digi=real();s.digiCount=std::uint32_t(get(4));s.model=get(1)!=0;const auto count=get(4);
+  auto t=std::make_shared<SidTrace>();t->cycles=get(8);auto& s=t->initial;for(auto& v:s.voices)v=std::uint32_t(get(4));for(auto& v:s.registers)v=std::uint8_t(get(1));for(auto& v:s.filter)v=real();for(size_t i=0;i<(data[3]=='1'?36u:s.output.size());++i)s.output[i]=real();s.clock=real();s.rate=real();s.phase=real();s.digi=real();s.digiCount=std::uint32_t(get(4));s.model=get(1)!=0;if(data[3]=='3'){for(auto& v:s.digiHold)v=std::uint32_t(get(4));for(auto& v:s.digiSample)v=real();}const auto count=get(4);
   if(s.clock<900000||s.clock>1100000||s.rate<8000||s.rate>192000||s.phase<0||s.phase>=s.clock||!t->cycles||t->cycles>std::uint64_t(s.clock*3600+1)||count!=(n-pos)/10||(n-pos)%10)return {};
   t->events.reserve(size_t(count));std::uint64_t prev=0;for(size_t i=0;i<count;++i){SidTraceEvent e{get(8),std::uint8_t(get(1)),std::uint8_t(get(1))};if(e.cycle<prev||e.cycle>=t->cycles||e.address>=25)return {};prev=e.cycle;t->events.push_back(e);}return t;
  }catch(...){return {};}

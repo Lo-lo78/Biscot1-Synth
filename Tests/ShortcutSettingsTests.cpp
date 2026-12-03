@@ -14,8 +14,11 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 100);
+    check (definitions.size() == 108);
     check (indexOf ("sidCtlExtractDigi") < 0);
+    check(settings.get("sidCtlChip1")==Chord{K::F1Key,ctrl});
+    check(settings.get("sidCtlChip2")==Chord{K::F2Key,ctrl});
+    check(settings.get("sidCtlChip3")==Chord{K::F3Key,ctrl});
     check (settings.get ("fragmentPage") == Chord {'S', alt});
     check (settings.get ("sidCtlPlaylistSave") == Chord {'S', ctrl});
     check (settings.assigned({'S',ctrl},true)==indexOf("sidCtlPlaylistSave"));
@@ -34,6 +37,21 @@ static int testShortcutSettings()
         check(navigation.change(indexOf("fragmentPage"),disabledChord).isEmpty());
         check(navigation.samplerPageForPlayer({'S',alt})==-1);
     }
+    // Grid and player controls intentionally share Ctrl+Up/Down, but do not
+    // collide with one another or take over Standard grid navigation.
+    check(settings.assigned({K::upKey,ctrl},sidGridScope)==indexOf("sidCtlPrevFile"));
+    check(settings.assigned({K::upKey,ctrl},sidPlayerAreaScope)==indexOf("sidCtlVolumeUp"));
+    check(settings.assigned({K::downKey,ctrl},sidGridScope)==indexOf("sidCtlNextFile"));
+    check(settings.assigned({K::downKey,ctrl},sidPlayerAreaScope)==indexOf("sidCtlVolumeDown"));
+    check(settings.assigned({K::leftKey,ctrl},sidGridScope)==indexOf("sidCtlBack"));
+    check(settings.assigned({K::leftKey,0},sidGridScope)<0);
+    check(settings.assigned({K::leftKey,0},sidPlayerAreaScope)==indexOf("sidCtlPlayerBack"));
+    check(settings.assigned({'K',ctrl|alt},sidGridScope)==indexOf("sidCtlTheme"));
+    check(settings.assigned({'K',ctrl|alt},sidPlayerAreaScope)==indexOf("sidCtlTheme"));
+    {Settings scoped;check(scoped.change(indexOf("sidCtlVolumeUp"),{'J',ctrl}).isEmpty());
+     check(scoped.change(indexOf("sidCtlPrevFile"),{'J',ctrl}).isEmpty());
+     check(scoped.change(indexOf("sidCtlOpen"),{'J',ctrl}).isNotEmpty());
+     check(scoped.change(indexOf("sidCtlVolumeUp"),{K::upKey,ctrl}).isEmpty());}
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
@@ -83,7 +101,7 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(counts[0]==43&&counts[1]==8&&counts[2]==47);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==55);
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
     check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());

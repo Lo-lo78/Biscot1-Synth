@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidNativeSession.h"
+#include "../Source/SidSeekCache.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -16,12 +17,42 @@ int main(int argc,char** argv){
   reference.write(addr,value);fast.write(addr,value);
   const unsigned cycles=k%11==0?gen()%5000:gen()%350;
   reference.clockFrame(cycles,[](const auto&){});fast.clockSilent(cycles);
-  if(reference.snapshot().voices!=fast.snapshot().voices||reference.snapshot().registers!=fast.snapshot().registers){std::cerr<<"digital mismatch "<<k<<"\n";return 1;}
+  if(reference.snapshot().voices!=fast.snapshot().voices||reference.snapshot().registers!=fast.snapshot().registers||reference.snapshot().digiHold!=fast.snapshot().digiHold||reference.snapshot().digiSample!=fast.snapshot().digiSample){std::cerr<<"digital mismatch "<<k<<"\n";return 1;}
   for(unsigned a:{27u,28u,29u})if(reference.read(a)!=fast.read(a))return 2;
  }
  std::cout<<"Digital state equivalence: 20000 randomized register intervals OK\n";
  if(argc!=2)return 3;
  std::ifstream in(argv[1],std::ios::binary);std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 4;
+ // A real C64 checkpoint must remain an independent executable machine,
+ // with its event queue and SID chip intact after moving ownership.
+ {
+  constexpr double rate=44100.,target=60.*rate;
+  using Cache=SidSeekCache<SidNativeSession>;Cache cache;SidSeekKey key{1,rate,1.};cache.reset(key);
+  auto advanceTo=[](SidNativeSession& session,double& pos,double end,bool warm){
+   const double silentEnd=end-(warm?44100.*.04:0.);
+   for(int loops=0;pos<silentEnd;++loops){double step=0.;if(loops>1000000||!session.scanSilent(silentEnd-pos,step)||step<0)return false;pos+=step;}
+   if(warm){while(pos<end){double step=0.;const int n=int(std::clamp(std::floor(end-pos),1.,32.));if(!session.render(nullptr,nullptr,n,1.f,{},&step))return false;pos+=step;}pos+=session.discardPendingAudio();}return true;
+  };
+  const double checkpointTarget=sidCheckpointCandidate(55.*rate,rate,5,0);
+  auto checkpoint=std::make_unique<SidNativeSession>(data,rate);double pos=0.;
+  if(!advanceTo(*checkpoint,pos,checkpointTarget,false))return 11;
+  cache.put({pos,std::move(checkpoint)},target);
+  if(cache.take(pos-1.).session||!cache.near(pos,1.))return 12;
+  // Control run uses the same cut boundary to compare the exact execution state.
+  SidNativeSession reference(data,rate);double ref=0.;
+  auto start=std::chrono::steady_clock::now();if(!advanceTo(reference,ref,checkpointTarget,false)||!advanceTo(reference,ref,target,true))return 13;
+  const auto cold=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+  start=std::chrono::steady_clock::now();auto restored=cache.take(target-rate*.04);
+  if(!restored.session||restored.frame!=pos||!advanceTo(*restored.session,restored.frame,target,true))return 14;
+  const auto warm=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+  std::array<float,256> a{},b{};if(!reference.render(a.data(),nullptr,256,1.f)||!restored.session->render(b.data(),nullptr,256,1.f))return 15;
+  for(size_t i=0;i<a.size();++i)if(std::abs(a[i]-b[i])>1e-6f)return 16;
+  cache.put(std::move(restored),target);key.generation++;cache.reset(key);if(cache.take(target+rate).session)return 17;
+  // Bounded rolling window: reuse the oldest independent machine once full.
+  SidSeekCache<int> small;for(int i=1;i<=8;++i)small.put({double(i),std::make_unique<int>(i)},8.);
+  auto recycled=small.recycle(9.,9.);if(!recycled.session||*recycled.session!=1||recycled.frame!=1.)return 18;
+  std::cout<<"60 s rewind: cold "<<cold<<" s; from prepared 55 s checkpoint "<<warm<<" s; identical output\n";
+ }
  for(double rate:{8000.,44100.,48000.,192000.}){
   auto session=std::make_unique<SidNativeSession>(data,rate);double pos=0.;const double target=rate*10.;
   auto start=std::chrono::steady_clock::now();unsigned loops=0;
