@@ -248,6 +248,8 @@ jobs:
       - name: Test native SID playback through Biscot1
         shell: pwsh
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
+      - name: Test SID playlist held-note MIDI gating and channel routing
+        run: .\build\Release\SidPlaylistMidiGateTest.exe
       - name: Test SID speed and offline stereo and stem rendering
         run: .\build\Release\SidOfflineRenderTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Verify synthetic SID fragment integration

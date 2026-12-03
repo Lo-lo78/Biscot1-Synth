@@ -6,7 +6,7 @@
 namespace biscot {
 // IDs appended after the established synth and tracker parameters.
 struct SidPlayerParameter { const char* id; const char* name; int page; float min,max,step,initial; };
-inline constexpr std::array<SidPlayerParameter,67> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,69> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -18,7 +18,8 @@ inline constexpr std::array<SidPlayerParameter,67> sidPlayerParameters{{
  SidPlayerParameter{"sidLPGain","Filter Low Pass Volume",6,0,400,1,100}, {"sidBPGain","Filter Band Pass Volume",6,0,400,1,150}, {"sidHPGain","Filter High Pass Volume",6,0,400,1,125},
  SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,6,1,0}, {"sidOp2Output","Op2 Output",3,0,6,1,0}, {"sidOp3Output","Op3 Output",4,0,6,1,0}, {"sidFilterOutput","Filter Output Routing",6,0,6,1,0}, {"sidDigiOutput","Digi Output",5,0,6,1,0}, {"sidDelayOutput","Delay Output",7,0,6,1,0},
  {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Varispeed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}, {"sidTempo","SID Tempo",1,-75,100,1,0}, {"sidSeekSpeed","Seek Speed",1,1,64,1,32}, {"sidSeekSeconds","Seek Step",1,1,60,1,5},
- {"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0}, {"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0}
+ {"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0}, {"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0},
+ {"sidPlaylistMidiChannel","SID Playlist MIDI Channel",1,1,16,1,6}, {"sidPlaylistMidiExclusive","SID Player MIDI Exclusive",1,0,1,1,0}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  const std::string_view id=d.id;
@@ -37,6 +38,7 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
 inline constexpr int sidTriggerIndex=0;
 inline constexpr size_t sidLegacyCount=56, sidSongStepIndex=56, sidSubsongStepIndex=57, sidSeekStepIndex=58, sidSpeedIndex=59, sidTempoSyncIndex=60, sidSourceBpmIndex=61, sidTempoIndex=62, sidSeekSpeedIndex=63, sidSeekSecondsIndex=64;
 inline constexpr size_t sidFilterInputGainIndex=65, sidFilterOutputGainIndex=66;
+inline constexpr size_t sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68;
 inline constexpr bool sidIsMixParameter(size_t i){return i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex)||i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex);}
 // Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
 inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}

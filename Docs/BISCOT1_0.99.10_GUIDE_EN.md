@@ -123,3 +123,12 @@ SID Player F6 now includes Filter Input (-24 to +24 dB, 0.1 dB step) before the 
 Alt+S with an empty library stays closed. Alt+D with an empty library opens Open SID Samples directly; cancelling or importing no samples does not open Digi Tune. A populated library with no MIDI mapping shows the list only, hiding Grid, Value and Edit (Open SID Samples and Edit Shortcuts remain available as appropriate). Completing a mapping enables the grid. Normal entry with existing mappings retains the last parameter selection. All three mapping fields, Original Key, Low Key and High Key, accept a played MIDI note while focused. Enter commits; Escape cancels.
 
 After Enter captures new regions in the player, successful completion automatically opens the SID Fragments list at the current newly captured region, or the last new region if the current one was already saved. It does not focus the grid. Escape or Alt+S returns to the player, with the normal stopped-transport exit policy.
+
+
+## TEST06 update — DAW MIDI routing
+
+In Alt+P, F1 (File and transport), the first controls after SID Transport are SID Playlist MIDI Channel (1–16, default 6) and SID Player MIDI Exclusive (Off/On, default Off). Both are global automatable project parameters, not per-song mix settings. Exclusive On reserves the plugin for the player, even with no editor or running host transport, silencing synth, Digi Tune, SID Fragments and tracker. Exclusive Off restores normal routing. A locked row still hides its grid; use an unlocked row or the host parameter controls.
+
+Ctrl+G focuses the unified playlist including individual subsongs. Alt+Enter maps the selected track. Set SID Transport Off, Exclusive On, and send MIDI notes on the selected channel. Note On restarts the mapped row at its saved Start; matching Note Off stops it. The latest mapped key wins; no polyphonic SID playback and no automatic next track for a keyed performance. Normal manual/automated transport retains playlist advance. Alt+T edits Start and End in Database, Manual or Infinite mode.
+
+The first two synth MIDI modes receive notes on channel 1, and MIDI Channels 1-3 receives the three operator channels. Digi Tune and SID Fragments default to channels 4 and 5 respectively. Explicit Pitch Bend Omni remains supported. MIDI gates are block-based; changing playlist rows may incur timer-based loading latency. Fast offline multi-row playback and actual host/NVDA operation still require testing.

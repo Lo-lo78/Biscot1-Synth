@@ -62,7 +62,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   updateCurrentRowAccessibility();
   if(mappingOpen){if(!updatingPlaylist&&row>=0&&row<3)announceToActiveScreenReader(playlist,getNameForRow(row));return;}
   if(updatingPlaylist||row<0||row>=playlistNames.size()||row==proc.currentSidEntry())return;
-  const auto error=proc.selectSidEntry(row,true);syncPlaylist();syncSongs();
+  proc.cancelSidMidiGate();const auto error=proc.selectSidEntry(row,true);syncPlaylist();syncSongs();
   if(error.isNotEmpty())report(error);else if(proc.sidPlaylistSaveFailed.load())report("Playlist could not be saved. "+playlistNames[row]);else announceToActiveScreenReader(playlist,playlistNames[row]);
  }
  void syncPlaylist(){
@@ -115,6 +115,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static juce::String formatted(size_t i,double v){
   if(i==sidTriggerIndex)return v<.25?"Off":v<.75?"Pause":"Play";
   if(i==sidSourceBpmIndex)return numericText(i,v)+" BPM";
+  if(i==sidPlaylistMidiChannelIndex)return juce::String(juce::roundToInt(v));
+  if(i==sidPlaylistMidiExclusiveIndex)return v>.5?"On":"Off";
   if(i==sidSeekSpeedIndex)return juce::String(juce::roundToInt(v))+"x";
   if(i==sidSeekSecondsIndex)return juce::String(juce::roundToInt(v))+" seconds";
   if(i==sidSongStepIndex||i==sidSubsongStepIndex)return v<.5?"Previous":v<1.5?"Idle":"Next";
@@ -544,6 +546,7 @@ public:
   for(size_t i=0;i<sidPlayerParameters.size();++i)if(i!=sidSubsongStepIndex)groups[size_t(sidPlayerParameters[i].page-1)].push_back(i);
   // Put the musical Tempo immediately after Seek in the UI; host IDs stay append-only.
   std::rotate(groups[0].begin()+3,groups[0].begin()+6,groups[0].begin()+7);
+  std::rotate(groups[0].begin()+1,groups[0].end()-2,groups[0].end());
   page=std::clamp(proc.sidPlayerUi.page,1,8);lastSelected=proc.sidPlayerUi.selected;
   populate();syncPlaylist();syncSongs();
   lastFocus=focusSlot(proc.sidPlayerUi.focus);gridFocus=focusSlot(proc.sidPlayerUi.gridFocus);playerFocus=focusSlot(proc.sidPlayerUi.playerFocus);

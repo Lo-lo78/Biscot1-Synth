@@ -16,6 +16,7 @@
 #include "SidFilterCore.h"
 #include "SidWaveCore.h"
 #include "SidMidiNoteState.h"
+#include "SidPlaylistMidiGate.h"
 #include "SidSeqMemory.h"
 #include "SidAmpEnvelope.h"
 #include "SidLfoCore.h"
@@ -203,12 +204,14 @@ public:
  std::atomic<double> sidCurrentBpm{120.};
  std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
- bool songTransportBlocksSid() const noexcept {return songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0;}
- bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
- void setNativeSidPlaying(bool playing,bool keyed=false,bool hostKeyed=false) noexcept {if(songTransportBlocksSid())return;if(playing){sidKeyTriggered.store(keyed);sidKeyHostOwned.store(hostKeyed);}sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ bool songTransportBlocksSid() const noexcept {return !sidMidiExclusive() && (songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0);}
+ bool sidTransportBlocksSong() const noexcept {return sidMidiExclusive() || sidMidiRequest.load()!=0 || sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
+ void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid()&&!sidMidiExclusive())return;sidMidiRequest.store(0);sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ void cancelSidMidiGate() noexcept {sidMidiRequest.store(0);}
+ bool sidMidiExclusive() const noexcept {return sidValue(sidPlaylistMidiExclusiveIndex)>.5f;}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
  int seekNativeSid(int deltaMs);
- void stopNativeSid() noexcept {sidMidiStart.store(0);sidKeyTriggered.store(false);sidAdvance.store(false);sidCommand.store(3);}
+ void stopNativeSid() noexcept {sidMidiRequest.store(0);sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1};
  float sidValue(size_t i) const noexcept {return sidLocked.load()&&sidIsMixParameter(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
@@ -277,13 +280,17 @@ private:
  std::atomic<bool> sidLocked{false};
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
  std::array<std::atomic<int>,128> sidKeyRows{}; // row + 1, 0 unmapped
- std::atomic<int> sidMidiStart{0};
- std::atomic<bool> sidKeyTriggered{false},sidKeyFinished{false},sidKeyHostOwned{false};
+ std::atomic<SidMidiGateToken> sidMidiRequest{0},sidMidiReady{0};
+ std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
+ SidMidiGateToken sidMidiServiced=0; // message thread, guarded by sidLibraryMutex
+ SidMidiGateToken sidMidiAudioToken=0,sidMidiStarted=0; // guarded by sidMutex
+ std::uint64_t sidMidiSerial=0; // audio thread only
+ bool sidMidiPreviousExclusive=false,sidMidiPreviousHost=false;
+ int sidMidiPreviousChannel=6;
  void rebuildSidKeyMap();
  void applySidEntryLock(juce::ValueTree);
  void consumeSidMidi(const juce::MidiBuffer&,bool hostRunning)noexcept;
  bool sidHostMidiConsumes(const juce::MidiMessage&)const noexcept;
- std::atomic<float>* hostSidMidiChannel=nullptr;
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};

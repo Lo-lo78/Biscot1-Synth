@@ -222,3 +222,7 @@ add_executable(SidPersonalLengthsTest Tests/SidPersonalLengthsTest.cpp)
 target_compile_features(SidPersonalLengthsTest PRIVATE cxx_std_20)
 add_executable(SynthOutputRoutingTest Tests/SynthOutputRoutingTest.cpp)
 target_compile_features(SynthOutputRoutingTest PRIVATE cxx_std_20)
+
+# TEST06: JUCE-independent MIDI channel and held-note trigger regressions.
+add_executable(SidPlaylistMidiGateTest Tests/SidPlaylistMidiGateTest.cpp)
+target_compile_features(SidPlaylistMidiGateTest PRIVATE cxx_std_20)

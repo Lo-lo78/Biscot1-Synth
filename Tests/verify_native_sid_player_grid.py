@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,67', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,69', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -126,17 +126,17 @@ print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only
 block=p[p.index('void BiscotProcessor::processBlock'):p.index(' // UI -> audio command only;') ]
 assert 'if(sidActive.load())' in block
 assert 'if(sidMode.load()&&sidActive.load())' not in block
-assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested(sidMode.load()') < block.index('sidSession->render(')
+assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested((sidMode.load()') < block.index('sidSession->render(')
 assert 'sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);' in p
 assert 'sidActive.store(true);sidMode.store(true)' not in p
 assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;return;}' in p
-assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0)return;' in p
+assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0||sidMidiRequest.load()!=0)return;' in p
 print('OK: TEST23.1 host transport is independent of panel visibility')
 
 # TEST23.2: arbitration occurs before both audio paths, with no GUI requirement.
 assert block.index('songHasTransportPriority(') < block.index('sidHostAction(trigger')
 assert 'songPriority?SidHostAction::stop' in block
-assert 'if(command&&!songPriority)' in block
+assert 'if(command&&!songPriority&&requested==0)' in block
 assert 'if(!songPriority && sidRenderRequested(' in block
 assert 'sidTransportEngaged.store(true)' in block
 assert 'rejectedSongTransport.store(rawSongTransport)' in block
@@ -149,7 +149,7 @@ print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play ord
 # TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
 for token in ['sidCtlLock','sidCtlAutosave','sidCtlMap','beginMapping()','grid.setVisible(!locked)','proc.sidMappingListen.store(true)']:
     assert token in s, token
-for token in ['consumeSidMidi(midi,hostTimelineRunning)','setNativeSidPlaying(true,true,hostKeyed)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
+for token in ['consumeSidMidi(midi,hostTimelineRunning)','sidMidiGateCanStart(requested,sidMidiReady.load(),sidMidiStarted)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
     assert token in p, token
 assert 'samplerAuditionPage.store(0)' in e
 print('OK: TEST28 live trace loops, MIDI page isolation, playlist protection and mapping wiring')
@@ -271,9 +271,27 @@ assert 'expandSidPlaylistRows(tree)' in p and 'if(song!=old)' in p
 assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
 assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
 assert 'if(start>0&&(sidPlaying.load()||sidTransportEngaged.load())){sidSeekTarget=start;sidSeekWake.notify_one();}' in p
-assert 'SID Playlist MIDI Channel' in p and 'sidHostMidiConsumes(message)' in p
+assert 'SID Playlist MIDI Channel' in params and 'sidHostMidiConsumes(message)' in p
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
 assert 'proc.sidStartMs.load());' in s and 'startFrames' in export
 print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')
+
+# TEST06: append-only global controls and processor-owned held-note transport.
+h=(r/'Source/PluginProcessor.h').read_text()
+assert 'sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68' in params
+assert 'std::rotate(groups[0].begin()+1,groups[0].end()-2,groups[0].end())' in s
+assert 'if(i==sidPlaylistMidiExclusiveIndex)return v>.5?"On":"Off"' in s
+assert 'if(i==sidPlaylistMidiChannelIndex)return juce::String(juce::roundToInt(v))' in s
+assert 'sidMidiGateRelease(sidMidiRequest.load(),ch,m.getNoteNumber())' in p
+assert 'sidPlaylistAcceptsNote(exclusive,sidMode.load(),hostRunning,ch,channel)' in p
+assert 'if(sidExclusive||sidMidiRequest.load()!=0){midi.clear();return;}' in block
+assert 'sidMidiGateCanStart(requested,sidMidiReady.load(),sidMidiStarted)' in block
+assert 'const bool keyed=sidMidiAudioToken!=0' in block
+assert 'if(sidMidiExclusive()){cancelLiveCaptureLocked();' in p
+assert 'sidSynthAcceptsChannel(integer(param(3)),message.getChannel())' in p
+assert 'startTimerHz(30)' in p
+assert 'sidMidiRequest.load()==midiRequest' in p
+assert 'sidMidiExclusive() || sidMidiRequest.load()!=0 || sidTransportEngaged.load()' in h
+print('OK TEST06: F1 channel/exclusive controls, persistent routing, gated MIDI notes, stale-load protection and no auto-advance')

@@ -14,7 +14,7 @@ New in 0.99.10: seven stereo output pairs, shared reSID combined Pulse waveform 
 
 **Current documentation:** [English guide](Docs/BISCOT1_0.99.10_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.10_GUIDA_IT.md) · [Release notes](RELEASE_NOTES_0.99.10.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.10_BODY_EN.md).
 
-**Development test:** [0.99.10 TEST05 — independent playlist tracks, Start/End and DAW MIDI routing](RELEASE_NOTES_0.99.10_TEST05.md).
+**Development test:** [0.99.10 TEST06 — exclusive MIDI player and held-note triggers](RELEASE_NOTES_0.99.10_TEST06.md). Previous [TEST05 — independent playlist tracks, Start/End and DAW MIDI routing](RELEASE_NOTES_0.99.10_TEST05.md).
 
 **Windows release:** tag `v0.99.10` after successful CI; attach `Biscot1-0.99.10-Windows-x64.zip` (identical `.vst3.zip` alias if required by the website). [Website](https://lo-lo78.github.io/).
 
