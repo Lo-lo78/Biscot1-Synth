@@ -46,7 +46,9 @@ private:
  std::unique_ptr<juce::FileChooser> digiChooser;
  juce::File digiLastFolder;
  int digiImportSeen=0;
- void openDigiSamples();
+ void openDigiSamples(bool fromEmpty=false);
+ bool enterDigiAfterImport=false, digiImportFromPlayer=false;
+ int digiImportOriginGroup=0;
 #endif
  std::vector<int> digiRows;
  bool digiMappingOpen=false,digiListUpdating=false;
@@ -57,6 +59,10 @@ private:
  void paintListBoxItem(int,juce::Graphics&,int,int,bool) override;
  void selectedRowsChanged(int) override;
  void refreshDigiList();
+ bool samplerGridAvailable()const;
+ void updateSamplerControls();
+ void focusSampler(bool list=false);
+ bool canEnterSampler(int target);
  void applyMappingNotes();
  bool handleDigiListKey(const juce::KeyPress&);
 
@@ -101,7 +107,7 @@ private:
  int sidReturnGroup=0;
  bool samplerReturnsToPlayer=false;
  void openSidPlayer();
- void openSamplerFromSidPlayer(int target);
+ void openSamplerFromSidPlayer(int target,bool list=false);
  void resumeSidPlayer();
  void closeSidPlayer();
 #endif

@@ -91,9 +91,10 @@ public:
  std::atomic<int> samplerAuditionPage{0}; // 0 normal, 1 Digi, 2 Fragments; editor only
  int samplerAudioPage=0;
  std::atomic<int> mappingTarget{-1};
- std::array<std::atomic<int>,2> mappingNotes{{-1,-1}};
+ std::array<std::atomic<int>,3> mappingNotes{{-1,-1,-1}};
  std::atomic<int> digiRevision{0};
  int digiCount() const noexcept;
+ bool hasMappedDigi() const noexcept;
  int digiLibrarySize() const noexcept {return int(digiBank.load()->size());}
  bool digiSampleExists(int slot) const;
  juce::String digiSampleLabel(int) const;
@@ -181,6 +182,7 @@ public:
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
  std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
  int fragmentCount()const noexcept;
+ bool hasMappedFragments()const noexcept;
  juce::String fragmentLabel(int)const;
  std::array<int,3> fragmentMapping(int)const;
  bool setFragmentMapping(int,int,int,int);
@@ -194,7 +196,7 @@ public:
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
  juce::String captureFragment();
- juce::String takeCaptureMessage();
+ juce::String takeCaptureMessage(bool* captured=nullptr);
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1};
@@ -214,6 +216,7 @@ public:
 #else
  bool sidTransportBlocksSong() const noexcept {return false;}
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
+ bool hasMappedFragments()const noexcept{return false;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
  std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
  void removeFragment(int){} void previewFragment(int){} void setFragmentValue(int,float){}
@@ -245,7 +248,7 @@ private:
  std::thread fragmentWorker,fragmentCaptureWorker;
  std::atomic<bool> fragmentCaptureBusy{false},fragmentCaptureExit{false};
  std::atomic<unsigned> fragmentCaptureEpoch{0};
- std::mutex fragmentCaptureMessageMutex;juce::String fragmentCaptureMessage;
+ std::mutex fragmentCaptureMessageMutex;juce::String fragmentCaptureMessage;bool fragmentCaptureSucceeded=false;
  std::atomic<bool> fragmentExit{false};
  // One latest-wins request. Encodes monotonically increasing generation, slot and note.
  std::atomic<uint64_t> fragmentRequest{0};

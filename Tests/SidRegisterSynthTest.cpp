@@ -30,6 +30,14 @@ int main(){
  auto& reference=*referenceStorage; auto& pitched=*pitchedStorage;for(auto* d:{&reference,&pitched}){d->prepare(985248,44100);d->write(14,0x68);d->write(15,0x1d);d->write(18,0x21);}
  pitched.setVoice(2,1,false,0,2,4,0.2);for(int i=0;i<100;++i){reference.clock(47,[](double){});pitched.clock(47,[](double){});check(reference.read(27)==pitched.read(27),"OSC3 hardware readback unaffected by remix");}
  check(reference.phase(2)!=pitched.phase(2),"transposition changes audio phase");
+ // 0.99.10 TEST03: independent input drive and output trim.
+ for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){
+  auto energy=[&](double in,double out){auto storage=std::make_unique<SidRegisterSynth>();auto& d=*storage;d.prepare(985248.,rate);d.setModel(model);d.setVoice(3,1.,true);d.setOutputRouting({1,2,3,4,5});d.setFilterIO(in,out);
+   d.write(0,0x68);d.write(1,0x1d);d.write(5,0);d.write(6,0xf0);d.write(4,0x21);d.write(21,0);d.write(22,120);d.write(23,1);d.write(24,0x1f);
+   double e=0.;unsigned n=0;d.clockFrame(985248/4,[&](const SidAudioFrame& x){check(std::isfinite(x[8]),"filter gain finite");if(++n>rate*.10)e+=x[8]*x[8];check(x[0]==0,"filter gains do not duplicate Main");});return e;};
+  const double neutral=energy(0,0), quiet=energy(-12,0), trimmed=energy(0,-12);
+  check(neutral>0.001&&quiet<neutral*.3&&trimmed<neutral*.3,"independent filter gain controls");
+ }
  // Individual stereo stems: a filtered oscillator moves from Op1 to Filter;
  // the volume DAC goes only to Digi and respects pan and mute.
  for(bool model:{false,true}){

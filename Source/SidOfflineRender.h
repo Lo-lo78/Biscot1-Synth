@@ -37,6 +37,7 @@ public:
   }
   session.setDigiBoost(p[32]>0);session.setFilter(p[33]/100.,p[34]/100.,unsigned(p[35]),unsigned(p[36]),unsigned(p[37]),p[38]>0);
   session.setFilterGains(p[47]/100.,p[48]/100.,p[49]/100.);
+  session.setFilterIO(p[sidFilterInputGainIndex],p[sidFilterOutputGainIndex]);
   for(size_t i=0;i<originalRoutes.size();++i)originalRoutes[i]=unsigned(std::clamp(int(p[sidOutputFirst+i]),0,6));
   // Preserve the short pending audio queue so no C64 time is lost on routing edits.
   if(session.setOutputRouting(multitrack?sidExportRoutes:originalRoutes,!initial))delay.clearDelay();

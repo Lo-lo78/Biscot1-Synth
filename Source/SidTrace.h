@@ -71,6 +71,7 @@ public:
  void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);chip.setPlaybackRate(speed,tempo);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){chip.setFilter(c,r,m,route,model,bypass);}
+ void setFilterIO(double input,double output){chip.setFilterIO(input,output);}
  void setFilterGains(double lp,double bp,double hp){chip.setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes,bool=false){return chip.setOutputRouting(routes);}

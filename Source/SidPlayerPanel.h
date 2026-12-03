@@ -125,6 +125,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(i==sidSeekSecondsIndex)return juce::String(juce::roundToInt(v))+" seconds";
   if(i==sidSongStepIndex||i==sidSubsongStepIndex)return v<.5?"Previous":v<1.5?"Idle":"Next";
   if(i==sidSeekStepIndex)return v<.5?"Backward":v<1.5?"Idle":"Forward";
+  if(i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex)return juce::String(v,i==sidFilterInputGainIndex?1:2).replaceCharacter('.',',')+" dB";
   if(sidPlayerParameters[i].step<1.f)return numericText(i,v)+" %";
   const int n=juce::roundToInt(v);
   const juce::String id=sidPlayerParameters[i].id;
@@ -219,12 +220,16 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(!safe)return;auto results=fc.getResults();
    if(!results.isEmpty()){
     juce::String error;
+    const auto previousCount=safe->playlistNames.size();
     if(kind==Dialog::sid){safe->proc.rememberSidBrowseFolder(results[0].getParentDirectory());error=safe->proc.appendSidFiles(results);}
     else if(kind==Dialog::lengths)error=safe->proc.importSidLengths(results[0]);
     else if(kind==Dialog::playlistOpen)error=safe->proc.openSidPlaylist(results[0]);
     else error=safe->proc.saveSidPlaylist(results[0]);
     safe->syncPlaylist();safe->syncSongs();
-    if((kind==Dialog::sid||kind==Dialog::playlistOpen) && !safe->playlistNames.isEmpty()){safe->lastFocus=&safe->playlist;safe->playerFocus=&safe->playlist;}
+    if(((kind==Dialog::sid&&safe->playlistNames.size()>previousCount)||kind==Dialog::playlistOpen) && !safe->playlistNames.isEmpty()){
+     const int row=safe->playlist.getSelectedRow();if(juce::isPositiveAndBelow(row,safe->playlistNames.size()))safe->playlist.scrollToEnsureRowIsOnscreen(row);
+     safe->lastFocus=&safe->playlist;safe->playerFocus=&safe->playlist;
+    }
     safe->dialogResult=error.isNotEmpty()?error:kind==Dialog::sid?juce::String(safe->playlistNames.size())+" SID files in playlist":kind==Dialog::lengths?"Song lengths imported into personal database":kind==Dialog::playlistOpen?"Playlist opened":"Playlist saved";
     safe->status.setText(safe->dialogResult,juce::dontSendNotification);
    }
@@ -374,6 +379,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
 public:
  std::function<void()> onClose;
  std::function<void(int)> onOpenSampler;
+ std::function<void()> onCaptureCompleted;
  const shortcuts::Settings* shortcutSettings=nullptr;
  void updateShortcutHints(){
   if(!shortcutSettings)return;
@@ -414,10 +420,13 @@ public:
   const bool param=source==&grid||source==&value||source==&edit;
   const int assigned=shortcutSettings?shortcutSettings->assigned(chord,true):-1;
   const auto matches=[&](const char* id){return assigned>=0&&assigned==shortcuts::indexOf(id);};
-  // Player tempo/seek shortcuts belong to the Player area, not Grid/Value/Edit.
-  // Swallow modified Page keys here, even when unassigned, before any parameter
-  // editing, edit commit, native widget handler or host shortcut can see them.
-  if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt))return true;
+  // Alt+Page is a large parameter adjustment in Grid/Value, and a seek-step
+  // adjustment only in the Player area. Resolve the focus before dispatching
+  // the Player shortcut (the default chords intentionally overlap).
+  if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){
+   if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
+   return true;
+  }
   if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")||
              matches("sidCtlScanDown")||matches("sidCtlScanUp")||
              matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")))return true;
@@ -486,7 +495,7 @@ public:
    return true;
   }
   if(shortcutSettings&&shortcutSettings->original(chord,true)>=0)return true;
-  if(!proc.sidEntryLocked()&&code==K::returnKey&&m==0&&source!=&edit&&proc.captureReady()){report(proc.captureFragment());return true;}
+  if(!proc.sidEntryLocked()&&code==K::returnKey&&m==0&&source!=&edit&&proc.captureReady()){rememberFocus(source);report(proc.captureFragment());return true;}
   if(source==&lengthMode&&m==0&&(code==K::upKey||code==K::downKey||code==K::leftKey||code==K::rightKey)){int old=lengthMode.getSelectedId();int next=std::clamp(old+(code==K::upKey||code==K::leftKey?-1:1),1,3);if(next!=old)lengthMode.setSelectedId(next,juce::sendNotificationSync);return true;}
   if(source==&lengthMode&&m==0&&code==K::returnKey){lengthMode.showPopup();return true;}
   if(proc.sidEntryLocked()&&((!shortcutSettings&&((code>=K::F1Key&&code<=K::F8Key)||(alt&&shift&&(code==K::leftKey||code==K::rightKey))))||(code=='E'&&alt))){report("SID locked. Grid unavailable");return true;}
@@ -553,7 +562,7 @@ public:
   if(!target->isShowing()||!target->isEnabled())target=proc.sidEntryLocked()?static_cast<juce::Component*>(&playlist):static_cast<juce::Component*>(&openButton);
   rememberFocus(target);target->grabKeyboardFocus();rememberFocus(target);restoreFocus();
  }
- void refresh(){if(!isShowing())return;pollMapping();pollExport();if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())report(message);if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
+ void refresh(){if(!isShowing())return;pollMapping();pollExport();bool captured=false;if(const auto message=proc.takeCaptureMessage(&captured);message.isNotEmpty()){report(message);if(captured&&onCaptureCompleted){onCaptureCompleted();return;}}if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
  void resized()override{
   auto a=getLocalBounds().reduced(12);heading.setBounds(a.removeFromTop(30));status.setBounds(a.removeFromTop(28));
   auto transport=a.removeFromTop(34);

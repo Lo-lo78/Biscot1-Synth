@@ -53,6 +53,7 @@ class SidRegisterSynth {
  std::array<MixVoice,4> mixer{};
  double cutoffOffset=0.,resonanceOffset=0.;unsigned filterMode=0,filterRoute=0,modelOverride=0;
  bool filterBypass=false,digiBoost=true;
+ double filterInputGain=1.,filterOutputGain=1.;
  std::array<double,3> filterGains{1.,1.5,1.25};
  double clockHz=985248.0, sampleRate=44100.0, samplePhase=0, playbackRate=1., tempoCompensation=1.;
  bool model6581=true, ready=false;
@@ -123,7 +124,7 @@ class SidRegisterSynth {
   const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
   digiSum=0.;digiCycles=0;
   const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
-  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c],cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset);
+  for(unsigned c=0;c<2;++c){const double filtered=filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset)*filterOutputGain;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent
@@ -189,6 +190,7 @@ public:
   if(i<4){mixer[i]={std::clamp(level,0.,i==3?100.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
  }
  void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
+ void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
  void setDigiBoost(bool on)noexcept{digiBoost=on;}
  void write(unsigned addr,std::uint8_t value) noexcept {

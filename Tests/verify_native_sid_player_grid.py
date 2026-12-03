@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,65', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,67', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -118,7 +118,7 @@ assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
 assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
     assert f'{{{i}, "{name}",' in cat
-assert 'param(269)/100.' in p and 'resonanceOffset);' in register
+assert 'param(269)/100.' in p and 'resonanceOffset)*filterOutputGain' in register
 assert 'resonance+15.*resonanceOffset' in (r/'Source/SidFilterCore.h').read_text()
 print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only main controls')
 
@@ -223,16 +223,41 @@ print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and conte
 
 # Post-release: scoped modified Page keys, toggle transport with the same shortcut ID.
 key_handler=s[s.index(' bool handleKey('):s.index(' explicit SidPlayerPanel(')]
-page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt))return true;'
+page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){'
+assert 'if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);\n   return true;' in key_handler
+assert key_handler.index(page_guard)<key_handler.index('else if(matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp"))changeSeekSetting')
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
 assert key_handler.index(page_guard)<key_handler.index('if(param){')
 assert 'if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")||' in key_handler
 assert 'matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")))return true;' in key_handler
-assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==1 # plain Page in Value only
+assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==2 # Alt+Page in Grid/Value and plain Page in Value
 assert 'else if(matches("sidCtlPause"))playPause();' in key_handler
 toggle=s[s.index(' void playPause(){'):s.index(' void changeSpeed(')]
 for token in ['proc.songTransportBlocksSid()', 'proc.sidActive.load()', 'const bool wasPlaying=proc.sidTransportPlaying()', 'if(wasPlaying)', 'proc.setSidValue(sidTriggerIndex,.5f)', 'proc.setNativeSidPlaying(false)', 'proc.setSidValue(sidTriggerIndex,1)', 'proc.setNativeSidPlaying(true)']:
     assert token in toggle, token
 assert 'stopNativeSid' not in toggle
 assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in shortcuts
-print('OK: modified Page keys restricted to Player area; Ctrl+Space toggles Play/Pause')
+print('OK: scoped Alt+Page parameter/seek adjustment; Ctrl+Page player-only; Ctrl+Space toggles Play/Pause')
+
+# 0.99.10 TEST02: open SID files selects the final successfully appended row.
+append=p[p.index('juce::String BiscotProcessor::appendSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
+assert 'lastAdded=tree.getNumChildren();tree.addChild(entry,-1,nullptr);' in append
+assert 'if(lastAdded>=0){refreshSidLengths();' in append
+assert 'selectSidEntry(lastAdded,sidActive.load())' in append
+assert 'selectSidEntry(first)' not in append
+assert 'const auto previousCount=safe->playlistNames.size();' in s
+assert 'kind==Dialog::sid&&safe->playlistNames.size()>previousCount' in s
+assert 'safe->syncPlaylist();safe->syncSongs();' in s
+assert 'playlist.selectRow(row,true,true)' in s
+assert 'safe->playlist.scrollToEnsureRowIsOnscreen(row)' in s
+print('OK: TEST02 newest successful SID selection and dialog focus')
+
+# 0.99.10 TEST03: neutral-default dB gains appended without moving old host parameters.
+assert '"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0' in params
+assert '"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0' in params
+assert p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)') < p.index('for(size_t i=sidFilterInputGainIndex;')
+assert 'wet[c]*filterInputGain' in register
+assert 'device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterOutputGainIndex))' in p
+assert 'session.setFilterIO(p[sidFilterInputGainIndex],p[sidFilterOutputGainIndex])' in (r/'Source/SidOfflineRender.h').read_text()
+assert 'setFilterIO(double input,double output)' in (r/'Source/SidTrace.h').read_text()
+print('OK: append-only filter input/output controls and shared rendering')

@@ -25,7 +25,7 @@ playlist=p[p.index('juce::String BiscotProcessor::saveSidPlaylist'):p.index('juc
 assert 'serializeFragments' not in playlist
 assert 'groups[13].push_back' in ui and 'sidIsMixParameter(i)' in ui
 assert 'proc.previewFragment(' in ui and 'proc.setFragmentMapping(' in ui
-assert 'proc.mappingNotes[i].exchange(-1)' in ui and 'digiMapDraft[i+1]=note' in ui
+assert 'proc.mappingNotes[i].exchange(-1)' in ui and 'digiMapDraft[i]=note' in ui
 assert 'mappingNotes[size_t(target)].store(m.getNoteNumber())' in p
 assert 'fragmentWorker=std::thread' in p and 'fragmentRequest.notify_one()' in p
 assert 'fragmentRequest.wait(seen)' in p
@@ -55,5 +55,16 @@ assert 'n.setProperty("trace",' in p and 'decodeSidTrace(' in p
 assert 'fragmentEngine->rewindCaptured(f)' in active
 assert 'traceEngine=std::make_unique<SidTraceRender>' in clip
 assert 'class SidTraceSession' in trace and 'chip.restoreSnapshot' in trace
-assert 'captureSidTraces(source,rate,' in p and 'takeCaptureMessage()' in player
+assert 'captureSidTraces(source,rate,' in p and 'takeCaptureMessage(&captured)' in player
 print('OK: autonomous register capture, legacy compatibility, asynchronous capture and loop rewind')
+
+# TEST03: list-only unmapped libraries, capture completion and all three MIDI key fields.
+assert 'bool BiscotEditor::samplerGridAvailable()const' in ui
+assert 'grid.setVisible(enabled);value.setVisible(enabled);edit.setVisible(enabled)' in ui
+assert 'proc.hasMappedFragments():proc.hasMappedDigi()' in ui
+assert 'onCaptureCompleted=[this]{openSamplerFromSidPlayer(13,true);}' in ui
+assert 'fragmentSelected.store(first+int(selectedCapture))' in p
+assert 'proc.mappingTarget.store(row)' in ui
+assert 'target>=0&&target<3' in p
+assert 'i<3;++i){const int note=proc.mappingNotes[i].exchange(-1)' in ui
+print('OK: sampler mapping and capture focus wiring')

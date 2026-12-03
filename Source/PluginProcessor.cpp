@@ -207,10 +207,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  // TEST11: preserve the position of all TEST10 host parameters.
  for(const auto& d:catalog)if(d.index>=265&&d.index<=268)addCatalogParameter(d);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(size_t i=sidLegacyCount;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ for(size_t i=sidLegacyCount;i<sidFilterInputGainIndex;++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  // TEST18: append after all existing SID and synth host parameters.
  for(const auto& d:catalog)if(d.index>=269&&d.index<=274)addCatalogParameter(d); // per-note Digi edits are local, not host proxies
+ #if defined(BISCOT_NATIVE_SID_PLAYER)
+ for(size_t i=sidFilterInputGainIndex;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ #endif
  return layout;
 }
 BiscotProcessor::BiscotProcessor():AudioProcessor(BusesProperties().withOutput("Mix",juce::AudioChannelSet::stereo(),true)
@@ -408,7 +411,7 @@ juce::String BiscotProcessor::openSidPlaylist(const juce::File& path){
 juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& files){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  auto tree=sidPlaylistTree();if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",int(sidLengthMode()),nullptr);state.state.addChild(tree,-1,nullptr);}
- int first=-1,failed=0;juce::String lastError;
+ int lastAdded=-1,failed=0;juce::String lastError;
  for(const auto& f:files){
   if(!f.hasFileExtension("sid"))continue;
   juce::MemoryBlock data;if(f.getSize()<4||f.getSize()>1024*1024||!f.loadFileAsData(data)){++failed;continue;}
@@ -416,11 +419,13 @@ juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& file
   catch(...){++failed;continue;}
   auto dest=copySidToLibrary(data,f.getFileName());if(!dest.existsAsFile()){++failed;lastError="Cannot copy SID";continue;}
   juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("title",f.getFileName(),nullptr);entry.setProperty("song",0,nullptr);
-  if(first<0)first=tree.getNumChildren();tree.addChild(entry,-1,nullptr);
+  lastAdded=tree.getNumChildren();tree.addChild(entry,-1,nullptr);
  }
- if(first>=0){refreshSidLengths();
-  sidPlaylistRevision.fetch_add(1);persistSidPlaylist();if(currentSidEntry()<0||!sidActive.load()){auto error=selectSidEntry(first);if(error.isNotEmpty())return error;}}
- return failed?juce::String(failed)+" SID files skipped. "+lastError:(first<0?juce::String("No SID files selected"):juce::String());
+ if(lastAdded>=0){refreshSidLengths();
+  // Match normal list navigation: keep an existing transport state, but do not start an idle SID.
+  auto error=selectSidEntry(lastAdded,sidActive.load());if(error.isNotEmpty())return error;
+ }
+ return failed?juce::String(failed)+" SID files skipped. "+lastError:(lastAdded<0?juce::String("No SID files selected"):juce::String());
 }
 juce::String BiscotProcessor::selectSidEntry(int index,bool keepTransport){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
@@ -558,6 +563,7 @@ void BiscotProcessor::applySidRenderControls(){
     device.setDigiBoost(sidValue(32)>0);
     device.setFilter(sidValue(33)/100.,sidValue(34)/100.,unsigned(sidValue(35)),unsigned(sidValue(36)),unsigned(sidValue(37)),sidValue(38)>0);
     device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.);
+    device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterOutputGainIndex));
     SidBusRouting routing{};
     for(size_t i=0;i<routing.size();++i)routing[i]=unsigned(std::clamp(integer(sidValue(sidOutputFirst+i)),0,6));
     // Clear old echoes when dry routing changes so a moved source cannot leak into Main.
@@ -2514,6 +2520,7 @@ void BiscotProcessor::resetToFactoryState(){
 int BiscotProcessor::digiCount() const noexcept{
  auto bank=digiBank.load();int count=0;for(const auto& s:*bank)if(s.pcm)++count;return count;
 }
+bool BiscotProcessor::hasMappedDigi()const noexcept{auto bank=digiBank.load();return std::any_of(bank->begin(),bank->end(),[](const auto& s){return s.pcm&&s.low>=0&&s.low<=s.high;});}
 bool BiscotProcessor::digiSampleExists(int slot) const {auto bank=digiBank.load();return slot>=0&&slot<int(bank->size())&&bool((*bank)[size_t(slot)].pcm);}
 float BiscotProcessor::digiEditValue(int i) const noexcept{
  const int note=std::max(0,digiSelected.load());
@@ -2574,8 +2581,8 @@ bool BiscotProcessor::digiConsumes(const juce::MidiMessage& m) const noexcept{
  if(!digiHasSamples.load())return false;auto bank=digiBank.load();return digiMappedSample(*bank,m.getNoteNumber())>=0;
 }
 void BiscotProcessor::renderDigiBlock(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
- if(samplerAudioPage==2){if(mappingListen.load()){const int target=mappingTarget.load();if(target>=0&&target<2)for(const auto meta:midi)if(meta.getMessage().isNoteOn())mappingNotes[size_t(target)].store(meta.getMessage().getNoteNumber());}return;}
- if(mappingListen.load()){const int target=mappingTarget.load();if(target>=0&&target<2)for(const auto metadata:midi){const auto m=metadata.getMessage();if(m.isNoteOn())mappingNotes[size_t(target)].store(m.getNoteNumber());}}
+ if(samplerAudioPage==2){if(mappingListen.load()){const int target=mappingTarget.load();if(target>=0&&target<3)for(const auto meta:midi)if(meta.getMessage().isNoteOn())mappingNotes[size_t(target)].store(meta.getMessage().getNoteNumber());}return;}
+ if(mappingListen.load()){const int target=mappingTarget.load();if(target>=0&&target<3)for(const auto metadata:midi){const auto m=metadata.getMessage();if(m.isNoteOn())mappingNotes[size_t(target)].store(m.getNoteNumber());}}
  auto epoch=digiEpoch.load();if(epoch!=digiAudioEpoch){digiAudioEpoch=epoch;digiSampler.reset();}
  if(!digiHasSamples.load()&&!digiLearn.load()&&!digiSampler.active())return;
  auto bank=digiBank.load();const int preview=digiPreview.exchange(-1);if(preview>=0)digiSampler.preview(*bank,preview);bool solo=false;for(const auto& s:*bank)solo=solo||(s.pcm&&s.edit[2]>.5f);
@@ -2630,6 +2637,7 @@ void BiscotProcessor::digiWorkerLoop(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 // A capture stores a timed register trace, initial DSP state and mix, never PCM.
 int BiscotProcessor::fragmentCount()const noexcept{return int(fragmentBank.load()->size());}
+bool BiscotProcessor::hasMappedFragments()const noexcept{auto b=fragmentBank.load();return std::any_of(b->begin(),b->end(),[](const auto& f){return f->mapped;});}
 juce::String BiscotProcessor::fragmentLabel(int i)const{
  auto b=fragmentBank.load();if(i<0||i>=int(b->size()))return "Empty";const auto& f=*(*b)[size_t(i)];
  return juce::String(i)+", "+juce::String(f.name)+", Start "+juce::String(f.startSeconds,3)+", End "+juce::String(f.endSeconds,3)+", "+juce::String(f.endSeconds-f.startSeconds,3)+" seconds, "+(f.mapped?juce::String("Keys ")+juce::String(int(f.lowKey))+" to "+juce::String(int(f.highKey))+", original "+juce::String(int(f.originalKey)):juce::String("Unmapped"));
@@ -2710,19 +2718,21 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
  cancelLiveCaptureLocked();seekCaptureStartLocked();return captureRegionLabel(captureRegions);
 }
 bool BiscotProcessor::captureReady(){std::lock_guard<std::mutex> lock(sidMutex);return captureRegions.pending();}
-juce::String BiscotProcessor::takeCaptureMessage(){std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);auto message=fragmentCaptureMessage;fragmentCaptureMessage.clear();return message;}
+juce::String BiscotProcessor::takeCaptureMessage(bool* captured){std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);auto message=fragmentCaptureMessage;if(captured)*captured=fragmentCaptureSucceeded;fragmentCaptureMessage.clear();fragmentCaptureSucceeded=false;return message;}
 juce::String BiscotProcessor::captureFragment(){
  if(fragmentCaptureBusy.load())return "SID capture in progress";
  if(fragmentCaptureWorker.joinable())fragmentCaptureWorker.join();
- std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);std::vector<std::shared_ptr<SidFragment>> clips;SidFragmentBytes source;std::string hash;
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);std::vector<std::shared_ptr<SidFragment>> clips;SidFragmentBytes source;std::string hash;size_t selectedCapture=0;bool selectedCaptureFound=false;
  {std::lock_guard<std::mutex> lock(sidMutex);if(!sidMode.load()||!sidActive.load()||!sidSession||!captureRegions.pending())return "No new capture regions";
-  for(const auto& region:captureRegions.regions)if(!region.saved){auto f=std::make_shared<SidFragment>();f->trace=region.trace;f->traceStart=region.start;f->startSeconds=region.start;f->endSeconds=region.end;f->loop=captureRegions.loop;f->subsong=sidSong.load();f->referenceHostBpm=sidCurrentBpm.load();for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i);clips.push_back(std::move(f));}
+  for(const auto& region:captureRegions.regions)if(!region.saved){if(&region==captureRegions.current()){selectedCapture=clips.size();selectedCaptureFound=true;}auto f=std::make_shared<SidFragment>();f->trace=region.trace;f->traceStart=region.start;f->startSeconds=region.start;f->endSeconds=region.end;f->loop=captureRegions.loop;f->subsong=sidSong.load();f->referenceHostBpm=sidCurrentBpm.load();for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i);clips.push_back(std::move(f));}
   source=sidSession->sourceBytes();hash=sidCurrentHash;}
+ if(clips.empty())return "No new capture regions";
+ if(!selectedCaptureFound)selectedCapture=clips.size()-1;
  if(fragmentBank.load()->size()+clips.size()>65535)return "Fragment library count limit reached";
  const auto path=state.state.getProperty("nativeSidPath").toString();const auto name=juce::File::isAbsolutePath(path)?juce::File(path).getFileNameWithoutExtension():juce::String("SID");
  const auto rate=sidHostRate.load();const auto epoch=fragmentCaptureEpoch.load();fragmentCaptureBusy.store(true);
- try{fragmentCaptureWorker=std::thread([this,clips=std::move(clips),source=std::move(source),hash=std::move(hash),name,rate,epoch]() mutable {
-  juce::String message;
+ try{fragmentCaptureWorker=std::thread([this,clips=std::move(clips),source=std::move(source),hash=std::move(hash),name,rate,epoch,selectedCapture]() mutable {
+  juce::String message;bool success=false;
   auto cancelled=[this,epoch]{return fragmentCaptureExit.load()||fragmentCaptureEpoch.load()!=epoch;};
   try{
    std::vector<std::pair<double,double>> ranges;for(const auto& f:clips)ranges.emplace_back(f->startSeconds,f->endSeconds);
@@ -2735,11 +2745,11 @@ juce::String BiscotProcessor::captureFragment(){
     if(b->size()+clips.size()>65535)throw std::runtime_error("Fragment library count limit reached");
     size_t traceBytes=0;for(const auto& item:*b)if(item->trace)traceBytes+=600+item->trace->events.size()*10;
     for(const auto& t:traces){traceBytes+=600+t->events.size()*10;if(traceBytes>SidTrace::maxBytes)throw std::runtime_error("Fragment capture memory limit reached");}
-    first=int(b->size());for(size_t i=0;i<clips.size();++i){auto& f=clips[i];f->trace=traces[i];f->traceStart=f->startSeconds;f->name=(name+" #"+juce::String(int(f->subsong))).toStdString();b->push_back(f);}fragmentSelected.store(first);fragmentBank.store(b);fragmentRevision.fetch_add(1);}
+    first=int(b->size());for(size_t i=0;i<clips.size();++i){auto& f=clips[i];f->trace=traces[i];f->traceStart=f->startSeconds;f->name=(name+" #"+juce::String(int(f->subsong))).toStdString();b->push_back(f);}fragmentSelected.store(first+int(selectedCapture));fragmentBank.store(b);fragmentRevision.fetch_add(1);}
    {std::lock_guard<std::mutex> lock(sidMutex);if(!cancelled()&&sidCurrentHash==hash&&sidSong.load()==clips.front()->subsong){for(auto& region:captureRegions.regions)for(size_t i=0;i<ranges.size();++i)if(region.start==ranges[i].first&&region.end==ranges[i].second){region.saved=true;region.trace=traces[i];break;}}}
-   message=juce::String(int(clips.size()))+" fragments captured. "+fragmentLabel(first);
+   message=juce::String(int(clips.size()))+" fragments captured. "+fragmentLabel(first+int(selectedCapture));success=true;
   }catch(const std::exception& e){message="SID capture: "+juce::String(e.what());}catch(...){message="SID capture failed";}
-  {std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);fragmentCaptureMessage=message;}fragmentCaptureBusy.store(false);
+  {std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);fragmentCaptureMessage=message;fragmentCaptureSucceeded=success;}fragmentCaptureBusy.store(false);
  });}catch(...){fragmentCaptureBusy.store(false);return "Cannot start SID capture";}
  return "Capturing SID fragments";
 }

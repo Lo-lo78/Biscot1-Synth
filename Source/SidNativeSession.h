@@ -43,6 +43,7 @@ public:
  void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
  void voiceGain(unsigned i,double level,bool mute,double pan,double ratio,unsigned wave,double pw){chip.setVoice(i,level,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){chip.setFilter(c,r,m,route,model,bypass);}
+ void setFilterIO(double input,double output){chip.setFilterIO(input,output);}
  void setFilterGains(double lp,double bp,double hp){chip.setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
@@ -102,6 +103,7 @@ public:
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
+ void setFilterIO(double input,double output){builder.device->setFilterIO(input,output);}
  void setFilterGains(double lp,double bp,double hp){builder.device->setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){builder.device->setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(!builder.device->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
