@@ -86,7 +86,7 @@ inline const std::array definitions {
     Definition {"sidCtlSlower", "SID Player: Slower tempo", {K::pageDownKey, ctrl}},
     Definition {"sidCtlFaster", "SID Player: Faster tempo", {K::pageUpKey, ctrl}},
     Definition {"sidCtlInfo", "SID Player: SID information", {'I', alt}},
-    Definition {"sidCtlExport", "SID Player: Export WAV", {'W', alt}},
+    Definition {"sidCtlExport", "SID Player: Export Audio", {'W', alt}},
     Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", disabledChord},
     Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", disabledChord},
     Definition {"sidCtlScanDown", "SID Player: Decrease seek speed (legacy)", disabledChord},

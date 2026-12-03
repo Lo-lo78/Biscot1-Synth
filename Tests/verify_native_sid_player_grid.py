@@ -77,7 +77,7 @@ for token in ['sidSongStep','sidSubsongStep','sidSeekStep','sidSpeed','sidTempoS
 assert p.index('if(d.index>=265&&d.index<=268)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
 for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsMixParameter(i))continue;']:
     assert token in p,token
-for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Stereo and Multitrack WAV','std::make_unique<SidWavExportJob>']:
+for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Current song: Stereo and Outputs','std::make_unique<SidWavExportJob>']:
     assert token in s,token
 print('OK: TEST13 appended transport controls, speed, BPM reference, offline export wiring')
 
@@ -88,9 +88,9 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*trackBuses[j]]','06 Digi']:
+for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
-print('OK: TEST14 named stereo and six-bus exports')
+print('OK: TEST14 named stereo and seven routed output exports')
 
 # TEST15: separate timeline tempo, accessible metadata and worker seek.
 for token in ['sidTempoIndex=62','"sidSpeed","SID Varispeed"','"sidTempo","SID Tempo"','sidPlaybackRates']: assert token in params,token
@@ -275,7 +275,7 @@ assert 'SID Playlist MIDI Channel' in params and 'sidHostMidiConsumes(message)' 
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
-assert 'proc.sidStartMs.load());' in s and 'startFrames' in export
+assert 'makeSidExportPlan(whole,tracks)' in s and 't.startMs=sidStartMs.load()' in p and 'pos>=f.start' in export
 print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')
 
 # TEST06: append-only global controls and processor-owned held-note transport.
@@ -323,3 +323,14 @@ assert "bool hasCheckpointNear(" in cache
 assert "sidCheckpoints.hasCheckpointNear(" in p
 assert "bool near(" not in cache and "sidCheckpoints.near(" not in p
 print("OK: Windows-safe SID checkpoint lookup name")
+
+# TEST11: selection marks are independent of focus and of persisted row locks.
+assert 'SidPlaylistSelection marks' in s and '"Selected. "' in s
+assert 'marks.all()' in s and 'marks.toggle(old)' in s and 'marks.extend(old,' in s
+assert 'm==shortcuts::ctrl&&code==K::deleteKey' in s
+assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(rows))' in s
+assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
+assert 'Unlock before removing' not in p
+assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
+assert 'capacity=24' in cache and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
+print('OK TEST11: independent playlist marks, batch deletion including locked rows and dense seek prefetch')

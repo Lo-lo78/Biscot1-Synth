@@ -93,6 +93,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  edit.addKeyListener(this);edit.setMultiLine(false);edit.setName("Edit");edit.setTitle({});edit.setDescription({});edit.setWantsKeyboardFocus(true);edit.setExplicitFocusOrder(5);addAndMakeVisible(edit);
  editShortcuts.setWantsKeyboardFocus(true);editShortcuts.setExplicitFocusOrder(6);
  editShortcuts.onClick=[this]{openShortcutEditor();};addAndMakeVisible(editShortcuts);
+ digiExport.setWantsKeyboardFocus(true);digiExport.addKeyListener(this);addChildComponent(digiExport);digiExport.onClick=[this]{showDigiExportMenu();};
  digiOpen.setWantsKeyboardFocus(true);digiOpen.setExplicitFocusOrder(2);digiOpen.addKeyListener(this);addChildComponent(digiOpen);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  digiImportSeen=proc.digiCompletedJobs.load();digiOpen.onClick=[this]{openDigiSamples();};
@@ -128,13 +129,13 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: 103 configurable commands with the native SID player enabled; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Direct synth page keys are unassigned by default. Tracker F1/F2 and player F1-F8 are customizable."
   +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to the originating environment. Each environment remembers its selection. Leaving the player stops its transport unless SID Player MIDI Exclusive is On."
-  +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output in dB, tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and stereo/multitrack WAV export."
+  +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output in dB, tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and single-song and whole-playlist audio export."
   +"\nPlayer: Ctrl+O adds SID files as individual tracks, Ctrl+G focuses the playlist, Alt+T edits Start and End, Alt+O opens a playlist, Ctrl+S saves it, Alt+L switches Grid/Player, Space plays/stops, Ctrl+Space toggles Play/Pause. Ctrl+Page and Ctrl+Shift+Page Up/Down work only in the Player area. Alt+Page Up/Down changes Seek Step there, or adjusts the selected parameter by 40 steps in Grid/Value. Alt+Enter maps songs to MIDI keys. F1: SID Playlist MIDI Channel (default 6), SID Player MIDI Exclusive (Off/On). Exclusive On reserves the plugin for the player even with the editor closed. Note On starts a mapped song, Note Off stops it. Synth notes use channel 1 or channels 1-3 according to MIDI Mode. Ctrl+Alt+S locks a song; Ctrl+Alt+Shift+S toggles playlist Auto Save."
   +"\nDigi Tune: independent SID sample extraction with playable sample library, key ranges, per-sample AHDSR and sustain loops. Default MIDI channel 4. DAW playback uses mapped MIDI channels independently of the editor page. Extraction scans D418 and THCM DAC writes on all chips and subsongs; it is heuristic. Empty Digi opens the import dialog; empty Fragments stays closed. Unmapped libraries show the list only. Original, Low and High Key all accept MIDI notes."
   +"\nSID Fragments: Ctrl+Q Start, Ctrl+W End, Ctrl+L loop, Ctrl+Alt+arrows navigate slices, Enter captures all new regions and opens their list at the current new capture. Ctrl+F1/F2/F3 selects an installed SID grid (shared with the player). New fragments contain initial chip state and timed SID writes, not audio or the full SID program. Edit sound parameters live, trim within captured boundaries and map to MIDI keys (default channel 5)."
   +"\nPresets store synth, tracker, Digi samples, fragments and MIDI mappings, including unmapped assets. Playlists separately store SID entries, mappings, per-song settings and locks; DAW projects retain both environments."
   +"\nShared synth/player sound: original reSID combined Pulse waveform tables for 6581 and 8580, bounded gain without an added tonal carrier, Noise Combine and extended filter resonance. Pure waveforms unchanged."
-  +"\nSeven stereo pairs (1/2 through 13/14). Exclusive assignable routing; SID delay is fed by every dry bus and its wet return is separately assignable. Six-source WAV export can leave Main silent. Legacy synth routing remains available."
+  +"\nSeven stereo pairs (1/2 through 13/14). Exclusive assignable routing; SID delay is fed by every dry bus and its wet return is separately assignable. Audio export follows all seven configured stereo outputs. Legacy synth routing remains available."
   +"\nCompatibility: older fragments remain readable; recapture them for autonomous playback. Earlier normalized Output automation may need adjustment. SID and Song transports are mutually exclusive. Single, dual and triple SID support; some RSID files require unsupported ROMs. Fragment engine is monophonic."
 #endif
   +"\nLicense: "+biscotLicense
@@ -252,7 +253,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  // As soon as the editor receives keyboard focus, initialFocus() selects Grid.
 }
 BiscotEditor::~BiscotEditor(){
- stopTimer();proc.samplerAuditionPage.store(0);proc.mappingListen.store(false);digiList.setModel(nullptr);
+ stopTimer();digiExportJob.reset();proc.samplerAuditionPage.store(0);proc.mappingListen.store(false);digiList.setModel(nullptr);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  proc.detachSidPanel();
 #endif
@@ -473,7 +474,7 @@ bool BiscotEditor::handleAutomationShortcut(const juce::KeyPress& key,juce::Comp
  return true;
 }
 bool BiscotEditor::keyPressed(const juce::KeyPress& key,juce::Component* source){
- if(source==&digiOpen)return keyPressed(key);
+ if(source==&digiOpen||source==&digiExport)return keyPressed(key);
  if(source!=&grid && source!=&value && source!=&edit)return false;
  return handleAutomationShortcut(key,*source);
 }
@@ -530,7 +531,7 @@ void BiscotEditor::populateGroup(){
  selected=juce::jlimit(0,(int)entries.size()-1,lastSelected[(size_t)group]);
  grid.setSelectedId(selected+1,juce::dontSendNotification);
  sectionLabel.setText(sectionCaption(),juce::dontSendNotification);
- updating=false;selectedFromGrid();digiMappingOpen=false;proc.mappingListen.store(false);digiList.setName(fragmentPage()?"SID Fragments":"Digi Samples");digiList.setVisible(samplerPage()&&sectionLabel.isVisible());digiOpen.setVisible(group==4&&sectionLabel.isVisible()&&digiOpen.isEnabled());refreshDigiList();updateSamplerControls();resized();repaint();
+ updating=false;selectedFromGrid();digiMappingOpen=false;proc.mappingListen.store(false);digiList.setName(fragmentPage()?"SID Fragments":"Digi Samples");digiList.setVisible(samplerPage()&&sectionLabel.isVisible());digiOpen.setVisible(group==4&&sectionLabel.isVisible()&&digiOpen.isEnabled());digiExport.setVisible(group==4&&sectionLabel.isVisible());refreshDigiList();updateSamplerControls();resized();repaint();
 }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 void BiscotEditor::openDigiSamples(bool fromEmpty){
@@ -545,6 +546,48 @@ void BiscotEditor::openDigiSamples(bool fromEmpty){
  });
 }
 #endif
+void BiscotEditor::restoreDigiExportFocus(const juce::String& message){
+ digiExportMenuOpen=false;if(!digiExport.isShowing())return;
+ juce::Timer::callAfterDelay(100,[safe=juce::Component::SafePointer<BiscotEditor>(this),message]{if(!safe||!safe->digiExport.isShowing()||safe->digiExportMenuOpen)return;safe->digiExport.grabKeyboardFocus();safe->announce(safe->digiExport,message.isEmpty()?safe->digiExport.getButtonText():message+". "+safe->digiExport.getButtonText());});
+}
+void BiscotEditor::showDigiExportMenu(){
+ if(digiExportJob){digiExportJob->signalThreadShouldExit();announce(digiExport,"Cancelling Digi export");return;}
+ if(digiExportMenuOpen||digiExportChooser||digiMappingOpen)return;
+ if(proc.digiCount()==0){restoreDigiExportFocus("No Digi samples");return;}
+ digiExportMenuOpen=true;const bool mapped=proc.hasMappedDigi();juce::PopupMenu menu;menu.addSectionHeader("Digi Export");
+ menu.addItem(1,"SoundFont SF2, 16 bit mono",mapped);menu.addItem(2,"SFZ with Samples folder",mapped);menu.addItem(3,"LSFX Instrument Project",mapped);menu.addItem(4,"Raw WAV, all samples");
+ announceToActiveScreenReader(digiExport,"Digi Export format",true);juce::Component::SafePointer<BiscotEditor> safe(this);
+ menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&digiExport),[safe](int result){if(!safe)return;if(result==0){safe->restoreDigiExportFocus();return;}if(result==1)safe->chooseDigiAddress(false);else safe->chooseDigiExportFolder(static_cast<DigiExportFormat>(result));});
+}
+namespace {
+class DigiAddressDialog final : public juce::AlertWindow, private juce::ListBoxModel {
+ struct AddressList final:juce::ListBox {
+  DigiAddressDialog& dialog;
+  explicit AddressList(DigiAddressDialog& d):juce::ListBox("Address"),dialog(d){}
+  bool keyPressed(const juce::KeyPress& k)override{if(k.getModifiers().getRawFlags()==0){if(k.getKeyCode()==juce::KeyPress::returnKey){dialog.exitModalState(1);return true;}if(k.getKeyCode()==juce::KeyPress::escapeKey){dialog.exitModalState(0);return true;}}return juce::ListBox::keyPressed(k);}
+ } list{*this};
+ juce::String label;int count;
+ int getNumRows()override{return count;}
+ juce::String getNameForRow(int row)override{return label+" "+juce::String(row).paddedLeft('0',3);}
+ void paintListBoxItem(int row,juce::Graphics& g,int w,int h,bool selected)override{if(selected)g.fillAll(juce::Colour(0xff365d82));g.setColour(juce::Colours::white);g.drawFittedText(getNameForRow(row),4,0,w-8,h,juce::Justification::centredLeft,1);}
+ void selectedRowsChanged(int row)override{if(row>=0&&row<count){const auto text=getNameForRow(row);list.setTitle(text);if(list.hasKeyboardFocus(true))announceToActiveScreenReader(list,text);}}
+public:
+ DigiAddressDialog(juce::Component* parent,bool program):juce::AlertWindow(program?"SF2 Program":"SF2 Bank",program?"Choose program":"Choose bank",juce::MessageBoxIconType::NoIcon,parent),label(program?"Program":"Bank"),count(program?128:129){list.setModel(this);list.setName(label);list.setTitle(label+" 000");list.setRowHeight(24);list.setSize(300,240);list.setWantsKeyboardFocus(true);list.setMultipleSelectionEnabled(false);addCustomComponent(&list);addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));list.selectRow(0);}
+ ~DigiAddressDialog()override{list.setModel(nullptr);removeCustomComponent(0);}
+ int address()const{return list.getSelectedRow();}
+ void focusList(){list.grabKeyboardFocus();announceToActiveScreenReader(list,"SF2 "+getNameForRow(list.getSelectedRow()),true);}
+};
+}
+void BiscotEditor::chooseDigiAddress(bool program,int bank){
+ auto* dialog=new DigiAddressDialog(this,program);juce::Component::SafePointer<BiscotEditor> safe(this);
+ dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,program,bank](int result){if(!safe)return;int n=dialog->address();juce::MessageManager::callAsync([safe,result,n,program,bank]{if(!safe)return;if(result!=1||n<0){safe->restoreDigiExportFocus();return;}if(program)safe->chooseDigiExportFolder(DigiExportFormat::sf2,bank,n);else safe->chooseDigiAddress(true,n);});}),true);dialog->focusList();
+}
+void BiscotEditor::chooseDigiExportFolder(DigiExportFormat format,int bank,int program){
+ const auto initial=digiExportFolder.isDirectory()?digiExportFolder:juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+ digiExportChooser=std::make_unique<juce::FileChooser>("Choose Digi export folder",initial,juce::String());juce::Component::SafePointer<BiscotEditor> safe(this);
+ digiExportChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectDirectories,[safe,format,bank,program](const juce::FileChooser& fc){if(!safe)return;auto target=fc.getResult();juce::MessageManager::callAsync([safe,target,format,bank,program]{if(!safe)return;safe->digiExportChooser.reset();if(!target.isDirectory()){safe->restoreDigiExportFocus();return;}safe->digiExportFolder=target;safe->digiExportJob=std::make_unique<DigiExportJob>(safe->proc.digiExportSnapshot(),float(safe->proc.param(274)*std::pow(10.,safe->proc.param(8)/20.)),format,target,bank,program);if(!safe->digiExportJob->startThread()){safe->digiExportJob.reset();safe->restoreDigiExportFocus("Cannot start Digi export");return;}safe->digiExport.setButtonText("Cancel Digi Export");safe->restoreDigiExportFocus("Digi export started");});});
+}
+void BiscotEditor::pollDigiExport(){if(digiExportJob&&!digiExportJob->isThreadRunning()){auto error=digiExportJob->error;auto folder=digiExportJob->folder;digiExportJob.reset();digiExport.setButtonText("Export Digi");if(digiExport.isShowing())announce(digiExport,error.isEmpty()?"Digi export complete. "+folder.getFullPathName():error);}}
 int BiscotEditor::getNumRows(){return digiMappingOpen?3:int(digiRows.size());}
 juce::String BiscotEditor::getNameForRow(int row){
  if(digiMappingOpen){static const char* names[]={"Original Key","Low Key","High Key"};return row>=0&&row<3?juce::String(names[row])+", "+juce::String(digiMapDraft[size_t(row)]):juce::String();}
@@ -600,7 +643,7 @@ bool BiscotEditor::canEnterSampler(int target){
 bool BiscotEditor::handleDigiListKey(const juce::KeyPress& k){
  using K=juce::KeyPress;const auto code=k.getKeyCode();const auto m=k.getModifiers();const int row=digiList.getSelectedRow(),n=getNumRows();
  if(code==K::escapeKey&&digiMappingOpen){digiMappingOpen=false;proc.mappingListen.store(false);digiList.updateContent();refreshDigiList();announce(digiList,"Mapping cancelled. "+getNameForRow(digiList.getSelectedRow()));return true;}
- if(code==K::tabKey&&!m.isCtrlDown()&&!m.isAltDown()){if(digiMappingOpen)return true;if(!samplerGridAvailable()){if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();return true;}if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else focus(m.isShiftDown()?Control::grid:Control::value);return true;}
+ if(code==K::tabKey&&!m.isCtrlDown()&&!m.isAltDown()){if(digiMappingOpen)return true;if(!m.isShiftDown()&&digiExport.isShowing()){digiExport.grabKeyboardFocus();return true;}if(!samplerGridAvailable()){if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();return true;}if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else focus(m.isShiftDown()?Control::grid:Control::value);return true;}
  if(code==K::spaceKey&&!m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&!digiMappingOpen){if(row>=0&&row<n){if(fragmentPage())proc.previewFragment(digiRows[size_t(row)]);else proc.digiPreview.store(digiRows[size_t(row)]);}return true;}
  if(fragmentPage()&&!digiMappingOpen&&code==K::deleteKey&&m.getRawFlags()==0){if(row>=0&&row<n){proc.removeFragment(digiRows[size_t(row)]);if(proc.fragmentCount()==0){closeSamplerPage();return true;}refreshDigiList();announce(digiList,"Fragment removed. "+getNameForRow(digiList.getSelectedRow()));}return true;}
  if(code==K::returnKey&&m.getRawFlags()==0){
@@ -662,6 +705,7 @@ void BiscotEditor::refreshLabels(bool force){
  if(!edit.hasKeyboardFocus(true))edit.setText(formatValue(currentIndex()),juce::dontSendNotification);
 }
 void BiscotEditor::timerCallback(){
+ pollDigiExport();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(enterDigiAfterImport&&proc.digiCompletedJobs.load()!=digiImportSeen){
   enterDigiAfterImport=false;digiImportSeen=proc.digiCompletedJobs.load();
@@ -861,6 +905,11 @@ bool BiscotEditor::keyPressed(const juce::KeyPress& key){
   if(code==juce::KeyPress::tabKey&&!mods.isCtrlDown()&&!mods.isAltDown()){if(mods.isShiftDown()){if(samplerGridAvailable())focus(Control::grid);else editShortcuts.grabKeyboardFocus();}else digiList.grabKeyboardFocus();return true;}
   if(!mods.isCtrlDown()&&!mods.isAltDown()&&!mods.isShiftDown()&&(code==juce::KeyPress::returnKey||code==juce::KeyPress::spaceKey)){digiOpen.triggerClick();return true;}
  }
+ if(digiExport.hasKeyboardFocus(true)){
+  const auto code=key.getKeyCode();const auto mods=key.getModifiers();
+  if(code==juce::KeyPress::tabKey&&!mods.isCtrlDown()&&!mods.isAltDown()){if(mods.isShiftDown())digiList.grabKeyboardFocus();else if(samplerGridAvailable())focus(Control::value);else editShortcuts.grabKeyboardFocus();return true;}
+  if(mods.getRawFlags()==0&&(code==juce::KeyPress::returnKey||code==juce::KeyPress::spaceKey)){showDigiExportMenu();return true;}
+ }
  if(digiList.hasKeyboardFocus(true)&&handleDigiListKey(key))return true;
  const Control c=edit.hasKeyboardFocus(true)?Control::edit:value.hasKeyboardFocus(true)?Control::value:Control::grid;
  return handleKey(key,c);
@@ -1039,7 +1088,7 @@ void BiscotEditor::updateShortcutHints(){
 bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
  const auto chord=shortcuts::fromKey(k);
  if(chord.code==juce::KeyPress::tabKey && (chord.mods==0 || chord.mods==shortcuts::shift)){
-  if(owner.samplerPage()&&!owner.samplerGridAvailable()){if(chord.mods==shortcuts::shift||!owner.digiOpen.isShowing())owner.digiList.grabKeyboardFocus();else owner.digiOpen.grabKeyboardFocus();return true;}
+  if(owner.samplerPage()&&!owner.samplerGridAvailable()){if(chord.mods==shortcuts::shift&&owner.digiExport.isShowing())owner.digiExport.grabKeyboardFocus();else if(chord.mods==shortcuts::shift||!owner.digiOpen.isShowing())owner.digiList.grabKeyboardFocus();else owner.digiOpen.grabKeyboardFocus();return true;}
   owner.focus(chord.mods==shortcuts::shift?Control::edit:Control::grid);return true;
  }
  if(chord.mods==0 && (chord.code==juce::KeyPress::returnKey || chord.code==juce::KeyPress::spaceKey)){owner.openShortcutEditor();return true;}
@@ -1166,7 +1215,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  }
  if(code==juce::KeyPress::tabKey && (chord.mods==0 || chord.mods==shortcuts::shift)){
   if(c==Control::grid){if(m.isShiftDown())editShortcuts.grabKeyboardFocus();else if(group==4||fragmentPage()){if(digiOpen.isShowing())digiOpen.grabKeyboardFocus();else digiList.grabKeyboardFocus();}else focus(Control::value); }
-  else if(m.isShiftDown()&&(group==4||fragmentPage()))digiList.grabKeyboardFocus();else focus(m.isShiftDown()?Control::grid:Control::edit);
+  else if(m.isShiftDown()&&digiExport.isShowing())digiExport.grabKeyboardFocus();else if(m.isShiftDown()&&(group==4||fragmentPage()))digiList.grabKeyboardFocus();else focus(m.isShiftDown()?Control::grid:Control::edit);
   return true;
  }
  if(chord.mods==0 && code==juce::KeyPress::returnKey){focus(c==Control::grid?Control::value:Control::grid);return true;}
@@ -1255,7 +1304,7 @@ void BiscotEditor::showSynthWidgets(bool showing){
               static_cast<juce::Component*>(&value),static_cast<juce::Component*>(&edit),static_cast<juce::Component*>(&editShortcuts)})
   c->setVisible(showing);
  if(!showing){proc.mappingListen.store(false);if(digiMappingOpen){digiMappingOpen=false;digiList.updateContent();refreshDigiList();}}
- digiList.setVisible(showing&&(group==4||fragmentPage()));digiOpen.setVisible(showing&&group==4&&digiOpen.isEnabled());
+ digiList.setVisible(showing&&(group==4||fragmentPage()));digiOpen.setVisible(showing&&group==4&&digiOpen.isEnabled());digiExport.setVisible(showing&&group==4);
  if(showing)updateSamplerControls();
  repaint();
 }
@@ -1362,7 +1411,7 @@ void BiscotEditor::resized(){
  value.setBounds(controls);
  area.removeFromBottom(14);
  grid.setBounds(area.removeFromTop(32));
- if(group==4||fragmentPage()){area.removeFromTop(5);if(digiOpen.isVisible()){digiOpen.setBounds(area.removeFromTop(30));area.removeFromTop(4);}digiList.setBounds(area.removeFromTop(samplerGridAvailable()?98:std::max(98,area.getHeight())));}
+ if(group==4||fragmentPage()){area.removeFromTop(5);if(digiOpen.isVisible()){auto buttons=area.removeFromTop(30);digiExport.setBounds(buttons.removeFromRight(160));buttons.removeFromRight(4);digiOpen.setBounds(buttons);area.removeFromTop(4);}else if(digiExport.isVisible())digiExport.setBounds(area.removeFromTop(30));digiList.setBounds(area.removeFromTop(samplerGridAvailable()?98:std::max(98,area.getHeight())));}
  area.removeFromTop(10);drawingArea=area;
  shortcutEditor.setBounds(getLocalBounds().reduced(12));
 #if defined(BISCOT_NATIVE_SID_PLAYER)

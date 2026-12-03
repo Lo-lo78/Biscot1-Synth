@@ -248,12 +248,18 @@ jobs:
       - name: Test native SID playback through Biscot1
         shell: pwsh
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5
+      - name: Test SID playlist multi-selection and range reversal
+        run: .\build\Release\SidPlaylistSelectionTest.exe
       - name: Test fast SID seek and digital state equivalence
         run: .\build\Release\SeekFastTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test SID playlist held-note MIDI gating and channel routing
         run: .\build\Release\SidPlaylistMidiGateTest.exe
       - name: Test SID speed and offline stereo and stem rendering
         run: .\build\Release\SidOfflineRenderTest.exe Experiments/SidPlayer/TestTone.sid
+      - name: Test Digi instrument export formats
+        run: .\build\Release\DigiExportTest.exe
+      - name: Test playlist export routing and audio writers
+        run: .\build\Release\SidPlaylistExportTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Verify synthetic SID fragment integration
         run: python Tests/verify_sid_fragments.py
       - name: Test synthetic SID fragment resynthesis

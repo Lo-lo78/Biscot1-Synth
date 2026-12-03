@@ -29,6 +29,7 @@
 #include "TrackerMidiRouting.h"
 #include "SidArpTransport.h"
 #include <array>
+#include <vector>
 #include <atomic>
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -38,6 +39,7 @@
 #include "SidCaptureRegions.h"
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
+#include "SidExportPlan.h"
 #include "SidPersonalLengths.h"
 #include <mutex>
 #include <thread>
@@ -97,6 +99,7 @@ public:
  std::atomic<int> digiRevision{0};
  int digiCount() const noexcept;
  bool hasMappedDigi() const noexcept;
+ std::shared_ptr<const DigiBank> digiExportSnapshot() const noexcept {return digiBank.load();}
  int digiLibrarySize() const noexcept {return int(digiBank.load()->size());}
  bool digiSampleExists(int slot) const;
  juce::String digiSampleLabel(int) const;
@@ -158,6 +161,9 @@ public:
  juce::String appendSidFiles(const juce::Array<juce::File>&);
  juce::String selectSidEntry(int,bool keepTransport=false);
  juce::String removeSidEntry(int);
+ juce::String removeSidEntries(std::vector<int>);
+ std::vector<juce::ValueTree> sidPlaylistRows() const;
+ juce::String makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks) const;
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
  juce::String toggleSidEntryLock();
  juce::String toggleSidPlaylistAutosave();

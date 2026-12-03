@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "DigiExportJob.h"
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
 #include "ParameterKeyboardTheme.h"
@@ -41,7 +42,16 @@ private:
   bool keyPressed(const juce::KeyPress& k) override{return owner.handleDigiListKey(k)||juce::ListBox::keyPressed(k);}
   BiscotEditor& owner;
  } digiList{*this};
- juce::TextButton digiOpen{"Open SID Samples"};
+ juce::TextButton digiOpen{"Open SID Samples"},digiExport{"Export Digi"};
+ std::unique_ptr<DigiExportJob> digiExportJob;
+ std::unique_ptr<juce::FileChooser> digiExportChooser;
+ juce::File digiExportFolder;
+ bool digiExportMenuOpen=false;
+ void showDigiExportMenu();
+ void chooseDigiAddress(bool program,int bank=0);
+ void chooseDigiExportFolder(DigiExportFormat,int bank=0,int program=0);
+ void restoreDigiExportFocus(const juce::String& message={});
+ void pollDigiExport();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::unique_ptr<juce::FileChooser> digiChooser;
  juce::File digiLastFolder;

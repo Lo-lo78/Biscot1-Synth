@@ -1,0 +1,8 @@
+# Biscot1 Synth 0.99.10 TEST12
+
+- Digi Tune Export: SF2 mono 16-bit, SFZ plus Samples, native self-contained LSFX 0.99.6 `.lsfx-instrument`, or all original raw mono WAVs. Instrument formats use MIDI assignments and compatible zone settings, baking trims/reverse and muted audio into PCM. SF2 bank and program selected in successive accessible lists. Destination subfolders are unique; no overwrites.
+- Player Export Audio: current song or complete playlist, stereo mix, actual seven stereo output pairs, or both. Format submenu defaults to 32-bit float WAV; native 24-bit AIFF, optional FFmpeg FLAC/MP3/AAC. WAV uses RF64 when necessary. AIFF has a 4 GB limit.
+- Rendering uses separate C64/DSP instances, per-row mix and finite Start/End, captured host BPM, no added gaps or tails; live playback and routing are unchanged. Progress is published atomically by the export worker and announced by the UI. Menus announce names; cancellation returns to the named export button. Closing the editor cancels jobs.
+- Optional FFmpeg: executable on PATH, BISCOT_FFMPEG or Documents/Biscot1-Synth/Tools/ffmpeg.exe. Compressed output uses an intermediate float WAV; no normalization. External codecs are not bundled. PCM integer conversion/encoding can clip above full scale.
+- Format limitations: exact envelope behavior, one-shot, and Biscot-specific controls cannot transfer identically across samplers. SF2 positive gain is baked into 16-bit samples (may clip); muting/solo behavior is baked as silence in exported instruments. Raw WAVs contain the original PCM, including unmapped samples.
+- Portable tests: Digi export, real two-track routed/trimmed rendering, WAV/AIFF and RF64 header. Full Windows VST3 and NVDA validation remain for CI and host testing.

@@ -33,7 +33,7 @@ int main(int argc,char** argv){
    for(int loops=0;pos<silentEnd;++loops){double step=0.;if(loops>1000000||!session.scanSilent(silentEnd-pos,step)||step<0)return false;pos+=step;}
    if(warm){while(pos<end){double step=0.;const int n=int(std::clamp(std::floor(end-pos),1.,32.));if(!session.render(nullptr,nullptr,n,1.f,{},&step))return false;pos+=step;}pos+=session.discardPendingAudio();}return true;
   };
-  const double checkpointTarget=sidCheckpointCandidate(55.*rate,rate,5,0);
+  const double checkpointTarget=sidCheckpointCandidate(59.5*rate,rate,5,0);
   auto checkpoint=std::make_unique<SidNativeSession>(data,rate);double pos=0.;
   if(!advanceTo(*checkpoint,pos,checkpointTarget,false))return 11;
   cache.put({pos,std::move(checkpoint)},target);
@@ -49,9 +49,18 @@ int main(int argc,char** argv){
   for(size_t i=0;i<a.size();++i)if(std::abs(a[i]-b[i])>1e-6f)return 16;
   cache.put(std::move(restored),target);key.generation++;cache.reset(key);if(cache.take(target+rate).session)return 17;
   // Bounded rolling window: reuse the oldest independent machine once full.
-  SidSeekCache<int> small;for(int i=1;i<=8;++i)small.put({double(i),std::make_unique<int>(i)},8.);
-  auto recycled=small.recycle(9.,9.);if(!recycled.session||*recycled.session!=1||recycled.frame!=1.)return 18;
-  std::cout<<"60 s rewind: cold "<<cold<<" s; from prepared 55 s checkpoint "<<warm<<" s; identical output\n";
+  SidSeekCache<int> small;const int cap=int(SidSeekCache<int>::capacity);for(int i=1;i<=cap;++i)small.put({double(i),std::make_unique<int>(i)},double(cap));
+  auto recycled=small.recycle(double(cap+1),double(cap+1));if(!recycled.session||*recycled.session!=1||recycled.frame!=1.)return 18;
+  // Priority targets cover both directions with a maximum local replay of
+  // 0.58 seconds, including the warm-up margin.
+  const double centre=65.37*rate;
+  for(int direction:{-1,1}){const auto destination=centre+direction*5.*rate;
+   const auto candidate=sidPrefetchCandidate(centre,rate,5,direction<0?0:1);
+   if(candidate>destination-rate*.04||destination-candidate>rate*.581)return 19;}
+  SidSeekCache<int> mixed;for(int i=1;i<=cap-1;++i)mixed.put({double(i),std::make_unique<int>(i)},12.);
+  mixed.put({100.,std::make_unique<int>(100)},100.);
+  auto reusable=mixed.recycle(12.,12.);if(!reusable.session||reusable.frame>=12.)return 20;
+  std::cout<<"60 s rewind: cold "<<cold<<" s; from prepared 59.42 s checkpoint "<<warm<<" s; identical output\n";
  }
  for(double rate:{8000.,44100.,48000.,192000.}){
   auto session=std::make_unique<SidNativeSession>(data,rate);double pos=0.;const double target=rate*10.;
