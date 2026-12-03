@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidPersonalLengths.h"
+#include "../Source/SidPlaylistTiming.h"
 #include <iostream>
 using namespace biscot;
 int main(){
@@ -12,5 +13,11 @@ int main(){
  if(restored.size()!=3||effectiveSidLength(restored,hash,1,SidLengthMode::manual)!=5108||effectiveSidLength(restored,hash,6,SidLengthMode::manual)!=32000||effectiveSidLength(restored,hash,6,SidLengthMode::database)!=17255||effectiveSidLength(restored,hash,6,SidLengthMode::infinite)!=-1||effectiveSidLength(restored,hash,7,SidLengthMode::manual)!=180000||effectiveSidLength(restored,hash,7,SidLengthMode::database)!=-1)return 4;
  restored[{hash,6}].database=17000;if(effectiveSidLength(restored,hash,6,SidLengthMode::manual)!=32000)return 5;
  std::istringstream invalid("junk 1 4 5\n"+hash+" 0 42 100\n"+hash+" 257 30 10\n");if(!readSidPersonalLengths(invalid).empty())return 6;
- std::cout<<"OK: manual duration syntax, subsong records, modes, round trip and HVSC refresh preserving manual edits\n";
+ // Row-local trims override all global modes without modifying sibling records.
+ if(sidTrackEnd(5108,32000)!=32000||sidTrackEnd(-1,32000)!=32000||sidTrackEnd(5108,-1)!=5108||sidTrackEnd(-1,-1)!=-1)return 7;
+ if(!sidValidTrim(1000,32000,5108)||!sidValidTrim(1000,-1,-1)||!sidValidTrim(-1,-1,5108)||!sidValidTrim(0,32000,-1))return 8;
+ if(sidValidTrim(32000,32000,-1)||sidValidTrim(6000,-1,5108)||sidValidTrim(0,0,-1)||sidValidTrim(-2,1000,-1))return 9;
+ if(sidTrackDuration(1000,32000)!=31000||sidTrackDuration(-1,5108)!=5108||sidTrackDuration(1000,-1)!=-1||sidLengthFrames(1000,48000)!=48000)return 10;
+ if(effectiveSidLength(restored,hash,1,SidLengthMode::database)!=5108||effectiveSidLength(restored,hash,6,SidLengthMode::manual)!=32000)return 11;
+ std::cout<<"OK: manual duration syntax, subsong records, modes, round trip and HVSC refresh preserving manual edits, independent track trim and duration\n";
 }

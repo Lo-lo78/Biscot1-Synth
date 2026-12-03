@@ -3,7 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 s=(r/'Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 e=(r/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
-for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlSubsong")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.setNativeSidPlaying(false)','proc.setNativeSidPlaying(true)']:
+for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlTrim")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.setNativeSidPlaying(false)','proc.setNativeSidPlaying(true)']:
     assert token in s, token
 assert 'sidPanel->shortcutSettings=&shortcutSettings' in e
 assert 'std::array<juce::TextButton,sidPlayerParameters.size()>' not in s
@@ -16,10 +16,10 @@ assert 'returnFocus->grabKeyboardFocus()' in s
 assert 'code==K::deleteKey' in s
 print('OK: SID player grid controls, section boundaries, transport and automation wiring')
 
-for token in ['lengthMode.addItem("Manual",2)', 'beginDurationEdit(&playlist)', 'beginDurationEdit(&songs)', 'finishDurationEdit(true)', 'finishDurationEdit(false)', 'durationReturn->grabKeyboardFocus()', 'proc.sidSubsongLength(i)', 'proc.setSidManualLength(ms)']:
+for token in ['lengthMode.addItem("Manual",2)', 'beginDurationEdit(&playlist)', 'dialog->addTextEditor("start"', 'dialog->addTextEditor("end"', 'safe->proc.setSidTrim(start,end)', 'safe->restoreFocus()']:
     assert token in s, token
 p=(r/'Source/PluginProcessor.cpp').read_text(encoding='utf-8')
-for token in ['Songlengths_User.tsv', 'cacheSidEntryLengths', 'createMD5New(key)', 'entry.setProperty("startSong"', 'rec.manual=ms', 'effectiveSidLength(personalSidLengths', 'entry.setProperty("md5"']:
+for token in ['Songlengths_User.tsv', 'cacheSidEntryLengths', 'createMD5New(key)', 'entry.setProperty("startSong"', 'sidValidTrim(start,end', 'effectiveSidLength(personalSidLengths', 'entry.setProperty("md5"']:
     assert token in p, token
 print('OK: personal song lengths and manual edit routing')
 
@@ -66,7 +66,7 @@ for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','saf
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
-for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(juce::File(path),song,true)','sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','subsongs']:
+for token in ['keepTransport&&sidTransportPlaying()','loadNativeSid(sidLibrary().getChildFile(name)','sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)','serviceSidSeek();','if(sidStopped||sidSeekTarget<sidRendered)','sidSeekTarget>=0','Subsong ']:
     assert token in p,token
 print('OK: TEST12 player focus, scoped commands, play-state preservation, SID seeking and list metadata')
 
@@ -149,7 +149,7 @@ print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play ord
 # TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
 for token in ['sidCtlLock','sidCtlAutosave','sidCtlMap','beginMapping()','grid.setVisible(!locked)','proc.sidMappingListen.store(true)']:
     assert token in s, token
-for token in ['consumeSidMidi(midi)','setNativeSidPlaying(true,true)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
+for token in ['consumeSidMidi(midi,hostTimelineRunning)','setNativeSidPlaying(true,true,hostKeyed)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
     assert token in p, token
 assert 'samplerAuditionPage.store(0)' in e
 print('OK: TEST28 live trace loops, MIDI page isolation, playlist protection and mapping wiring')
@@ -241,7 +241,8 @@ print('OK: scoped Alt+Page parameter/seek adjustment; Ctrl+Page player-only; Ctr
 
 # 0.99.10 TEST02: open SID files selects the final successfully appended row.
 append=p[p.index('juce::String BiscotProcessor::appendSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
-assert 'lastAdded=tree.getNumChildren();tree.addChild(entry,-1,nullptr);' in append
+assert 'lastAdded=tree.getNumChildren();' in append
+assert 'for(int song=1;song<=count;++song)' in append and 'tree.addChild(entry,-1,nullptr);' in append
 assert 'if(lastAdded>=0){refreshSidLengths();' in append
 assert 'selectSidEntry(lastAdded,sidActive.load())' in append
 assert 'selectSidEntry(first)' not in append
@@ -250,7 +251,7 @@ assert 'kind==Dialog::sid&&safe->playlistNames.size()>previousCount' in s
 assert 'safe->syncPlaylist();safe->syncSongs();' in s
 assert 'playlist.selectRow(row,true,true)' in s
 assert 'safe->playlist.scrollToEnsureRowIsOnscreen(row)' in s
-print('OK: TEST02 newest successful SID selection and dialog focus')
+print('OK: newest successful SID selects its first track and dialog focuses playlist')
 
 # 0.99.10 TEST03: neutral-default dB gains appended without moving old host parameters.
 assert '"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0' in params
@@ -261,3 +262,18 @@ assert 'device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterO
 assert 'session.setFilterIO(p[sidFilterInputGainIndex],p[sidFilterOutputGainIndex])' in (r/'Source/SidOfflineRender.h').read_text()
 assert 'setFilterIO(double input,double output)' in (r/'Source/SidTrace.h').read_text()
 print('OK: append-only filter input/output controls and shared rendering')
+
+# TEST05: row identity, legacy migration, independent trim, global navigation.
+assert 'sidCtlSubsong' not in shortcuts and 'songs.onChange' not in s
+assert '"sidCtlList", "SID Player: Focus SID List", {\'G\', ctrl}' in shortcuts
+assert '"sidCtlTrim", "SID Player: Edit Start and End", {\'T\', alt}' in shortcuts
+assert 'expandSidPlaylistRows(tree)' in p and 'if(song!=old)' in p
+assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
+assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
+assert 'if(start>0&&(sidPlaying.load()||sidTransportEngaged.load())){sidSeekTarget=start;sidSeekWake.notify_one();}' in p
+assert 'SID Playlist MIDI Channel' in p and 'sidHostMidiConsumes(message)' in p
+assert 'const auto next=currentSidEntry()+1' in p
+assert 'if(songStep&&!fileStep)' in p
+assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
+assert 'proc.sidStartMs.load());' in s and 'startFrames' in export
+print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')

@@ -144,7 +144,6 @@ public:
  // The SID mixer is separate from the instrument and appended to APVTS.
  juce::String loadNativeSid(const juce::File&,unsigned song=0,bool keepTransport=false);
  juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0,bool keepTransport=false);
- juce::String selectNativeSidSong(unsigned song);
  void closeNativeSid();
  void enterSidMode() {std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}
  void leaveSidMode();
@@ -172,7 +171,8 @@ public:
  SidLengthMode sidLengthMode() const;
  void setSidLengthMode(SidLengthMode);
  int sidSubsongLength(unsigned) const;
- juce::String setSidManualLength(int milliseconds);
+ std::array<int,2> sidTrim() const;
+ juce::String setSidTrim(int start,int end);
  void refreshSidLengths();
  int currentSidEntry() const;
  // Per-instance UI memory survives destruction/recreation of the editor.
@@ -199,13 +199,13 @@ public:
  juce::String takeCaptureMessage(bool* captured=nullptr);
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
- std::atomic<int> sidDurationMs{-1};
+ std::atomic<int> sidDurationMs{-1},sidStartMs{0};
  std::atomic<double> sidCurrentBpm{120.};
  std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
  bool songTransportBlocksSid() const noexcept {return songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0;}
  bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
- void setNativeSidPlaying(bool playing,bool keyed=false) noexcept {if(songTransportBlocksSid())return;if(playing)sidKeyTriggered.store(keyed);sidAdvance.store(false);sidCommand.store(playing?1:2);}
+ void setNativeSidPlaying(bool playing,bool keyed=false,bool hostKeyed=false) noexcept {if(songTransportBlocksSid())return;if(playing){sidKeyTriggered.store(keyed);sidKeyHostOwned.store(hostKeyed);}sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
  int seekNativeSid(int deltaMs);
  void stopNativeSid() noexcept {sidMidiStart.store(0);sidKeyTriggered.store(false);sidAdvance.store(false);sidCommand.store(3);}
@@ -278,10 +278,12 @@ private:
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
  std::array<std::atomic<int>,128> sidKeyRows{}; // row + 1, 0 unmapped
  std::atomic<int> sidMidiStart{0};
- std::atomic<bool> sidKeyTriggered{false},sidKeyFinished{false};
+ std::atomic<bool> sidKeyTriggered{false},sidKeyFinished{false},sidKeyHostOwned{false};
  void rebuildSidKeyMap();
  void applySidEntryLock(juce::ValueTree);
- void consumeSidMidi(const juce::MidiBuffer&)noexcept;
+ void consumeSidMidi(const juce::MidiBuffer&,bool hostRunning)noexcept;
+ bool sidHostMidiConsumes(const juce::MidiMessage&)const noexcept;
+ std::atomic<float>* hostSidMidiChannel=nullptr;
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
  std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};
@@ -303,6 +305,7 @@ private:
  SidPersonalLengths personalSidLengths;
  void readPersonalSidLengths();
  bool writePersonalSidLengths();
+ void expandSidPlaylistRows(juce::ValueTree);
  bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false);
  void updateSidDuration();
  std::string sidCurrentHash;

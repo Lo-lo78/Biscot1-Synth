@@ -65,8 +65,8 @@ inline const std::array definitions {
     Definition {"fragmentPage", "Open SID Fragments", {'S', alt}},
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
-    Definition {"sidCtlSubsong", "SID Player: Focus Subsong", {'G', ctrl}},
-    Definition {"sidCtlList", "SID Player: Focus SID List", {'E', ctrl}},
+    Definition {"sidCtlList", "SID Player: Focus SID List", {'G', ctrl}},
+    Definition {"sidCtlTrim", "SID Player: Edit Start and End", {'T', alt}},
     Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", {'D', ctrl}},
     Definition {"sidCtlPlay", "SID Player: Play / Stop", {K::spaceKey, 0}},
     Definition {"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}},
@@ -76,8 +76,8 @@ inline const std::array definitions {
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
     Definition {"sidCtlPrevFile", "SID Player: Previous SID", {K::upKey, ctrl}},
     Definition {"sidCtlNextFile", "SID Player: Next SID", {K::downKey, ctrl}},
-    Definition {"sidCtlPrevSong", "SID Player: Previous Subsong", {K::upKey, ctrl | shift}},
-    Definition {"sidCtlNextSong", "SID Player: Next Subsong", {K::downKey, ctrl | shift}},
+    Definition {"sidCtlPrevSong", "SID Player: Previous track (alternate)", {K::upKey, ctrl | shift}},
+    Definition {"sidCtlNextSong", "SID Player: Next track (alternate)", {K::downKey, ctrl | shift}},
     Definition {"sidCtlBack", "SID Player: Seek backward", {K::leftKey, ctrl}},
     Definition {"sidCtlForward", "SID Player: Seek forward", {K::rightKey, ctrl}},
     Definition {"sidCtlAuto", "SID Player: Toggle automation", {'A', ctrl | shift}},
@@ -241,11 +241,16 @@ public:
             const int row = indexOf (child->getStringAttribute ("id").toRawUTF8());
             if (row < 0) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
-            const Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
+            Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+        if(!xml->hasAttribute("sidTrackKeys")){
+            const auto idx=static_cast<size_t>(indexOf("sidCtlList"));
+            bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==Chord{'G',ctrl})busy=true;
+            if(result.values[idx]==Chord{'E',ctrl}&&!busy)result.values[idx]=Chord{'G',ctrl};
+        }
         // A pre-player shortcuts.xml may already use Alt+P. Preserve existing
         // assignments and leave the new command disabled rather than reset all.
         const auto sidIndex=static_cast<size_t>(indexOf("sidPlayer"));
@@ -261,7 +266,7 @@ public:
             if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
         }
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
@@ -296,6 +301,7 @@ public:
         xml.setAttribute("sidTransportKeys",1);
         xml.setAttribute("sidSeekKeys",1);
         xml.setAttribute("samplerPageKeys",1);
+        xml.setAttribute("sidTrackKeys",1);
         for (size_t i = 0; i < values.size(); ++i)
         {
             auto* child = xml.createNewChildElement ("KEY");

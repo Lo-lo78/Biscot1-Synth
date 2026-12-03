@@ -11,7 +11,7 @@ class SidWavExportJob final:public juce::Thread {
  juce::File source;
  double rate,bpm;
  unsigned song;
- int duration;
+ int duration,startMs;
  SidMixSnapshot params;
  SidExportMode mode;
  juce::String name;
@@ -19,7 +19,11 @@ class SidWavExportJob final:public juce::Thread {
  void writeWavs(const juce::File& target,const juce::String& base,bool split,double offset,double span){
   if(target.createDirectory().failed())throw std::runtime_error("Cannot create WAV subfolder");
   auto render=std::make_unique<SidOfflineRender>(data,rate,song,params,bpm,split);
-  const auto frames=std::int64_t(std::ceil(duration*rate/(1000.*render->playbackRate())));
+  const auto startFrames=std::int64_t(std::ceil(startMs*rate/(1000.*render->playbackRate())));
+  const auto frames=std::int64_t(std::ceil(duration*rate/(1000.*render->playbackRate())))-startFrames;
+  if(frames<=0)throw std::runtime_error("End must be after Start");
+  SidOfflineRender::AudioBlock discarded{};
+  for(std::int64_t pos=0;pos<startFrames;){if(threadShouldExit())throw std::runtime_error("Export cancelled");const int n=int(std::min<std::int64_t>(SidOfflineRender::blockSize,startFrames-pos));if(!render->renderBuses(discarded,n))throw std::runtime_error("SID rendering failed");pos+=n;}
   std::array<std::unique_ptr<SidWavWriter>,6> writers;
   constexpr const char* labels[]{"01 Delay","02 Op1","03 Op2","04 Op3","05 Filter","06 Digi"};
   const unsigned count=split?6:1;
@@ -38,7 +42,7 @@ class SidWavExportJob final:public juce::Thread {
  }
 public:
  std::atomic<float> progress{0.f};juce::String error;juce::File folder;
- SidWavExportJob(std::vector<std::uint8_t> bytes,juce::File file,double sr,double tempo,unsigned sub,int ms,SidMixSnapshot p,SidExportMode m,juce::String renderName):juce::Thread("Biscot1 WAV export"),data(std::move(bytes)),source(file),rate(sr),bpm(tempo),song(sub),duration(ms),params(p),mode(m),name(std::move(renderName)){}
+ SidWavExportJob(std::vector<std::uint8_t> bytes,juce::File file,double sr,double tempo,unsigned sub,int ms,SidMixSnapshot p,SidExportMode m,juce::String renderName,int start=0):juce::Thread("Biscot1 WAV export"),data(std::move(bytes)),source(file),rate(sr),bpm(tempo),song(sub),duration(ms),startMs(start),params(p),mode(m),name(std::move(renderName)){}
  ~SidWavExportJob()override{signalThreadShouldExit();stopThread(-1);}
  void run()override{
   try{
