@@ -882,3 +882,6 @@ Ctrl+Alt+Left/Right traverse the selected slice list in chronological order; Ctr
 
 ## TEST26 — Live SID fragment editing
 The active fragment follows its latest settings during audition or MIDI playback, without retriggering. Source-time boundaries remain correct when tempo changes. See [TEST26 notes](RELEASE_NOTES_NATIVE_SID_TEST26.md).
+
+## TEST27 — Autonomous SID register fragments
+New captures store a versioned chip snapshot and cycle-timed SID register writes for each marked interval, not the C64 program or rendered audio. Capture prepares all marked regions in a single asynchronous pass; new MIDI notes and loops no longer execute the earlier song. Existing presets remain readable; recapture old clips for the new engine. See [TEST27 notes](RELEASE_NOTES_NATIVE_SID_TEST27.md).

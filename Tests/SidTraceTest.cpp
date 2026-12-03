@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "../Source/SidFragment.h"
+#include <fstream>
+#include <iostream>
+#include <chrono>
+using namespace biscot;
+int main(int argc,char** argv) try{
+ if(argc!=2)return 1;std::ifstream in(argv[1],std::ios::binary);SidFragmentBytes source((std::istreambuf_iterator<char>(in)),{});if(source.empty())return 2;
+ SidFragment clip;clip.startSeconds=30.;clip.endSeconds=30.25;clip.traceStart=clip.startSeconds;
+ const auto captured=captureSidTraces(source,48000.,0,clip.mix,120.,{{.125,.375},{30.,30.25}});
+ if(captured.size()!=2)return 3;
+ auto data=encodeSidTrace(*captured[1]);clip.trace=decodeSidTrace(data.data(),data.size());if(!clip.trace||clip.sid||clip.trace->cycles!=captured[1]->cycles)return 4;
+ // A trace for the late slice has no program and no events from the first 30 s.
+ if(clip.trace->cycles>250000||encodeSidTrace(*clip.trace)!=data)return 5;
+ data.pop_back();if(decodeSidTrace(data.data(),data.size()))return 6;
+ std::cout<<"Late capture at 30 s: "<<clip.trace->events.size()<<" events, "<<data.size()+1<<" bytes, no original SID\n";
+ for(double sr:{44100.,48000.,96000.}){
+  const auto t=std::chrono::steady_clock::now();PreparedSidFragment f(clip,sr,60);const auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();
+  if(f.remaining()!=std::llround(.25*sr))return 7;
+  SidOfflineRender::AudioBlock first{},next{};if(f.render(first,256)!=256)return 8;double energy=0;for(auto v:first[0])energy+=v*v;if(energy<.001)return 9;
+  if(!f.rewindCaptured(clip)||f.render(next,256)!=256||first!=next)return 10;
+  clip.mix[45]=0;f.updateControls(clip);if(f.render(next,256)!=256)return 11;for(const auto& ch:next)for(auto v:ch)if(v!=0)return 12;
+  clip.mix[45]=100;clip.mix[sidTempoIndex]=100;f.updateControls(clip);auto before=f.positionSeconds();if(f.render(next,256)!=256||std::abs((f.positionSeconds()-before)*sr-512)>2)return 13;
+  clip.mix[sidTempoIndex]=0;std::cout<<sr<<" Hz: autonomous replay, loop and live edits OK, preparation "<<ms<<" ms\n";
+ }
+ // Trim within the captured region and rewind to the new loop point.
+ clip.startSeconds=30.1;PreparedSidFragment trimmed(clip,48000.);SidOfflineRender::AudioBlock aa{},bb{};
+ if(trimmed.render(aa,256)!=256||!trimmed.rewindCaptured(clip)||trimmed.render(bb,256)!=256||aa!=bb)return 21;
+ bool cancelled=false;try{(void)captureSidTraces(source,48000.,0,clip.mix,120.,{{30.,30.25}},[]{return true;});}catch(const std::runtime_error&){cancelled=true;}if(!cancelled)return 22;
+ // Verify actual time-stamped writes including fast volume DAC writes and gaps.
+ auto chip=std::make_unique<SidRegisterSynth>();chip->prepare(985248.,48000.);SidTraceRecorder rec({{.01,.02},{.03,.04}},985248.);
+ auto discard=[](const SidAudioFrame&){};rec.clock(*chip,9852,discard);
+ for(unsigned i=0;i<64;++i){rec.write(*chip,24,std::uint8_t(i&15));chip->write(24,std::uint8_t(i&15));rec.clock(*chip,100,discard);}
+ rec.clock(*chip,30000,discard);auto traces=rec.result();if(traces[0]->events.size()!=64||!traces[1]->events.empty())return 14;
+ if(traces[0]->events[1].cycle!=100)return 15;
+ std::cout<<"Cycle-timed Digi writes and excluded gaps OK\n";
+ // A real 6510 program streams D418 at cycle rate every PAL frame.
+ SidFragmentBytes sid(124,0);sid[0]='P';sid[1]='S';sid[2]='I';sid[3]='D';sid[5]=2;sid[7]=124;sid[8]=0x10;sid[10]=0x10;sid[12]=0x10;sid[13]=1;sid[15]=1;sid[17]=1;sid[119]=0x14;
+ SidFragmentBytes code{0x60,0xa2,0x00,0xbd,0x20,0x10,0x8d,0x18,0xd4,0xa0,0x10,0x88,0xd0,0xfd,0xe8,0xe0,0x40,0xd0,0xf0,0x60};
+ code.resize(32,0);for(int i=0;i<64;++i)code.push_back(std::uint8_t(std::lround(7.5+7.5*std::sin(i*.28))));sid.insert(sid.end(),code.begin(),code.end());
+ SidFragment digi;digi.startSeconds=2.;digi.endSeconds=2.2;digi.traceStart=2.;digi.mix[28]=1000.;for(unsigned i=0;i<5;++i)digi.mix[sidOutputFirst+i]=5;
+ auto ds=captureSidTraces(sid,48000.,0,digi.mix,120.,{{2.,2.2}});digi.trace=ds[0];if(digi.trace->events.size()<100)return 16;
+ PreparedSidFragment voice(digi,48000.);SidOfflineRender::AudioBlock audio{};double energy=0;while(voice.remaining()){auto n=voice.render(audio,256);if(n<=0)return 17;for(int i=0;i<n;++i){for(unsigned c=0;c<10;++c)if(audio[c][i]!=0)return 18;energy+=audio[10][i]*audio[10][i];}}if(energy<.001)return 19;
+ std::cout<<"Actual C64 volume-DAC program: "<<digi.trace->events.size()<<" events, autonomous Digi routing OK\n";
+ return 0;
+}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}

@@ -3,6 +3,7 @@
 // Requires the INTERNAL headers and static library of libsidplayfp 2.16.1.
 // This backend is the only SID device installed in the emulated C64.
 #include "SidRegisterSynth.h"
+#include "SidTrace.h"
 #include "SidDigiSampler.h"
 #include <sidplayfp/sidplayfp.h>
 #include <sidplayfp/SidTune.h>
@@ -19,6 +20,7 @@ namespace biscot {
 class NativeSidDevice final : public libsidplayfp::sidemu {
  SidRegisterSynth chip;
  SidDigiCapture* capture=nullptr;
+ SidTraceRecorder* traceRecorder=nullptr;
  std::array<short,8192> pcm{};
  std::array<std::array<float,12>,8192> frames{};
 public:
@@ -30,11 +32,13 @@ public:
   if(now<m_accessClk){m_accessClk=now;return;}
   const auto elapsed=now-m_accessClk;m_accessClk=now;
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
-  chip.clockFrame(static_cast<unsigned>(elapsed),[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<12;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}});
+  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<12;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
+  if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
- void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);chip.write(a,v);}
+ void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);if(traceRecorder)traceRecorder->write(chip,a&31,v);chip.write(a,v);}
  void setDigiCapture(SidDigiCapture* c){capture=c;}
+ void setTraceRecorder(SidTraceRecorder* t){traceRecorder=t;}
  void sampling(float c,float r,SidConfig::sampling_method_t,bool) override {chip.prepare(c,r);m_status=true;}
  void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
  void voiceGain(unsigned i,double level,bool mute,double pan,double ratio,unsigned wave,double pw){chip.setVoice(i,level,mute,pan,ratio,wave,pw);}
@@ -88,11 +92,13 @@ public:
  // Discard any final queued scan samples, accounting for the cycles already
  // executed. No accelerated sample can leak into normal playback.
  double discardPendingAudio() noexcept {const double advanced=(writePos-readPos)*pendingSpeed;readPos=writePos=0;return advanced;}
+ const std::vector<std::uint8_t>& sourceBytes()const noexcept{return bytes;}
  const SidTuneInfo& info()const{return *tune.getInfo();}
  unsigned headerVersion()const noexcept{return bytes.size()>=6?(unsigned(bytes[4])<<8)|bytes[5]:0;}
  unsigned headerFlags()const noexcept{return headerVersion()>=2&&bytes.size()>=120?(unsigned(bytes[118])<<8)|bytes[119]:0;}
  double systemClock()const{return builder.device->systemClock();}
  void setDigiCapture(SidDigiCapture* c){builder.device->setDigiCapture(c);}
+ void setTraceRecorder(SidTraceRecorder* t){builder.device->setTraceRecorder(t);}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){builder.device->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}

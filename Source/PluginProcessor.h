@@ -183,6 +183,7 @@ public:
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
  juce::String captureFragment();
+ juce::String takeCaptureMessage();
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1};
@@ -230,7 +231,10 @@ private:
  std::mutex fragmentBankMutex;
  juce::ValueTree serializeFragments() const;
  void restoreFragments(juce::ValueTree);
- std::thread fragmentWorker;
+ std::thread fragmentWorker,fragmentCaptureWorker;
+ std::atomic<bool> fragmentCaptureBusy{false},fragmentCaptureExit{false};
+ std::atomic<unsigned> fragmentCaptureEpoch{0};
+ std::mutex fragmentCaptureMessageMutex;juce::String fragmentCaptureMessage;
  std::atomic<bool> fragmentExit{false};
  // One latest-wins request. Encodes monotonically increasing generation, slot and note.
  std::atomic<uint64_t> fragmentRequest{0};

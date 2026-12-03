@@ -122,6 +122,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
   +"\nNew in 0.99.9: persistent per-section Keyboard theme (default Ctrl+Alt+K) and customizable shortcuts (Edit Shortcuts after Edit). NVDA current-row reading and silent numeric Edit to Edit Shortcuts Tab navigation."
+  +"\nTEST27: Autonomous SID Fragments capture chip state and cycle-timed register writes, including Digi. No original SID program or PCM in new fragments. Capture worker scans once; playback and prepared loops do not re-execute C64. Trim within captured region; recapture older fragments for fast playback."
   +"\nTEST26: SID Fragments live editing during audition and held MIDI notes: operator/Digi mix, filter, delay, output routing, tempo, varispeed, pitch, pan and AHDSR. Start applies to the next loop for held MIDI; preview Start edits seek immediately. No retrigger for ordinary edits."
   +"\nTEST25: Ctrl+Alt+Left/Right navigate ordered SID slices; Ctrl+Alt+Up/Down find the closest previous/next slice from the playhead. Silent boundaries, no focus change. Multiple captures share one embedded SID source per file in presets; legacy presets remain readable."
   +"\nTEST24.1: SID Fragments Start/End independent 0.100 second step (adjustable to 0.001), precise numeric entry, Start refreshes the current audition and End updates live. Multiple captures and marker navigation unchanged."
@@ -624,6 +625,7 @@ void BiscotEditor::timerCallback(){
  if(sidPanel&&sidPanel->isVisible()){sidPanel->refresh();return;}
 #endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())announce(grid,message);
  const int importDone=proc.digiCompletedJobs.load();
  if(importDone!=digiImportSeen){digiImportSeen=importDone;const int result=proc.digiImportResult.load();
   if(group==4&&digiOpen.isShowing()){

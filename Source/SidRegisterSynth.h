@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 namespace biscot {
 // Register-driven mode: SID digital timing, Biscot1's own audio DSP.
 // Independent from MIDI, AHDSR, LFO, tracker and the preset parameter tree.
@@ -40,7 +41,7 @@ class SidRegisterSynth {
  std::array<Voice,3> voice{};
  std::array<std::uint64_t,3> scaledFrequency{};
  std::array<std::uint8_t,32> regs{};
- SidWaveCore wave;
+ static const SidWaveCore& waveCore(){static const auto w=[](){auto q=std::make_unique<SidWaveCore>();q->prepare();return q;}();return *w;}
  std::array<SidFilterCore,2> filters;
  std::array<SidOutputStage,2> outputs;
  std::array<SidOutputStage,10> stemOutputs;
@@ -99,8 +100,8 @@ class SidRegisterSynth {
   double value=0;
   if(tonal==4&&(c&8))value=1.;
   else if(tonal==4&&(width==0))value=1.;
-  else if(tonal==4)value=-wave.render(2,phase,inc,width,noise,original?model6581:audioModel());
-  else if(tonal)value=wave.render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
+  else if(tonal==4)value=-waveCore().render(2,phase,inc,width,noise,original?model6581:audioModel());
+  else if(tonal)value=waveCore().render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
   if(!original&&(mask&8))value=SidWaveCore::combineNoise(map[tonal],value,noise,width);
   else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
@@ -150,6 +151,30 @@ class SidRegisterSynth {
   return exclusiveRouting?routedFrame:result;
  }
 public:
+ // Portable, small state of the digital chip, independent of the C64 CPU.
+ struct Snapshot {
+  std::array<std::uint32_t,33> voices{};
+  std::array<std::uint8_t,32> registers{};
+  std::array<double,8> filter{};
+  std::array<double,36> output{};
+  double clock=985248.,rate=44100.,phase=0.,digi=0.;
+  std::uint32_t digiCount=0;
+  bool model=true;
+ };
+ Snapshot snapshot() const noexcept {
+  Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;
+  for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;}
+  for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
+  for(unsigned i=0;i<12;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
+  return s;
+ }
+ void restoreSnapshot(const Snapshot& s) noexcept {
+  regs=s.registers;model6581=s.model;samplePhase=std::clamp(s.phase,0.,std::nextafter(clockHz,0.));digiSum=s.digi;digiCycles=s.digiCount;
+  for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;updateFrequency(i);}
+  for(unsigned i=0;i<2;++i){auto& f=filters[i];f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];}
+  for(unsigned i=0;i<12;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
+ }
+ unsigned cyclesUntilFrame()const noexcept {return std::max(1u,unsigned(std::ceil((clockHz-samplePhase)*playbackRate/sampleRate)));}
  bool setOutputRouting(SidBusRouting routes) noexcept {
   for(auto& route:routes)route=std::min(route,5u);
   if(exclusiveRouting&&routes==busRouting)return false;
@@ -157,7 +182,7 @@ public:
   else for(unsigned i=0;i<routes.size();++i)if(routes[i]!=busRouting[i])for(unsigned c=0;c<2;++c){busStage(routes[i],c).reset();busStage(busRouting[i],c).reset();}
   busRouting=routes;exclusiveRouting=true;return true;
  }
- void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){wave.prepare();ready=true;}for(auto& o:outputs)o.prepare(sampleRate);for(auto& o:stemOutputs)o.prepare(sampleRate);reset(0);}
+ void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){(void)waveCore();ready=true;}for(auto& o:outputs)o.prepare(sampleRate);for(auto& o:stemOutputs)o.prepare(sampleRate);reset(0);}
  void reset(std::uint8_t volume=0) noexcept {voice={};regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
  void setModel(bool m)noexcept{model6581=m;}
  void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{

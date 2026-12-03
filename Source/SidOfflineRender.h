@@ -8,8 +8,8 @@ using SidMixSnapshot=std::array<float,sidPlayerParameters.size()>;
 inline constexpr SidBusRouting sidExportRoutes{1,2,3,4,5};
 // One independent C64 instance per export pass. Multitrack captures real
 // logical outputs simultaneously, without muting or soloing individual voices.
-class SidOfflineRender {
- SidNativeSession session;
+template<class Session> class BasicSidOfflineRender {
+ Session session;
  TrackerSongFxCore delay;
  SidMixSnapshot params;
  double bpm, speed, tempoRate;
@@ -20,8 +20,9 @@ class SidOfflineRender {
 public:
  static constexpr int blockSize=256;
  using AudioBlock=std::array<std::array<float,blockSize>,12>;
- SidOfflineRender(const std::vector<std::uint8_t>& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),delayOutput(0),multitrack(split){
+ template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),delayOutput(0),multitrack(split){
   delay.prepare(rate);applyMix(p,tempo,pitch,true);
+  if constexpr (requires {session.resetTrace();}) session.resetTrace();
  }
  // Same controls as the native player, without resetting C64, oscillator,
  // envelope, filter or delay history on ordinary parameter edits.
@@ -48,6 +49,10 @@ public:
   params=p;
  }
  double playbackRate()const noexcept{return speed;}
+ void setTraceRecorder(SidTraceRecorder* t) requires requires {session.setTraceRecorder(t);} {session.setTraceRecorder(t);}
+ double systemClock()const requires requires {session.systemClock();} {return session.systemClock();}
+ void markLoopPoint() noexcept requires requires {session.markLoopPoint();} {session.markLoopPoint();}
+ void rewindLoopPoint() noexcept requires requires {session.rewindLoopPoint();} {session.rewindLoopPoint();delay.clearDelay();}
  std::uint64_t framesUntil(double sourceFrames)const noexcept{return session.framesUntil(sourceFrames);}
  bool renderBuses(AudioBlock& audio,int n,double* advanced=nullptr) noexcept {
   if(n<0||n>blockSize)return false;
@@ -76,4 +81,6 @@ public:
   return true;
  }
 };
+using SidOfflineRender=BasicSidOfflineRender<SidNativeSession>;
+using SidTraceRender=BasicSidOfflineRender<SidTraceSession>;
 }

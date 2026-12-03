@@ -6,13 +6,13 @@ for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop','sidCtlC
     assert cmd in keys and f'matches("{cmd}")' in player
 assert 'captureRegions.moveNearest(pos,direction)' in p
 assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
-assert 'captureRegions.markSaved()' in p and 'if(!region.saved)' in p
+assert 'region.saved=true' in p and 'if(!region.saved)' in p
 assert 'captureRegions.seek(double(target)/rate)' in p
 assert 'editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered)' in p
 assert 'proc.previewFragment(proc.fragmentSelected.load())' in ui
 assert 'sidSeekTarget=std::llround(r->start*sidHostRate.load())' in p
 assert 'for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i)' in p
-assert 'f->sid=source' in p and 'SidFragmentSourcePool pool' in p
+assert 'f->trace=traces[i]' in p and 'SidFragmentSourcePool pool' in p
 assert 'n.setProperty("source",id->second,nullptr)' in p and 'else f->sid=decode' in p
 assert 'PCM' not in clip or 'No PCM stored' in clip
 assert 'SidFragmentSource sid' in clip and 'SidOfflineRender' in clip
@@ -48,3 +48,12 @@ assert 'engine->applyMix(clip.mix,clip.referenceHostBpm,pitch)' in clip
 assert 'sourcePosition+=advanced' in clip
 assert 'void applyMix(' in read('Source/SidOfflineRender.h')
 print('OK: live controls for the active fragment and source-time tracking')
+
+trace=read('Source/SidTrace.h')
+assert 'source=sidSession->sourceBytes()' in p and 'fragmentCaptureWorker=std::thread' in p
+assert 'n.setProperty("trace",' in p and 'decodeSidTrace(' in p
+assert 'fragmentEngine->rewindCaptured(f)' in active
+assert 'traceEngine=std::make_unique<SidTraceRender>' in clip
+assert 'class SidTraceSession' in trace and 'chip.restoreSnapshot' in trace
+assert 'captureSidTraces(source,rate,' in p and 'takeCaptureMessage()' in player
+print('OK: autonomous register capture, legacy compatibility, asynchronous capture and loop rewind')

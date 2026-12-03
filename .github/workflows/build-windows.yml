@@ -254,6 +254,8 @@ jobs:
         run: python Tests/verify_sid_fragments.py
       - name: Test synthetic SID fragment resynthesis
         run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
+      - name: Test autonomous SID register capture
+        run: .\build\Release\SidTraceTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test Digi sample extraction and per-note sampler
         run: .\build\Release\SidDigiSamplerTest.exe
       - name: Test native register DSP and digi mixer

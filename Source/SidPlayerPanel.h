@@ -470,7 +470,7 @@ public:
   if(!target->isShowing()||!target->isEnabled())target=&openButton;
   rememberFocus(target);target->grabKeyboardFocus();rememberFocus(target);restoreFocus();
  }
- void refresh(){if(!isShowing())return;pollExport();if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
+ void refresh(){if(!isShowing())return;pollExport();if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())report(message);if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}
  void resized()override{
   auto a=getLocalBounds().reduced(12);heading.setBounds(a.removeFromTop(30));status.setBounds(a.removeFromTop(28));
   auto transport=a.removeFromTop(34);
