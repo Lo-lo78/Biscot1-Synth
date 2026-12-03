@@ -89,5 +89,40 @@ int main(int argc,char** argv)try{
  edit.updateEnd(.13);if(edit.remaining()!=0)return 34;
  edit.updateEnd(.375);if(edit.remaining()!=std::llround((.375-clip.startSeconds)*48000.)-256)return 35;
  std::cout<<"Cancellation and MIDI pitch without duration change: OK\n";
+ // Live edits must change the active voice without a new preparation, and
+ // preserve its source-time position even when tempo and routing change.
+ for(double sr:{44100.,48000.,96000.}){
+  SidFragment liveClip;liveClip.sid=clip.sid;liveClip.startSeconds=.125;liveClip.endSeconds=1.5;
+  PreparedSidFragment voice(liveClip,sr,60),control(liveClip,sr,60);
+  SidOfflineRender::AudioBlock x{},y{};
+  if(voice.render(x,256)!=256||control.render(y,256)!=256||x!=y)return 60;
+  const double pos=voice.positionSeconds();
+  liveClip.mix[45]=0;voice.updateControls(liveClip);
+  if(voice.positionSeconds()!=pos||voice.render(x,256)!=256)return 61;
+  for(const auto& ch:x)for(float v:ch)if(v!=0)return 62;
+  if(control.render(y,256)!=256)return 63;
+  liveClip.mix[45]=100;voice.updateControls(liveClip);
+  if(voice.render(x,256)!=256||control.render(y,256)!=256||x!=y)return 64;
+  // Pitch changes the waveform without changing source time or resetting phase.
+  const double beforePitch=voice.positionSeconds();liveClip.transpose=12;voice.updateControls(liveClip);
+  if(voice.positionSeconds()!=beforePitch||voice.render(x,256)!=256||control.render(y,256)!=256||x==y)return 65;
+  if(std::abs(voice.positionSeconds()-control.positionSeconds())>1e-10)return 66;
+  liveClip.mix[sidTempoIndex]=100;voice.updateControls(liveClip);
+  const double beforeRate=voice.positionSeconds();
+  for(int j=0;j<4;++j)if(voice.render(x,256)!=256)return 67;
+  const double advance=(voice.positionSeconds()-beforeRate)*sr;
+  if(advance<1960||advance>2048.01)return 68; // short old-rate queue is retained
+  // All dry sources move together. Drain any queued samples at old routing.
+  for(unsigned j=0;j<5;++j)liveClip.mix[sidOutputFirst+j]=5;
+  const double beforeRoute=voice.positionSeconds();voice.updateControls(liveClip);
+  if(voice.positionSeconds()!=beforeRoute||voice.render(x,256)!=256||voice.render(x,256)!=256)return 69;
+  double routedEnergy=0.;for(int i=0;i<256;++i){for(int c=0;c<10;++c)if(x[c][i]!=0)return 70;routedEnergy+=x[10][i]*x[10][i]+x[11][i]*x[11][i];}
+  if(routedEnergy<.001)return 71;
+  liveClip.endSeconds=voice.positionSeconds()+.025;voice.updateControls(liveClip);
+  auto remaining=voice.remaining();if(std::abs(double(remaining)-sr*.025/2.)>1)return 72;
+  while(voice.remaining())if(voice.render(x,256)<=0)return 73;
+  if(std::abs(voice.positionSeconds()-liveClip.endSeconds)>2./sr)return 74;
+  std::cout<<sr<<" Hz: live master, pitch, tempo, routing and End without retrigger: OK\n";
+ }
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

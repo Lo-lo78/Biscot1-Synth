@@ -50,7 +50,8 @@ struct SidFragment {
 // Processor prepares on a cancellable worker; one voice in the first integration.
 class PreparedSidFragment {
  std::unique_ptr<SidOfflineRender> engine;
- std::uint64_t left=0,position=0;
+ double sourcePosition=0.,sourceEnd=0.;
+ int midiNote=-1;
  double sampleRate=48000.;
  static std::uint64_t frameAt(double seconds,double rate,double speed){
   const double n=seconds*rate/speed;
@@ -66,24 +67,31 @@ public:
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
   for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!engine->renderBuses(discard,n))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
-  sampleRate=rate;position=start;left=end-start;
+  sampleRate=rate;midiNote=note;sourcePosition=start*engine->playbackRate();sourceEnd=clip.endSeconds*rate;
  }
- std::uint64_t remaining()const noexcept{return left;}
- // End can be shortened or extended during an audition without rebuilding
- // the C64. Position is an absolute rendered frame on the prepared timeline.
+ std::uint64_t remaining()const noexcept{return engine->framesUntil(sourceEnd-sourcePosition);}
+ double positionSeconds()const noexcept{return sourcePosition/sampleRate;}
+ // Update live controls on the existing C64 state. Timing stays in original
+ // SID seconds, not output frames, even if Tempo/Varispeed changes mid-phrase.
+ void updateControls(const SidFragment& clip)noexcept{
+  const double pitch=std::exp2(((midiNote<0?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
+  engine->applyMix(clip.mix,clip.referenceHostBpm,pitch);
+  updateEnd(clip.endSeconds);
+ }
  void updateEnd(double seconds)noexcept{
-  const double n=seconds*sampleRate/engine->playbackRate();
+  const double n=seconds*sampleRate;
   if(!std::isfinite(n)||n<0||n>double(std::numeric_limits<std::int64_t>::max()/2))return;
-  const auto end=std::uint64_t(std::llround(n));left=end>position?end-position:0;
+  sourceEnd=n;
  }
  // Returns actual frames generated. Any unused frames are zeroed.
  // All six stereo buses are retained, following the captured routing.
  int render(SidOfflineRender::AudioBlock& out,int requested)noexcept{
   if(requested<0||requested>SidOfflineRender::blockSize)return -1;
-  const int count=int(std::min<std::uint64_t>(left,requested));
-  if(count&&!engine->renderBuses(out,count)){left=0;for(auto& channel:out)channel.fill(0);return -1;}
+  const int count=int(std::min<std::uint64_t>(remaining(),requested));
+  double advanced=0.;
+  if(count&&!engine->renderBuses(out,count,&advanced)){sourceEnd=sourcePosition;for(auto& channel:out)channel.fill(0);return -1;}
   for(auto& channel:out)std::fill(channel.begin()+count,channel.end(),0.f);
-  left-=count;position+=count;return count;
+  sourcePosition+=advanced;return count;
  }
 };
 }

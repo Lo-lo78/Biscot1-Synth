@@ -98,7 +98,15 @@ public:
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){builder.device->setFilter(c,r,m,route,model,bypass);}
  void setFilterGains(double lp,double bp,double hp){builder.device->setFilterGains(lp,bp,hp);}
  void setDigiBoost(bool on){builder.device->setDigiBoost(on);}
- bool setOutputRouting(SidBusRouting routes){if(!builder.device->setOutputRouting(routes))return false;readPos=writePos=0;return true;}
+ bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(!builder.device->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
+ // A live rate change must account for already generated frames at the old rate.
+ std::uint64_t framesUntil(double sourceFrames)const noexcept {
+  if(sourceFrames<=0)return 0;
+  const auto queued=writePos-readPos;
+  const double queuedSource=queued*pendingSpeed;
+  if(sourceFrames<=queuedSource)return std::uint64_t(std::llround(sourceFrames/pendingSpeed));
+  return queued+std::uint64_t(std::llround((sourceFrames-queuedSource)/speed));
+ }
  bool restart() noexcept {readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.

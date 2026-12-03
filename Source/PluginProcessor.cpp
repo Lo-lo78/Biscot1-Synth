@@ -2689,15 +2689,16 @@ void BiscotProcessor::renderFragmentBlock(juce::AudioBuffer<float>& buffer,const
  const int ch=fragmentChannel.load();auto b=fragmentBank.load();if(b->empty()&&fragmentStatus.load()==0)return;
  std::array<float*,12> outputs{};for(int bus=0;bus<6;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
  auto play=[&](int from,int to){std::unique_lock<std::mutex> lock(fragmentEngineMutex,std::try_to_lock);if(!lock.owns_lock()||!fragmentEngine||fragmentEngineRequest!=fragmentRequest.load()||fragmentStatus.load()!=2||!fragmentPlaying)return;
-  const auto& f=*fragmentPlaying;
-  // Use the latest End even while auditioning; all other changes are picked up
-  // on the next preparation. Never use the selected GUI row for a playing voice.
+  // Resolve the PLAYING slot, never the currently selected GUI row. The bank
+  // is an immutable snapshot for this audio block; ordinary edits never seek.
   const int slot=int((fragmentEngineRequest&0xffffffffULL)>>8)-1;
-  if(slot>=0&&slot<int(b->size()))fragmentEngine->updateEnd((*b)[size_t(slot)]->endSeconds);
+  const auto& f=slot>=0&&slot<int(b->size())?*(*b)[size_t(slot)]:*fragmentPlaying;
+  fragmentEngine->updateControls(f);
+  fragmentOneShot.store(f.oneShot);
   const float vel=1.f-(1.f-fragmentVelocity.load())*f.velocitySensitivity*.01f;const float panL=1.f-std::max(0.f,f.pan)*.01f,panR=1.f+std::min(0.f,f.pan)*.01f;while(from<to){if(!fragmentHeld.load()&&fragmentPlayingNote.load()>=0&&!fragmentReleased){fragmentEnv.noteOff(f.release,sampleRateHz);fragmentReleased=true;}
    SidOfflineRender::AudioBlock audio{};const int n=fragmentEngine->render(audio,std::min(to-from,SidOfflineRender::blockSize));if(n<0){stopFragment();return;}
-   for(int i=0;i<n;++i){const float gain=fragmentEnv.tick(f.attack,f.hold,f.decay,f.sustain*.01f,sampleRateHz);for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][from+i]+=audio[c][i]*gain*vel*(c%2?panR:panL);}
-   from+=n;if(fragmentEnv.stage==0||!fragmentEngine->remaining()){if(fragmentEnv.stage!=0&&(slot>=0&&slot<int(b->size())?(*b)[size_t(slot)]->loop:f.loop)&&fragmentHeld.load()&&(fragmentPlayingNote.load()<0||!f.oneShot)){const int slot=int((fragmentEngineRequest&0xffffffffULL)>>8)-1;requestFragment(slot,int(fragmentEngineRequest&255)-1);}else stopFragment();return;}if(n==0)return;
+   for(int i=0;i<n;++i){const float gain=fragmentEnv.tick(f.attack,f.hold,f.decay,f.sustain*.01f,f.release,sampleRateHz);for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][from+i]+=audio[c][i]*gain*vel*(c%2?panR:panL);}
+   from+=n;if(fragmentEnv.stage==0||!fragmentEngine->remaining()){if(fragmentEnv.stage!=0&&f.loop&&fragmentHeld.load()&&(fragmentPlayingNote.load()<0||!f.oneShot)){const int slot=int((fragmentEngineRequest&0xffffffffULL)>>8)-1;requestFragment(slot,int(fragmentEngineRequest&255)-1);}else stopFragment();return;}if(n==0)return;
   }};
  int from=0;for(const auto meta:midi){const auto m=meta.getMessage();if(m.getChannel()!=ch)continue;const int pos=std::clamp(meta.samplePosition,from,buffer.getNumSamples());play(from,pos);from=pos;
   if(m.isNoteOn()){if(mappingListen.load())continue;const int note=m.getNoteNumber();for(int i=0;i<int(b->size());++i)if((*b)[size_t(i)]->matches(unsigned(note))){fragmentPlayingNote.store(note);fragmentHeld.store(true);fragmentOneShot.store((*b)[size_t(i)]->oneShot);fragmentVelocity.store(m.getFloatVelocity());requestFragment(i,note);break;}}

@@ -38,3 +38,13 @@ assert 'fragmentBoundaryStepIndex=2' in read('Source/PluginEditor.h')
 assert 'currentIndex()!=1007 && currentIndex()!=1008' in ui
 assert 'id==1007||fragmentStatus.load()==1' in p
 print('OK: independent fragment trim step, double precision edit, preview refresh')
+
+# TEST26: active slot receives current controls without a new request.
+active=p[p.index('void BiscotProcessor::renderFragmentBlock'):p.index('void BiscotProcessor::getStateInformation')]
+assert 'fragmentEngine->updateControls(f)' in active
+assert '*(*b)[size_t(slot)]' in active and 'fragmentSelected' not in active
+assert 'f.sustain*.01f,f.release,sampleRateHz' in active
+assert 'engine->applyMix(clip.mix,clip.referenceHostBpm,pitch)' in clip
+assert 'sourcePosition+=advanced' in clip
+assert 'void applyMix(' in read('Source/SidOfflineRender.h')
+print('OK: live controls for the active fragment and source-time tracking')

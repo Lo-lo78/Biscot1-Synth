@@ -879,3 +879,6 @@ Independent 0.100-second Start/End step, decimal seconds and preview refresh. Mu
 
 ## TEST25 — Slice navigation and shared SID sources
 Ctrl+Alt+Left/Right traverse the selected slice list in chronological order; Ctrl+Alt+Up/Down jump to the nearest previous/next slice relative to the current or pending seek position (skip the current slice when inside it). Ctrl+Left/Right remain normal time seeking. All navigation preserves focus, with silent edges. Ctrl+Q/Ctrl+W create non-overlapping intervals, Ctrl+L controls preview looping, and Enter imports all unsaved slices. A preset embeds each distinct SID source once, even when hundreds of fragments use it. Earlier per-fragment embedded SID presets are still readable. See [TEST25 notes](RELEASE_NOTES_NATIVE_SID_TEST25.md).
+
+## TEST26 — Live SID fragment editing
+The active fragment follows its latest settings during audition or MIDI playback, without retriggering. Source-time boundaries remain correct when tempo changes. See [TEST26 notes](RELEASE_NOTES_NATIVE_SID_TEST26.md).
