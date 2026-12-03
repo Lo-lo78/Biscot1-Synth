@@ -3,7 +3,7 @@ import re
 src=lambda path:(ROOT/path).read_text(encoding='utf-8')
 e=src('Source/PluginEditor.cpp'); h=src('Source/PluginEditor.h'); prefs=src('Source/ShortcutPreferences.h'); panel=src('Source/ShortcutEditorPanel.h')
 assert tuple(map(int, release_version.split('.'))) >= (0,99,8)
-assert f'constexpr auto biscotVersion="{release_version}"' in e and '30 November 2026' in e
+assert f'constexpr auto biscotVersion="{release_version}"' in e and '3 December 2026' in e
 assert release_artifact in src('.github/workflows/build-windows.yml')
 # The experimental player is compiled only when the feature flag is set.
 flag=r'^#if defined\(BISCOT_NATIVE_SID_PLAYER\)\s*\n(.*?)^#endif[^\n]*'

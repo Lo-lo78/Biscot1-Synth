@@ -1,12 +1,28 @@
-## TEST29.1 — Separate sampler pages
-
-Alt+D opens Digi Tune; Alt+S opens SID Fragments; Escape or the same shortcut returns to the previous synth section. Ctrl+Tab / Ctrl+Shift+Tab traverse only the 12 synth sections. Ctrl+S saves the complete preset; in Alt+P it saves the playlist with its MIDI key mappings. Tracker original commands retained: Ctrl+S (current Pattern/Song), F2 Alt+S (all Songs), F1 Alt+S (preset), Ctrl+O (library); all six bindings are independently customizable.
-
 # Biscot1 Synth — Windows VST3
 
-**Current public release: 0.99.9 (30 November 2026).** Free/open-source, SID-inspired three-operator synthesizer with an accessible Pattern/Song tracker for REAPER and other VST3 hosts. License: AGPL-3.0-or-later.
+**Version 0.99.10 · 3 December 2026.** Free/open-source SID-inspired synthesizer, tracker, SID player and sampling instrument, designed for keyboard and screen-reader access. License: AGPL-3.0-or-later.
 
-## New in 0.99.9 — Keyboard theme and customizable shortcuts
+## Five musical environments
+
+- **Synth:** three-operator MIDI synthesis with extended modulation and shared SID-inspired sound processing.
+- **Tracker (Alt+Q):** native Pattern and Song editors.
+- **SID Player (Alt+P):** original C64 program execution through libsidplayfp, with Biscot1 audio, per-song sound settings, playlist MIDI mapping, tempo and WAV export.
+- **Digi Tune (Alt+D):** independent digital sample extraction, MIDI key mapping, AHDSR and loops.
+- **SID Fragments (Alt+S):** capture multiple regions as initial synthesis state and timed SID register changes, not recorded audio; play via MIDI and edit live.
+
+New in 0.99.10: seven stereo output pairs, shared reSID combined Pulse waveform tables, independent wet SID delay routing, playlist locks, contextual saving and 100 configurable shortcuts grouped in Edit Shortcuts. Ctrl+Alt+K switches the Keyboard theme. Ctrl+S saves the complete preset or, in SID Player, the playlist. Tracker shortcuts retain their original scope. Read the guides for capture limitations, MIDI routing and automation compatibility.
+
+**Current documentation:** [English guide](Docs/BISCOT1_0.99.10_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.10_GUIDA_IT.md) · [Release notes](RELEASE_NOTES_0.99.10.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.10_BODY_EN.md).
+
+**Windows release:** tag `v0.99.10` after successful CI; attach `Biscot1-0.99.10-Windows-x64.zip` (identical `.vst3.zip` alias if required by the website). [Website](https://lo-lo78.github.io/).
+
+---
+
+# Release history and development archive
+
+The following older sections describe their respective historical versions and may contain superseded behavior. For current operation use the 0.99.10 guides above.
+
+## Previous release 0.99.9 — Keyboard theme and customizable shortcuts
 
 - Ctrl+Alt+K switches Standard/Keyboard independently in all 12 sections; Keyboard has 36 direct keys per block.
 - Edit Shortcuts follows numeric Edit in the Tab cycle, with no dedicated shortcut. 27 customizable main-window assignments include both section navigation shortcut pairs, automation and tracker/preset commands.
@@ -16,7 +32,7 @@ Alt+D opens Digi Tune; Alt+S opens SID Fragments; Escape or the same shortcut re
 
 **Docs:** [0.99.9 release notes](RELEASE_NOTES_0.99.9.md) · [English guide](Docs/BISCOT1_0.99.9_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.9_GUIDA_IT.md) · [GitHub release description](Docs/GITHUB_RELEASE_0.99.9_BODY_EN.md).
 
-**Release workflow:** verify Windows build and NVDA, then tag `v0.99.9` with `Biscot1-0.99.9-Windows-x64.zip` (optional identical website alias `Biscot1-0.99.9-Windows-x64.vst3.zip`).
+**Historical release workflow:** tag `v0.99.9` with `Biscot1-0.99.9-Windows-x64.zip` (optional identical website alias `Biscot1-0.99.9-Windows-x64.vst3.zip`).
 
 ## Previous candidate 0.99.8
 
