@@ -247,6 +247,16 @@ public:
             if (retiredSeekCommand(static_cast<size_t>(row))) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+            // Migrate old default varispeed chords BEFORE validation: they are
+            // no longer assignable now that the seek-speed commands are retired.
+            if (!xml->hasAttribute("sidSeekKeys")) {
+                const std::string_view id = definitions[static_cast<size_t>(row)].id;
+                if ((id == "sidCtlVarispeedDown" && chord == Chord{K::pageDownKey, ctrl | shift}) ||
+                    (id == "sidCtlVarispeedUp" && chord == Chord{K::pageUpKey, ctrl | shift}))
+                    chord = disabledChord;
+            }
+#endif
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
@@ -264,12 +274,6 @@ public:
             if(child->getStringAttribute("id")=="sidPlayer")sidExplicit=true;
         const auto autoIndex=static_cast<size_t>(indexOf("sidCtlAuto")), aliasIndex=static_cast<size_t>(indexOf("sidCtlAutoAlias"));
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
-        // Move only the former DEFAULT varispeed assignments to the new seek commands.
-        if(!xml->hasAttribute("sidSeekKeys")){
-            const auto down=static_cast<size_t>(indexOf("sidCtlVarispeedDown")),up=static_cast<size_t>(indexOf("sidCtlVarispeedUp"));
-            if(result.values[down]==Chord{K::pageDownKey,ctrl|shift})result.values[down]=disabledChord;
-            if(result.values[up]==Chord{K::pageUpKey,ctrl|shift})result.values[up]=disabledChord;
-        }
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
         for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlMap"}){
