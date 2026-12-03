@@ -220,3 +220,19 @@ assert 'if (matches("digiPage",chord)) return 4;' in shortcuts
 assert 'if (matches("fragmentPage",chord)) return 13;' in shortcuts
 assert 'assigned(chord,sidScope)>=0' in shortcuts
 print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and contextual return')
+
+# Post-release: scoped modified Page keys, toggle transport with the same shortcut ID.
+key_handler=s[s.index(' bool handleKey('):s.index(' explicit SidPlayerPanel(')]
+page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt))return true;'
+assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
+assert key_handler.index(page_guard)<key_handler.index('if(param){')
+assert 'if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")||' in key_handler
+assert 'matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")))return true;' in key_handler
+assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==1 # plain Page in Value only
+assert 'else if(matches("sidCtlPause"))playPause();' in key_handler
+toggle=s[s.index(' void playPause(){'):s.index(' void changeSpeed(')]
+for token in ['proc.songTransportBlocksSid()', 'proc.sidActive.load()', 'const bool wasPlaying=proc.sidTransportPlaying()', 'if(wasPlaying)', 'proc.setSidValue(sidTriggerIndex,.5f)', 'proc.setNativeSidPlaying(false)', 'proc.setSidValue(sidTriggerIndex,1)', 'proc.setNativeSidPlaying(true)']:
+    assert token in toggle, token
+assert 'stopNativeSid' not in toggle
+assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in shortcuts
+print('OK: modified Page keys restricted to Player area; Ctrl+Space toggles Play/Pause')

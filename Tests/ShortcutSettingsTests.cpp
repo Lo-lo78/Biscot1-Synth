@@ -35,6 +35,7 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
     check (settings.get ("sidCtlExport") == Chord {'W', alt});
+    check (settings.get ("sidCtlPause") == Chord {K::spaceKey, ctrl});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.get ("sidCtlScanUp") == Chord {K::pageUpKey, ctrl|shift});
     check (settings.get ("sidCtlScanDown") == Chord {K::pageDownKey, ctrl|shift});
