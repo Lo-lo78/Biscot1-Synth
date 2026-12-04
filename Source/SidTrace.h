@@ -38,6 +38,13 @@ public:
    chip.clockFrame(n,emit);position+=n;count-=n;}
   boundary(chip);
  }
+ // During preparation the C64 runs without producing audio, but the trace
+ // still advances at the exact chip clock and records every register write.
+ void clockSilent(SidRegisterSynth& chip,unsigned count){
+  while(count){boundary(chip);unsigned n=count;if(index<regions.size()){const auto next=started?regions[index].end:regions[index].begin;n=unsigned(std::min<std::uint64_t>(n,next-position));}
+   chip.clockSilent(n);position+=n;count-=n;}
+  boundary(chip);
+ }
  void write(SidRegisterSynth& chip,unsigned addr,std::uint8_t value){boundary(chip);if(started&&index<regions.size()&&addr<25){if(bytes+10>SidTrace::maxBytes||(live&&regions[index].trace->events.size()>=regions[index].trace->events.capacity())){overflow=true;return;}try{regions[index].trace->events.push_back({position-regions[index].begin,std::uint8_t(addr),value});bytes+=10;}catch(...){overflow=true;}}}
  bool complete()const noexcept{return index==regions.size();}
  bool failed()const noexcept{return overflow;}

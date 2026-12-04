@@ -38,6 +38,7 @@
 #include "SidSeekCache.h"
 #include "SidFragment.h"
 #include "SidCaptureRegions.h"
+#include "SidLoopPreparation.h"
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
 #include "SidExportPlan.h"
@@ -308,7 +309,13 @@ private:
  void cancelLiveCaptureLocked();
  void dropPlayerTraceLocked();
  std::unique_ptr<SidTraceRecorder> liveCapture;
- std::optional<SidTraceSession> playerTrace;
+ std::unique_ptr<MultiSidTraceSession> playerTrace;
+ // One reusable prepared register source, independent of the persistent fragment library.
+ std::unique_ptr<MultiSidTraceSession> sidPreparedLoop;
+ SidLoopKey sidPreparedLoopKey{},sidActiveLoopKey{},sidLoopRequestedKey{},sidFailedLoopKey{};
+ SidLoopKey sidLoopKeyLocked() const noexcept;
+ bool activatePreparedLoopLocked(double nativePosition);
+ void resetPlayerLoopLocked(double start);
  SidTracePtr playerTraceData;
  double sidNativePosition=0;
  bool sidNativeNeedsRestart=false;

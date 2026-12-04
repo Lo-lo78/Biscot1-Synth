@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidCaptureRegions.h"
-#include "../Source/SidOfflineRender.h"
+#include "../Source/SidLoopPreparation.h"
 #include <fstream>
 #include <iostream>
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // Every audio page has an adjacent curve row for each eligible parameter.
+ for(unsigned chip=0;chip<3;++chip)for(int page=2;page<=8;++page){std::vector<size_t> base;for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidPlayerParameters[i].page==page&&sidChipParameter(i,chip)==i&&sidSliceEligible(i))base.push_back(i);const auto rows=sidSliceGridRows(base,1000);if(base.empty()||rows.size()!=base.size()*2)return 34;for(size_t i=0;i<base.size();++i)if(rows[2*i]!=base[i]||rows[2*i+1]!=1000+base[i])return 35;}
+ for(unsigned chip=0;chip<3;++chip)for(size_t i:{size_t(33),size_t(34),size_t(35),size_t(36),size_t(37),size_t(38),size_t(47),size_t(48),size_t(49),sidFilterEngineIndex,sidFilterInputGainIndex,sidFilterOutputGainIndex})if(!sidSliceEligible(sidChipParameter(i,chip)))return 36;
+ for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
  single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;

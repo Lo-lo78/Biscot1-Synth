@@ -44,6 +44,13 @@ public:
   if(!reusable)return {};farthest=reusable;
   Point result=std::move(*farthest);*farthest={};return result;
  }
+ // Reuse a redundant point even before the bank is full, preserving earlier coverage.
+ Point recycleRedundant(double target,double centre,double tolerance) noexcept {
+  Point* reusable=nullptr;
+  for(auto& p:points){if(!p.session||p.frame>=target||std::abs(p.frame-centre)<=std::abs(target-centre))continue;
+   for(const auto& q:points)if(&p!=&q&&q.session&&q.frame<=p.frame&&p.frame-q.frame<=tolerance){if(!reusable||p.frame>reusable->frame)reusable=&p;break;}}
+  if(!reusable)return {};Point result=std::move(*reusable);*reusable={};return result;
+ }
  bool canPut(double frame,double centre)const noexcept {for(const auto& p:points)if(!p.session||std::abs(p.frame-centre)>=std::abs(frame-centre))return true;return false;}
  void put(Point point,double centre){
   if(!point.session)return;
@@ -103,10 +110,11 @@ inline double sidPrefetchCandidate(double centre,double rate,int seekSeconds,int
  if(index==2)return sidCheckpointCandidate(centre,rate,seekSeconds,0);
  // Prepare an extended backwards ladder first: consecutive Left presses
  // must not run through all cached states and then restart the C64.
- if(index>=3&&index<15){const int k=index-3;return sidCheckpointCandidate(std::max(0.,centre-(2+k)*step),rate,seekSeconds,0);}
- if(index<19)return sidCheckpointCandidate(centre+(index-17)*step+4*step,rate,seekSeconds,0);
- if(index<35){const int k=index-19;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
- const int k=index-35;return sidCheckpointCandidate(centre,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));
+ // The distant reverse ladder has priority over fine neighbouring points.
+ if(index<30)return sidCheckpointCandidate(std::max(0.,centre-(index-1)*step),rate,seekSeconds,0);
+ if(index<34)return sidCheckpointCandidate(centre+(index-28)*step,rate,seekSeconds,0);
+ if(index<42){const int k=index-34;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
+ const int k=index-42;return sidCheckpointCandidate(centre,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));
 }
 // Give the archive a stable spacing throughout an unknown-length tune.
 // A moving playback horizon must not clear existing checkpoints.

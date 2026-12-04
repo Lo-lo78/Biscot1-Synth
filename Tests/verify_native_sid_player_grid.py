@@ -383,7 +383,7 @@ parallel=(r/'Source/SidSeekParallel.h').read_text(encoding='utf-8')
 assert 'sidExtraScanBusy.compare_exchange_strong' in parallel and 'seek.load()>=0' in parallel
 assert 'archiveLane.collect(buildKey,archived)&&archived.session&&sidHistory.matches(buildKey)' in worker
 assert 'archiveLane.cancelIfDifferent(key)' in worker and 'historyStride=sidHistoryStride(key.rate,maximum)' in worker
-assert 'centre-(2+k)*step' in cache
+assert 'centre-(index-1)*step' in cache
 assert 'if(!eligible){if(currentGeneration!=0)archiveLane.cancel();' in worker
 print('OK TEST23: parallel rewind archive, stale-generation rejection, playback budget')
 
@@ -425,3 +425,12 @@ assert 'captureRegions.scrubAnchor=double(target)/rate' in p and 'captureRegions
 assert 'if(anchored)setSidValue(sidTriggerIndex,.5f);else{setSidValue(sidTriggerIndex,0);stopNativeSid();}' in p
 assert 'captureRegions.erase(target.index,target.start,target.end)' in p
 print('OK TEST31.3: manual scrub anchor, scoped delete confirmation, playlist dirty tracking')
+
+# TEST31.6: one all-page slice row builder, pinned Start/End context, prepared loops.
+assert 'sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst)' in s
+assert 'syncSliceMode();page=n;proc.sidPlayerUi.page=page' in s
+assert 'captureRegions.editPinned=true' in p and '!captureRegions.editPinned&&!captureRegions.loop' in p
+assert 'SidLoopPreparation' in p and 'activatePreparedLoopLocked(position)' in p
+assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p
+assert 'sidCheckpoints.recycleRedundant' in p
+print('OK TEST31.6: all-page slice context, reusable register loop, exact boundaries and reverse ladder')

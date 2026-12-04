@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
+#include "../Source/SidLoopPreparation.h"
 #include <fstream>
 #include <iostream>
 #include <chrono>
@@ -43,6 +44,17 @@ int main(int argc,char** argv) try{
  auto ds=captureSidTraces(sid,48000.,0,digi.mix,120.,{{2.,2.2}});digi.trace=ds[0];if(digi.trace->events.size()<100)return 16;
  PreparedSidFragment voice(digi,48000.);SidOfflineRender::AudioBlock audio{};double energy=0;while(voice.remaining()){auto n=voice.render(audio,256);if(n<=0)return 17;for(int i=0;i<n;++i){for(unsigned c=0;c<10;++c)if(audio[c][i]!=0)return 18;energy+=audio[10][i]*audio[10][i];}}if(energy<.001)return 19;
  std::cout<<"Actual C64 volume-DAC program: "<<digi.trace->events.size()<<" events, autonomous Digi routing OK\n";
+ // Temporary loop source must retain actual cycle-timed Digi events.
+ for(double sr:{44100.,48000.,96000.}){
+  const double start=2.,end=2.2;SidLoopPreparation prep(sid,1,{1,sr,start,end},digi.mix,120.);int steps=0;while(!prep.step())if(++steps>1000000)return 35;
+  auto traces=prep.finish();if(traces.size()!=1||traces[0]->events.size()<100||std::abs(double(traces[0]->cycles)/traces[0]->initial.clock-(end-start))>2.e-6)return 36;
+  auto reference=captureSidTraces(sid,sr,0,digi.mix,120.,{{start,end}});if(reference.size()!=1||reference[0]->events.size()!=traces[0]->events.size())return 37;
+  for(size_t i=0;i<reference[0]->events.size();++i){const auto a=reference[0]->events[i],b=traces[0]->events[i];if(a.cycle!=b.cycle||a.address!=b.address||a.value!=b.value)return 38;}
+  MultiSidTraceSession replay(traces,sr,1);replay.setVoice(3,10,false);replay.setDigiBoost(true);replay.setOutputRouting({0,0,0,0,0});replay.resetTrace();
+  std::vector<float> first(size_t(std::llround((end-start)*sr))),second(first.size());for(size_t pos=0;pos<first.size();){const int n=int(std::min<size_t>(137,first.size()-pos));if(!replay.render(first.data()+pos,nullptr,n,1.f))return 39;pos+=n;}replay.resetTrace();for(size_t pos=0;pos<second.size();){const int n=int(std::min<size_t>(251,second.size()-pos));if(!replay.render(second.data()+pos,nullptr,n,1.f))return 40;pos+=n;}if(first!=second)return 41;
+  double energy=0;for(auto v:first)energy+=v*v;if(energy<.001)return 42;
+  std::cout<<sr<<" Hz: temporary Digi loop matches all "<<traces[0]->events.size()<<" native events, identical repeat across different block sizes\n";
+ }
  // Record from an already running device, immediately replay and rewind.
  for(double sr:{44100.,48000.,96000.}){
   auto liveNative=std::make_unique<SidNativeSession>(sid,sr);liveNative->setVoice(3,10,false);liveNative->setDigiBoost(true);liveNative->setOutputRouting({0,0,0,0,0});

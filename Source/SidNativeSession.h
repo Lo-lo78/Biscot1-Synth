@@ -36,7 +36,7 @@ public:
   const auto elapsed=now-m_accessClk;m_accessClk=now;
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
   for(auto* c:thcmCapture)if(c)c->advance(static_cast<std::uint64_t>(now));
-  if(silentScan){chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
+  if(silentScan){if(traceRecorder)traceRecorder->clockSilent(chip,static_cast<unsigned>(elapsed));else chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
   auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<16;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }

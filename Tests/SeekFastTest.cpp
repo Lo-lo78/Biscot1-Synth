@@ -77,6 +77,9 @@ int main(int argc,char** argv) try {
   for(int direction:{-1,1}){const auto destination=centre+direction*5.*rate;
    const auto candidate=sidPrefetchCandidate(centre,rate,5,direction<0?0:1);
    if(candidate>destination-rate*.04||destination-candidate>rate*.206)return fail(19,"prefetch target outside tolerance");}
+  for(int n=2;n<=12;++n){const double c=200.37*rate,d=c-n*5.*rate;const auto point=sidPrefetchCandidate(c,rate,5,n+1);if(point>d-rate*.04||d-point>rate*.206)return fail(38,"reverse ladder misses destination");}
+  SidSeekCache<int> redundant;redundant.put({10.,std::make_unique<int>(10)},40.);redundant.put({11.,std::make_unique<int>(11)},40.);redundant.put({20.,std::make_unique<int>(20)},40.);
+  auto reuse=redundant.recycleRedundant(39.,40.,1.);if(!reuse.session||reuse.frame!=11.||redundant.closestFrame(11.)!=10.||redundant.closestFrame(20.)!=20.)return fail(39,"redundant checkpoint reuse lost history");
   SidSeekCache<int> mixed;for(int i=1;i<=cap-1;++i)mixed.put({double(i),std::make_unique<int>(i)},12.);
   mixed.put({100.,std::make_unique<int>(100)},100.);
   auto reusable=mixed.recycle(12.,12.);if(!reusable.session||reusable.frame>=12.)return fail(20,"mixed cache recycle failed");

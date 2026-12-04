@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
+#include "../Source/SidLoopPreparation.h"
 #include "../Source/SidEmbeddedDigi.h"
 #include <iostream>
 #include <fstream>
@@ -57,6 +58,12 @@ int main(int argc,char** argv)try{
   auto offline=std::make_unique<SidOfflineRender>(data,44100.,1,mix,120.);
   for(int n=0;n<100;++n)if(!offline->renderBuses(audio,256))return 14;
   for(unsigned c=0;c<chips;++c)if(energy(audio[2*(c+1)].data(),256)<.001)return 15;
+  SidLoopPreparation preview(data,1,{1,44100.,.15,1.45},mix,120.);int iterations=0;while(!preview.step())if(++iterations>1000000)return 39;
+  const auto loopSources=preview.finish();if(loopSources.size()!=chips)return 40;
+  MultiSidTraceSession loop(loopSources,44100.,1);for(unsigned c=0;c<chips;++c){loop.selectChip(c);loop.setOutputRouting({c+1,c+1,c+1,c+1,c+1});loop.setVoice(3,0.,true);}loop.resetTrace();
+  if(!loop.render(audio[0].data(),audio[1].data(),256,1.,stems))return 41;const auto first=audio;
+  for(int n=0;n<40;++n)if(!loop.render(audio[0].data(),audio[1].data(),256,1.,stems))return 42;loop.resetTrace();if(!loop.render(audio[0].data(),audio[1].data(),256,1.,stems)||audio!=first)return 43;
+  for(unsigned c=0;c<chips;++c)if(energy(audio[2*(c+1)].data(),256)<.001)return 44;
   const auto sets=captureMultiSidTraces(data,44100.,1,mix,120.,{{.15,1.45}});if(sets.size()!=1||sets[0].size()!=chips)return 24;
   SidFragment fragment;fragment.mix=mix;fragment.trace=sets[0][0];fragment.extraTraces.assign(sets[0].begin()+1,sets[0].end());fragment.traceStart=fragment.startSeconds=.15;fragment.endSeconds=1.45;
   // Round-trip each chip independently, then play the group without C64 source.

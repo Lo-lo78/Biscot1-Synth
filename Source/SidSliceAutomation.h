@@ -11,6 +11,12 @@ inline constexpr int sidSliceCurveCount=7;
 // may be automated. Enumerated parameters always switch discretely.
 inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&sidPlayerParameters[i].page>=2&&sidIsMixParameter(i);}
 inline constexpr bool sidSliceDiscrete(size_t i) noexcept {return sidSliceEligible(i)&&sidPlayerChoices(sidPlayerParameters[i])!=nullptr;}
+// Use the same row expansion for every page and every physical SID.
+inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size_t curveFirst){
+ std::vector<size_t> rows;rows.reserve(base.size()*2);
+ for(auto i:base){rows.push_back(i);if(sidSliceEligible(i))rows.push_back(curveFirst+i);}
+ return rows;
+}
 struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=1;};
 inline float sidSliceCurve(double t,int curve) noexcept {
  t=std::clamp(t,0.,1.);
