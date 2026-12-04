@@ -167,3 +167,11 @@ In Alt+P and Alt+S, navigation beyond the first/last item, grid edges and value 
 ### TEST17 — continuous SID playback
 
 Ordinary playback no longer deliberately drops an audio block when the session mutex is busy. Speculative checkpoint maintenance is kept outside the audio lock and uses shorter work slices while playing. At 100% master and stereo width with delay off, the output mixer leaves the native float samples unchanged. Explicit seeks and song changes may still interrupt the signal. Audio-interface underruns and differences from the original analog chip are not covered by the bitwise block-partition test.
+
+
+## TEST24 — Per-song mix, Infinite and comparison
+In Alt+P each song/subsong retains its mix, Master Volume, Seek Step, length mode and trims. Grid, Value and Edit focus temporarily enables Infinite playback, preventing automatic track changes. Ctrl+M explicitly recalls this behavior. Leaving the grid restores the saved duration behavior.
+
+F9 (or SID Compare in F1) toggles Original and Compare. Original uses factory defaults and is read-only for the mix and trims. Save and export use the working mix, and changing songs in the same playlist retains the audition mode. Toggling can require a seek and disables the active slice preview loop without deleting markers.
+
+Outside the grid, 1 reads author, 2 the SID Released field (company/year where supplied), 3 the filename without .sid. Subsequent digits read the existing optional Subsong, Start, End, duration, Locked and position fields in order. Missing optional fields do not occupy a slot. Digits without a field are silent.

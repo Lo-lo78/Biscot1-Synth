@@ -1,6 +1,7 @@
 #include "../Source/SidCaptureRegions.h"
 #include "../Source/SidSynthMidiRouting.h"
 #include "../Source/SidPlayerParameters.h"
+#include "../Source/SidPlaylistTiming.h"
 #include <array>
 #include <iostream>
 using namespace biscot;
@@ -18,5 +19,18 @@ int main(){
  if(row(0,1)!=3||row(3,1)!=5||row(5,1)!=-1||row(5,-1)!=3||row(3,-1)!=0||row(0,-1)!=-1)return 4;
  a.restoreMarkers({{1.,2.,true},{1.5,3.,false},{4.,3.,false},{8.,9.,false}},99,1.5);
  if(a.regions.size()!=2||a.selected!=1||a.draft>=0||a.regions[1].start!=8.)return 5;
- std::cout<<"OK: independent slice memories, horizontal navigation, cross-song navigation, silent boundaries, synth MIDI routing\n";
+ // Compare is a read-only audition, not a rewrite of the row mix. Seek
+ // Step belongs to each song but does not affect the sound of Original.
+ static_assert(sidIsSongSetting(sidMasterVolumeIndex)&&sidIsSongSetting(sidSeekSecondsIndex));
+ static_assert(!sidIsSongSetting(sidTriggerIndex)&&!sidIsSongSetting(sidSongStepIndex)&&!sidIsSongSetting(sidSeekStepIndex));
+ static_assert(!sidIsSongSetting(sidPlayerParameters.size()));
+ std::array<float,sidPlayerParameters.size()> first{},second{};
+ for(size_t i=0;i<first.size();++i)first[i]=second[i]=sidPlayerParameters[i].initial;
+ first[sidMasterVolumeIndex]=25.f;second[sidMasterVolumeIndex]=75.f;
+ first[sidSeekSecondsIndex]=3.f;second[sidSeekSecondsIndex]=15.f;
+ first[sidFilterEngineIndex]=0.f;const auto before=first;
+ for(size_t i=0;i<first.size();++i){auto original=sidAuditionValue(i,first[i],true);if(sidIsMixParameter(i)&&original!=sidPlayerParameters[i].initial)return 6;if(sidAuditionValue(i,first[i],false)!=first[i])return 7;}
+ if(first!=before||second[sidMasterVolumeIndex]!=75.f||sidAuditionValue(sidSeekSecondsIndex,first[sidSeekSecondsIndex],true)!=3.f)return 8;
+ const int trimmed=sidTrackEnd(180000,4000);if(sidEditingEnd(trimmed,true)!=-1||sidEditingEnd(trimmed,false)!=4000||sidTrackDuration(0,trimmed)!=4000||sidEditingEnd(-1,false)!=-1)return 9;
+ std::cout<<"OK: independent slice memories, song settings, Original audition, temporary Infinite, silent boundaries, synth MIDI routing\n";
 }

@@ -27,7 +27,7 @@ print('OK: personal song lengths and manual edit routing')
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
 for token in ['SidPlayerParameter,168', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
-for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
+for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
 for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(storeSidRegions()|captureSidMix()){sidMixDirty=true;', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
@@ -75,7 +75,7 @@ assert 'sidLegacyCount=56' in params
 for token in ['sidSongStep','sidSubsongStep','sidSeekStep','sidSpeed','sidTempoSync','sidSourceBpm','sidIsMixParameter','sidPlaybackRate']:
     assert token in params,token
 assert p.index('if(d.index>=265&&d.index<=268)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
-for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsMixParameter(i))continue;']:
+for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsSongSetting(i))continue;']:
     assert token in p,token
 for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Current song: Stereo and Outputs','std::make_unique<SidWavExportJob>']:
     assert token in s,token
@@ -275,7 +275,7 @@ assert 'Legacy SID Playlist MIDI Channel (unused)' in params and 'sidHostMidiCon
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
-assert 'makeSidExportPlan(whole,tracks)' in s and 't.startMs=sidStartMs.load()' in p and 'pos>=f.start' in export
+assert 'makeSidExportPlan(whole,tracks)' in s and 't.startMs=std::max(0,int(e.getProperty("trimStart",0)))' in p and 'live?sidWorkingValue(j)' in p and 'pos>=f.start' in export
 print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')
 
 # Retired playlist MIDI: preserve host IDs but remove all operational code and shortcut.
@@ -374,3 +374,22 @@ assert 'archiveLane.cancelIfDifferent(key)' in worker and 'historyStride=sidHist
 assert 'centre-(2+k)*step' in cache
 assert 'if(!eligible){if(currentGeneration!=0)archiveLane.cancel();' in worker
 print('OK TEST23: parallel rewind archive, stale-generation rejection, playback budget')
+
+# TEST24: row-owned settings, temporary edit hold, non-destructive A/B and dynamic columns.
+assert 'sidIsSongSetting(size_t i)' in params and 'i==sidSeekSecondsIndex' in params
+assert 'sidLoadedRow.load()!=row' in p and 'sidLoadedRow.store(index);captureSidMix()' in p
+assert 'entry.setProperty("lengthMode",int(mode),nullptr)' in p and 'const auto mode=sidRowMode(e,tree)' in p
+assert 'tree.removeProperty("sidSeekSeconds",nullptr)' in p
+assert 'sidPlaybackEndMs()' in h and 'sidEditingEnd(sidDurationMs.load(),sidGridIsEditing())' in h
+assert 'const int length=sidPlaybackEndMs()' in p and 'if(sidGridIsEditing()){setNativeSidPlaying(true);return;}' in p
+assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
+assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={sidTriggerIndex,compareGridIndex' in s
+assert 'sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal())' in h
+assert 'sidOriginalAudition.store(original);++sidCheckpointGeneration' in p
+assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' in p
+assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
+assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p
+assert 'fields.add(title);if(count>1)fields.add' in p and 'fields.add(duration)' in p
+assert 'playlistColumns=proc.sidEntryColumns()' in s and "code>='1'&&code<='9'" in s
+assert 'col==fields.size()' in s and 'announceToActiveScreenReader(playlist,fields[col])' in s
+print('OK TEST24: independent row settings, grid hold, non-destructive Original/Compare and numeric metadata columns')

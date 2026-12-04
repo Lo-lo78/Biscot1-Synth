@@ -167,10 +167,16 @@ public:
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
  juce::String toggleSidEntryLock();
  juce::String toggleSidPlaylistAutosave();
+ juce::String toggleSidCompare();
+ bool sidComparingOriginal()const noexcept{return sidOriginalAudition.load();}
+ void setSidGridEditing(bool editing) noexcept;
+ bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
+ int sidPlaybackEndMs()const noexcept{return sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
  juce::String saveSidPlaylist(const juce::File&);
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
+ std::vector<juce::StringArray> sidEntryColumns() const;
  juce::String nativeSidInformation();
  juce::String nativeSidInformation(bool includeMetadata);
  juce::String importSidStil(const juce::File&);
@@ -218,8 +224,9 @@ public:
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1},sidChipCount{1};
- float sidValue(size_t i) const noexcept {return sidLocked.load()&&sidIsMixParameter(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
- void setSidValue(size_t i,float value){if(sidEntryLocked()&&sidIsMixParameter(i))return;if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
+ float sidWorkingValue(size_t i) const noexcept {return sidLocked.load()&&sidIsSongSetting(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
+ float sidValue(size_t i) const noexcept {return sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal());}
+ void setSidValue(size_t i,float value){if((sidEntryLocked()||sidComparingOriginal())&&sidIsSongSetting(i))return;if(i==sidTriggerIndex&&value>0&&songTransportBlocksSid())value=0;if(auto* p=state.getParameter(sidPlayerParameters[i].id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(value));p->endChangeGesture();}}
 #else
  bool sidTransportBlocksSong() const noexcept {return false;}
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
@@ -284,7 +291,7 @@ private:
  SidTracePtr playerTraceData;
  double sidNativePosition=0;
  bool sidNativeNeedsRestart=false;
- std::atomic<bool> sidLocked{false};
+ std::atomic<bool> sidLocked{false},sidOriginalAudition{false},sidGridEditing{false};
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
  std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
  void stripLegacySidMapping();

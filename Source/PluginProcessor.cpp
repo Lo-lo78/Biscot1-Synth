@@ -338,20 +338,33 @@ static int sidEntryEnd(const juce::ValueTree& entry,const SidPersonalLengths& db
  return sidTrackEnd(effectiveSidLength(db,hash,song,mode),end);
 }
 static juce::String sidTime(int ms){return ms==0?juce::String("0.00"):juce::String(sidLengthLabel(ms,true));}
-juce::StringArray BiscotProcessor::sidEntries() const{
+static SidLengthMode sidRowMode(const juce::ValueTree& row,const juce::ValueTree& tree){
+ return static_cast<SidLengthMode>(std::clamp(int(row.getProperty("lengthMode",tree.getProperty("lengthMode",0))),0,2));
+}
+static void sidStoreHeaderFields(juce::ValueTree entry,const SidTuneInfo& info){
+ const auto field=[&](unsigned i){const char* p=i<info.numberOfInfoStrings()?info.infoString(i):nullptr;return p?juce::String::createStringFromData(p,int(std::strlen(p))).trim():juce::String();};
+ entry.setProperty("author",field(1),nullptr);entry.setProperty("released",field(2),nullptr);
+}
+std::vector<juce::StringArray> BiscotProcessor::sidEntryColumns() const{
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
- juce::StringArray out;auto tree=sidPlaylistTree();auto mode=sidLengthMode();
+ std::vector<juce::StringArray> out;auto tree=sidPlaylistTree();out.reserve(size_t(tree.getNumChildren()));
  for(int i=0;i<tree.getNumChildren();++i){auto e=tree.getChild(i);auto title=e.getProperty("title",e.getProperty("file")).toString();
+  if(title.endsWithIgnoreCase(".sid"))title=title.dropLastCharacters(4);
   auto hash=e.getProperty("md5").toString().toStdString();auto song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
   if(int(e.getProperty("song",0))==0)song=unsigned(std::max(1,int(e.getProperty("startSong",1))));
-  auto length=sidEntryEnd(e,personalSidLengths,hash,song,mode);
+  const auto mode=sidRowMode(e,tree);const auto length=sidEntryEnd(e,personalSidLengths,hash,song,mode);
   const int start=std::max(0,int(e.getProperty("trimStart",0))), end=int(e.getProperty("trimEnd",-1));
-  juce::String timing;if(e.hasProperty("trimStart"))timing+=", Start "+sidTime(start);if(end>0)timing+=", End "+sidTime(end);
   const auto duration=length>0?sidTime(sidTrackDuration(start,length)):mode==SidLengthMode::infinite?juce::String("Infinite"):juce::String("Length unknown");
   const int count=int(e.getProperty("songs",0));
-  out.add(title+(count>1?", Subsong "+juce::String(song)+" of "+juce::String(count):juce::String())+timing+", "+duration+(bool(e.getProperty("locked",false))?", Locked":""));
+  juce::StringArray fields;const auto author=e.getProperty("author").toString(),released=e.getProperty("released").toString();
+  fields.add(author.isEmpty()?juce::String("Unknown author"):author);fields.add(released.isEmpty()?juce::String("Unknown company"):released);
+  fields.add(title);if(count>1)fields.add("Subsong "+juce::String(song)+" of "+juce::String(count));
+  if(e.hasProperty("trimStart"))fields.add("Start "+sidTime(start));if(end>0)fields.add("End "+sidTime(end));
+  fields.add(duration);if(bool(e.getProperty("locked",false)))fields.add("Locked");
+  out.push_back(std::move(fields));
  }return out;
 }
+juce::StringArray BiscotProcessor::sidEntries() const{juce::StringArray out;for(const auto& fields:sidEntryColumns())out.add(fields.joinIntoString(", "));return out;}
 juce::String BiscotProcessor::nativeSidInformation(){return nativeSidInformation(true);}
 juce::String BiscotProcessor::nativeSidInformation(bool includeMetadata){
  std::unique_lock<std::recursive_mutex> libraryLock(sidLibraryMutex);
@@ -370,6 +383,7 @@ juce::String BiscotProcessor::nativeSidInformation(bool includeMetadata){
  text+="\nSubsong: "+juce::String(info.currentSong())+" / "+juce::String(info.songs())+"\nDefault subsong: "+juce::String(info.startSong());
  const auto trim=sidTrim();if(trim[0]>=0)text+="\nStart: "+sidTime(trim[0]);if(trim[1]>0)text+="\nEnd: "+sidTime(trim[1]);
  text+="\nLength: "+(sidDurationMs.load()>0?sidTime(std::max(0,sidDurationMs.load()-sidStartMs.load())):sidLengthMode()==SidLengthMode::infinite?juce::String("Infinite"):juce::String("Length unknown"));
+ text+="\nAudition: "+juce::String(sidComparingOriginal()?"Original":"Compare");
  text+="\nClock: "+juce::String(info.clockSpeed()==SidTuneInfo::CLOCK_PAL?"PAL":info.clockSpeed()==SidTuneInfo::CLOCK_NTSC?"NTSC":info.clockSpeed()==SidTuneInfo::CLOCK_ANY?"PAL / NTSC":"Unknown");
  text+="\nSID chips: "+juce::String(info.sidChips());
  for(int i=0;i<info.sidChips();++i){auto model=info.sidModel(unsigned(i));text+="\nSID "+juce::String(i+1)+": "+juce::String(model==SidTuneInfo::SIDMODEL_6581?"6581":model==SidTuneInfo::SIDMODEL_8580?"8580":model==SidTuneInfo::SIDMODEL_ANY?"6581 / 8580":"Unknown")+", base "+hex(info.sidChipBase(unsigned(i)));}
@@ -438,21 +452,20 @@ void BiscotProcessor::restoreSidRegionsLocked(juce::ValueTree entry){
 bool BiscotProcessor::captureSidMix(){
  if(!sidActive.load())return false;
  auto tree=sidPlaylistTree();const auto row=int(tree.getProperty("selected",-1));
- if(row<0||row>=tree.getNumChildren())return false;
+ if(row<0||row>=tree.getNumChildren()||sidLoadedRow.load()!=row)return false;
  auto entry=tree.getChild(row);
  if(state.state.getProperty("nativeSidPath").toString()!=sidLibrary().getChildFile(entry.getProperty("file").toString()).getFullPathName()||int(entry.getProperty("song",0))!=int(sidSong.load()))return false;
  if(bool(entry.getProperty("locked",false)))return false;
  bool changed=false;
- for(size_t i:{sidSeekSecondsIndex}){const auto key=juce::Identifier(juce::String(sidPlayerParameters[i].id));const auto v=sidValue(i);if(!tree.hasProperty(key)||float(tree.getProperty(key))!=v){tree.setProperty(key,v,nullptr);changed=true;}}
- for(size_t i=1;i<sidPlayerParameters.size();++i){if(!sidIsMixParameter(i))continue;
-  const auto key=juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id);const auto value=sidValue(i);
+ for(size_t i=1;i<sidPlayerParameters.size();++i){if(!sidIsSongSetting(i))continue;
+  const auto key=juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id);const auto value=sidWorkingValue(i);
   if(!entry.hasProperty(key)||float(entry.getProperty(key))!=value){entry.setProperty(key,value,nullptr);changed=true;}
  }
  return changed;
 }
 void BiscotProcessor::restoreSidMix(juce::ValueTree entry){
  sidLocked.store(false);
- for(size_t i=1;i<sidPlayerParameters.size();++i){if(!sidIsMixParameter(i))continue;const auto& d=sidPlayerParameters[i];
+ for(size_t i=1;i<sidPlayerParameters.size();++i){if(!sidIsSongSetting(i))continue;const auto& d=sidPlayerParameters[i];
   const auto key=juce::Identifier(juce::String("mix_")+d.id);
   const float fallback=sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)));
   float v=float(entry.getProperty(key,fallback));if(!std::isfinite(v))v=fallback;
@@ -461,7 +474,7 @@ void BiscotProcessor::restoreSidMix(juce::ValueTree entry){
  applySidEntryLock(entry);
 }
 void BiscotProcessor::applySidEntryLock(juce::ValueTree entry){
- for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidIsMixParameter(i)){const auto& d=sidPlayerParameters[i];float v=float(entry.getProperty(juce::Identifier(juce::String("mix_")+d.id),sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))));sidLockedMix[i].store(std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial);}
+ for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidIsSongSetting(i)){const auto& d=sidPlayerParameters[i];float v=float(entry.getProperty(juce::Identifier(juce::String("mix_")+d.id),sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))));sidLockedMix[i].store(std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial);}
  sidLocked.store(bool(entry.getProperty("locked",false)));
 }
 void BiscotProcessor::stripLegacySidMapping(){
@@ -477,6 +490,34 @@ juce::String BiscotProcessor::toggleSidPlaylistAutosave(){
   const auto name=tree.getProperty("libraryFile").toString();if(name.isNotEmpty()&&name==juce::File::createLegalFileName(name)){auto file=sidPlaylistFolder().getChildFile(name);if(file.existsAsFile()){auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("SIDPlaylist"))return "Auto Save Off in memory; could not protect disk playlist";auto disk=juce::ValueTree::fromXml(*xml);disk.setProperty("autosave",false,nullptr);auto out=disk.createXml();if(!out||!file.replaceWithText(out->toString()))return "Auto Save Off in memory; could not protect disk playlist";}}
   sidPlaylistSaveFailed.store(false);
  }return enabled?"Playlist Auto Save On":"Playlist Auto Save Off. Changes in memory only";
+}
+juce::String BiscotProcessor::toggleSidCompare(){
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
+ if(!sidActive.load()||currentSidEntry()<0)return "No SID selected";
+ if(captureSidMix()){sidMixDirty=true;sidMixChangedAt=juce::Time::getMillisecondCounter();}
+ std::lock_guard<std::mutex> audio(sidMutex);
+ if(!sidSession)return "No SID selected";
+ const bool original=!sidComparingOriginal();
+ const auto pending=sidSeekTarget.load();const double position=pending>=0?double(pending):sidRendered;
+ const bool idle=sidCommand.load()==3||sidPreparingStart||(sidStopped&&pending<0&&!sidPlaying.load()&&!sidTransportEngaged.load());
+ cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.loop=false;
+ sidOriginalAudition.store(original);++sidCheckpointGeneration;updateSidDuration();sidDelay.clearDelay();sidAdvance.store(false);
+ // Reconstruct source state at the same position, including when pitch or
+ // tempo was modified. Do not put the old mix's live session into the new key.
+ if(idle)prepareSidStartLocked();
+ else{
+  const auto rate=sidHostRate.load();const auto end=sidLengthFrames(sidPlaybackEndMs(),rate);
+  const auto maximum=end>=0?std::max<std::int64_t>(0,end-1):std::int64_t(rate*24*60*60);
+  const auto minimum=std::min(maximum,std::int64_t(std::llround(sidStartMs.load()*rate/1000.)));
+  const auto target=std::clamp<std::int64_t>(std::llround(position),minimum,maximum);
+  sidStopped=true;sidPreparingStart=false;sidSeekTarget=target;sidSeekWake.notify_one();
+ }
+ return original?"Original":"Compare";
+}
+void BiscotProcessor::setSidGridEditing(bool editing) noexcept {
+ const bool was=sidGridEditing.exchange(editing);if(was==editing)return;
+ // A finite end may have been reached just before focus entered the Grid.
+ if(editing&&sidAdvance.exchange(false)&&sidActive.load())setNativeSidPlaying(true);
 }
 void BiscotProcessor::persistSidPlaylist(){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
@@ -509,24 +550,23 @@ juce::String BiscotProcessor::openSidPlaylist(const juce::File& path){
  for(int i=0;i<tree.getNumChildren();++i){auto markers=tree.getChild(i).getChildWithName("SIDRegions");for(int j=0;j<markers.getNumChildren();++j)markers.getChild(j).setProperty("saved",false,nullptr);}
  closeNativeSid();tree.removeProperty("libraryFile",nullptr);if(path.getParentDirectory()==sidPlaylistFolder())tree.setProperty("libraryFile",path.getFileName(),nullptr);
  state.state.addChild(tree,-1,nullptr);state.state.setProperty("sidLengthMode",std::clamp(int(tree.getProperty("lengthMode",0)),0,2),nullptr);
- for(size_t i:{sidSeekSecondsIndex}){const auto& d=sidPlayerParameters[i];float v=float(tree.getProperty(d.id,d.initial));setSidValue(i,std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial);}
  enterSidMode();refreshSidLengths();sidPlaylistRevision.fetch_add(1);
  if(tree.getNumChildren()==0){persistSidPlaylist();return {};}
  return selectSidEntry(std::clamp(int(tree.getProperty("selected",0)),0,tree.getNumChildren()-1));
 }
 juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& files){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
- auto tree=sidPlaylistTree();if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",int(sidLengthMode()),nullptr);state.state.addChild(tree,-1,nullptr);}
+ auto tree=sidPlaylistTree();if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
  int lastAdded=-1,failed=0;juce::String lastError;
  for(const auto& f:files){
   if(!f.hasFileExtension("sid"))continue;
   juce::MemoryBlock data;if(f.getSize()<4||f.getSize()>1024*1024||!f.loadFileAsData(data)){++failed;continue;}
-  int count=0,defaultSong=1;juce::String hash;
-  try {auto* bytes=static_cast<const std::uint8_t*>(data.getData());if(std::memcmp(bytes,"PSID",4)!=0&&std::memcmp(bytes,"RSID",4)!=0){++failed;continue;}SidTune tune(bytes,static_cast<uint_least32_t>(data.getSize()));if(!tune.getStatus()||(tune.getInfo()->sidChips()<1||tune.getInfo()->sidChips()>3)){++failed;lastError="Unsupported SID";continue;}count=int(tune.getInfo()->songs());defaultSong=int(tune.getInfo()->startSong());char key[SidTune::MD5_LENGTH+1]{};if(count<1||count>256||!tune.createMD5New(key)){++failed;continue;}hash=juce::String(key);}
+  int count=0,defaultSong=1;juce::String hash;juce::ValueTree header("Header");
+  try {auto* bytes=static_cast<const std::uint8_t*>(data.getData());if(std::memcmp(bytes,"PSID",4)!=0&&std::memcmp(bytes,"RSID",4)!=0){++failed;continue;}SidTune tune(bytes,static_cast<uint_least32_t>(data.getSize()));if(!tune.getStatus()||(tune.getInfo()->sidChips()<1||tune.getInfo()->sidChips()>3)){++failed;lastError="Unsupported SID";continue;}count=int(tune.getInfo()->songs());defaultSong=int(tune.getInfo()->startSong());char key[SidTune::MD5_LENGTH+1]{};if(count<1||count>256||!tune.createMD5New(key)){++failed;continue;}hash=juce::String(key);sidStoreHeaderFields(header,*tune.getInfo());}
   catch(...){++failed;continue;}
   auto dest=copySidToLibrary(data,f.getFileName());if(!dest.existsAsFile()){++failed;lastError="Cannot copy SID";continue;}
   lastAdded=tree.getNumChildren();
-  for(int song=1;song<=count;++song){juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("title",f.getFileName(),nullptr);entry.setProperty("song",song,nullptr);entry.setProperty("songs",count,nullptr);entry.setProperty("startSong",defaultSong,nullptr);entry.setProperty("md5",hash,nullptr);entry.setProperty("trackRow",true,nullptr);tree.addChild(entry,-1,nullptr);}
+  for(int song=1;song<=count;++song){juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("title",f.getFileName(),nullptr);entry.setProperty("song",song,nullptr);entry.setProperty("songs",count,nullptr);entry.setProperty("startSong",defaultSong,nullptr);entry.setProperty("md5",hash,nullptr);entry.setProperty("trackRow",true,nullptr);entry.setProperty("lengthMode",0,nullptr);entry.setProperty("mix_sidSeekSeconds",sidPlayerParameters[sidSeekSecondsIndex].initial,nullptr);entry.setProperty("author",header.getProperty("author"),nullptr);entry.setProperty("released",header.getProperty("released"),nullptr);tree.addChild(entry,-1,nullptr);}
  }
  if(lastAdded>=0){refreshSidLengths();
   // Match normal list navigation: keep an existing transport state, but do not start an idle SID.
@@ -550,7 +590,7 @@ juce::String BiscotProcessor::selectSidEntry(int index,bool keepTransport){
   sidLocked.store(false);tree.setProperty("selected",-1,nullptr);leaveSidMode();{std::lock_guard<std::mutex> lock(sidMutex);sidSession.reset();++sidCheckpointGeneration;captureRegions.clear();sidRegionsDirty.store(false);sidLoadedRow.store(-1);sidActive.store(false);sidPlaying.store(false);sidTransportEngaged.store(false);sidSeekTarget=-1;sidPreparingStart=false;sidDurationMs.store(-1);sidError.store(true);}
   state.state.removeProperty("nativeSidPath",nullptr);state.state.removeProperty("nativeSidSong",nullptr);tree.setProperty("selected",index,nullptr);if(wasPanelOpen)enterSidMode();
  }
- if(err.isEmpty()){captureSidMix();sidLoadedRow.store(index);}
+ if(err.isEmpty()){sidLoadedRow.store(index);captureSidMix();}
  sidPlaylistRevision.fetch_add(1);persistSidPlaylist();return err;
 }
 std::vector<juce::ValueTree> BiscotProcessor::sidPlaylistRows() const{
@@ -562,16 +602,16 @@ juce::String BiscotProcessor::makeSidExportPlan(bool whole,std::vector<SidExport
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);tracks.clear();const auto tree=sidPlaylistTree();const int current=currentSidEntry();
  if(!tree.getNumChildren())return "Playlist empty";
  if(!whole&&(current<0||current>=tree.getNumChildren()||!sidActive.load()||sidLoadedRow.load()!=current))return "Open a SID first";
- const int begin=whole?0:current,end=whole?tree.getNumChildren():current+1;const auto mode=sidLengthMode();
- for(int i=begin;i<end;++i){auto e=tree.getChild(i);SidExportTrack t;auto file=e.getProperty("file").toString();
+ const int begin=whole?0:current,end=whole?tree.getNumChildren():current+1;
+ for(int i=begin;i<end;++i){auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;auto file=e.getProperty("file").toString();
   if(!file.endsWithIgnoreCase(".sid")||file!=juce::File::createLegalFileName(file))return "Invalid SID link at row "+juce::String(i+1);
   t.source=sidLibrary().getChildFile(file);t.title=e.getProperty("title",file).toString();t.song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
   t.startMs=std::max(0,int(e.getProperty("trimStart",0)));t.endMs=sidEntryEnd(e,personalSidLengths,e.getProperty("md5").toString().toStdString(),t.song,mode);
   const bool live=i==current&&sidActive.load()&&sidLoadedRow.load()==i&&sidSong.load()==t.song;
-  if(live){t.startMs=sidStartMs.load();t.endMs=sidDurationMs.load();}
+  // Export the stored trim and length, never the temporary Grid or Original audition.
   if(t.endMs<=t.startMs)return "Set a finite End for row "+juce::String(i+1)+", "+t.title+", Subsong "+juce::String(int(t.song));
   for(size_t j=0;j<t.mix.size();++j){const auto& d=sidPlayerParameters[j];float v=d.initial;
-   if(sidIsMixParameter(j))v=live?sidValue(j):float(e.getProperty(juce::Identifier(juce::String("mix_")+d.id),sidStoredFilterDefault(j,bool(e.getProperty("locked",false)))));
+   if(sidIsSongSetting(j))v=live?sidWorkingValue(j):float(e.getProperty(juce::Identifier(juce::String("mix_")+d.id),sidStoredFilterDefault(j,bool(e.getProperty("locked",false)))));
    t.mix[j]=std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial;}
   tracks.push_back(std::move(t));
  }
@@ -614,26 +654,28 @@ bool BiscotProcessor::writePersonalSidLengths(){
 }
 SidLengthMode BiscotProcessor::sidLengthMode() const{
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
- return static_cast<SidLengthMode>(std::clamp(int(state.state.getProperty("sidLengthMode",0)),0,2));
+ auto tree=sidPlaylistTree();return sidRowMode(tree.getChild(currentSidEntry()),tree);
 }
 void BiscotProcessor::setSidLengthMode(SidLengthMode mode){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
- if(sidEntryLocked())return;
- state.state.setProperty("sidLengthMode",int(mode),nullptr);auto tree=sidPlaylistTree();if(tree.isValid())tree.setProperty("lengthMode",int(mode),nullptr);
- refreshSidLengths();persistSidPlaylist();
+ if(sidEntryLocked()||sidComparingOriginal())return;
+ auto entry=sidPlaylistTree().getChild(currentSidEntry());if(!entry.isValid()||sidLengthMode()==mode)return;
+ entry.setProperty("lengthMode",int(mode),nullptr);
+ {std::lock_guard<std::mutex> audio(sidMutex);updateSidDuration();}sidPlaylistRevision.fetch_add(1);persistSidPlaylist();
 }
 int BiscotProcessor::sidSubsongLength(unsigned song) const{
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
  if(!sidActive.load())return -1;
  auto entry=sidPlaylistTree().getChild(currentSidEntry());
+ if(sidComparingOriginal())return effectiveSidLength(personalSidLengths,sidCurrentHash,song,SidLengthMode::database);
  return song==sidSong.load()?sidEntryEnd(entry,personalSidLengths,sidCurrentHash,song,sidLengthMode()):effectiveSidLength(personalSidLengths,sidCurrentHash,song,sidLengthMode());
 }
-void BiscotProcessor::updateSidDuration(){if(sidActive.load()){auto e=sidPlaylistTree().getChild(currentSidEntry());sidStartMs.store(std::max(0,int(e.getProperty("trimStart",0))));sidDurationMs.store(sidSubsongLength(sidSong.load()));}}
+void BiscotProcessor::updateSidDuration(){if(sidActive.load()){auto e=sidPlaylistTree().getChild(currentSidEntry());sidStartMs.store(sidComparingOriginal()?0:std::max(0,int(e.getProperty("trimStart",0))));sidDurationMs.store(sidSubsongLength(sidSong.load()));}}
 std::array<int,2> BiscotProcessor::sidTrim() const{
- std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);auto e=sidPlaylistTree().getChild(currentSidEntry());return {int(e.getProperty("trimStart",-1)),int(e.getProperty("trimEnd",-1))};
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);if(sidComparingOriginal())return {-1,-1};auto e=sidPlaylistTree().getChild(currentSidEntry());return {int(e.getProperty("trimStart",-1)),int(e.getProperty("trimEnd",-1))};
 }
 juce::String BiscotProcessor::setSidTrim(int start,int end){
- std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);if(sidEntryLocked())return "SID locked";
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);if(sidEntryLocked())return "SID locked";if(sidComparingOriginal())return "Original. Switch to Compare to edit";
  auto e=sidPlaylistTree().getChild(currentSidEntry());if(!sidActive.load()||!e.isValid())return "No SID selected";
  if(!sidValidTrim(start,end,effectiveSidLength(personalSidLengths,sidCurrentHash,sidSong.load(),sidLengthMode())))return "End must be after Start";
  if(start>=0)e.setProperty("trimStart",start,nullptr);else e.removeProperty("trimStart",nullptr);
@@ -645,13 +687,13 @@ juce::String BiscotProcessor::setSidTrim(int start,int end){
 bool BiscotProcessor::cacheSidEntryLengths(juce::ValueTree entry,bool refreshExisting){
  auto name=entry.getProperty("file").toString();if(!name.endsWithIgnoreCase(".sid")||name!=juce::File::createLegalFileName(name))return false;
  auto hash=entry.getProperty("md5").toString().toStdString();int count=int(entry.getProperty("songs",0));
- if(!validSidHash(hash)||count<=0||count>256||!entry.hasProperty("startSong")){
+ if(!validSidHash(hash)||count<=0||count>256||!entry.hasProperty("startSong")||!entry.hasProperty("author")||!entry.hasProperty("released")){
   try {
   auto file=sidLibrary().getChildFile(name);juce::MemoryBlock data;
   if(file.getSize()<4||file.getSize()>1024*1024||!file.loadFileAsData(data))return false;
   SidTune tune(static_cast<const std::uint8_t*>(data.getData()),static_cast<uint_least32_t>(data.getSize()));if(!tune.getStatus()||(tune.getInfo()->sidChips()<1||tune.getInfo()->sidChips()>3))return false;
   char key[SidTune::MD5_LENGTH+1]{};if(!tune.createMD5New(key))return false;hash=key;count=int(tune.getInfo()->songs());if(!validSidHash(hash)||count<=0||count>256)return false;
-  entry.setProperty("md5",juce::String(hash),nullptr);entry.setProperty("songs",count,nullptr);entry.setProperty("startSong",int(tune.getInfo()->startSong()),nullptr);
+  entry.setProperty("md5",juce::String(hash),nullptr);entry.setProperty("songs",count,nullptr);entry.setProperty("startSong",int(tune.getInfo()->startSong()),nullptr);sidStoreHeaderFields(entry,*tune.getInfo());
   }catch(...){return false;}
  }
  const int first=bool(entry.getProperty("trackRow",false))?std::clamp(int(entry.getProperty("song",1)),1,count):1;
@@ -680,7 +722,11 @@ void BiscotProcessor::refreshSidLengths(){
  readPersonalSidLengths();bool changed=false;auto tree=sidPlaylistTree();
  for(int i=0;i<tree.getNumChildren();++i)changed=cacheSidEntryLengths(tree.getChild(i))||changed;
  if(changed&&!writePersonalSidLengths())sidError.store(true);
- expandSidPlaylistRows(tree);updateSidDuration();sidPlaylistRevision.fetch_add(1);
+ expandSidPlaylistRows(tree);
+ // Migrate old shared settings exactly once. New rows get independent defaults.
+ for(int i=0;i<tree.getNumChildren();++i){auto e=tree.getChild(i);if(!e.hasProperty("lengthMode"))e.setProperty("lengthMode",int(sidRowMode(e,tree)),nullptr);if(!e.hasProperty("mix_sidSeekSeconds"))e.setProperty("mix_sidSeekSeconds",tree.getProperty("sidSeekSeconds",sidPlayerParameters[sidSeekSecondsIndex].initial),nullptr);}
+ if(tree.isValid()){tree.removeProperty("sidSeekSeconds",nullptr);tree.removeProperty("lengthMode",nullptr);}
+ updateSidDuration();sidPlaylistRevision.fetch_add(1);
 }
 juce::String BiscotProcessor::importSidLengths(const juce::File& file){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
@@ -730,14 +776,14 @@ int BiscotProcessor::lookupHvscDuration(const std::string& hash,unsigned song){
 void BiscotProcessor::leaveSidMode(){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  if((storeSidRegions()|captureSidMix())||sidMixDirty)persistSidPlaylist();
- std::lock_guard<std::mutex> lock(sidMutex);sidMode.store(false);
+ std::lock_guard<std::mutex> lock(sidMutex);sidMode.store(false);sidGridEditing.store(false);
  
  cancelLiveCaptureLocked();dropPlayerTraceLocked();sidPlaying.store(false);sidTransportEngaged.store(false);sidAdvance.store(false);sidCommand.store(0);sidStopped=true;captureRegions.loop=false;sidTriggerOwns=false;sidTriggerLast=std::clamp(int(std::lround(sidValue(0)*2.f)),0,2);for(auto& pending:sidNavigationPending)pending.store(0);if(!sidPreparingStart)prepareSidStartLocked();sidDelay.clearDelay();
  state.state.setProperty("nativeSidMode",false,nullptr);
 }
 void BiscotProcessor::detachSidPanel(){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);if(!sidMode.load())return;
- {std::lock_guard<std::mutex> lock(sidMutex);if(sidTriggerOwns){sidMode.store(false);cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.loop=false;state.state.setProperty("nativeSidMode",false,nullptr);return;}}
+ {std::lock_guard<std::mutex> lock(sidMutex);if(sidTriggerOwns){sidMode.store(false);sidGridEditing.store(false);cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.loop=false;state.state.setProperty("nativeSidMode",false,nullptr);return;}}
  leaveSidMode();
 }
 void BiscotProcessor::cancelLiveCaptureLocked(){if(sidSession)sidSession->setTraceRecorder(nullptr);liveCapture.reset();}
@@ -767,7 +813,7 @@ int BiscotProcessor::seekNativeSid(int deltaMs){
  if(songTransportBlocksSid())return -1;
  std::lock_guard<std::mutex> lock(sidMutex);
  if(!sidActive.load()||!sidSession)return -1;
- const double rate=sidHostRate.load();const auto limit=sidLengthFrames(sidDurationMs.load(),rate);
+ const double rate=sidHostRate.load();const auto limit=sidLengthFrames(sidPlaybackEndMs(),rate);
  const int cmd=sidCommand.load();
  const auto current=cmd==3?std::int64_t(0):sidSeekTarget>=0?sidSeekTarget.load():std::int64_t(std::llround(sidRendered));
  const auto maxFrame=limit>=0?std::max<std::int64_t>(0,limit-1):std::int64_t(rate*24*60*60);
@@ -826,7 +872,7 @@ void BiscotProcessor::sidSeekLoop(){
    if(lock.owns_lock()){
     closed=!sidSession||!sidActive.load();currentGeneration=sidCheckpointGeneration;
     eligible=!closed&&(sidMode.load()||sidPlaying.load())&&!playerTrace&&!isNonRealtime();
-    if(eligible){key=sidCheckpointKey();centre=sidRendered;step=int(sidValue(sidSeekSecondsIndex));playing=sidPlaying.load();const int duration=sidDurationMs.load();maximum=duration>0?duration*key.rate/1000.:std::max(240.*key.rate,centre+30.*key.rate);
+    if(eligible){key=sidCheckpointKey();centre=sidRendered;step=int(sidValue(sidSeekSecondsIndex));playing=sidPlaying.load();const int duration=sidPlaybackEndMs();maximum=duration>0?duration*key.rate/1000.:std::max(240.*key.rate,centre+30.*key.rate);
      // Copy source only on a key change, not for each new checkpoint.
      if(buildKey.generation!=key.generation||source.empty()){source=sidSession->sourceBytes();sourceSong=sidSession->song();}
     }
@@ -940,6 +986,7 @@ void BiscotProcessor::timerCallback(){
   if(seekStep)seekNativeSid(seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex))));
  }else for(auto& pending:sidNavigationPending)pending.store(0);
  if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0)return;
+ if(sidGridIsEditing()){setNativeSidPlaying(true);return;}
  if(songTransportBlocksSid()){sidTransportEngaged.store(false);return;}
  const bool owned=sidAdvanceOwned.load();const auto next=currentSidEntry()+1;auto tree=sidPlaylistTree();
  if(next<0||next>=tree.getNumChildren()){
@@ -956,16 +1003,16 @@ void BiscotProcessor::timerCallback(){
 void BiscotProcessor::restoreSidPlaylist(){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  sidLoadedRow.store(-1);auto tree=sidPlaylistTree();const bool mode=sidMode.load();if(tree.isValid()){
-  tree.setProperty("lengthMode",int(sidLengthMode()),nullptr);
+  if(!tree.hasProperty("lengthMode")&&state.state.hasProperty("sidLengthMode"))tree.setProperty("lengthMode",state.state.getProperty("sidLengthMode"),nullptr);
   const auto name=tree.getProperty("libraryFile").toString();if(name.isNotEmpty()&&name==juce::File::createLegalFileName(name)){auto file=sidPlaylistFolder().getChildFile(name);if(file.existsAsFile())if(auto xml=juce::XmlDocument::parse(file);xml&&xml->hasTagName("SIDPlaylist")&&!xml->getBoolAttribute("autosave",true))tree.setProperty("autosave",false,nullptr);}
  }refreshSidLengths();
  if(tree.isValid()&&tree.getNumChildren()>0){const auto row=std::clamp(currentSidEntry(),0,tree.getNumChildren()-1);auto entry=tree.getChild(row);
-  if(!entry.hasProperty("mix_sidV1Gain")){for(size_t i=1;i<sidPlayerParameters.size();++i)if(sidIsMixParameter(i))entry.setProperty(juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id),sidValue(i),nullptr);}
+  if(!entry.hasProperty("mix_sidV1Gain")){for(size_t i=1;i<sidPlayerParameters.size();++i)if(sidIsMixParameter(i))entry.setProperty(juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id),sidWorkingValue(i),nullptr);}
   auto error=selectSidEntry(row);if(error.isNotEmpty())sidError.store(true);}
  else if(state.state.hasProperty("nativeSidData")){
   juce::MemoryBlock data;auto path=state.state.getProperty("nativeSidPath").toString();auto name=juce::File::isAbsolutePath(path)?juce::File(path).getFileName():juce::String("Recovered.sid");
   if(data.fromBase64Encoding(state.state.getProperty("nativeSidData").toString())){auto dest=copySidToLibrary(data,name);if(dest.existsAsFile()){
-    tree=juce::ValueTree("SIDPlaylist");juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("song",int(state.state.getProperty("nativeSidSong",0)),nullptr);for(size_t i=1;i<sidPlayerParameters.size();++i)if(sidIsMixParameter(i))entry.setProperty(juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id),sidValue(i),nullptr);tree.addChild(entry,-1,nullptr);tree.setProperty("selected",0,nullptr);state.state.addChild(tree,-1,nullptr);refreshSidLengths();if(selectSidEntry(std::max(0,currentSidEntry())).isNotEmpty())sidError.store(true);
+    tree=juce::ValueTree("SIDPlaylist");juce::ValueTree entry("SID");entry.setProperty("file",dest.getFileName(),nullptr);entry.setProperty("song",int(state.state.getProperty("nativeSidSong",0)),nullptr);for(size_t i=1;i<sidPlayerParameters.size();++i)if(sidIsSongSetting(i))entry.setProperty(juce::Identifier(juce::String("mix_")+sidPlayerParameters[i].id),sidWorkingValue(i),nullptr);tree.addChild(entry,-1,nullptr);tree.setProperty("selected",0,nullptr);state.state.addChild(tree,-1,nullptr);refreshSidLengths();if(selectSidEntry(std::max(0,currentSidEntry())).isNotEmpty())sidError.store(true);
   }}
  }
  sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);
@@ -1004,7 +1051,7 @@ juce::String BiscotProcessor::loadNativeSidData(const juce::MemoryBlock& data,co
 }
 void BiscotProcessor::closeNativeSid(){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
- sidMixDirty=false;sidLocked.store(false);sidLoadedRow.store(-1);
+ sidMixDirty=false;sidLocked.store(false);sidOriginalAudition.store(false);sidGridEditing.store(false);sidLoadedRow.store(-1);
  std::unique_ptr<SidNativeSession> old;
  {std::lock_guard<std::mutex> lock(sidMutex);sidPlaying.store(false);sidTransportEngaged.store(false);sidActive.store(false);sidMode.store(false);sidAdvance.store(false);sidPlaylistSaveFailed.store(false);cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.clear();sidRegionsDirty.store(false);sidDurationMs.store(-1);sidRendered=0;sidSeekTarget=-1;sidPreparingStart=false;old.swap(sidSession);++sidCheckpointGeneration;sidCommand.store(0);for(auto& pending:sidNavigationPending)pending.store(0);sidNavigationLast={1,1,1};sidTriggerLast=0;sidHostWasPlaying=false;sidTriggerOwns=false;sidStopped=true;sidDelay.clearDelay();}
  state.state.removeProperty("nativeSidData",nullptr);state.state.removeProperty("nativeSidPath",nullptr);state.state.removeProperty("nativeSidSong",nullptr);state.state.removeProperty("nativeSidMode",nullptr);auto tree=sidPlaylistTree();if(tree.isValid())state.state.removeChild(tree,nullptr);sidPlaylistRevision.fetch_add(1);
@@ -2233,7 +2280,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     applySidRenderControls();
     const unsigned delayOutput=unsigned(std::clamp(integer(sidValue(sidDelayOutputIndex)),0,6));
     auto main=getBusBuffer(buffer,false,0);
-    const int length=sidDurationMs.load();const auto limit=sidLengthFrames(length,sidHostRate.load());
+    const int length=sidPlaybackEndMs();const auto limit=sidLengthFrames(length,sidHostRate.load());
     const auto rates=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,bpm,sidValue(sidSourceBpmIndex));
     const double speed=rates.clock;if(playerTrace)playerTrace->setPlaybackRate(speed,rates.tempo);else sidSession->setPlaybackRate(speed,rates.tempo);
     const auto* region=captureRegions.current();

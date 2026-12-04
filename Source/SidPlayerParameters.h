@@ -156,6 +156,8 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
 }
 inline constexpr size_t sidBaseParameter(size_t i){return sidIsFilterEngine(i)?sidFilterEngineIndex:i<sidSingleParameterCount?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
 inline constexpr bool sidIsMixParameter(size_t i){return i>=sidSingleParameterCount||(i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex)||i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex));}
+inline constexpr bool sidIsSongSetting(size_t i){return i<sidPlayerParameters.size()&&(sidIsMixParameter(i)||i==sidSeekSecondsIndex);}
+inline constexpr float sidAuditionValue(size_t i,float working,bool original) noexcept {return original&&sidIsMixParameter(i)?sidPlayerParameters[i].initial:working;}
 // Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
 inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}
 inline constexpr int sidSeekStepMs(int seconds){return std::clamp(seconds,1,60)*1000;}

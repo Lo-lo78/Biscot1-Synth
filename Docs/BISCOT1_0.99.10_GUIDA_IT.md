@@ -167,3 +167,11 @@ In Alt+P e Alt+S, i tentativi di oltrepassare il primo/ultimo elemento, i limiti
 ### TEST17 — continuità audio del player
 
 Durante la riproduzione normale il player non scarta più un blocco audio quando il mutex della sessione è occupato. La preparazione dei checkpoint in background non mantiene il lock audio durante la gestione della cache e lascia più tempo alla riproduzione. Con master e larghezza stereo al 100% e delay disattivato, il mixer di uscita conserva esattamente i campioni float nativi. I seek espliciti e i cambi brano possono ancora interrompere il segnale. Il test di uguaglianza bit per bit tra blocchi di dimensioni differenti non garantisce l'assenza di underrun della scheda audio né l'identità con un SID analogico reale.
+
+
+## TEST24 — Mix individuale, Infinite e confronto
+In Alt+P ogni brano/subsong conserva il proprio mix, Master Volume, Seek Step, modalità della durata e ritagli. Quando entri in Grid, Value o Edit, l'ascolto diventa temporaneamente Infinite: il brano non avanza da solo. Ctrl+M richiama esplicitamente lo stesso comportamento. Fuori dalla griglia torna la durata salvata.
+
+F9 (o SID Compare in F1) alterna Original e Compare. Original usa i valori di fabbrica ed è in sola lettura per mix e ritagli; il mix personale rimane intatto anche dopo un salvataggio, e viene usato per l'export. Il confronto mantiene la modalità scelta passando a un'altra riga della stessa playlist. Può richiedere un seek e disattiva il loop di preview dello slice senza cancellare i marker.
+
+Fuori dalla griglia, 1 legge l'autore, 2 il campo Released (compagnia/anno se presenti), 3 il nome senza .sid. I numeri successivi leggono, nell'ordine, i campi presenti: Subsong, Start, End, durata, Locked e posizione. I campi facoltativi assenti non occupano un numero. I tasti senza campo rimangono silenziosi.

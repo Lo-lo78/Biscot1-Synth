@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstdint>
 namespace biscot {
-// Per-playlist-row overrides are independent of the global length mode.
+// Editing is an audition-only unlimited playback override, never a saved trim.
+inline constexpr int sidEditingEnd(int storedEnd,bool editing) noexcept {return editing?-1:storedEnd;}
+// Per-playlist-row overrides are independent of each row's length mode.
 inline constexpr int sidTrackEnd(int modeEnd,int explicitEnd) noexcept {return explicitEnd>0?explicitEnd:modeEnd;}
 inline constexpr bool sidValidTrim(int start,int end,int modeEnd) noexcept {
  const int last=sidTrackEnd(modeEnd,end);
