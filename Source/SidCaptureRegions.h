@@ -29,9 +29,10 @@ struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;
  double draft=-1;
+ double endCursor=-1; // exact boundary while paused after Jump to End; not serialized
  bool loop=false;
  int editMode=0; // -1 explicit Global, 0 automatic, 1 Start, 2 End
- void clear(){regions.clear();selected=-1;draft=-1;loop=false;editMode=0;}
+ void clear(){regions.clear();selected=-1;draft=-1;endCursor=-1;loop=false;editMode=0;}
  SidCaptureRegion* current() noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  const SidCaptureRegion* current()const noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
@@ -44,14 +45,20 @@ struct SidCaptureRegions {
  }
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved;});}
  int containing(double pos)const noexcept {auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double t,const auto& r){return t<r.start;});if(it==regions.begin())return -1;--it;return pos<it->end?int(it-regions.begin()):-1;}
- bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;loop=false;editMode=0;return true;}
+ // End is exclusive. Preserve the exact boundary, including legacy sub-ms markers.
+ double adjacentStart(double seconds,double anchor) const noexcept {
+  if(seconds==anchor&&containing(anchor)<0){auto it=std::lower_bound(regions.begin(),regions.end(),anchor,[](const auto& r,double t){return r.end<t;});if(it!=regions.end()&&it->end==anchor)return anchor;}
+  return std::round(seconds*1000.)/1000.;
+ }
+ double jumpEnd() noexcept {const auto* r=current();if(!r||draft>=0)return -1.;loop=false;editMode=0;endCursor=r->end;return endCursor;}
+ bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;endCursor=-1;loop=false;editMode=0;return true;}
  bool finish(double pos){
   if(draft<0||!std::isfinite(pos)||pos-draft<sidCaptureMinSeconds||pos>sidCaptureMaxSeconds||regions.size()>=65535)return false;
   for(const auto& r:regions)if(draft<r.end&&pos>r.start)return false;
   auto it=std::lower_bound(regions.begin(),regions.end(),draft,[](const auto& r,double t){return r.start<t;});
   selected=int(it-regions.begin());regions.insert(it,{draft,pos,false});draft=-1;loop=true;return true;
  }
- bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selected=next;draft=-1;return true;}
+ bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selected=next;draft=-1;endCursor=-1;return true;}
  // Vertical navigation is relative to the real (or pending seek) playhead,
  // not to a stale selection in a gap. Inside a slice, skip that slice.
  bool moveNearest(double pos,int direction) noexcept {
@@ -60,11 +67,11 @@ struct SidCaptureRegions {
   int i=int(next-regions.begin());
   if(direction<0){--i;if(i>=0&&pos<regions[size_t(i)].end)--i;}
   if(i<0||i>=int(regions.size()))return false;
-  selected=i;draft=-1;return true;
+  selected=i;draft=-1;endCursor=-1;return true;
  }
  // Normal seeking can leave the loop. If the destination is inside another
  // marked region, that region becomes the current one.
- void seek(double pos)noexcept{const int i=containing(pos);if(i>=0){if(i!=selected||editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;}}
+ void seek(double pos)noexcept{endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected||editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;}}
  bool hasAutomation()const noexcept{return std::any_of(regions.begin(),regions.end(),[](const auto& r){return !r.lanes.empty();});}
  bool changeBoundary(bool end,double pos){auto* r=current();if(!r||!std::isfinite(pos))return false;pos=std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){r->start=a;r->end=b;r->saved=false;r->trace.reset();}return true;}
  void markSaved()noexcept{for(auto& r:regions)r.saved=true;}

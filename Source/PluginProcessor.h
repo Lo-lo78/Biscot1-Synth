@@ -218,6 +218,7 @@ public:
  bool setSidSliceEditValue(size_t i,float value,bool curve);
  bool clearSidSliceLane(size_t i);
  juce::String rewindSidSong();
+ juce::String jumpSidSliceBoundary(bool end);
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();

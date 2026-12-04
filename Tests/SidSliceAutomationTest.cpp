@@ -6,6 +6,13 @@
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // End is exclusive, with no artificial millisecond or audio-frame gap.
+ SidCaptureRegions adjacent;if(!adjacent.begin(.125)||!adjacent.finish(.251))return 16;
+ sidPutSliceLane(adjacent.regions[0].lanes,{4,-100,100,1});
+ const double boundary=adjacent.jumpEnd();if(boundary!=.251||adjacent.loop||adjacent.editMode||adjacent.containing(boundary)>=0||adjacent.endCursor!=boundary)return 17;
+ if(!adjacent.begin(adjacent.adjacentStart(boundary,boundary))||!adjacent.finish(.5)||adjacent.regions[1].start!=adjacent.regions[0].end||adjacent.containing(boundary)!=1||adjacent.regions[0].lanes.size()!=1)return 18;
+ SidCaptureRegions legacy;if(!legacy.begin(.1)||!legacy.finish(.2504))return 19;
+ const auto exact=legacy.jumpEnd();if(!legacy.begin(legacy.adjacentStart(exact,exact))||!legacy.finish(.7)||legacy.regions[1].start!=exact)return 20;
  SidCaptureRegions markers;if(!markers.begin(.25)||!markers.finish(.75)||!markers.begin(1.)||!markers.finish(1.25))return 2;
  auto& a=markers.regions[0];auto& b=markers.regions[1];
  const size_t pan=4,mute=2,master=45,op2=sidChipParameter(13,1);
