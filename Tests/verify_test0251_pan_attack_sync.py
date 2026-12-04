@@ -17,5 +17,5 @@ assert p.index('else v.pingPongPan.advanceAtAttack(param(259+i));') < p.index('v
 assert 'else if(stage==0)noteOn(true);' in a
 assert 'SidPingPongAttackSyncTest Tests/SidPingPongAttackSyncTest.cpp' in cmake
 assert 'SidPingPongAttackSyncTest.exe' in w
-assert c.count('Ping Pong Pan')==3
+assert c.count('Ping Pong Pan')==9
 print('OK: exact first Attack sample sync, no extra delay, legacy pan/parameter ABI retained')

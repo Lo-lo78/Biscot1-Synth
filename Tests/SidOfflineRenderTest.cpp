@@ -38,6 +38,10 @@ int main(int argc,char** argv) try {
   auto fx=p;for(unsigned i=0;i<5;++i)fx[biscot::sidOutputFirst+i]=5;fx[38]=1;fx[39]=10;fx[41]=100;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,true);double wet=0;auto dryFx=fx;dryFx[41]=0;auto dry=std::make_unique<biscot::SidOfflineRender>(data,rate,0,dryFx,120,true);
   for(int n=0;n<100;++n){if(!split->renderBuses(audio,256)||!dry->renderBuses(ref,256))return 19;for(int c=0;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 20;for(int i=0;i<256;++i){wet+=audio[12][i]*audio[12][i]+audio[13][i]*audio[13][i];if(audio[0][i]!=0||audio[1][i]!=0)return 28;}}
   if(wet<.001)return 21;
+  // Tail is wet only and never advances the native SID; duration is supplied by caller.
+  split->renderTail(audio,256);double tail=0.;for(int i=0;i<256;++i){for(int c=0;c<12;++c)if(audio[c][i]!=0.f)return 34;tail+=audio[12][i]*audio[12][i]+audio[13][i]*audio[13][i];}if(tail<=0.)return 35;
+  dry->renderTail(ref,256);for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(ref[c][i]!=0.f)return 36;
+
   // User routing: dry on 13/14, delay on 3/4, then sum both on 13/14.
   fx[biscot::sidDelayOutputIndex]=1;dryFx[biscot::sidDelayOutputIndex]=1;
   for(unsigned j=0;j<5;++j){fx[biscot::sidOutputFirst+j]=6;dryFx[biscot::sidOutputFirst+j]=6;}

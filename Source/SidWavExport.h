@@ -38,22 +38,28 @@ class SidWavExportJob final:public juce::Thread {
   const auto progressFile=wav.getSiblingFile(wav.getFileName()+".progress");args.add("-nostats");args.add("-progress");args.add(progressFile.getFullPathName());args.add(target.getFullPathName());process(args,progressFile,base,span,seconds);progressFile.deleteFile();if(!target.existsAsFile()||target.getSize()<=0)throw std::runtime_error("Encoded audio missing");if(!wav.deleteFile())throw std::runtime_error("Cannot remove temporary WAV");
  }
  void renderAll(){
-  int64_t total=0,work=0;for(const auto& t:tracks){auto f=frames(t);if(f.end<=f.start)throw std::runtime_error("End must be after Start");total+=f.end-f.start;work+=f.end;}
+  int64_t work=0;for(const auto& t:tracks){auto f=frames(t);if(f.end<=f.start)throw std::runtime_error("End must be after Start");work+=f.end+std::llround(t.pauseMs*rate/1000.);}
   const bool stereo=mode!=SidExportMode::multitrack,split=mode!=SidExportMode::stereo;
-  std::vector<Writer> writers;const auto base=folder.getFileName();
-  const auto add=[&](juce::File dir,juce::String suffix){if(dir.createDirectory().failed())throw std::runtime_error("Cannot create export subfolder");Writer w;w.path=dir.getChildFile(base+suffix+(format==SidAudioExportFormat::aiff?".aiff":".wav"));if(format==SidAudioExportFormat::aiff)w.aiff=std::make_unique<SidAiffWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);else w.wav=std::make_unique<SidWavWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);writers.push_back(std::move(w));};
-  if(stereo)add(folder.getChildFile("Stereo"),{});
-  if(split)for(unsigned j=0;j<7;++j)add(folder.getChildFile("Multitrack")," - Output "+juce::String(int(j*2+1))+"-"+juce::String(int(j*2+2)));
   int64_t done=0;const double renderSpan=external()?.9:1.;SidOfflineRender::AudioBlock audio{};std::array<float,SidOfflineRender::blockSize> l{},r{};
-  for(size_t track=0;track<tracks.size();++track){check();const auto& t=tracks[track];currentTrack.store(int(track+1));juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());const auto* bytes=static_cast<const uint8_t*>(data.getData());
+  struct EncodedFile {juce::File path;double seconds;};std::vector<EncodedFile> toEncode;juce::StringArray used;
+  for(size_t track=0;track<tracks.size();++track){
+   check();const auto& t=tracks[track];currentTrack.store(int(track+1));const auto f=frames(t);const auto pause=std::llround(t.pauseMs*rate/1000.);const auto total=f.end-f.start+pause;
+   auto title=juce::File::createLegalFileName(t.title).trim().trimCharactersAtEnd(". ").substring(0,100);if(title.isEmpty())title=t.source.getFileNameWithoutExtension();if(title.isEmpty())title="Track";
+   auto base=title;for(int n=2;used.contains(base,true);++n)base=title+" ("+juce::String(n)+")";used.add(base);
+   std::vector<Writer> writers;
+   const auto add=[&](juce::File dir,juce::String suffix){if(dir.createDirectory().failed())throw std::runtime_error("Cannot create export subfolder");Writer w;w.path=dir.getChildFile(base+suffix+(format==SidAudioExportFormat::aiff?".aiff":".wav"));if(format==SidAudioExportFormat::aiff)w.aiff=std::make_unique<SidAiffWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);else w.wav=std::make_unique<SidWavWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);writers.push_back(std::move(w));};
+   if(stereo)add(folder,{});
+   if(split)for(unsigned j=0;j<7;++j)add(folder.getChildFile(base)," - Output "+juce::String(int(j*2+1))+"-"+juce::String(int(j*2+2)));
+   const auto write=[&](int n){unsigned k=0;if(stereo){for(int i=0;i<n;++i){float a=0,b=0;for(unsigned j=0;j<14;j+=2){a+=audio[j][i];b+=audio[j+1][i];}l[i]=a;r[i]=b;}writers[k++].write(l.data(),r.data(),n);}if(split)for(unsigned j=0;j<7;++j)writers[k++].write(audio[2*j].data(),audio[2*j+1].data(),n);};
+   juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());const auto* bytes=static_cast<const uint8_t*>(data.getData());
    auto render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false);
-   const auto f=frames(t);for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;const int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!render->renderBuses(audio,n))throw std::runtime_error("SID rendering failed");
-    if(pos>=f.start){unsigned k=0;if(stereo){for(int i=0;i<n;++i){float a=0,b=0;for(unsigned j=0;j<14;j+=2){a+=audio[j][i];b+=audio[j+1][i];}l[i]=a;r[i]=b;}writers[k++].write(l.data(),r.data(),n);}if(split)for(unsigned j=0;j<7;++j)writers[k++].write(audio[2*j].data(),audio[2*j+1].data(),n);}
-    pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));
-   }
+   for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;const int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!render->renderBuses(audio,n))throw std::runtime_error("SID rendering failed");if(pos>=f.start)write(n);pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
+   for(int64_t remaining=pause;remaining>0;){check();const int n=int(std::min<int64_t>(remaining,SidOfflineRender::blockSize));render->renderTail(audio,n);write(n);remaining-=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
+   for(auto& w:writers){w.finish();if(external())toEncode.push_back({w.path,double(total)/rate});}
   }
-  for(auto& w:writers)w.finish();if(external()){encoding.store(true);for(size_t i=0;i<writers.size();++i){check();encode(writers[i].path,.9+.1*double(i)/writers.size(),.1/writers.size(),double(total)/rate);progress.store(float(.9+.1*double(i+1)/writers.size()));}}check();progress.store(1.f);
+  if(external()){encoding.store(true);for(size_t i=0;i<toEncode.size();++i){check();encode(toEncode[i].path,.9+.1*double(i)/toEncode.size(),.1/toEncode.size(),toEncode[i].seconds);progress.store(float(.9+.1*double(i+1)/toEncode.size()));}}check();progress.store(1.f);
  }
+
 public:
  std::atomic<float> progress{0.f};std::atomic<int> currentTrack{0};std::atomic<bool> encoding{false};juce::String error;juce::File folder;
  SidWavExportJob(std::vector<SidExportTrack> list,double sr,double tempo,SidExportMode m,SidAudioExportFormat f,juce::String renderName,bool playlist):juce::Thread("Biscot1 audio export"),tracks(std::move(list)),rate(sr),bpm(tempo),mode(m),format(f),name(std::move(renderName)),whole(playlist){}

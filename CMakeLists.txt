@@ -193,6 +193,8 @@ target_compile_features(TrackerSongLibraryPreviewTest PRIVATE cxx_std_20)
 
 add_executable(DigiExportTest Tests/DigiExportTest.cpp)
 target_compile_features(DigiExportTest PRIVATE cxx_std_20)
+add_executable(DigiElasticTest Tests/DigiElasticTest.cpp)
+target_compile_features(DigiElasticTest PRIVATE cxx_std_20)
 add_executable(SidMetadataTest Tests/SidMetadataTest.cpp)
 target_compile_features(SidMetadataTest PRIVATE cxx_std_20)
 add_executable(SidPlaylistSelectionTest Tests/SidPlaylistSelectionTest.cpp)
@@ -265,3 +267,6 @@ target_compile_features(SynthOutputRoutingTest PRIVATE cxx_std_20)
 # Independent synth channel routing and per-song slice memory.
 add_executable(SidPlayerSessionTest Tests/SidPlayerSessionTest.cpp)
 target_compile_features(SidPlayerSessionTest PRIVATE cxx_std_20)
+
+add_executable(SidEventPanTest Tests/SidEventPanTest.cpp)
+target_compile_features(SidEventPanTest PRIVATE cxx_std_20)

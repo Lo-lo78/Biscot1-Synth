@@ -9,8 +9,8 @@ e=(r/'Source/PluginEditor.cpp').read_text()
 t=(r/'Source/TrackerParameterCatalog.h').read_text()
 s=(r/'Source/TrackerPatternAutomation.h').read_text()
 native=json.loads((r/'Reference/NativeParameters.json').read_text())
-assert 'std::array<ParameterDef,294>' in c
-assert 'std::array<std::atomic<float>*,296>' in h
+assert 'std::array<ParameterDef,311>' in c
+assert 'std::array<std::atomic<float>*,313>' in h
 for i in range(3):
  assert f'{{{259+i}, "Op{i+1} Ping Pong Pan", -1.0f, 1.0f, 0.01f, 0.0f, ""}}' in c
  assert native[33+i]['index']==259+i

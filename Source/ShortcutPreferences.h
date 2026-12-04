@@ -67,13 +67,15 @@ inline const std::array definitions {
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
     Definition {"sidCtlList", "SID Player: Focus SID List", {'G', ctrl}},
-    Definition {"sidCtlTrim", "SID Player: Edit Start and End", {'T', alt}},
+    Definition {"sidCtlTrim", "Retired SID trim shortcut", disabledChord},
     Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", {'D', ctrl}},
     Definition {"sidCtlPlay", "SID Player: Play / Stop", {K::spaceKey, 0}},
     Definition {"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}},
     Definition {"sidCtlLengths", "SID Player: Open Songlengths / STIL", {'T', ctrl}},
     Definition {"sidCtlPlaylistOpen", "SID Player: Open Playlist", {'O', alt}},
-    Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {'S', ctrl}},
+    Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {'S', ctrl}},
+    Definition {"sidCtlPlaylistSaveAs", "SID Player: Save Playlist As", {'S', ctrl|shift}},
+    Definition {"sidCtlPauseRow", "SID Player: Insert or edit pause after song", {'P', alt}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
     Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID", {K::upKey, ctrl}},
     Definition {"sidCtlNextFile", "SID Player Grid: Next SID", {K::downKey, ctrl}},
@@ -160,6 +162,7 @@ inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||s
 inline int commandScope(size_t row) {
     const juce::String id(definitions[row].id);
     if(id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
+    if(id=="sidCtlPauseRow")return sidPlayerAreaScope;
     if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward"||id=="sidCtlVolumeUp"||id=="sidCtlVolumeDown")return sidPlayerAreaScope;
     if(id.startsWith("sidCtl"))return sidScope;
     if(id.startsWith("trackerPage"))return trackerNavScope;
@@ -169,7 +172,7 @@ inline int commandScope(size_t row) {
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
 inline bool scopesOverlap(int a,int b) { return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
-inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap";}
+inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap"||id=="sidCtlTrim";}
 inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:sidContext(scope)?2:0; }
 inline bool playerScope(size_t row) { return sidContext(commandScope(row)); }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }

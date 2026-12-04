@@ -21,13 +21,24 @@ inline Bytes wave(const DigiPCM& pcm){Bytes b;tag(b,"RIFF");u32(b,36+uint32_t(pc
 struct Zone {int sample,root,low,high,tune,pan,loopMode,loopStart,loopEnd;float gain,attack,hold,decay,sustain,release;};
 struct Instrument {std::vector<DigiPCM> pcm;std::vector<std::string> names;std::vector<int> roots;std::vector<Zone> zones;};
 inline Instrument prepare(const DigiBank& bank,float master){
- Instrument out;std::array<bool,128> claimed{};bool solo=false;for(const auto& s:bank)if(s.pcm&&s.edit[2]>.5f)solo=true;
+ Instrument out;size_t exportedFrames=0;std::array<bool,128> claimed{};bool solo=false;for(const auto& s:bank)if(s.pcm&&s.edit[2]>.5f)solo=true;
  for(const auto& s:bank){if(!s.pcm||s.pcm->empty()||s.low<0||s.high>127||s.low>s.high)continue;
   const auto& e=s.edit;const int last=int(s.pcm->size()-1);const auto frame=[&](float v){return std::clamp(int(std::lround(last*v/100.)),0,last);};
   const int a=frame(std::min(e[7],e[8])),b=frame(std::max(e[7],e[8]));if(b<a)continue;
   auto pcm=DigiPCM(s.pcm->begin()+a,s.pcm->begin()+b+1);if(e[9]>.5f)std::reverse(pcm.begin(),pcm.end());
   int ls=std::clamp(frame(std::min(e[17],e[18])),a,b)-a,le=std::clamp(frame(std::max(e[17],e[18])),a,b)-a;
   if(e[9]>.5f){const int old=ls;ls=b-a-le;le=b-a-old;}
+  // Bake only static elastic edits. Standard sample formats do not carry the
+  // native live envelope-to-pan/pitch/volume modulation or elastic reader.
+  const double stretch=std::clamp(double(e[22])*.01,.25,4.);
+  const size_t frames=std::max<size_t>(1,size_t(std::llround(pcm.size()*stretch)));
+  if(frames>digiMaxBankBytes/2-exportedFrames)throw std::runtime_error("Digi export exceeds 64 MiB after time stretch");
+  exportedFrames+=frames;
+  if(pcm.size()>1&&(e[22]!=100.f||e[23]!=0.f)){
+   DigiPCM rendered(frames);DigiElasticReader reader;const double rate=std::pow(2.,e[23]/12.);
+   for(size_t j=0;j<frames;++j){const float x=reader.tick(pcm,std::min(double(pcm.size()-1),j/stretch),1./stretch,rate,digiSampleRate,0.,double(pcm.size()-1));rendered[j]=int16_t(std::lround(std::clamp(double(x)*32768.,-32768.,32767.)));}
+   const double scale=double(frames-1)/double(pcm.size()-1);ls=int(std::lround(ls*scale));le=int(std::lround(le*scale));pcm=std::move(rendered);
+  }
   int loop=e[16]>.5f&&le>ls?2:e[10]>.5f?0:3;
   float gain=(e[1]>.5f||(solo&&e[2]<.5f))?0.f:std::max(0.f,e[0]*master/10000.f);
   // Muted zones remain mapped but silent. Preserve gain as a separate value.
@@ -35,7 +46,7 @@ inline Instrument prepare(const DigiBank& bank,float master){
   const int sample=int(out.pcm.size());out.pcm.push_back(std::move(pcm));out.names.push_back(s.name.empty()?"Digi sample":s.name);out.roots.push_back(s.root);
   // Match Biscot's first mapped sample wins rule for overlapping ranges.
   for(int n=s.low;n<=s.high;){if(claimed[size_t(n)]){++n;continue;}int lo=n;while(n<=s.high&&!claimed[size_t(n)]){claimed[size_t(n)]=true;++n;}
-   out.zones.push_back({sample,s.root,lo,n-1,int(std::lround(e[4]*100+e[5])),int(std::lround(e[3])),loop,ls,le,gain,e[11],e[12],e[13],e[14],e[15]});}
+   out.zones.push_back({sample,s.root,lo,n-1,int(std::lround(e[4]*100+e[5])),int(std::lround(e[3])),loop,ls,le,gain,e[20]==0.f?0.f:e[11],e[20]==0.f?0.f:e[12],e[20]==0.f?0.f:e[13],100.f-e[20]*(1.f-e[14]*.01f),e[15]});}
  }
  if(out.zones.empty())throw std::runtime_error("No samples assigned to MIDI keys");return out;
 }

@@ -2,6 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "DigiExportJob.h"
+#include "SidPlaylistSelection.h"
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
 #include "ParameterKeyboardTheme.h"
@@ -27,6 +28,7 @@ public:
  void paint(juce::Graphics&) override;
  void resized() override;
  void focusGained(FocusChangeType) override;
+ void focusOfChildComponentChanged(FocusChangeType) override;
  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
  bool keyPressed(const juce::KeyPress&) override;
 private:
@@ -40,6 +42,7 @@ private:
  struct DigiList final : juce::ListBox {
   explicit DigiList(BiscotEditor& e):juce::ListBox("Digi Samples"),owner(e){}
   bool keyPressed(const juce::KeyPress& k) override{return owner.handleDigiListKey(k)||juce::ListBox::keyPressed(k);}
+  void modifierKeysChanged(const juce::ModifierKeys& keys) override {if(!keys.isShiftDown())owner.digiMarks.endRange();juce::Component::modifierKeysChanged(keys);}
   BiscotEditor& owner;
  } digiList{*this};
  juce::TextButton digiOpen{"Open SID Samples"},digiExport{"Export Digi"};
@@ -64,7 +67,8 @@ private:
  bool enterDigiAfterImport=false, digiImportFromPlayer=false;
  int digiImportOriginGroup=0;
 #endif
- std::vector<int> digiRows;
+ std::vector<int> digiRows,digiMappingSlots;
+ SidPlaylistSelection digiMarks;
  bool digiMappingOpen=false,digiListUpdating=false;
  int digiMappingSlot=-1;
  std::array<int,3> digiMapDraft{{60,60,60}};
@@ -231,6 +235,9 @@ private:
  void cancelEdit();
  void focus(Control,bool deferred=false);
  void initialFocus();
+ juce::Component* rememberedPageFocus();
+ void restorePageFocus();
+ bool focusMemoryReady=false;
  void rememberLocation();
  void restoreLocation();
  void openPresetBrowser(bool save);

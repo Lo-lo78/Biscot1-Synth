@@ -39,7 +39,7 @@ public:
    if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,std::exp2(semitones/12.)*pitch,unsigned(v(j+7)),v(j+8)/100.);}
    else session.setVoice(3,v(j)/100.,muted,v(j+3)/100.);
   }
-  session.setDigiBoost(v(32)>0);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
+  session.setDigiBoost(v(32)>0);if constexpr(requires {session.setDelaySends(0.,0.,0.,0.);})session.setDelaySends(v(sidDelaySendFirst)/100.,v(sidDelaySendFirst+1)/100.,v(sidDelaySendFirst+2)/100.,v(sidDelaySendFirst+3)/100.);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
   if constexpr(requires {session.setFilterEngine(0u);})session.setFilterEngine(unsigned(v(sidFilterEngineIndex)));
   session.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);
   session.setFilterIO(v(sidFilterInputGainIndex),v(sidFilterOutputGainIndex));
@@ -68,13 +68,18 @@ public:
   if(n<0||n>blockSize)return false;
   std::array<float*,12> buses{};
   for(size_t j=0;j<buses.size();++j)buses[j]=audio[j+2].data();
-  if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced))return false;
+  std::array<std::array<float,blockSize>,2> sends{};const std::array<float*,2> sendPtrs{sends[0].data(),sends[1].data()};
+  constexpr bool explicitSend=requires {session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs);};
+  if constexpr(explicitSend){if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs))return false;}else if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced))return false;
   const float master=params[45]/100.f,width=params[46]/100.f;
   for(int i=0;i<n;++i){
    std::array<float,14> frame{};for(unsigned j=0;j<frame.size();++j)frame[j]=audio[j][i];
-   sidProcessWet(frame,delay,multitrack?6:delayOutput,bpm,master,width);
+   const std::array<float,2> send{sends[0][i],sends[1][i]};sidProcessWet(frame,delay,multitrack?6:delayOutput,bpm,master,width,explicitSend?&send:nullptr);
    for(unsigned j=0;j<frame.size();++j)audio[j][i]=frame[j];
   }return true;
+ }
+ void renderTail(AudioBlock& audio,int n) noexcept {
+  const std::array<float,2> noSend{};for(int i=0;i<n;++i){std::array<float,14> frame{};sidProcessWet(frame,delay,multitrack?6:delayOutput,bpm,params[45]/100.f,params[46]/100.f,&noSend);for(unsigned j=0;j<frame.size();++j)audio[j][i]=frame[j];}
  }
  bool render(float* l,float* r,int n) noexcept {
   if(!l||!r)return false;
@@ -104,15 +109,16 @@ public:
  void setFilterEngine(unsigned e){current().setFilterEngine(e);}
  void setFilterIO(double i,double o){current().setFilterIO(i,o);}
  void setFilterGains(double l,double b,double h){current().setFilterGains(l,b,h);}
+ void setDelaySends(double a,double b,double c,double d=0.){current().setDelaySends(a,b,c,d);}
  void setDigiBoost(bool on){current().setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting r,bool preserve=false){return current().setOutputRouting(r,preserve);}
  std::uint64_t framesUntil(double f)const noexcept{return chips.front()->framesUntil(f);}
- bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr)noexcept{
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={})noexcept{
   if(n<0||n>256)return false;
-  if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced);
-  for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;}
-  std::array<std::array<float,256>,14> scratch{};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
-  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr))return false;const float norm=chips.size()==2?1.f/1.5f:1.f/2.5f;const float left=(k==chips.size()-1?.5f:1.f)*norm,right=(k==0?.5f:1.f)*norm;for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);}}
+  if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced,send);
+  for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;for(auto* p:send)if(p)p[i]=0;}
+  std::array<std::array<float,256>,16> scratch{};const std::array<float*,2> sendPtrs{scratch[14].data(),scratch[15].data()};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
+  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs))return false;const float norm=chips.size()==2?1.f/1.5f:1.f/2.5f;const float left=(k==chips.size()-1?.5f:1.f)*norm,right=(k==0?.5f:1.f)*norm;for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);for(size_t c=0;c<2;++c)if(send[c])send[c][i]+=scratch[14+c][i]*(c?right:left);}}
   return true;
  }
 };

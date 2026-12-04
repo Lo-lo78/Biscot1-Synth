@@ -5,7 +5,7 @@ p=(root/'Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 e=(root/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
 c=(root/'Source/PluginProcessor.cpp').read_text(encoding='utf-8')
 assert 'if(!entering&&(title==rowTitle||title=="List. "+rowTitle))return;' in p
-assert 'if(row==proc.currentSidEntry())return; // ignore duplicate native selection callbacks' in p
+assert 'if(song==proc.currentSidEntry()&&pauseSelected==isPause)return;' in p
 assert 'if(playlist.getSelectedRow()!=row)playlist.selectRow(row,true,true)' in p
 assert 'if(next!=old)playlist.selectRow(next)' in p
 assert 'else if(changed){refreshMarks();' in p

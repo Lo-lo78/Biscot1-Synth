@@ -14,7 +14,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 110);
+    check (definitions.size() == 112);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check(settings.get("sidCtlCompare")==Chord{K::F9Key,0});
     check(settings.assigned({K::F9Key,0},sidGridScope)==indexOf("sidCtlCompare"));

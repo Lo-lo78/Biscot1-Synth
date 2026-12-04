@@ -79,6 +79,15 @@ def restore_live_automation_dsp(dsp: str) -> str:
         assert dsp.count(new)==1, 'Unreviewed glide change: '+label
         dsp=dsp.replace(new,old,1)
 
+    # TEST26/27: precisely remove new opt-in event pan, retaining old pitch/pan guard.
+    restore_exact('   v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;\n', '', 'global event pan')
+    restore_exact('  }\n }\n\n // Advance all three SID phase accumulators together.', '  }\n }\n // Advance all three SID phase accumulators together.', 'event pan spacing')
+    restore_exact('  const float autoAmount=param(296+i),envAmount=param(302+i);\n'
+                  '  const float legacyPan=param(19+i)+mod[(size_t)i]*param(49+i)+panMod[(size_t)i]+v.pingPongPan.tick(param(259+i),panPitchCoefficient[(size_t)i]);\n'
+                  '  xfade[(size_t)i]=limit((autoAmount!=0.f||envAmount!=0.f)?v.eventPan.tick(autoAmount,param(299+i),envAmount,param(305+i),amp[size_t(i)],v.gate,sampleRateHz):legacyPan,-1.f,1.f);',
+                  '  xfade[(size_t)i]=limit(param(19+i)+mod[(size_t)i]*param(49+i)+panMod[(size_t)i]\n'
+                  '                      +v.pingPongPan.tick(param(259+i),panPitchCoefficient[(size_t)i]),-1.f,1.f);', 'optional event pan output')
+
     # 0.2.52 default-zero fast path: no pitch-motion calculations when off.
     restore_exact(' // Skip glide math entirely for legacy presets with Ping Pong Pan Off.\n'
                   ' std::array<bool,3> panPitchSyncActive{};\n'

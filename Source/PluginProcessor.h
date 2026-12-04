@@ -12,6 +12,7 @@
 #include "SidDigiSampler.h"
 #include <mutex>
 #include "SidPingPongPan.h"
+#include "SidEventPan.h"
 #include "SidPitchGlideMotion.h"
 #include "SidFilterCore.h"
 #include "SidWaveCore.h"
@@ -105,6 +106,7 @@ public:
  juce::String digiSampleLabel(int) const;
  std::array<int,3> digiMapping(int) const;
  bool setDigiMapping(int,int,int,int);
+ int concatenateDigiSamples(const std::vector<int>&,int,int,int);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  bool importDigiFile(const juce::File&);
  std::atomic<int> digiImportResult{0};
@@ -137,7 +139,7 @@ public:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(i>=1000)return fragmentValue(i);
 #endif
-  if(i>=275&&i<=294)return digiEditValue(i);
+  if(isDigiLocalParameter(i))return digiEditValue(i);
   if(i<0 || i>=(int)parameters.size())return 0.f;
   if(trackerOverridesEnabled.load(std::memory_order_relaxed) &&
      trackerOverrideMask[(size_t)i].load(std::memory_order_relaxed))
@@ -173,6 +175,8 @@ public:
  bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
  int sidPlaybackEndMs()const noexcept{return sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
  juce::String saveSidPlaylist(const juce::File&);
+ juce::File currentSidPlaylistFile() const;
+ juce::String setSidPauseAfter(int row,int milliseconds);
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
@@ -188,7 +192,7 @@ public:
  void refreshSidLengths();
  int currentSidEntry() const;
  // Per-instance UI memory survives destruction/recreation of the editor.
- struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};};
+ struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false;};
  SidPlayerUiMemory sidPlayerUi;
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
@@ -293,6 +297,9 @@ private:
  bool sidNativeNeedsRestart=false;
  std::atomic<bool> sidLocked{false},sidOriginalAudition{false},sidGridEditing{false};
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
+ std::atomic<int> sidPauseAfterMs{0};
+ bool sidTailStarted=false;
+ std::int64_t sidPauseFrames=0; // guarded by sidMutex
  std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
  void stripLegacySidMapping();
  bool storeSidRegions();
@@ -370,12 +377,14 @@ private:
   float noise=0.f,cleanNoiseValue=0.f,sidNoiseValue=0.f;
   SidAmpEnvelope amp,mod;
   SidPingPongPan pingPongPan;
+  SidEventPan eventPan;
   bool pedalLatched=false;int pedalChannel=1;
   int arpStep=0;bool arpGoingUp=true;
   SidQuantizedArp quantizedArp{};
  };
  using Lfo = SidLfoCore;
  std::array<Voice,3> voices{};
+ float nextEventPanDirection=1.f;
  float noiseCharacterLast=-1.f; // Reblend cached noise immediately on automation.
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerPlayable{};
  std::atomic<std::shared_ptr<const TrackerPlayableSong>> songPlayable{};
@@ -439,8 +448,8 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
- std::array<std::atomic<float>,296> trackerOverrideValues{};
- std::array<std::atomic<bool>,296> trackerOverrideMask{};
+ std::array<std::atomic<float>,313> trackerOverrideValues{};
+ std::array<std::atomic<bool>,313> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -464,7 +473,7 @@ private:
  std::array<SidOutputStage,14> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,296> parameters{};
+ std::array<std::atomic<float>*,313> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

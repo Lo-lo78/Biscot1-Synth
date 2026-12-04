@@ -7,7 +7,7 @@
 namespace biscot {
 // IDs appended after the established synth and tracker parameters.
 struct SidPlayerParameter { const char* id; const char* name; int page; float min,max,step,initial; };
-inline constexpr std::array<SidPlayerParameter,168> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,172> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -119,7 +119,8 @@ inline constexpr std::array<SidPlayerParameter,168> sidPlayerParameters{{
  {"sidFilterOutputGain_sid3", "SID 3 Filter Output", 6,-24,24,0.01f,0},
  {"sidFilterEngine","SID Filter Engine",6,0,5,1,1},
  {"sidFilterEngine_sid2","SID 2 Filter Engine",6,0,5,1,1},
- {"sidFilterEngine_sid3","SID 3 Filter Engine",6,0,5,1,1}
+ {"sidFilterEngine_sid3","SID 3 Filter Engine",6,0,5,1,1},
+ {"sidOp1DelaySend","Op1 Delay Send",7,0,100,1,100}, {"sidOp2DelaySend","Op2 Delay Send",7,0,100,1,100}, {"sidOp3DelaySend","Op3 Delay Send",7,0,100,1,100}, {"sidDigiDelaySend","Digi Tune Delay Send",7,0,100,1,0}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;
@@ -145,7 +146,8 @@ inline constexpr size_t sidFilterInputGainIndex=65, sidFilterOutputGainIndex=66;
 inline constexpr size_t sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68;
 inline constexpr size_t sidSingleParameterCount=69, sidChipParameterCount=48;
 inline constexpr size_t sidFilterEngineIndex=165;
-inline constexpr bool sidIsFilterEngine(size_t i){return i>=sidFilterEngineIndex&&i<sidPlayerParameters.size();}
+inline constexpr size_t sidDelaySendFirst=168;
+inline constexpr bool sidIsFilterEngine(size_t i){return i>=sidFilterEngineIndex&&i<sidDelaySendFirst;}
 inline constexpr float sidStoredFilterDefault(size_t i,bool legacyLocked){return sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial;}
 inline constexpr std::array<size_t,sidChipParameterCount> sidChipBaseParameters{{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,47,48,49,50,51,52,53,54,65,66}};
 inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
@@ -154,7 +156,7 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
  for(size_t n=0;n<sidChipBaseParameters.size();++n)if(sidChipBaseParameters[n]==base)return sidSingleParameterCount+(chip-1)*sidChipParameterCount+n;
  return base;
 }
-inline constexpr size_t sidBaseParameter(size_t i){return sidIsFilterEngine(i)?sidFilterEngineIndex:i<sidSingleParameterCount?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
+inline constexpr size_t sidBaseParameter(size_t i){return sidIsFilterEngine(i)?sidFilterEngineIndex:(i<sidSingleParameterCount||i>=sidDelaySendFirst)?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
 inline constexpr bool sidIsMixParameter(size_t i){return i>=sidSingleParameterCount||(i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex)||i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex));}
 inline constexpr bool sidIsSongSetting(size_t i){return i<sidPlayerParameters.size()&&(sidIsMixParameter(i)||i==sidSeekSecondsIndex);}
 inline constexpr float sidAuditionValue(size_t i,float working,bool original) noexcept {return original&&sidIsMixParameter(i)?sidPlayerParameters[i].initial:working;}

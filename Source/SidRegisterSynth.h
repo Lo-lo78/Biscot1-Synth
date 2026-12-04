@@ -45,7 +45,7 @@ struct SidRegisterEnvelope {
 // Seven stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
 // In routed mode: seven exclusive destination buses.
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
-using SidAudioFrame = std::array<double,14>;
+using SidAudioFrame = std::array<double,16>;
 class SidRegisterSynth {
  struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;unsigned digiStage=0,digiAge=0;bool digiHeld=false;double digiSample=0.;};
  std::array<Voice,3> voice{};
@@ -192,10 +192,10 @@ class SidRegisterSynth {
   const unsigned originalMode=regs[24]>>4,mode=filterMode?filterMode-1:originalMode&7;
   const double cutoff=std::clamp(double((regs[21]&7)|(unsigned(regs[22])<<3))+cutoffOffset*2047.,0.,2047.);
   const double resonance=double(regs[23]>>4);
-  std::array<double,2> dry{},wet{};SidAudioFrame result{},routedFrame{};
+  std::array<double,2> dry{},wet{},send{};SidAudioFrame result{},routedFrame{};
   for(unsigned i=0;i<3;++i){const auto& m=mixer[i];const double x=m.mute?0.:oscillator(i)*(voice[i].env.level/255.)*m.gain;
    for(unsigned c=0;c<2;++c){const double p=c==0?1.-std::max(0.,m.pan):1.+std::min(0.,m.pan);
-    if(!filterBypass&&(routing&(1u<<i)))wet[c]+=x*p;else if(i!=2||!(originalMode&8)||(routing&4)){dry[c]+=x*p;result[2+2*i+c]=x*p;}
+    if(!filterBypass&&(routing&(1u<<i))){wet[c]+=x*p;send[c]+=x*p*delaySends[i];}else if(i!=2||!(originalMode&8)||(routing&4)){dry[c]+=x*p;result[2+2*i+c]=x*p;send[c]+=x*p*delaySends[i];}
    }
   }
   const double lastVolume=(regs[24]&15)/15.;
@@ -209,9 +209,11 @@ class SidRegisterSynth {
   digiSum=0.;digiCycles=0;
   const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
   for(unsigned c=0;c<2;++c){
+   
    const auto routed=filterBypass?0u:unsigned(std::popcount(routing&7u));
    const double filtered=(filterEngine?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset))*filterOutputGain;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
+   result[14+c]=routedFrame[14+c]=send[c]*volume/3.+digi*p*delaySends[3];
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent
     // nonlinear amplifiers. With all sources on Main this is the old mix.
@@ -284,6 +286,8 @@ public:
  void setFilterEngine(unsigned e)noexcept{e=std::min(e,5u);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
  void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
+ std::array<double,4> delaySends{};
+ void setDelaySends(double a,double b,double c,double d=0.)noexcept{delaySends={std::clamp(a,0.,1.),std::clamp(b,0.,1.),std::clamp(c,0.,1.),std::clamp(d,0.,1.)};}
  void setDigiBoost(bool on)noexcept{digiBoost=on;}
  int thcmDacWrite(unsigned addr,std::uint8_t value) const noexcept {
   addr&=31;if(addr>=21||addr%7!=4||value!=0x09||regs[addr]!=0x11||voice[addr/7].digiStage!=4)return -1;

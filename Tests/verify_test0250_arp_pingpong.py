@@ -13,5 +13,5 @@ assert 'pingPongEvent[(size_t)i]=ahdsrReattack;' in p
 assert 'if(pingPongEvent[(size_t)i]){' in p and 'if(panPitchMotion[(size_t)i].moving() && panPitchCoefficient[(size_t)i]<1.f)' in p
 assert 'SidPingPongArpStepTest Tests/SidPingPongArpStepTest.cpp' in cmake
 assert 'SidPingPongArpStepTest.exe' in workflow
-assert (r/'Source/ParameterCatalog.h').read_text().count('Ping Pong Pan')==3
+assert (r/'Source/ParameterCatalog.h').read_text().count('Ping Pong Pan')==9
 print('OK: classical & SID Seq clock edges, one flip per sample, all parameters intact')

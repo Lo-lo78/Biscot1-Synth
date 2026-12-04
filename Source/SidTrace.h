@@ -74,13 +74,14 @@ public:
  void setFilterEngine(unsigned e){chip.setFilterEngine(e);}
  void setFilterIO(double input,double output){chip.setFilterIO(input,output);}
  void setFilterGains(double lp,double bp,double hp){chip.setFilterGains(lp,bp,hp);}
+ void setDelaySends(double a,double b,double c,double d=0.){chip.setDelaySends(a,b,c,d);}
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes,bool=false){return chip.setOutputRouting(routes);}
  std::uint64_t framesUntil(double frames)const noexcept{if(frames<=0)return 0;const auto queued=write-read;const double q=queued*pendingSpeed;if(frames<=q)return std::uint64_t(std::llround(frames/pendingSpeed));return queued+std::uint64_t(std::llround((frames-q)/speed));}
- bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr)noexcept{
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={})noexcept{
   if(advanced)*advanced=0.;for(int i=0;i<n;++i){if(read==write){read=write=0;pendingSpeed=speed;
    while(!write){while(next<trace->events.size()&&trace->events[next].cycle<=cycle){auto e=trace->events[next++];chip.write(e.address,e.value);}unsigned count=chip.cyclesUntilFrame();if(next<trace->events.size())count=unsigned(std::min<std::uint64_t>(count,trace->events[next].cycle-cycle));chip.clockFrame(count,[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;});cycle+=count;}}
-   const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;
+   const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=float(frame[14+c])*gain;
   }return true;
  }
 };

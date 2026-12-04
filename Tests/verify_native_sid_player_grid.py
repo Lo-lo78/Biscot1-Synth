@@ -3,7 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 s=(r/'Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 e=(r/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
-for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlTrim")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.setNativeSidPlaying(false)','proc.setNativeSidPlaying(true)']:
+for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlPauseRow")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.setNativeSidPlaying(false)','proc.setNativeSidPlaying(true)']:
     assert token in s, token
 assert 'sidPanel->shortcutSettings=&shortcutSettings' in e
 assert 'std::array<juce::TextButton,sidPlayerParameters.size()>' not in s
@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,168', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,172', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -39,7 +39,7 @@ for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.rese
 assert 'sidPanel->restoreAfterHostFocus()' in e
 assert '.withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)' in p
 assert 'l.outputBuses.size()!=7' in p
-assert 'sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step)' in p
+assert 'sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step,sendPtrs)' in p
 print('OK: native dialog focus restoration and seven stereo output buses')
 
 # TEST10: choice IDs, accessible labels, per-song recall and host order.
@@ -48,7 +48,7 @@ for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','si
 assert 'id.endsWith("Output")' in s
 assert p.index('if(d.index>=262&&d.index<=264)addCatalogParameter(d)') < p.index('for(size_t i=sidOutputFirst;')
 assert 'device.setOutputRouting(routing)' in p
-assert 'sidProcessWet(frame,sidDelay,delayOutput,bpm,master,width)' in p
+assert 'sidProcessWet(frame,sidDelay,delayOutput,bpm,master,width,&send)' in p
 print('OK: TEST10 exclusive routing, wet return and stable parameter order')
 
 # TEST11 synth output IDs, order and accessible pages.
@@ -62,7 +62,7 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(row,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
@@ -88,7 +88,7 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['getChildFile("Stereo")','getChildFile("Multitrack")','render->renderBuses(audio,n)','audio[2*j]','j<7','currentTrack.store']:
+for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
 print('OK: TEST14 named stereo and seven routed output exports')
 
@@ -165,7 +165,7 @@ assert 'if(code==K::tabKey&&ctrl&&!alt)return true;' in s
 assert 'Definition {"save", "Save preset", {\'S\', ctrl}}' in shortcuts
 assert 'Definition {"fragmentPage", "Open SID Fragments", {\'S\', alt}}' in shortcuts
 assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
-assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {\'S\', ctrl}}' in shortcuts
+assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
 assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
 assert 'auto copy=tree.createCopy();copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
@@ -266,7 +266,7 @@ print('OK: append-only filter input/output controls and shared rendering')
 # TEST05: row identity, legacy migration, independent trim, global navigation.
 assert 'sidCtlSubsong' not in shortcuts and 'songs.onChange' not in s
 assert '"sidCtlList", "SID Player: Focus SID List", {\'G\', ctrl}' in shortcuts
-assert '"sidCtlTrim", "SID Player: Edit Start and End", {\'T\', alt}' in shortcuts
+assert '"sidCtlTrim", "Retired SID trim shortcut", disabledChord' in shortcuts
 assert 'expandSidPlaylistRows(tree)' in p and 'if(song!=old)' in p
 assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
 assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
@@ -321,7 +321,7 @@ print("OK: Windows-safe SID checkpoint lookup name")
 assert 'SidPlaylistSelection marks' in s and '"Selected. "' in s
 assert 'marks.all()' in s and 'marks.toggle(old)' in s and 'marks.extend(old,' in s
 assert 'm==shortcuts::ctrl&&code==K::deleteKey' in s
-assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(rows))' in s
+assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(songs))' in s
 assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
 assert 'Unlock before removing' not in p
 assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
@@ -390,7 +390,7 @@ assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' 
 assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
 assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p
 assert 'fields.add(title);if(count>1)fields.add' in p and 'fields.add(duration)' in p
-assert 'playlistColumns=proc.sidEntryColumns(&names)' in s and "code>='1'&&code<='9'" in s
+assert 'auto columns=proc.sidEntryColumns(&songs)' in s and "code>='1'&&code<='9'" in s
 assert 'col==fields.size()' in s and 'announceToActiveScreenReader(playlist,fields[col])' in s
 print('OK TEST24: independent row settings, grid hold, non-destructive Original/Compare and numeric metadata columns')
 
@@ -399,5 +399,5 @@ assert "sidEntryColumns(juce::StringArray* shortNames)" in p
 assert 'shortNames->add(label+", "+duration)' in p
 assert 'if(count>1)label+=", Subsong "' in p
 assert 'fields.joinIntoString(", ")' not in s
-assert 'playlistColumns=proc.sidEntryColumns(&names)' in s
+assert 'auto columns=proc.sidEntryColumns(&songs)' in s
 print("OK TEST25.1: concise row labels, full numeric fields preserved")

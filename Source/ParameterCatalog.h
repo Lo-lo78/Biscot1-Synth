@@ -3,8 +3,11 @@
 #include <cstdint>
 #include "SidResidFilter.h"
 namespace biscot {
+inline constexpr bool isDigiLocalParameter(int i) noexcept {return (i>=275&&i<=294)||(i>=308&&i<=312);}
+inline constexpr int digiEditIndex(int i) noexcept {return i>=308?19+i-308:i-276;}
+inline constexpr int digiEditParameter(int j) noexcept {return j>=19?308+j-19:276+j;}
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,294> catalog {{
+inline constexpr std::array<ParameterDef,311> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -302,5 +305,23 @@ inline constexpr std::array<ParameterDef,294> catalog {{
   {293, "Digi Loop Start", 0.0f, 100.0f, 0.1f, 0.0f, ""},
   {294, "Digi Loop End", 0.0f, 100.0f, 0.1f, 100.0f, ""},
   {295, "Filter Engine", 0.0f, 5.0f, 1.0f, 0.0f, sidFilterEngineChoices},
+  {296, "Op1 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {297, "Op2 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {298, "Op3 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {299, "Op1 Auto Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {300, "Op2 Auto Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {301, "Op3 Auto Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {302, "Op1 Envelope Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {303, "Op2 Envelope Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {304, "Op3 Envelope Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {305, "Op1 Envelope Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {306, "Op2 Envelope Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {307, "Op3 Envelope Pan Curve", 0.0f, 100.0f, 1.0f, 0.0f, ""},
+  {308, "Digi Envelope Pan Depth", -100.0f, 100.0f, 1.0f, 0.0f, ""},
+  {309, "Digi Envelope Volume Depth", 0.0f, 100.0f, 1.0f, 100.0f, ""},
+  {310, "Digi Envelope Pitch Depth", -48.0f, 48.0f, 0.1f, 0.0f, ""},
+  {311, "Digi Time Stretch", 25.0f, 400.0f, 1.0f, 100.0f, ""},
+  {312, "Digi Pitch Shift", -24.0f, 24.0f, 0.1f, 0.0f, ""},
+
 }};
 }

@@ -22,6 +22,6 @@ assert 'phase+=(targetSide-phase)*coefficient;' in h
 assert 'return (float)std::clamp(rate,0.,1.);' in g
 assert 'SidPitchGlidePanSyncTest Tests/SidPitchGlidePanSyncTest.cpp' in c
 assert 'SidPitchGlidePanSyncTest.exe' in w
-assert (root/'Source/ParameterCatalog.h').read_text().count('Ping Pong Pan')==3
+assert (root/'Source/ParameterCatalog.h').read_text().count('Ping Pong Pan')==9
 assert p.index('panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();') < p.index('v.pingPongPan.tick(param(259+i),panPitchCoefficient[(size_t)i])')
 print('OK: sample-synchronous portamento and both arp engines; snap on square jump; depth automation still de-clicked')

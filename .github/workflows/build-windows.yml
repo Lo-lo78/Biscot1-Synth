@@ -264,6 +264,8 @@ jobs:
         run: .\build\Release\SidOfflineRenderTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test Digi instrument export formats
         run: .\build\Release\DigiExportTest.exe
+      - name: Test Digi elastic playback and envelope depths
+        run: .\build\Release\DigiElasticTest.exe
       - name: Test playlist export routing and audio writers
         run: .\build\Release\SidPlaylistExportTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Verify synthetic SID fragment integration

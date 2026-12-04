@@ -15,11 +15,23 @@ struct DigiSample {
  std::shared_ptr<const DigiPCM> pcm;
  std::string name;
  // Per-note settings, not proxy host automation parameters.
- std::array<float,19> edit{{100,0,0,0,0,0,0,0,100,0,0,0,0,0,100,0.1f,0,0,100}};
+ std::array<float,24> edit{{100,0,0,0,0,0,0,0,100,0,0,0,0,0,100,0.1f,0,0,100,0,100,0,100,0}};
  int root=60,low=-1,high=-1; // Unmapped library entry until explicitly assigned. // gain,mute,solo,pan,tune,fine,bus,start,end,reverse,gate
 };
 using DigiBank=std::vector<DigiSample>;
 inline constexpr size_t digiMaxBankBytes=64u*1024u*1024u;
+// Build a new independent PCM in displayed order. Existing PCM sources are not modified.
+inline int digiConcatenate(DigiBank& bank,const std::vector<int>& slots,int root,int low,int high){
+ if(slots.size()<2||root<0||root>127||low<0||high>127||low>high)return -1;
+ size_t frames=0,bytes=0;for(const auto& s:bank)if(s.pcm)bytes+=s.pcm->size()*sizeof(std::int16_t);
+ for(int slot:slots){if(slot<0||slot>=int(bank.size())||!bank[size_t(slot)].pcm)return -1;frames+=bank[size_t(slot)].pcm->size();if(frames>digiMaxBankBytes/2)return -2;}
+ if(bytes+frames*2>digiMaxBankBytes||bank.size()>=digiSlots)return -2;
+ for(int i=0;i<int(bank.size());++i){const auto& s=bank[size_t(i)];if(s.pcm&&s.low>=0&&s.low<=high&&s.high>=low&&std::find(slots.begin(),slots.end(),i)==slots.end())return -3;}
+ DigiPCM pcm;pcm.reserve(frames);for(int slot:slots){const auto& src=*bank[size_t(slot)].pcm;pcm.insert(pcm.end(),src.begin(),src.end());}
+ DigiSample result;result.pcm=std::make_shared<const DigiPCM>(std::move(pcm));result.name=bank[size_t(slots.front())].name+" + "+std::to_string(slots.size()-1)+" samples";result.root=root;result.low=low;result.high=high;
+ for(int slot:slots){auto& src=bank[size_t(slot)];if(src.low>=0&&src.low<=high&&src.high>=low)src.low=src.high=-1;}
+ bank.push_back(std::move(result));return int(bank.size())-1;
+}
 inline int digiMappedSample(const DigiBank& bank,int note){
  if(note<0||note>127)return -1;
  for(int i=0;i<int(bank.size());++i)if(bank[i].pcm&&bank[i].low>=0&&note>=bank[i].low&&note<=bank[i].high)return i;
@@ -94,8 +106,58 @@ public:
  // A burst cut off by the scan limit is incomplete; do not make a new sample.
  std::vector<DigiPCM> take(){events.clear();return std::move(found);}
 };
+// Two complementary Hann-window grains, without allocation or latency buffers.
+// Transport and read rate are independent; original PCM is never modified.
+struct DigiElasticReader {
+ struct Grain {double phase=0,pos=0;};
+ std::array<Grain,2> grains{};bool initialized=false;
+ void reset() noexcept {initialized=false;}
+ static float read(const DigiPCM& p,double at,double start,double end,bool loop,double ls,double le) noexcept {
+  if(loop&&le>ls&&(at<ls||at>le)){const double span=le-ls;at=ls+std::fmod(std::fmod(at-ls,span)+span,span);}
+  at=std::clamp(at,start,end);const auto a=size_t(at),b=std::min(a+1,p.size()-1);return float(p[a]+(p[b]-p[a])*(at-a))/32768.f;
+ }
+ // Match the incoming grain to the outgoing waveform near the planned source
+ // position. This reduces cancellation/roughness on sustained periodic sounds.
+ static double align(const DigiPCM& p,double target,double reference,double step,double sr,double start,double end,bool loop,double ls,double le) noexcept {
+  if(std::abs(step)<1.e-5||end-start<32.)return target;
+  const double stride=step*std::max(1.,sr*.00022);
+  const double radius=std::min(220.,std::max(12.,std::abs(step)*sr*.004));
+  std::array<float,16> ref{};double energy=0;
+  for(size_t j=0;j<ref.size();++j){ref[j]=read(p,reference+j*stride,start,end,loop,ls,le);energy+=ref[j]*ref[j];}
+  if(energy<1.e-6)return target;
+  double best=-2.,position=target;
+  auto compare=[&](double candidate){
+   if(!loop&&(candidate<start||candidate>end||candidate+15*stride<start||candidate+15*stride>end))return;
+   double dot=0,power=0;for(size_t j=0;j<ref.size();++j){const double x=read(p,candidate+j*stride,start,end,loop,ls,le);dot+=x*ref[j];power+=x*x;}
+   if(power<1.e-8)return;
+   const double score=dot/std::sqrt(power*energy)-.025*std::abs(candidate-target)/radius;
+   if(score>best){best=score;position=candidate;}
+  };
+  const double coarse=std::max(1.,radius/32.);
+  for(int i=-32;i<=32;++i)compare(target+i*coarse);
+  const double center=position;for(int i=-4;i<=4;++i)compare(center+i*coarse*.25);
+  return position;
+ }
+ float tick(const DigiPCM& p,double transport,double transportStep,double readStep,double sr,double start,double end,bool loop=false,double ls=0,double le=0) noexcept {
+  // Short sources get shorter grains; 40 ms maximum for transient detail.
+  const double frames=std::max(16.,std::min(sr*.04,(end-start+1.)*sr/digiSampleRate));
+  const double offset=(transportStep-readStep)*frames*.5;
+  if(!initialized){grains={{{.5,transport},{0.,transport+offset}}};initialized=true;}
+  float x=0;
+  for(auto& g:grains){
+   const double w=.5-.5*std::cos(g.phase*6.283185307179586);
+   x+=float(w)*read(p,g.pos,start,end,loop,ls,le);
+   g.pos+=readStep;g.phase+=1./frames;
+  }
+  for(size_t i=0;i<grains.size();++i){auto& g=grains[i];if(g.phase>=1.){
+   g.phase-=1.;const double target=transport+transportStep+offset+g.phase*frames*readStep;
+   g.pos=align(p,target,grains[1-i].pos,readStep,sr,start,end,loop,ls,le);
+  }}
+  return x;
+ }
+};
 class DigiSampler {
- struct Voice {double pos=0;float velocity=0;bool active=false,held=false,preview=false;int channel=0,slot=-1,note=0;SidAmpEnvelope env;};
+ struct Voice {double pos=0;float velocity=0;bool active=false,held=false,preview=false;int channel=0,slot=-1,note=0;SidAmpEnvelope env;DigiElasticReader elastic;};
  std::array<Voice,129> voices{};
 public:
  void reset(){voices={};}
@@ -120,11 +182,19 @@ public:
    if(!v.held&&s.edit[15]<=0.f){v.active=false;continue;}
    const float env=v.env.tick(s.edit[11],s.edit[12],s.edit[13],s.edit[14]*.01f,s.edit[15],sr);
    if(v.env.stage==0){v.active=false;continue;}
-   const auto at=static_cast<size_t>(v.pos);const auto next=std::min(at+1,p.size()-1);const float f=float(v.pos-at);
-   const float gain=s.edit[0]*.01f*master*v.velocity*env;const float x=(p[at]+(p[next]-p[at])*f)/32768.f*gain;
-   const float pan=std::clamp(s.edit[3]*.01f,-1.f,1.f);const auto bus=v.preview?size_t(0):size_t(std::clamp(int(s.edit[6]),0,6))*2;
+   const float volumeDepth=s.edit[20]*.01f;
+   const float gain=s.edit[0]*.01f*master*v.velocity*(1.f-volumeDepth+volumeDepth*env);
+   const double ratio=std::pow(2.,(double(v.note)-s.root+s.edit[4]+s.edit[5]/100.+s.edit[21]*env)/12.);
+   const double normalStep=(reverse?-1.:1.)*ratio*digiSampleRate/sr;
+   const double transportStep=s.edit[22]==100.f?normalStep:normalStep*100./s.edit[22];
+   float raw;
+   if(s.edit[22]==100.f&&s.edit[23]==0.f){v.elastic.reset();const auto at=size_t(v.pos),next=std::min(at+1,p.size()-1);const float f=float(v.pos-at);raw=(p[at]+(p[next]-p[at])*f)/32768.f;}
+   else {const double readStep=normalStep*std::pow(2.,s.edit[23]/12.);const bool grainLoop=v.held&&!v.preview&&s.edit[16]>.5f&&le-ls>=1.&&v.pos>=ls&&v.pos<=le;
+    raw=v.elastic.tick(p,v.pos,transportStep,readStep,sr,start,end,grainLoop,ls,le);}
+   const float x=raw*gain;
+   const float pan=std::clamp((s.edit[3]+s.edit[19]*env)*.01f,-1.f,1.f);const auto bus=v.preview?size_t(0):size_t(std::clamp(int(s.edit[6]),0,6))*2;
    if(v.preview||(s.edit[1]<.5f&&(!anySolo||s.edit[2]>.5f))){out[bus]+=x*std::sqrt((1-pan)*.5f);out[bus+1]+=x*std::sqrt((1+pan)*.5f);}
-   const double ratio=std::pow(2.,(double(v.note)-s.root+s.edit[4]+s.edit[5]/100.)/12.);v.pos+=(reverse?-1.:1.)*ratio*digiSampleRate/sr;
+   v.pos+=transportStep;
   }
  }
 };

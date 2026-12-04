@@ -14,5 +14,12 @@ int main(int argc,char** argv){
  const auto raw=dx::wave(*b[2].pcm);if(raw.size()!=44+2*b[2].pcm->size())return 5;
  if(argc==2){const auto dir=std::filesystem::path(argv[1]);std::filesystem::create_directories(dir/"Samples");dx::write(dir/"test.sf2",sf2);std::ofstream(dir/"test.sfz")<<sfz;dx::lsfx(dir/"test.lsfx-instrument",p);for(size_t i=0;i<p.pcm.size();++i)dx::write(dir/"Samples"/dx::filename(i),dx::wave(p.pcm[i]));dx::write(dir/"raw.wav",raw);
   SidAiffWriter a(dir/"test.aiff",44100,2205);std::vector<float> l(2205),r(2205);for(size_t i=0;i<l.size();++i){l[i]=(*b[2].pcm)[i]/32768.f;r[i]=-l[i];}a.write(l.data(),r.data(),int(l.size()));a.finish();}
+ // Sparse marks become one PCM and one export zone, in list order.
+ DigiBank joined;for(int i=0;i<4;++i){DigiSample item;item.name="Source "+std::to_string(i);item.pcm=std::make_shared<const DigiPCM>(DigiPCM{int16_t(i*10+1),int16_t(i*10+2)});joined.push_back(item);}
+ const auto first=joined[0].pcm,third=joined[2].pcm;const int combined=digiConcatenate(joined,{0,2,3},60,59,61);
+ if(combined!=4||joined[0].pcm!=first||joined[2].pcm!=third||*joined[4].pcm!=DigiPCM{1,2,21,22,31,32}||digiMappedSample(joined,60)!=combined)return 6;
+ const auto instrument=dx::prepare(joined,100);if(instrument.pcm.size()!=1||instrument.zones.size()!=1||instrument.pcm[0]!=*joined[4].pcm)return 7;
+ if(digiConcatenate(joined,{0,2},60,60,60)!=-3||joined.size()!=5)return 8;
+ auto copy=joined;if(digiConcatenate(copy,{0,4},60,59,61)!=5||copy[4].low!=-1||copy[4].pcm!=joined[4].pcm||digiMappedSample(copy,60)!=5)return 9;
  std::cout<<"Digi export: assigned zones, overlap, reverse, trim, loop, tune, SF2/SFZ/LSFX/WAV and AIFF passed\n";
 }
