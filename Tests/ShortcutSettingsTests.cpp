@@ -109,12 +109,20 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(counts[0]==43&&counts[1]==8&&counts[2]==54);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==56);
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
     check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());
-    check(settings.change(indexOf("sidCtlPage1"),{K::F9Key,0}).isEmpty());
+    // F9 now belongs to Original / Compare in both player contexts.
+    check(settings.change(indexOf("sidCtlPage1"),{K::F9Key,0}).isNotEmpty());
+    check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
+    check(settings.assigned({K::F9Key,0},sidGridScope)==indexOf("sidCtlCompare"));
+    check(settings.assigned({K::F9Key,0},sidPlayerAreaScope)==indexOf("sidCtlCompare"));
+    // F10 is free in the SID player; remapping must survive save/load.
+    check(settings.change(indexOf("sidCtlPage1"),{K::F10Key,0}).isEmpty());
     check(settings.assigned({K::F1Key,0},sidScope)<0);
+    check(settings.assigned({K::F10Key,0},sidGridScope)==indexOf("sidCtlPage1"));
+    check(settings.assigned({K::F10Key,0},sidPlayerAreaScope)==indexOf("sidCtlPage1"));
 #else
     check(counts[0]==41&&counts[1]==8&&counts[2]==0);
 #endif
@@ -180,7 +188,9 @@ static int testShortcutSettings()
     check(restored.get("synthPageGlobal")==Chord{K::F1Key,0});
     check(restored.get("trackerPagePattern")==Chord{K::F9Key,0});
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(restored.get("sidCtlPage1")==Chord{K::F9Key,0});
+    check(restored.get("sidCtlPage1")==Chord{K::F10Key,0});
+    check(restored.get("sidCtlCompare")==Chord{K::F9Key,0});
+    check(restored.get("sidCtlGridInfinite")==Chord{'M',ctrl});
 #endif
     check(restored.get("patSave")==Chord{'S',ctrl|shift});
     check(restored.get("songSave")==Chord{'S',ctrl});
