@@ -30,6 +30,13 @@ struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const
 };
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
 struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;};
+inline constexpr int sidSliceScrubStepMs=100;
+inline std::int64_t sidSliceScrubFrame(double start,double end,std::int64_t current,int deltaMs,double rate) noexcept {
+ if(!(rate>0.)||!std::isfinite(rate)||!std::isfinite(start)||!std::isfinite(end)||end<=start||deltaMs==0)return -1;
+ const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;
+ if(first>last||current<first||current>last)return -1;
+ return std::clamp<std::int64_t>(current+std::llround(deltaMs*rate/1000.),first,last);
+}
 struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;

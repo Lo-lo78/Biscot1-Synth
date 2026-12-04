@@ -466,10 +466,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(!proc.sidActive.load()){report("Open a SID first");return;}
   // Includes pending manual commands; resuming Pause preserves the current SID position.
   const bool wasPlaying=proc.sidTransportPlaying();
-  if(wasPlaying){proc.setSidValue(sidTriggerIndex,.5f);proc.setNativeSidPlaying(false);}
+  double paused=-1.;
+  if(wasPlaying){proc.setSidValue(sidTriggerIndex,.5f);paused=proc.pauseSidPlayer();}
   else{proc.setSidValue(sidTriggerIndex,1);proc.setNativeSidPlaying(true);}
   if(index()==sidTriggerIndex)edit.setText(numericText(index(),gridValue(index())),false);
-  refreshLabels();report(wasPlaying?"Paused":"Play");
+  refreshLabels();report(wasPlaying?juce::String("Paused. Position ")+juce::String(paused,3)+" seconds":"Play");
  }
  void changeSongVolume(int direction){
   if(proc.sidEntryLocked()){report("SID locked");return;}if(proc.sidComparingOriginal()){report("Original. Switch to Compare to edit");return;}if(!proc.sidActive.load())return;
@@ -652,7 +653,12 @@ public:
   }else marks.endRange();
   const bool param=source==&grid||source==&value||source==&edit;
   const int scope=param?shortcuts::sidGridScope:shortcuts::sidPlayerAreaScope;
-  const int assigned=shortcutSettings?shortcutSettings->assigned(chord,scope):-1;
+  int assigned=shortcutSettings?shortcutSettings->assigned(chord,scope):-1;
+  // Song seek also works in the player area with the grid's configured chord,
+  // unless the user assigned that chord to another player-area command.
+  if(assigned<0&&shortcutSettings&&!param&&source!=&info){
+   for(const auto* id:{"sidCtlBack","sidCtlForward"})if(shortcutSettings->get(id)==chord){assigned=shortcuts::indexOf(id);break;}
+  }
   const auto matches=[&](const char* id){return assigned>=0&&assigned==shortcuts::indexOf(id);};
   if(source==&edit&&m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))return false;
   if(lastBoundaryKey>=0&&!matches("sidCtlCaptureStart")&&!matches("sidCtlCaptureEnd"))flushBoundary();
@@ -760,11 +766,12 @@ public:
    else if(matches("sidCtlVarispeedDown")||matches("sidCtlVarispeedUp"))changeVarispeed(matches("sidCtlVarispeedUp")?1:-1);
    else if(matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp"))changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:-1);
    else if(matches("sidCtlVolumeUp")||matches("sidCtlVolumeDown"))changeSongVolume(matches("sidCtlVolumeUp")?1:-1);
+   else if(matches("sidCtlSliceBack")||matches("sidCtlSliceForward")){const auto ms=proc.seekSidSlice((matches("sidCtlSliceBack")?-1:1)*sidSliceScrubStepMs);if(ms>=0){syncSliceMode();report("Slice position "+juce::String(ms/1000.,3)+" seconds");}}
    else if(matches("sidCtlBack")||matches("sidCtlForward")||matches("sidCtlPlayerBack")||matches("sidCtlPlayerForward")){const auto ms=proc.seekNativeSid(((matches("sidCtlBack")||matches("sidCtlPlayerBack"))?-1:1)*sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex))));if(ms>=0)report("Position "+(ms==0?juce::String("0.00"):juce::String(sidLengthLabel(ms))));}
    return true;
   }
   if(shortcutSettings&&shortcutSettings->original(chord,scope)>=0)return true;
-  if(!(source==&playlist&&pauseSelected)&&!proc.sidEntryLocked()&&code==K::returnKey&&m==0&&source!=&edit&&proc.captureReady()&&!param){rememberFocus(source);report(proc.captureFragment());return true;}
+  if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!pauseSelected&&!proc.sidEntryLocked()&&code==K::returnKey&&m==0&&proc.captureReady()){rememberFocus(source);report(proc.captureFragment());return true;}
   if(source==&lengthMode&&m==0&&(code==K::upKey||code==K::downKey||code==K::leftKey||code==K::rightKey)){int old=lengthMode.getSelectedId();int next=std::clamp(old+(code==K::upKey||code==K::leftKey?-1:1),1,3);if(next!=old)lengthMode.setSelectedId(next,juce::sendNotificationSync);return true;}
   if(source==&lengthMode&&m==0&&code==K::returnKey){lengthMode.showPopup();return true;}
   if(proc.sidEntryLocked()&&((!shortcutSettings&&((code>=K::F1Key&&code<=K::F8Key)||(alt&&shift&&(code==K::leftKey||code==K::rightKey))))||(code=='E'&&alt))){report("SID locked. Grid unavailable");return true;}
@@ -774,7 +781,7 @@ public:
   if(code==K::tabKey&&(m==0||m==shortcuts::shift)){if(source!=&edit||commitEdit(false))moveFocus(source,shift?-1:1);return true;}
   if(code=='E'&&m==shortcuts::alt){if(source!=&edit)enterEdit();return true;}
   if(source==&edit){if(code==K::returnKey){if(commitEdit(true))grid.grabKeyboardFocus();return true;}if(code==K::upKey||code==K::downKey)return true;return false;}
-  if(m==0&&code==K::returnKey){if(auto* button=dynamic_cast<Button*>(source)){button->triggerClick();return true;}}
+  if(m==0&&code==K::returnKey){if(auto* button=dynamic_cast<Button*>(source);button&&button->hasKeyboardFocus(true)){button->triggerClick();return true;}}
   if(source==&playlist){
    const int old=playlist.getSelectedRow(),n=playlistNames.size();
 

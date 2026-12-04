@@ -241,6 +241,8 @@ public:
  void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid())return;sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
  int seekNativeSid(int deltaMs,bool rememberScrub=true);
+ int seekSidSlice(int deltaMs);
+ double pauseSidPlayer(); // freezes at the actual or pending source position
  bool stopSidPlayer(); // true when returning to the manual scrub point
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
@@ -313,9 +315,12 @@ private:
  // One reusable prepared register source, independent of the persistent fragment library.
  std::unique_ptr<MultiSidTraceSession> sidPreparedLoop;
  SidLoopKey sidPreparedLoopKey{},sidActiveLoopKey{},sidLoopRequestedKey{},sidFailedLoopKey{};
+ bool sidTraceSeekFresh=false;
  SidLoopKey sidLoopKeyLocked() const noexcept;
  bool activatePreparedLoopLocked(double nativePosition);
  void resetPlayerLoopLocked(double start);
+ void requestSidSliceSeekLocked(std::int64_t target);
+ void serviceSidTraceSeekLocked(const SidLoopKey& key);
  SidTracePtr playerTraceData;
  double sidNativePosition=0;
  bool sidNativeNeedsRestart=false;

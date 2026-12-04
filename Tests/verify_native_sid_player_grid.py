@@ -3,7 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 s=(r/'Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 e=(r/'Source/PluginEditor.cpp').read_text(encoding='utf-8')
-for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlPauseRow")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.setNativeSidPlaying(false)','proc.setNativeSidPlaying(true)']:
+for token in ['struct Grid final : juce::ComboBox','struct Value final : juce::Slider','struct Edit final : juce::TextEditor','rowsPerColumn=8','if(n==selected)return','if(n<1||n>8||n==page)return','code==K::tabKey&&ctrl&&!alt','matches("sidCtlOpen")','matches("sidCtlPauseRow")','matches("sidCtlPlay")','matches("sidCtlPause")','matches("sidCtlAuto")','proc.toggleReaperEnvelopeActive(p)','moveGrid(-1,0)','moveGrid(1,0)','moveGrid(0,-1)','moveGrid(0,1)','grid.setSelectedId(n+1,juce::dontSendNotification)','if(onClose)onClose()','proc.stopNativeSid()','proc.pauseSidPlayer()','proc.setNativeSidPlaying(true)']:
     assert token in s, token
 assert 'sidPanel->shortcutSettings=&shortcutSettings' in e
 assert 'std::array<juce::TextButton,sidPlayerParameters.size()>' not in s
@@ -245,7 +245,7 @@ assert 'matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")))return true;
 assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==2 # Alt+Page in Grid/Value and plain Page in Value
 assert 'else if(matches("sidCtlPause"))playPause();' in key_handler
 toggle=s[s.index(' void playPause(){'):s.index(' void changeSpeed(')]
-for token in ['proc.songTransportBlocksSid()', 'proc.sidActive.load()', 'const bool wasPlaying=proc.sidTransportPlaying()', 'if(wasPlaying)', 'proc.setSidValue(sidTriggerIndex,.5f)', 'proc.setNativeSidPlaying(false)', 'proc.setSidValue(sidTriggerIndex,1)', 'proc.setNativeSidPlaying(true)']:
+for token in ['proc.songTransportBlocksSid()', 'proc.sidActive.load()', 'const bool wasPlaying=proc.sidTransportPlaying()', 'if(wasPlaying)', 'proc.setSidValue(sidTriggerIndex,.5f)', 'proc.pauseSidPlayer()', 'proc.setSidValue(sidTriggerIndex,1)', 'proc.setNativeSidPlaying(true)']:
     assert token in toggle, token
 assert 'stopNativeSid' not in toggle
 assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in shortcuts
@@ -443,3 +443,17 @@ assert 'sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)
 assert 'Automation Curve' in s and 'automation available.' in s
 assert 'proc.clearSidSliceLane(i,curve)' in s
 print('OK TEST31.7: selected slice automation stays visible in Global, with explicit per-page labels')
+
+# TEST31.8: Enter is an import command only with actual SID List focus;
+# regular buttons keep their own activation. Both seek scopes are explicit.
+assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!pauseSelected' in s
+assert 'button&&button->hasKeyboardFocus(true)' in s
+assert 'matches("sidCtlSliceBack")' in s and 'matches("sidCtlSliceForward")' in s
+assert 'captureRegions.loop=false;const int previousSlice' in p
+slice_seek=p[p.index('int BiscotProcessor::seekSidSlice('):p.index('double BiscotProcessor::pauseSidPlayer(')]
+assert 'captureRegions.containing(position)' in slice_seek and 'if(i<0)return -1' in slice_seek
+assert 'captureRegions.loop=true' in slice_seek and 'requestSidSliceSeekLocked(target)' in slice_seek
+pause=p[p.index('double BiscotProcessor::pauseSidPlayer('):p.index('void BiscotProcessor::serviceSidTraceSeekLocked(')]
+assert 'sidMutex' in pause and 'sidPlaying.store(false)' in pause and 'sidSeekTarget>=0' in pause
+assert 'serviceSidTraceSeekLocked(wanted)' in p and 'if(inLoop)requestSidSliceSeekLocked(target)' in p
+print('OK TEST31.8: focus-safe Enter, separate slice scrub, synchronous positioned Pause and loop-aware Stop')

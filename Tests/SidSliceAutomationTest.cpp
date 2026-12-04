@@ -25,6 +25,18 @@ int main(int argc,char** argv)try{
   mix=global;sidApplySlice(regions,2.,mix);if(mix!=global)return 46;
  }
  for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
+ // Slice scrub: 100 ms moves on the source timeline, bounded by the last
+ // frame strictly before End. Outside the slice no seek may be requested.
+ for(double rate:{44100.,48000.,96000.}){
+  const double start=1.127,end=1.349;
+  const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;
+  const auto step=std::int64_t(std::llround(rate*sidSliceScrubStepMs/1000.));
+  const auto seek=[&](std::int64_t frame,int dir){return sidSliceScrubFrame(start,end,frame,dir*sidSliceScrubStepMs,rate);};
+  if(seek(first,1)!=first+step||seek(first,-1)!=first||seek(last,1)!=last||seek(last,-1)!=last-step)return 60;
+  if(seek(first-1,1)!=-1||seek(last+1,-1)!=-1||seek(first+step,-1)!=first)return 61;
+  auto cursor=first;for(int n=0;n<10;++n)cursor=seek(cursor,1);if(cursor!=last)return 62;
+  for(int n=0;n<10;++n)cursor=seek(cursor,-1);if(cursor!=first)return 63;
+ }
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
  single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;
