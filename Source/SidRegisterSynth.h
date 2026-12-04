@@ -102,25 +102,67 @@ class SidRegisterSynth {
   }
   if(busAge<1000000)++busAge;
  }
- // Exact oscillator/noise/envelope jumps for intervals without register writes.
- // Hard sync and extreme pitch increments keep the original per-cycle path.
+ // Exact oscillator/noise/envelope jumps between register writes. For hard
+ // sync, stop at each MSB rising edge, then apply the same simultaneous
+ // reset/suppression rules as advanceCycle. No approximation of SID state.
  void advanceSilent(unsigned cycles) noexcept {
   if(cycles<8){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}
   constexpr std::uint64_t half=std::uint64_t(1)<<35,period=half*2;
-  for(unsigned i=0;i<3;++i)if((control(i)&2)||scaledFrequency[i]>=half){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}
-  auto advancePhase=[&](std::uint32_t& phase,std::uint32_t& noise,std::uint32_t& fraction,std::uint64_t increment){
+  constexpr std::uint64_t syncHalf=std::uint64_t(1)<<39,syncPeriod=syncHalf*2;
+  bool sync=false;
+  for(unsigned i=0;i<3;++i){sync|=(control(i)&2)!=0;if(scaledFrequency[i]>=half){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}}
+  const auto advancePhase=[&](std::uint32_t& phase,std::uint32_t& noise,std::uint32_t& fraction,std::uint64_t increment,unsigned count){
    const auto start=(std::uint64_t(phase)<<16)|fraction;
-   const auto end=start+increment*cycles;
+   const auto end=start+increment*count;
    auto edges=(end+half)/period-(start+half)/period;
    while(edges--)noise=((noise<<1)|(((noise>>22)^(noise>>17))&1))&0x7fffff;
    phase=std::uint32_t(end>>16)&0xffffff;fraction=std::uint32_t(end&65535);
   };
-  for(unsigned i=0;i<3;++i){auto& v=voice[i];advanceDigi(v,cycles);v.env.advance(cycles,regs[7*i+5],regs[7*i+6]);
-   if(control(i)&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
-   advancePhase(v.phase,v.noise,v.phaseFraction,scaledFrequency[i]);
-   std::uint32_t rawFraction=0;advancePhase(v.rawPhase,v.rawNoise,rawFraction,std::uint64_t(frequency(i))<<16);
+  // The common case needs no event calculations or division for sync.
+  if(!sync){
+   for(unsigned i=0;i<3;++i){auto& v=voice[i];
+    if(v.digiStage||v.digiHeld){if(cycles>1024u-v.digiAge){v.digiAge=0;v.digiStage=0;v.digiHeld=false;}else v.digiAge+=cycles;}
+    v.env.advance(cycles,regs[7*i+5],regs[7*i+6]);
+    if(control(i)&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
+    advancePhase(v.phase,v.noise,v.phaseFraction,scaledFrequency[i],cycles);
+    std::uint32_t rawFraction=0;advancePhase(v.rawPhase,v.rawNoise,rawFraction,std::uint64_t(frequency(i))<<16,cycles);
+   }
+   busAge+=std::min(cycles,1000000u-busAge);return;
   }
-  busAge=std::min(1000000u,busAge+cycles);
+  if(cycles<32){for(unsigned c=0;c<cycles;++c)advanceCycle();return;}
+  const auto untilRise=[&](std::uint64_t phase,std::uint64_t increment,unsigned bound){
+   if(!increment)return bound;
+   const auto distance=phase<syncHalf?syncHalf-phase:syncPeriod+syncHalf-phase;
+   return unsigned(std::min<std::uint64_t>(bound,(distance+increment-1)/increment));
+  };
+  const auto isRise=[&](std::uint64_t phase,std::uint64_t increment,unsigned count){
+   if(!increment)return false;
+   const auto last=phase+increment*(count-1);
+   return !(last&syncHalf)&&((last+increment)&syncHalf)!=0;
+  };
+  while(cycles){
+   unsigned count=cycles;
+   for(unsigned i=0;i<3;++i){if(control(i)&8)continue;const auto& v=voice[i];
+    count=untilRise((std::uint64_t(v.phase)<<16)|v.phaseFraction,scaledFrequency[i],count);
+    count=untilRise(std::uint64_t(v.rawPhase)<<16,std::uint64_t(frequency(i))<<16,count);
+   }
+   std::array<bool,3> rise{},rawRise{};
+   for(unsigned i=0;i<3;++i){auto& v=voice[i];
+    // Same timeout as repeated advanceDigi(v,1), including long intervals.
+    if(v.digiStage||v.digiHeld){if(count>1024u-v.digiAge){v.digiAge=0;v.digiStage=0;v.digiHeld=false;}else v.digiAge+=count;}
+    v.env.advance(count,regs[7*i+5],regs[7*i+6]);
+    if(control(i)&8){v.phase=v.rawPhase=v.phaseFraction=0;continue;}
+    const auto rawIncrement=std::uint64_t(frequency(i))<<16;
+    {rise[i]=isRise((std::uint64_t(v.phase)<<16)|v.phaseFraction,scaledFrequency[i],count);rawRise[i]=isRise(std::uint64_t(v.rawPhase)<<16,rawIncrement,count);}
+    advancePhase(v.phase,v.noise,v.phaseFraction,scaledFrequency[i],count);
+    std::uint32_t rawFraction=0;advancePhase(v.rawPhase,v.rawNoise,rawFraction,rawIncrement,count);
+   }
+   for(unsigned i=0;i<3;++i){const auto src=(i+2)%3,srcSrc=(src+2)%3;
+    if((control(i)&2)&&rise[src]&&!((control(src)&2)&&rise[srcSrc]))voice[i].phase=voice[i].phaseFraction=0;
+    if((control(i)&2)&&rawRise[src]&&!((control(src)&2)&&rawRise[srcSrc]))voice[i].rawPhase=0;
+   }
+   busAge+=std::min(count,1000000u-busAge);cycles-=count;
+  }
  }
  double oscillator(unsigned i,bool original=false)const noexcept {
   const auto& v=voice[i];const auto c=control(i);const unsigned mask=original||!mixer[i].wave?c>>4:mixer[i].wave;

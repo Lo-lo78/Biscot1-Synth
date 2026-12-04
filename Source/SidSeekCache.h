@@ -58,7 +58,7 @@ public:
 // never copied or serialized; the original C64 program remains in RAM.
 template<class Session> class SidSeekHistory {
 public:
- static constexpr std::size_t capacity=24;
+ static constexpr std::size_t capacity=48;
  using Point=typename SidSeekCache<Session>::Point;
 private:
  std::array<Point,capacity> points{};
@@ -70,6 +70,7 @@ private:
  }
  double ideal(std::size_t index)const noexcept{return spacing*double(index+1)-key.rate*.08;}
 public:
+ bool matches(const SidSeekKey& next)const noexcept{return key==next;}
  void reset(const SidSeekKey& next,double stride){if(key==next&&spacing==stride)return;for(auto& p:points)p={};key=next;spacing=stride;}
  double closestFrame(double limit,double after=-1)const noexcept {double best=after;for(const auto& p:points)if(p.session&&p.frame<=limit&&p.frame>best)best=p.frame;return best;}
  Point take(double limit,double after=-1)noexcept {Point* best=nullptr;for(auto& p:points)if(p.session&&p.frame<=limit&&p.frame>after&&(!best||p.frame>best->frame))best=&p;if(!best)return {};Point result=std::move(*best);*best={};return result;}
@@ -100,8 +101,14 @@ inline double sidPrefetchCandidate(double centre,double rate,int seekSeconds,int
  if(index==0)return sidCheckpointCandidate(back,rate,seekSeconds,0);
  if(index==1)return sidCheckpointCandidate(centre+step,rate,seekSeconds,0);
  if(index==2)return sidCheckpointCandidate(centre,rate,seekSeconds,0);
- if(index>=3&&index<11){const int k=index-3;return sidCheckpointCandidate(std::max(0.,centre+(k%2==0?-1.:1.)*double(2+k/2)*step),rate,seekSeconds,0);}
- if(index>=11&&index<31){const int k=index-11;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
- const int k=index-31;return sidCheckpointCandidate(centre,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));
+ // Prepare an extended backwards ladder first: consecutive Left presses
+ // must not run through all cached states and then restart the C64.
+ if(index>=3&&index<15){const int k=index-3;return sidCheckpointCandidate(std::max(0.,centre-(2+k)*step),rate,seekSeconds,0);}
+ if(index<19)return sidCheckpointCandidate(centre+(index-17)*step+4*step,rate,seekSeconds,0);
+ if(index<35){const int k=index-19;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
+ const int k=index-35;return sidCheckpointCandidate(centre,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));
 }
+// Give the archive a stable spacing throughout an unknown-length tune.
+// A moving playback horizon must not clear existing checkpoints.
+inline double sidHistoryStride(double rate,double maximum){return std::max(1.*rate,std::ceil(maximum/rate/double(SidSeekHistory<int>::capacity))*rate);}
 }

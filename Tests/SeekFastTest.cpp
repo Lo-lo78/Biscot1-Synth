@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidSeekCache.h"
+#include "../Source/SidSeekParallel.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -21,6 +22,19 @@ int main(int argc,char** argv){
   for(unsigned a:{27u,28u,29u})if(reference.read(a)!=fast.read(a))return 2;
  }
  std::cout<<"Digital state equivalence: 20000 randomized register intervals OK\n";
+ // Persistent hard sync with simultaneous reset chains, TEST bits and
+ // transposition: compare the full digital state with cycle-by-cycle DSP.
+ {
+  SidRegisterSynth exact,jump;exact.prepare(985248.,44100.);jump.prepare(985248.,44100.);
+  for(unsigned k=0;k<2000;++k){
+   for(unsigned v=0;v<3;++v){const auto b=v*7;const auto f=gen()%65536;const auto ctrl=std::uint8_t(0x23|(k%9==0&&v==1?8:0));
+    for(auto* chip:{&exact,&jump}){chip->write(b,std::uint8_t(f));chip->write(b+1,std::uint8_t(f>>8));chip->write(b+4,ctrl);}
+   }
+   const auto n=unsigned(32+gen()%10000);exact.clockFrame(n,[](const auto&){});jump.clockSilent(n);
+   const auto a=exact.snapshot(),b=jump.snapshot();if(a.voices!=b.voices||a.registers!=b.registers||a.digiHold!=b.digiHold||a.digiSample!=b.digiSample){std::cerr<<"Hard sync mismatch "<<k<<"\n";return 27;}
+  }
+  std::cout<<"Hard sync: 2000 long randomized intervals match cycle-by-cycle state\n";
+ }
  if(argc!=2)return 3;
  std::ifstream in(argv[1],std::ios::binary);std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 4;
  // A real C64 checkpoint must remain an independent executable machine,
@@ -68,6 +82,26 @@ int main(int argc,char** argv){
   auto distant=history.take(anchor);if(!distant.session||*distant.session!=1||history.closestFrame(anchor)!=-1.)return 25;
   history.put(std::move(distant));hkey.generation++;history.reset(hkey,8.*rate);if(history.closestFrame(180.*rate)!=-1.)return 26;
   std::cout<<"60.37 s rewind: cold "<<cold<<" s; from prepared "<<checkpointTarget/rate<<" s checkpoint "<<warm<<" s; output matches within 1e-6\n";
+ }
+ // Real secondary-lane lifecycle and exclusive process-wide lease.
+ if(std::thread::hardware_concurrency()>=4){
+  std::atomic<bool> playing{false},exit{false};std::atomic<std::int64_t> request{0};
+  SidSeekParallel<SidNativeSession> lane,other;SidSeekKey k{19,44100.,1.};
+  if(!lane.start(k,44100.*10.,data,1,playing,request,exit))return 28;
+  if(other.start(k,44100.,data,1,playing,request,exit))return 29;
+  request.store(-1);
+  {SidNativeSession live(data,44100.,1),reference(data,44100.,1);std::array<float,512> a{},b{};
+   if(!live.render(a.data(),nullptr,512,1.f)||!reference.render(b.data(),nullptr,512,1.f)||a!=b)return 35;
+  }
+  SidSeekCache<SidNativeSession>::Point result;
+  const auto timeout=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+  while(!lane.collect(k,result)){if(std::chrono::steady_clock::now()>timeout)return 30;std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+  if(!result.session||result.frame<44100.*10.||sidExtraScanBusy.load())return 31;
+  request.store(0);if(!other.start(k,44100.,data,1,playing,request,exit))return 32;
+  ++k.generation;other.cancelIfDifferent(k);SidSeekCache<SidNativeSession>::Point obsolete;
+  while(!other.collect(k,obsolete)){if(std::chrono::steady_clock::now()>timeout)return 33;std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+  if(obsolete.session||sidExtraScanBusy.load())return 34;
+  std::cout<<"Parallel checkpoint lane: completed, exclusive lease, cancelled stale generation\n";
  }
  for(double rate:{8000.,44100.,48000.,192000.}){
   auto session=std::make_unique<SidNativeSession>(data,rate);double pos=0.;const double target=rate*10.;

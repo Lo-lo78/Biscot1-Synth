@@ -4,6 +4,7 @@
 #include "SidEmbeddedDigi.h"
 #include "SidMetadata.h"
 #include "SidAudioLock.h"
+#include "SidSeekParallel.h"
 #endif
 #include <cstring>
 #include "TrackerSongParameters.h"
@@ -796,18 +797,20 @@ SidSeekKey BiscotProcessor::sidCheckpointKey() const noexcept {
 }
 void BiscotProcessor::sidSeekLoop(){
  using Cache=SidSeekCache<SidNativeSession>;
- Cache::Point building;SidSeekKey buildKey{};double buildTarget=0.;bool failed=false,buildingHistory=false;unsigned prefetchCount=0;
+ Cache::Point building;SidSeekParallel<SidNativeSession> archiveLane;SidSeekKey buildKey{};double buildTarget=0.;bool failed=false,buildingHistory=false;unsigned prefetchCount=0;
  std::vector<std::uint8_t> source;unsigned sourceSong=0;
  // During speculative prefetch, sleeping, cache eviction and C64 destruction
  // must never hold the audio/session mutex. Only this worker owns the cache.
  std::mutex sleepMutex;
  auto wait=[&](int ms){std::unique_lock<std::mutex> lock(sleepMutex);sidSeekWake.wait_for(lock,std::chrono::milliseconds(ms),[this]{return sidSeekExit.load()||sidSeekTarget.load()>=0;});};
  while(!sidSeekExit.load()){
+  Cache::Point archived;
+  if(archiveLane.collect(buildKey,archived)&&archived.session&&sidHistory.matches(buildKey))sidHistory.put(std::move(archived));
   if(sidSeekTarget.load()>=0){
    {std::lock_guard<std::mutex> lock(sidMutex);
     if(sidSeekExit.load())return;
     if(sidSeekTarget>=0){
-     const auto key=sidCheckpointKey();sidCheckpoints.reset(key);sidHistory.reset(key,historyStride);
+     const auto key=sidCheckpointKey();archiveLane.cancelIfDifferent(key);sidCheckpoints.reset(key);sidHistory.reset(key,historyStride);
      if(building.session&&buildKey==key&&building.frame>0.&&building.frame<=sidSeekTarget-key.rate*sidSeekWarmupSeconds&&sidCheckpoints.canPut(building.frame,double(sidSeekTarget.load()))){
       sidCheckpoints.put(std::move(building),double(sidSeekTarget.load()));building={};
      }
@@ -829,22 +832,36 @@ void BiscotProcessor::sidSeekLoop(){
     }
    } // Audio owns the session on failure; retry without disturbing it.
   }
-  if(closed||(!eligible&&currentGeneration!=0&&buildKey.generation!=currentGeneration)){building={};sidCheckpoints.reset({});sidHistory.reset({},0.);buildKey={};source.clear();failed=false;historyStride=0.;}
-  if(!eligible){wait(2);continue;}
+  if(closed||(!eligible&&currentGeneration!=0&&buildKey.generation!=currentGeneration)){archiveLane.cancel();building={};sidCheckpoints.reset({});sidHistory.reset({},0.);buildKey={};source.clear();failed=false;historyStride=0.;}
+  if(!eligible){if(currentGeneration!=0)archiveLane.cancel();wait(2);continue;}
   sidCheckpoints.reset(key);
-  if(!(buildKey==key)){building={};buildKey=key;failed=false;prefetchCount=0;historyStride=std::max(4.*key.rate,std::ceil(maximum/key.rate/24.)*key.rate);}
+  if(!(buildKey==key)){archiveLane.cancelIfDifferent(key);building={};buildKey=key;failed=false;prefetchCount=0;historyStride=sidHistoryStride(key.rate,maximum);}
   sidHistory.reset(key,historyStride);
   if(failed||key.rate<=0.){wait(4);continue;}
+  // An independent archive scanner fills the long-range rewind bank while
+  // the primary worker concentrates on immediate Left/Right destinations.
+  if(!archiveLane.busy()&&!(building.session&&buildingHistory)){
+   const double anchor=sidHistory.candidate(centre,maximum);
+   if(anchor>0.)archiveLane.start(key,anchor,source,sourceSong,sidPlaying,sidSeekTarget,sidSeekExit);
+  }
   if(building.session&&!buildingHistory&&std::abs(buildTarget-centre)>std::max(45.,double(step)*5.+10.)*key.rate)building={};
   const double requested=std::max(0.,centre-step*key.rate);
   if(!building.session){
    double candidate=-1.;buildingHistory=false;
-   const auto usable=[&](double pos){return pos>0&&pos<maximum&&!sidCheckpoints.hasCheckpointNear(pos,.045*key.rate)&&sidCheckpoints.canPut(pos,requested);};
-   // Reserve every fourth completed build for long-range history; local
-   // targets always win the other three. No additional competing CPU thread.
-   if(prefetchCount%4==3){candidate=sidHistory.candidate(centre,maximum);buildingHistory=candidate>0.;}
-   if(candidate<=0.)for(int i=0;i<int(Cache::capacity);++i){const auto pos=sidPrefetchCandidate(centre,key.rate,step,i);if(usable(pos)){candidate=pos;break;}}
-   if(candidate<=0.){candidate=sidHistory.candidate(centre,maximum);buildingHistory=candidate>0.;}
+   const auto usable=[&](double pos,bool immediateReverse){
+    if(pos<=0||pos>=maximum||!sidCheckpoints.canPut(pos,requested))return false;
+    // While playing, accept an earlier anchor within 450 ms instead of
+    // repeatedly rebuilding the same 125 ms bucket as the playhead moves.
+    // A point AFTER the requested cut can never cover that cut.
+    const double lower=pos-(playing?.45:.09)*key.rate;
+    if(!immediateReverse&&archiveLane.busy()&&archiveLane.target()>=lower&&archiveLane.target()<=pos)return false;
+    return sidCheckpoints.closestFrame(pos,lower)<=lower&&sidHistory.closestFrame(pos,lower)<=lower;
+   };
+   // On small systems or when another instance owns the extra lane,
+   // retain the original one-worker history fallback.
+   if(!archiveLane.busy()&&prefetchCount%4==3){candidate=sidHistory.candidate(centre,maximum);buildingHistory=candidate>0.;}
+   if(candidate<=0.)for(int i=0;i<int(Cache::capacity);++i){const auto pos=sidPrefetchCandidate(centre,key.rate,step,i);if(usable(pos,i==0)){candidate=pos;break;}}
+   if(candidate<=0.&&!archiveLane.busy()){candidate=sidHistory.candidate(centre,maximum);buildingHistory=candidate>0.;}
    if(candidate<=0.){wait(4);continue;}
    buildTarget=candidate;building=sidCheckpoints.recycle(buildTarget,requested);
 
@@ -856,11 +873,11 @@ void BiscotProcessor::sidSeekLoop(){
    building.frame+=building.session->discardPendingAudio();
    const auto started=std::chrono::steady_clock::now();
    do{double advanced=0.;if(!building.session->scanSilent(buildTarget-building.frame,advanced)){failed=true;building={};break;}building.frame+=advanced;}
-   while(building.frame<buildTarget&&sidSeekTarget.load()<0&&!sidSeekExit.load()&&std::chrono::steady_clock::now()-started<std::chrono::milliseconds(playing?4:12));
+   while(building.frame<buildTarget&&sidSeekTarget.load()<0&&!sidSeekExit.load()&&std::chrono::steady_clock::now()-started<std::chrono::milliseconds(playing?6:15));
    if(building.session&&building.frame>=buildTarget){if(buildingHistory)sidHistory.put(std::move(building));else sidCheckpoints.put(std::move(building),requested);building={};++prefetchCount;}
   }catch(...){building={};failed=true;}
   // Prioritise continuous sound over speculative seek work while playing.
-  wait(playing?4:1);
+  wait(playing?3:1);
  }
 }
 void BiscotProcessor::serviceSidSeek(){
@@ -897,7 +914,7 @@ void BiscotProcessor::serviceSidSeek(){
    if(!sidSession->render(nullptr,nullptr,count,1.f,{},&advanced)){fail();return;}
   }
   sidRendered+=advanced;
-  if(juce::Time::getMillisecondCounter()-started>=3u)break;
+  if(juce::Time::getMillisecondCounter()-started>=6u)break;
  }
  if(sidRendered>=sidSeekTarget){sidRendered+=sidSession->discardPendingAudio();sidSeekTarget=-1;
   const auto rates=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,sidCurrentBpm.load(),sidValue(sidSourceBpmIndex));

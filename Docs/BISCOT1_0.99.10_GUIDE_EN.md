@@ -125,6 +125,10 @@ Alt+S with an empty library stays closed. Alt+D with an empty library opens Open
 After Enter captures new regions in the player, successful completion automatically opens the SID Fragments list at the current newly captured region, or the last new region if the current one was already saved. It does not focus the grid. Escape or Alt+S returns to the player, with the normal stopped-transport exit policy.
 
 
+## TEST23 — reverse seek and parallel prefetch
+
+Alt+P retains its shortcuts. The RAM-only cache holds up to 48 local and 48 historical checkpoints. Prefetch favours successive reverse destinations; on systems with at least four logical CPUs a second scan lane prepares historical checkpoints, limited to one additional lane per process. The extra lane pauses during explicit seeks, and speculative work is duty-cycle limited during playback. Silent hard-sync oscillator scanning jumps between sync events while preserving the digital state. No PCM prerender, disk cache, additional parameters or DAW timeline following. More RAM and background CPU are used; a cold seek still requires C64 execution, especially for complex SID programs.
+
 ## TEST22 — standalone player
 
 The player no longer responds to MIDI notes or provides Alt+Enter note mapping. SID Transport retains Off/Pause/Play; the playlist does not follow the host timeline. Synth, Digi Tune and SID Fragments retain their MIDI routing. Auto Save only updates an existing named playlist; unnamed playlists remain in memory.

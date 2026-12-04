@@ -125,6 +125,10 @@ Alt+S con libreria vuota non apre la pagina. Alt+D con libreria vuota apre diret
 Nel player, Invio sulle catture apre automaticamente l'elenco SID Fragments al completamento riuscito, selezionando la cattura corrente appena inserita (oppure l'ultima nuova cattura se quella corrente era già salvata). Non apre la griglia. Escape o Alt+S torna al player, che rimane fermo secondo la normale regola di uscita.
 
 
+## TEST23 — seek indietro e cache parallela
+
+Alt+P mantiene le stesse scorciatoie. Il player usa fino a 48 checkpoint locali e 48 storici, esclusivamente in RAM. La preparazione privilegia le successive destinazioni all'indietro; sui sistemi con almeno quattro processori logici una seconda corsia, limitata a una per l'intero processo, prepara i punti storici. La corsia aggiuntiva si sospende durante il seek esplicito e le due scansioni speculative alternano lavoro e riposo durante Play. La scansione silenziosa degli oscillatori con Hard Sync salta tra gli eventi di sincronizzazione anziché elaborare ogni ciclo, preservando lo stato digitale. Nessun prerender WAV, file di cache, nuova automazione o sincronizzazione alla DAW. Maggiore uso di RAM e CPU durante la preparazione; se manca un checkpoint è ancora necessario eseguire il C64, specialmente per i SID complessi.
+
 ## TEST22 — player autonomo
 
 Il player non riceve note MIDI e non usa più la mappatura Alt+Invio. SID Transport conserva il controllo Off/Pause/Play; la playlist non segue la posizione della DAW. Synth, Digi Tune e SID Fragments mantengono le proprie assegnazioni MIDI. Auto Save aggiorna soltanto una playlist con nome già esistente; una playlist senza nome rimane in memoria.

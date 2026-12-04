@@ -313,7 +313,7 @@ print('OK TEST09/10: per-chip parameter banks, conditional navigation and multi-
 # TEST10.1: Windows SDK defines the legacy near macro.
 cache=(r/"Source/SidSeekCache.h").read_text(encoding="utf-8")
 assert "bool hasCheckpointNear(" in cache
-assert "sidCheckpoints.hasCheckpointNear(" in p
+assert "sidCheckpoints.closestFrame(pos,lower)" in p
 assert "bool near(" not in cache and "sidCheckpoints.near(" not in p
 print("OK: Windows-safe SID checkpoint lookup name")
 
@@ -325,7 +325,7 @@ assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(rows))' i
 assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
 assert 'Unlock before removing' not in p
 assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
-assert 'capacity=48' in cache and 'class SidSeekHistory' in cache and 'capacity=24' in cache and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
+assert 'capacity=48' in cache and 'class SidSeekHistory' in cache and cache.count('capacity=48')==2 and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
 print('OK TEST11: independent playlist marks, batch deletion including locked rows and dense seek prefetch')
 
 # 0.99.10 TEST13: the row name (not only a transient status message) carries position.
@@ -365,3 +365,12 @@ assert 'restoreSidRegionsLocked(entry)' in p and 'sidAdjacentCaptureRow' in p
 assert 'Playlist-"+juce::Uuid()' not in p
 assert 'sidHistory.closestFrame(limit,after)>sidCheckpoints.closestFrame(limit,after)' in p
 print('OK: persistent per-row slices, cross-song navigation, named-only autosave and two-level seek cache')
+
+# TEST23: independent archive lane, key-checked publication, rewind priority.
+parallel=(r/'Source/SidSeekParallel.h').read_text(encoding='utf-8')
+assert 'sidExtraScanBusy.compare_exchange_strong' in parallel and 'seek.load()>=0' in parallel
+assert 'archiveLane.collect(buildKey,archived)&&archived.session&&sidHistory.matches(buildKey)' in worker
+assert 'archiveLane.cancelIfDifferent(key)' in worker and 'historyStride=sidHistoryStride(key.rate,maximum)' in worker
+assert 'centre-(2+k)*step' in cache
+assert 'if(!eligible){if(currentGeneration!=0)archiveLane.cancel();' in worker
+print('OK TEST23: parallel rewind archive, stale-generation rejection, playback budget')
