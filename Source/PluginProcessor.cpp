@@ -345,9 +345,10 @@ static void sidStoreHeaderFields(juce::ValueTree entry,const SidTuneInfo& info){
  const auto field=[&](unsigned i){const char* p=i<info.numberOfInfoStrings()?info.infoString(i):nullptr;return p?juce::String::createStringFromData(p,int(std::strlen(p))).trim():juce::String();};
  entry.setProperty("author",field(1),nullptr);entry.setProperty("released",field(2),nullptr);
 }
-std::vector<juce::StringArray> BiscotProcessor::sidEntryColumns() const{
+std::vector<juce::StringArray> BiscotProcessor::sidEntryColumns(juce::StringArray* shortNames) const{
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  std::vector<juce::StringArray> out;auto tree=sidPlaylistTree();out.reserve(size_t(tree.getNumChildren()));
+ if(shortNames)shortNames->clear();
  for(int i=0;i<tree.getNumChildren();++i){auto e=tree.getChild(i);auto title=e.getProperty("title",e.getProperty("file")).toString();
   if(title.endsWithIgnoreCase(".sid"))title=title.dropLastCharacters(4);
   auto hash=e.getProperty("md5").toString().toStdString();auto song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
@@ -361,6 +362,8 @@ std::vector<juce::StringArray> BiscotProcessor::sidEntryColumns() const{
   fields.add(title);if(count>1)fields.add("Subsong "+juce::String(song)+" of "+juce::String(count));
   if(e.hasProperty("trimStart"))fields.add("Start "+sidTime(start));if(end>0)fields.add("End "+sidTime(end));
   fields.add(duration);if(bool(e.getProperty("locked",false)))fields.add("Locked");
+  // Keep the spoken row concise; optional metadata remains available by number.
+  if(shortNames){auto label=title;if(count>1)label+=", Subsong "+juce::String(song)+" of "+juce::String(count);shortNames->add(label+", "+duration);}
   out.push_back(std::move(fields));
  }return out;
 }

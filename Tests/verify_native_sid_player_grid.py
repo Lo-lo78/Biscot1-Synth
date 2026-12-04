@@ -390,6 +390,14 @@ assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' 
 assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
 assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p
 assert 'fields.add(title);if(count>1)fields.add' in p and 'fields.add(duration)' in p
-assert 'playlistColumns=proc.sidEntryColumns()' in s and "code>='1'&&code<='9'" in s
+assert 'playlistColumns=proc.sidEntryColumns(&names)' in s and "code>='1'&&code<='9'" in s
 assert 'col==fields.size()' in s and 'announceToActiveScreenReader(playlist,fields[col])' in s
 print('OK TEST24: independent row settings, grid hold, non-destructive Original/Compare and numeric metadata columns')
+
+# TEST25.1: concise row speech and separate numeric metadata.
+assert "sidEntryColumns(juce::StringArray* shortNames)" in p
+assert 'shortNames->add(label+", "+duration)' in p
+assert 'if(count>1)label+=", Subsong "' in p
+assert 'fields.joinIntoString(", ")' not in s
+assert 'playlistColumns=proc.sidEntryColumns(&names)' in s
+print("OK TEST25.1: concise row labels, full numeric fields preserved")

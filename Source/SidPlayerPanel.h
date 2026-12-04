@@ -88,7 +88,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   // Never apply old marks to a different playlist or to shifted row indices.
   const bool samePrefix=rows.size()>=playlistRows.size()&&std::equal(playlistRows.begin(),playlistRows.end(),rows.begin());
   if(!samePrefix)marks.clear();marks.resize(int(rows.size()));playlistRows=std::move(rows);
-  playlistColumns=proc.sidEntryColumns();juce::StringArray names;for(const auto& fields:playlistColumns)names.add(fields.joinIntoString(", "));
+  juce::StringArray names;playlistColumns=proc.sidEntryColumns(&names);
   if(!(names==playlistNames)){playlistNames=names;playlist.updateContent();}
   const auto row=proc.currentSidEntry();if(row>=0&&row<playlistNames.size()){if(playlist.getSelectedRow()!=row)playlist.selectRow(row,true,true);}else if(playlist.getSelectedRow()>=0)playlist.deselectAllRows();
   playlistRevision=proc.sidPlaylistRevision.load();updatingPlaylist=false;updateCurrentRowAccessibility();playlist.repaint();

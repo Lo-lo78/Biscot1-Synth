@@ -1,0 +1,5 @@
+# Biscot1 Synth 0.99.10 TEST25 — digital OSC3 pulse readback
+
+Separate the pure pulse OSC3 register value from the audio wavetable/interpolation path. For pulse-only voice 3, return the raw 12-bit phase comparator (0 or 255), including TEST high. PollyTracker polls OSC3 to pace its sequencer, so fractional values caused by bandlimited audio waveforms are invalid and can change the register stream. The comparator currently uses the current cycle, not the hardware's additional pipeline latch. Other waveform readback and all audible oscillator/filter/mixer paths are unchanged.
+
+Added regression checks for normal and silent clocking on both SID models at 44.1, 48 and 96 kHz. In the 4–12 second interval of Polly Wants a Tracker, D418 writes changed from 46,757 to 61,303 with identical timestamp/value hashes across all three host rates. This confirms a sequencer timing change, not definitive audible equivalence to original hardware; the standalone reSIDfp reference was inconclusive. The Windows VST3 still needs building and listening verification.

@@ -176,7 +176,7 @@ public:
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
- std::vector<juce::StringArray> sidEntryColumns() const;
+ std::vector<juce::StringArray> sidEntryColumns(juce::StringArray* shortNames=nullptr) const;
  juce::String nativeSidInformation();
  juce::String nativeSidInformation(bool includeMetadata);
  juce::String importSidStil(const juce::File&);

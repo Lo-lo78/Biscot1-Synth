@@ -30,6 +30,18 @@ int main(){
  auto& reference=*referenceStorage; auto& pitched=*pitchedStorage;for(auto* d:{&reference,&pitched}){d->prepare(985248,44100);d->write(14,0x68);d->write(15,0x1d);d->write(18,0x21);}
  pitched.setVoice(2,1,false,0,2,4,0.2);for(int i=0;i<100;++i){reference.clock(47,[](double){});pitched.clock(47,[](double){});check(reference.read(27)==pitched.read(27),"OSC3 hardware readback unaffected by remix");}
  check(reference.phase(2)!=pitched.phase(2),"transposition changes audio phase");
+ // PollyTracker uses OSC3 pulse as a digital sequencer clock. Audio wavetable
+ // ringing must never produce intermediate readback values or extra edges.
+ for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){
+  auto normal=std::make_unique<SidRegisterSynth>();auto silent=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{normal.get(),silent.get()}){d->prepare(985248.,rate);d->setModel(model);d->write(18,0x49);d->write(14,0x70);d->write(15,0);d->write(16,0);d->write(17,7);check(d->read(27)==255,"OSC3 TEST pulse high");d->write(18,0x41);}
+  for(unsigned cycle=0;cycle<310000;cycle+=37){
+   const auto expected=(((std::uint64_t(cycle)*112u)&0xffffffu)>>12)>=0x700u?255:0;
+   check(normal->read(27)==expected,"OSC3 raw pulse comparator");check(silent->read(27)==expected,"OSC3 silent seek comparator");
+   normal->clock(37,[](double){});silent->clockSilent(37);
+  }
+ }
+
  // 0.99.10 TEST03: independent input drive and output trim.
  for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){
   auto energy=[&](double in,double out){auto storage=std::make_unique<SidRegisterSynth>();auto& d=*storage;d.prepare(985248.,rate);d.setModel(model);d.setVoice(3,1.,true);d.setOutputRouting({1,2,3,4,5});d.setFilterIO(in,out);

@@ -175,3 +175,6 @@ In Alt+P each song/subsong retains its mix, Master Volume, Seek Step, length mod
 F9 (or SID Compare in F1) toggles Original and Compare. Original uses factory defaults and is read-only for the mix and trims. Save and export use the working mix, and changing songs in the same playlist retains the audition mode. Toggling can require a seek and disables the active slice preview loop without deleting markers.
 
 Outside the grid, 1 reads author, 2 the SID Released field (company/year where supplied), 3 the filename without .sid. Subsequent digits read the existing optional Subsong, Start, End, duration, Locked and position fields in order. Missing optional fields do not occupy a slot. Digits without a field are silent.
+
+## TEST25.1 — Concise playlist announcements
+The list and NVDA current-row reading announce only the extensionless name, subsong if applicable, duration and position. Selected remains the prefix for marked rows. Number keys retain all dynamic metadata fields, including author, Released, trim and lock.

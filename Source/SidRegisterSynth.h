@@ -306,7 +306,14 @@ public:
  std::uint8_t read(unsigned addr) noexcept {
   addr&=31;
   if(addr==25||addr==26)return 255;
-  if(addr==27)return static_cast<std::uint8_t>(std::clamp(oscillator(2,true)*127.5+127.5,0.,255.));
+  if(addr==27){
+   // OSC3 is the digital waveform register, not the bandlimited audio output.
+   // PollyTracker polls voice 3 as a sequencer clock: interpolated pulse values
+   // cause false edges. Preserve the raw 12-bit comparator and TEST override.
+   // The comparator is evaluated at the current cycle (no extra latch delay).
+   if((control(2)>>4)==4)return ((control(2)&8)||(voice[2].rawPhase>>12)>=pulse(2))?255:0;
+   return static_cast<std::uint8_t>(std::clamp(oscillator(2,true)*127.5+127.5,0.,255.));
+  }
   if(addr==28)return static_cast<std::uint8_t>(voice[2].env.level);
   return busAge<(model6581?0x2000u:0xa2000u)?bus:0;
  }

@@ -175,3 +175,6 @@ In Alt+P ogni brano/subsong conserva il proprio mix, Master Volume, Seek Step, m
 F9 (o SID Compare in F1) alterna Original e Compare. Original usa i valori di fabbrica ed è in sola lettura per mix e ritagli; il mix personale rimane intatto anche dopo un salvataggio, e viene usato per l'export. Il confronto mantiene la modalità scelta passando a un'altra riga della stessa playlist. Può richiedere un seek e disattiva il loop di preview dello slice senza cancellare i marker.
 
 Fuori dalla griglia, 1 legge l'autore, 2 il campo Released (compagnia/anno se presenti), 3 il nome senza .sid. I numeri successivi leggono, nell'ordine, i campi presenti: Subsong, Start, End, durata, Locked e posizione. I campi facoltativi assenti non occupano un numero. I tasti senza campo rimangono silenziosi.
+
+## TEST25.1 — Annunci brevi della playlist
+La lista e NVDA+Freccia Su leggono soltanto nome senza estensione, eventuale Subsong, durata e posizione. Selected resta il prefisso delle righe selezionate. I tasti numerici conservano tutti i campi dinamici (autore, Released, nome, Subsong, Start, End, durata, Locked, posizione).
