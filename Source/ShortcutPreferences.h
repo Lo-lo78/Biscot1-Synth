@@ -105,6 +105,9 @@ inline const std::array definitions {
     Definition {"sidCtlRewind", "SID Player: Rewind to song start", {K::backspaceKey, ctrl}},
     Definition {"sidCtlJumpSliceStart", "SID Player: Go to Slice Start", {',', ctrl}},
     Definition {"sidCtlDeleteSlice", "SID Player: Delete selected slice", {K::backspaceKey, ctrl | alt}},
+    Definition {"sidCtlSliceCopy", "SID Player: Copy selected slice", {'C', ctrl}},
+    Definition {"sidCtlSliceCut", "SID Player: Cut selected slice", {'X', ctrl}},
+    Definition {"sidCtlSlicePaste", "SID Player: Paste slice at playhead", {'V', ctrl}},
     Definition {"sidCtlJumpSliceEnd", "SID Player: Go to Slice End and exit loop", {'.', ctrl}},
     Definition {"sidCtlCaptureLoop", "SID Player: Toggle capture loop", {'L', ctrl}},
     Definition {"sidCtlCapturePrev", "SID Player: Previous capture region", {K::leftKey, ctrl | alt}},
@@ -303,7 +306,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlAutosave","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}

@@ -26,6 +26,7 @@ template<class HasMarkers> inline int sidAdjacentCaptureRow(int row,int rows,int
 struct SidTrace;
 struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const SidTrace> trace;std::vector<SidSliceLane> lanes;};
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
+struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;};
 struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;
@@ -54,6 +55,22 @@ struct SidCaptureRegions {
   if(scrubAnchor<0||!std::isfinite(scrubAnchor)||!(rate>0)||!std::isfinite(rate))return -1;
   return std::clamp<std::int64_t>(std::llround(scrubAnchor*rate),minimum,maximum);
  }
+ // Copy automation, not the register trace from a different time/song.
+ bool copySelected(SidSliceClipboard& destination) const {
+  const auto* r=current();if(!r||draft>=0)return false;destination={r->end-r->start,r->lanes};return true;
+ }
+ enum class PasteResult {ok,empty,invalid,overlap};
+ PasteResult paste(const SidSliceClipboard& clip,double start){
+  if(clip.duration<sidCaptureMinSeconds-1.e-9||!std::isfinite(clip.duration))return PasteResult::empty;
+  if(draft>=0||!std::isfinite(start)||start<0||regions.size()>=65535)return PasteResult::invalid;
+  double end=start+clip.duration;
+  // Snap only floating-point roundoff, never real overlaps or gaps.
+  for(const auto& r:regions){if(std::abs(start-r.end)<1.e-9)start=r.end;if(std::abs(end-r.start)<1.e-9)end=r.start;}
+  if(end>sidCaptureMaxSeconds+1.e-9||end-start<sidCaptureMinSeconds-1.e-9)return PasteResult::invalid;
+  for(const auto& r:regions)if(start<r.end&&end>r.start)return PasteResult::overlap;
+  auto it=std::lower_bound(regions.begin(),regions.end(),start,[](const auto& r,double t){return r.start<t;});
+  const int index=int(it-regions.begin());regions.insert(it,{start,std::min(end,sidCaptureMaxSeconds),false,{},clip.lanes});selected=index;draft=-1;endCursor=-1;loop=true;editMode=1;return PasteResult::ok;
+ }
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved;});}
  int containing(double pos)const noexcept {auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double t,const auto& r){return t<r.start;});if(it==regions.begin())return -1;--it;return pos<it->end?int(it-regions.begin()):-1;}
  // End is exclusive. Preserve the exact boundary, including legacy sub-ms markers.
@@ -79,6 +96,13 @@ struct SidCaptureRegions {
   if(direction<0){--i;if(i>=0&&pos<regions[size_t(i)].end)--i;}
   if(i<0||i>=int(regions.size()))return false;
   selected=i;draft=-1;endCursor=-1;return true;
+ }
+ // An exact jump-to-end belongs outside the previous interval, even if the
+ // next slice begins at that same boundary. It must remain reachable.
+ bool moveFromPlayhead(double pos,int direction,bool atExclusiveEnd=false) noexcept {
+  if(direction>0&&(atExclusiveEnd||!loop)){auto it=std::lower_bound(regions.begin(),regions.end(),pos,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&(atExclusiveEnd||it->start==pos)){selected=int(it-regions.begin());draft=-1;endCursor=-1;return true;}}
+  if(loop&&current())return move(direction);
+  return moveNearest(pos,direction);
  }
  // Normal seeking can leave the loop. If the destination is inside another
  // marked region, that region becomes the current one.

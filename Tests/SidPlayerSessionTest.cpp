@@ -9,6 +9,13 @@ int main(){
  static_assert(sidPlaylistMidiChannelIndex==67&&sidPlaylistMidiExclusiveIndex==68);
  static_assert(!sidIsMixParameter(sidPlaylistMidiChannelIndex)&&!sidIsMixParameter(sidPlaylistMidiExclusiveIndex));
  for(int ch=1;ch<=16;++ch)if(sidSynthAcceptsChannel(0,ch)!=(ch==1)||sidSynthAcceptsChannel(1,ch)!=(ch==1)||sidSynthAcceptsChannel(2,ch)!=(ch<=3))return 1;
+ // Test every parameter, including all 3 SID chips, signed and fractional ranges.
+ for(const auto& d:sidPlayerParameters){const auto step=double(d.step);const auto initial=sidGridQuantize(d,d.initial);
+  if(!sidGridSame(d,initial,d.initial)||sidGridQuantize(d,d.min-step)!=d.min||sidGridQuantize(d,d.max+step)!=d.max)return 15;
+  for(double v=d.min;v<=double(d.max)+step*.01;v+=step){const auto now=sidGridQuantize(d,v),up=sidGridQuantize(d,now+step),down=sidGridQuantize(d,now-step);
+   if(up<now||down>now||(now<d.max&&!sidGridSame(d,now,d.max)&&sidGridSame(d,up,now))||(now>d.min&&!sidGridSame(d,now,d.min)&&sidGridSame(d,down,now)))return 16;
+  }
+ }
  SidCaptureRegions a,b;
  if(a.scrubReturnFrame(48000.,0,4800000)!=-1)return 11;
  a.scrubAnchor=30.;if(a.scrubReturnFrame(48000.,0,4800000)!=1440000||a.scrubReturnFrame(96000.,0,9600000)!=2880000||b.scrubReturnFrame(48000.,0,4800000)!=-1)return 12;

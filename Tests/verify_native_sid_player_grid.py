@@ -224,7 +224,12 @@ print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and conte
 # Post-release: scoped modified Page keys, toggle transport with the same shortcut ID.
 key_handler=s[s.index(' bool handleKey('):s.index(' explicit SidPlayerPanel(')]
 page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){'
-assert 'if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);\n   return true;' in key_handler
+assert 'if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);' in key_handler
+assert 'else if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit&&keyboardTheme())' in key_handler
+assert 'if(m==shortcuts::alt&&(code==K::upKey||code==K::downKey))' not in key_handler
+assert 'adjustLimit(code==K::homeKey)' in key_handler
+assert 'if(sidGridSame(d,current,next))return;' in s
+assert 'if(sidGridSame(d,raw,gridValue(i)))' in s
 assert key_handler.index(page_guard)<key_handler.index('else if(matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp"))changeSeekSetting')
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
 assert key_handler.index(page_guard)<key_handler.index('if(param){')

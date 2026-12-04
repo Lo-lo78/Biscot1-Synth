@@ -6,6 +6,19 @@
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // A single selected region must be reachable relative to the real playhead.
+ SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
+ single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;
+ if(single.moveFromPlayhead(2.5,1)||single.moveFromPlayhead(2.5,-1)||!single.moveFromPlayhead(2.,1))return 25;
+ sidPutSliceLane(single.regions[0].lanes,{4,-100,100,4});
+ SidSliceClipboard clip;if(!single.copySelected(clip)||clip.duration!=1.||clip.lanes.size()!=1)return 26;
+ if(single.paste(clip,2.5)!=SidCaptureRegions::PasteResult::overlap||single.regions.size()!=1||single.paste(clip,1.5)!=SidCaptureRegions::PasteResult::overlap)return 27;
+ if(single.paste(clip,3.)!=SidCaptureRegions::PasteResult::ok||single.regions.size()!=2||single.regions[1].start!=3.||single.regions[1].end!=4.||single.regions[1].lanes[0].curve!=4||single.regions[1].lanes[0].start!=-100||single.regions[1].lanes[0].end!=100||single.regions[1].trace)return 28;
+ single.selected=0;if(!single.erase(0,2.,3.)||single.regions.size()!=1||single.paste(clip,2.)!=SidCaptureRegions::PasteResult::ok)return 29;
+ single.selected=0;if(single.jumpEnd()!=3.||!single.moveFromPlayhead(3.,1,true)||single.selected!=1)return 30;
+ SidCaptureRegions other;if(other.paste(clip,10.)!=SidCaptureRegions::PasteResult::ok||other.regions[0].end!=11.||other.regions[0].lanes[0].curve!=4)return 31;
+ if(other.paste(clip,3600.)!=SidCaptureRegions::PasteResult::invalid||other.regions.size()!=1)return 32;
+ SidSliceClipboard empty;if(other.paste(empty,0.)!=SidCaptureRegions::PasteResult::empty)return 33;
  // End is exclusive, with no artificial millisecond or audio-frame gap.
  SidCaptureRegions adjacent;if(!adjacent.begin(.125)||!adjacent.finish(.251))return 16;
  sidPutSliceLane(adjacent.regions[0].lanes,{4,-100,100,1});

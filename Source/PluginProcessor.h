@@ -222,6 +222,8 @@ public:
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  SidSliceDeleteTarget sidSliceDeleteTarget();
  juce::String deleteSidSlice(SidSliceDeleteTarget target);
+ juce::String copySidSlice(bool cut);
+ juce::String pasteSidSlice();
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
@@ -300,6 +302,7 @@ private:
  void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
+ SidSliceClipboard sidSliceClipboard; // per instance, RAM only, guarded by sidMutex
  std::atomic<bool> sidRegionsDirty{false};
  void seekCaptureStartLocked();
  void cancelLiveCaptureLocked();

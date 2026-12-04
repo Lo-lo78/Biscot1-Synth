@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <algorithm>
 #include <string_view>
@@ -7,6 +8,14 @@
 namespace biscot {
 // IDs appended after the established synth and tracker parameters.
 struct SidPlayerParameter { const char* id; const char* name; int page; float min,max,step,initial; };
+// Snap to the parameter's own range and step, including fractional and signed values.
+inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept {
+ const double lo=d.min,hi=d.max,step=std::round(double(d.step)*1000000.)/1000000.;
+ if(value<=lo)return lo;if(value>=hi)return hi;
+ const auto snapped=std::clamp(lo+std::round((value-lo)/step)*step,lo,hi);
+ if(snapped-lo<step*.1)return lo;if(hi-snapped<step*.1)return hi;return snapped;
+}
+inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
 inline constexpr std::array<SidPlayerParameter,208> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
