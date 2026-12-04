@@ -4,7 +4,7 @@ read=lambda p:(r/p).read_text(encoding='utf-8')
 p=read('Source/PluginProcessor.cpp'); h=read('Source/PluginProcessor.h'); ui=read('Source/PluginEditor.cpp'); player=read('Source/SidPlayerPanel.h'); keys=read('Source/ShortcutPreferences.h'); clip=read('Source/SidFragment.h')
 for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop','sidCtlCapturePrev','sidCtlCaptureNext','sidCtlCaptureNearestPrev','sidCtlCaptureNearestNext'):
     assert cmd in keys and f'matches("{cmd}")' in player
-assert 'captureRegions.moveNearest(pos,direction)' in p
+assert 'sidAdjacentCaptureRow(current,tree.getNumChildren(),direction' in p and 'captureRegions.move(direction)' in p
 assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
 assert 'region.saved=true' in p and 'if(!region.saved)' in p
 assert 'captureRegions.seek(double(target)/rate)' in p

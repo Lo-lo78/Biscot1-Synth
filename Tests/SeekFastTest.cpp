@@ -26,14 +26,14 @@ int main(int argc,char** argv){
  // A real C64 checkpoint must remain an independent executable machine,
  // with its event queue and SID chip intact after moving ownership.
  {
-  constexpr double rate=44100.,target=60.*rate;
+  constexpr double rate=44100.,target=60.37*rate;
   using Cache=SidSeekCache<SidNativeSession>;Cache cache;SidSeekKey key{1,rate,1.};cache.reset(key);
   auto advanceTo=[](SidNativeSession& session,double& pos,double end,bool warm){
    const double silentEnd=end-(warm?44100.*.04:0.);
    for(int loops=0;pos<silentEnd;++loops){double step=0.;if(loops>1000000||!session.scanSilent(silentEnd-pos,step)||step<0)return false;pos+=step;}
    if(warm){while(pos<end){double step=0.;const int n=int(std::clamp(std::floor(end-pos),1.,32.));if(!session.render(nullptr,nullptr,n,1.f,{},&step))return false;pos+=step;}pos+=session.discardPendingAudio();}return true;
   };
-  const double checkpointTarget=sidCheckpointCandidate(59.5*rate,rate,5,0);
+  const double checkpointTarget=sidCheckpointCandidate(target,rate,5,0);
   auto checkpoint=std::make_unique<SidNativeSession>(data,rate);double pos=0.;
   if(!advanceTo(*checkpoint,pos,checkpointTarget,false))return 11;
   cache.put({pos,std::move(checkpoint)},target);
@@ -56,11 +56,18 @@ int main(int argc,char** argv){
   const double centre=65.37*rate;
   for(int direction:{-1,1}){const auto destination=centre+direction*5.*rate;
    const auto candidate=sidPrefetchCandidate(centre,rate,5,direction<0?0:1);
-   if(candidate>destination-rate*.04||destination-candidate>rate*.581)return 19;}
+   if(candidate>destination-rate*.04||destination-candidate>rate*.206)return 19;}
   SidSeekCache<int> mixed;for(int i=1;i<=cap-1;++i)mixed.put({double(i),std::make_unique<int>(i)},12.);
   mixed.put({100.,std::make_unique<int>(100)},100.);
   auto reusable=mixed.recycle(12.,12.);if(!reusable.session||reusable.frame>=12.)return 20;
-  std::cout<<"60 s rewind: cold "<<cold<<" s; from prepared 59.42 s checkpoint "<<warm<<" s; identical output\n";
+  SidSeekHistory<int> history;SidSeekKey hkey{7,rate,1.};history.reset(hkey,8.*rate);
+  const auto anchor=history.candidate(60.*rate,180.*rate);if(anchor<0||anchor>=180.*rate)return 21;
+  history.put({anchor,std::make_unique<int>(1)});if(history.closestFrame(anchor)!=anchor||history.closestFrame(anchor-1.)!=-1.)return 22;
+  if(history.candidate(60.*rate,180.*rate)==anchor)return 23;
+  history.put({anchor-1000.,std::make_unique<int>(2)});if(history.closestFrame(anchor)!=anchor)return 24;
+  auto distant=history.take(anchor);if(!distant.session||*distant.session!=1||history.closestFrame(anchor)!=-1.)return 25;
+  history.put(std::move(distant));hkey.generation++;history.reset(hkey,8.*rate);if(history.closestFrame(180.*rate)!=-1.)return 26;
+  std::cout<<"60.37 s rewind: cold "<<cold<<" s; from prepared "<<checkpointTarget/rate<<" s checkpoint "<<warm<<" s; output matches within 1e-6\n";
  }
  for(double rate:{8000.,44100.,48000.,192000.}){
   auto session=std::make_unique<SidNativeSession>(data,rate);double pos=0.;const double target=rate*10.;

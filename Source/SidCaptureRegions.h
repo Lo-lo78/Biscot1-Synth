@@ -15,6 +15,12 @@ inline bool editSidFragmentBoundary(double& start,double& end,bool editEnd,doubl
  else start=std::clamp(ms,0.,std::max(0.,std::floor(end*1000.-1.+1.e-7)))/1000.;
  return old!=(editEnd?end:start);
 }
+struct SidCaptureMarker {double start,end;bool saved=false;};
+template<class HasMarkers> inline int sidAdjacentCaptureRow(int row,int rows,int direction,HasMarkers has) {
+ if(direction==0||row<0||row>=rows)return -1;direction=direction<0?-1:1;
+ for(int i=row+direction;i>=0&&i<rows;i+=direction)if(has(i))return i;
+ return -1;
+}
 struct SidTrace;
 struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const SidTrace> trace;};
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
@@ -25,6 +31,14 @@ struct SidCaptureRegions {
  bool loop=false;
  void clear(){regions.clear();selected=-1;draft=-1;loop=false;}
  const SidCaptureRegion* current()const noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
+ void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
+  clear();for(const auto& marker:markers){if(regions.size()>=65535)break;
+   if(!std::isfinite(marker.start)||!std::isfinite(marker.end)||marker.start<0||marker.end>sidCaptureMaxSeconds||marker.end-marker.start<sidCaptureMinSeconds-1.e-9||(!regions.empty()&&marker.start<regions.back().end))continue;
+   regions.push_back({marker.start,marker.end,marker.saved,{}});
+  }
+  selected=std::clamp(selection,-1,int(regions.size())-1);
+  if(std::isfinite(unfinished)&&unfinished>=0&&unfinished<sidCaptureMaxSeconds&&containing(unfinished)<0)draft=unfinished;
+ }
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved;});}
  int containing(double pos)const noexcept {for(size_t i=0;i<regions.size();++i)if(pos>=regions[i].start&&pos<regions[i].end)return int(i);return -1;}
  bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;loop=false;return true;}

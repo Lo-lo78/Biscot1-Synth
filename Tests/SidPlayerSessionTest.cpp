@@ -1,0 +1,22 @@
+#include "../Source/SidCaptureRegions.h"
+#include "../Source/SidSynthMidiRouting.h"
+#include "../Source/SidPlayerParameters.h"
+#include <array>
+#include <iostream>
+using namespace biscot;
+int main(){
+ static_assert(sidPlaylistMidiChannelIndex==67&&sidPlaylistMidiExclusiveIndex==68);
+ static_assert(!sidIsMixParameter(sidPlaylistMidiChannelIndex)&&!sidIsMixParameter(sidPlaylistMidiExclusiveIndex));
+ for(int ch=1;ch<=16;++ch)if(sidSynthAcceptsChannel(0,ch)!=(ch==1)||sidSynthAcceptsChannel(1,ch)!=(ch==1)||sidSynthAcceptsChannel(2,ch)!=(ch<=3))return 1;
+ SidCaptureRegions a,b;
+ a.restoreMarkers({{1.,2.,true},{3.,4.,false},{5.,6.,false}},1,7.);
+ b.restoreMarkers({{10.,11.,false}},0,-1.);
+ if(a.selected!=1||a.draft!=7.||a.loop||!a.pending()||a.regions.size()!=3||!a.regions[0].saved)return 2;
+ if(!a.move(1)||a.selected!=2||a.move(1)||!a.move(-1)||a.selected!=1||b.selected!=0)return 3;
+ const std::array<int,6> counts{{3,0,0,1,0,2}};
+ auto row=[&](int i,int dir){return sidAdjacentCaptureRow(i,int(counts.size()),dir,[&](int j){return counts[j]>0;});};
+ if(row(0,1)!=3||row(3,1)!=5||row(5,1)!=-1||row(5,-1)!=3||row(3,-1)!=0||row(0,-1)!=-1)return 4;
+ a.restoreMarkers({{1.,2.,true},{1.5,3.,false},{4.,3.,false},{8.,9.,false}},99,1.5);
+ if(a.regions.size()!=2||a.selected!=1||a.draft>=0||a.regions[1].start!=8.)return 5;
+ std::cout<<"OK: independent slice memories, horizontal navigation, cross-song navigation, silent boundaries, synth MIDI routing\n";
+}

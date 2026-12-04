@@ -18,7 +18,7 @@ struct SidSeekKey {
 };
 template<class Session> class SidSeekCache {
 public:
- static constexpr std::size_t capacity=24;
+ static constexpr std::size_t capacity=48;
  struct Point {double frame=0;std::unique_ptr<Session> session;};
 private:
  std::array<Point,capacity> points{};
@@ -26,6 +26,7 @@ private:
 public:
  void reset(const SidSeekKey& next){if(key==next)return;for(auto& p:points)p={};key=next;}
  bool hasCheckpointNear(double frame,double tolerance)const noexcept {for(const auto& p:points)if(p.session&&std::abs(p.frame-frame)<=tolerance)return true;return false;}
+ double closestFrame(double limit,double after=-1)const noexcept {double best=after;for(const auto& p:points)if(p.session&&p.frame<=limit&&p.frame>best)best=p.frame;return best;}
  Point take(double limit,double after=-1) noexcept {
   Point* best=nullptr;for(auto& p:points)if(p.session&&p.frame<=limit&&p.frame>after&&(!best||p.frame>best->frame))best=&p;
   if(!best)return {};Point result=std::move(*best);*best={};return result;
@@ -52,22 +53,55 @@ public:
   *slot=std::move(point);
  }
 };
-// Denser local history: at most half a second between prepared points.
+// A second independent bank retains coarse checkpoints across the whole song.
+// Local speculative points cannot evict distant history. Sessions are moved,
+// never copied or serialized; the original C64 program remains in RAM.
+template<class Session> class SidSeekHistory {
+public:
+ static constexpr std::size_t capacity=24;
+ using Point=typename SidSeekCache<Session>::Point;
+private:
+ std::array<Point,capacity> points{};
+ SidSeekKey key{};
+ double spacing=0.;
+ std::size_t slot(double frame)const noexcept {
+  const double n=spacing>0?std::floor((frame+key.rate*.08)/spacing+.5)-1.:0.;
+  return std::size_t(std::clamp(n,0.,double(capacity-1)));
+ }
+ double ideal(std::size_t index)const noexcept{return spacing*double(index+1)-key.rate*.08;}
+public:
+ void reset(const SidSeekKey& next,double stride){if(key==next&&spacing==stride)return;for(auto& p:points)p={};key=next;spacing=stride;}
+ double closestFrame(double limit,double after=-1)const noexcept {double best=after;for(const auto& p:points)if(p.session&&p.frame<=limit&&p.frame>best)best=p.frame;return best;}
+ Point take(double limit,double after=-1)noexcept {Point* best=nullptr;for(auto& p:points)if(p.session&&p.frame<=limit&&p.frame>after&&(!best||p.frame>best->frame))best=&p;if(!best)return {};Point result=std::move(*best);*best={};return result;}
+ void put(Point point){if(!point.session||spacing<=0)return;const auto i=slot(point.frame);auto& old=points[i];if(!old.session||std::abs(point.frame-ideal(i))<std::abs(old.frame-ideal(i)))old=std::move(point);}
+ double candidate(double centre,double maximum)const noexcept {
+  if(spacing<=0)return -1.;double best=-1.,distance=0.;
+  // Fill nearest missing past/future anchors; never scan beyond the song.
+  for(std::size_t i=0;i<capacity;++i){const double t=ideal(i);if(t<=0||t>=maximum)continue;
+   if(points[i].session&&std::abs(points[i].frame-t)<=key.rate*.1)continue;
+   const double d=std::abs(t-centre)+(t>centre?spacing*.35:0.);
+   if(best<0||d<distance){best=t;distance=d;}}
+  return best;
+ }
+};
+// 125 ms instead of 500 ms between prepared local points. Keep enough
+// margin for the normal analog DSP warm-up performed by serviceSidSeek.
 inline double sidCheckpointCandidate(double position,double rate,int /*seekSeconds*/,int offset){
- const double spacing=.5*rate;
+ const double spacing=.125*rate;
  const double first=std::floor(position/spacing)*spacing;
  return first-offset*spacing-.08*rate;
 }
-// Prefer the next backward jump, then its neighbours and the forward jump.
-// A second tier keeps more distant multiples of the requested seek step.
+// Prefer consecutive backwards and forwards jumps, not just neighbours of
+// the current playhead. Repeated Left presses can immediately consume the
+// next prepared machine, rather than starting from the beginning again.
 inline double sidPrefetchCandidate(double centre,double rate,int seekSeconds,int index){
  const double step=std::max(1,seekSeconds)*rate;
  const double back=std::max(0.,centre-step);
  if(index==0)return sidCheckpointCandidate(back,rate,seekSeconds,0);
  if(index==1)return sidCheckpointCandidate(centre+step,rate,seekSeconds,0);
  if(index==2)return sidCheckpointCandidate(centre,rate,seekSeconds,0);
- if(index>=3&&index<15){const int k=index-3;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
- if(index>=15&&index<21)return sidCheckpointCandidate(std::max(0.,centre-double(index-13)*step),rate,seekSeconds,0);
- return sidCheckpointCandidate(centre,rate,seekSeconds,index-20);
+ if(index>=3&&index<11){const int k=index-3;return sidCheckpointCandidate(std::max(0.,centre+(k%2==0?-1.:1.)*double(2+k/2)*step),rate,seekSeconds,0);}
+ if(index>=11&&index<31){const int k=index-11;return sidCheckpointCandidate(back,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));}
+ const int k=index-31;return sidCheckpointCandidate(centre,rate,seekSeconds,(k%2==0?1:-1)*(1+k/2));
 }
 }

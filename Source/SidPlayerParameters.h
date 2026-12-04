@@ -20,7 +20,7 @@ inline constexpr std::array<SidPlayerParameter,168> sidPlayerParameters{{
  SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,6,1,0}, {"sidOp2Output","Op2 Output",3,0,6,1,0}, {"sidOp3Output","Op3 Output",4,0,6,1,0}, {"sidFilterOutput","Filter Output Routing",6,0,6,1,0}, {"sidDigiOutput","Digi Output",5,0,6,1,0}, {"sidDelayOutput","Delay Output",7,0,6,1,0},
  {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Varispeed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}, {"sidTempo","SID Tempo",1,-75,100,1,0}, {"sidSeekSpeed","Seek Speed",1,1,64,1,32}, {"sidSeekSeconds","Seek Step",1,1,60,1,5},
  {"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0}, {"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0},
- {"sidPlaylistMidiChannel","SID Playlist MIDI Channel",1,1,16,1,6}, {"sidPlaylistMidiExclusive","SID Player MIDI Exclusive",1,0,1,1,0},
+ {"sidPlaylistMidiChannel","Legacy SID Playlist MIDI Channel (unused)",1,1,16,1,6}, {"sidPlaylistMidiExclusive","Legacy SID Player MIDI Exclusive (unused)",1,0,1,1,0},
  {"sidV1Gain_sid2", "SID 2 Op1 Volume", 2,0,200,1,100},
  {"sidV1Mute_sid2", "SID 2 Op1 Mute", 2,0,1,1,0},
  {"sidV1Solo_sid2", "SID 2 Op1 Solo", 2,0,1,1,0},

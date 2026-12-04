@@ -235,6 +235,8 @@ if(BISCOT_NATIVE_SID_PLAYER)
   target_compile_definitions(Biscot1 PRIVATE BISCOT_NATIVE_SID_PLAYER=1)
   target_compile_definitions(BiscotShortcutSettingsTest PRIVATE BISCOT_NATIVE_SID_PLAYER=1)
   target_link_libraries(Biscot1 PRIVATE BiscotC64)
+  add_executable(SidContinuousAudioTest Tests/SidContinuousAudioTest.cpp)
+  target_link_libraries(SidContinuousAudioTest PRIVATE BiscotC64 Threads::Threads)
   add_executable(NativeSidSessionTest Tests/NativeSidSessionTest.cpp)
   target_link_libraries(NativeSidSessionTest PRIVATE BiscotC64)
   add_executable(SeekFastTest Tests/SeekFastTest.cpp)
@@ -260,6 +262,6 @@ target_compile_features(SidPersonalLengthsTest PRIVATE cxx_std_20)
 add_executable(SynthOutputRoutingTest Tests/SynthOutputRoutingTest.cpp)
 target_compile_features(SynthOutputRoutingTest PRIVATE cxx_std_20)
 
-# TEST06: JUCE-independent MIDI channel and held-note trigger regressions.
-add_executable(SidPlaylistMidiGateTest Tests/SidPlaylistMidiGateTest.cpp)
-target_compile_features(SidPlaylistMidiGateTest PRIVATE cxx_std_20)
+# Independent synth channel routing and per-song slice memory.
+add_executable(SidPlayerSessionTest Tests/SidPlayerSessionTest.cpp)
+target_compile_features(SidPlayerSessionTest PRIVATE cxx_std_20)

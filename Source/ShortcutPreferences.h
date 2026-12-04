@@ -99,11 +99,11 @@ inline const std::array definitions {
     Definition {"sidCtlCaptureLoop", "SID Player: Toggle capture loop", {'L', ctrl}},
     Definition {"sidCtlCapturePrev", "SID Player: Previous capture region", {K::leftKey, ctrl | alt}},
     Definition {"sidCtlCaptureNext", "SID Player: Next capture region", {K::rightKey, ctrl | alt}},
-    Definition {"sidCtlCaptureNearestPrev", "SID Player: Nearest previous slice", {K::upKey, ctrl | alt}},
-    Definition {"sidCtlCaptureNearestNext", "SID Player: Nearest next slice", {K::downKey, ctrl | alt}},
+    Definition {"sidCtlCaptureNearestPrev", "SID Player: Previous song with slices", {K::upKey, ctrl | alt}},
+    Definition {"sidCtlCaptureNearestNext", "SID Player: Next song with slices", {K::downKey, ctrl | alt}},
     Definition {"sidCtlLock", "SID Player: Lock or unlock selected SID", {'S', ctrl | alt}},
     Definition {"sidCtlAutosave", "SID Player: Toggle playlist auto save", {'S', ctrl | alt | shift}},
-    Definition {"sidCtlMap", "SID Player: Map selected SID to MIDI keys", {K::returnKey, alt}},
+    Definition {"sidCtlMap", "Retired SID playlist MIDI mapping", disabledChord},
     Definition {"sidCtlPage1", "SID Player page: File and transport", {K::F1Key, 0}},
     Definition {"sidCtlPage2", "SID Player page: Operator 1", {K::F2Key, 0}},
     Definition {"sidCtlPage3", "SID Player page: Operator 2", {K::F3Key, 0}},
@@ -167,7 +167,7 @@ inline int commandScope(size_t row) {
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
 inline bool scopesOverlap(int a,int b) { return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
-inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp";}
+inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap";}
 inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:sidContext(scope)?2:0; }
 inline bool playerScope(size_t row) { return sidContext(commandScope(row)); }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }

@@ -71,18 +71,21 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlCaptureNearestPrev") == Chord {K::upKey, ctrl | alt});
     check (settings.get ("sidCtlCaptureNearestNext") == Chord {K::downKey, ctrl | alt});
     check (settings.get ("sidCtlVarispeedUp") == disabledChord);
+    check (settings.get ("sidCtlMap") == disabledChord);
+    check (editorGroup(size_t(indexOf("sidCtlMap")))==-1);
     // Test a legacy shortcut file with the old default varispeed chords.
     const auto legacyFile=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-seek-migration", ".xml");
     juce::XmlElement legacy("SHORTCUTS");legacy.setAttribute("sidTransportKeys",1);
     auto* legacyKey=legacy.createNewChildElement("KEY");legacyKey->setAttribute("id","sidCtlVarispeedUp");legacyKey->setAttribute("code",K::pageUpKey);legacyKey->setAttribute("mods",ctrl|shift);
     auto* legacyDown=legacy.createNewChildElement("KEY");legacyDown->setAttribute("id","sidCtlVarispeedDown");legacyDown->setAttribute("code",K::pageDownKey);legacyDown->setAttribute("mods",ctrl|shift);
     auto* retiredKey=legacy.createNewChildElement("KEY");retiredKey->setAttribute("id","sidCtlScanUp");retiredKey->setAttribute("code",'J');retiredKey->setAttribute("mods",alt);
+    auto* retiredMap=legacy.createNewChildElement("KEY");retiredMap->setAttribute("id","sidCtlMap");retiredMap->setAttribute("code",K::returnKey);retiredMap->setAttribute("mods",alt);
     auto* retiredIncomplete=legacy.createNewChildElement("KEY");retiredIncomplete->setAttribute("id","sidCtlScanDown");
     auto* customKey=legacy.createNewChildElement("KEY");customKey->setAttribute("id","sidCtlOpen");customKey->setAttribute("code",'J');customKey->setAttribute("mods",alt);
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
     check(migrated.get("sidCtlVarispeedUp")==disabledChord);
     check(migrated.get("sidCtlVarispeedDown")==disabledChord);
-    check(migrated.get("sidCtlScanUp")==disabledChord);check(migrated.get("sidCtlScanDown")==disabledChord);
+    check(migrated.get("sidCtlMap")==disabledChord);check(migrated.get("sidCtlScanUp")==disabledChord);check(migrated.get("sidCtlScanDown")==disabledChord);
     check(migrated.get("sidCtlOpen")==Chord{'J',alt});legacyFile.deleteFile();
     check (settings.assigned ({'P', alt}) == indexOf ("sidPlayer"));
     check (settings.assigned ({'O', ctrl}) == indexOf ("browserAlias"));
@@ -101,7 +104,7 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(counts[0]==43&&counts[1]==8&&counts[2]==55);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==54);
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
     check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());

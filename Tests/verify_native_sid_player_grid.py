@@ -29,7 +29,7 @@ for token in ['SidPlayerParameter,168', '"SID Cutoff Offset",6,-100,100,0.01f,0'
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,i==sidTriggerIndex?gridValue(i):proc.sidValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
-for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(captureSidMix()){sidMixDirty=true;', 'captureSidMix();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
+for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(storeSidRegions()|captureSidMix()){sidMixDirty=true;', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
 assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
@@ -130,13 +130,13 @@ assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested((s
 assert 'sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);' in p
 assert 'sidActive.store(true);sidMode.store(true)' not in p
 assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;sidPreparingStart=false;return;}' in p
-assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0||sidMidiRequest.load()!=0)return;' in p
+assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0)return;' in p
 print('OK: TEST23.1 host transport is independent of panel visibility')
 
 # TEST23.2: arbitration occurs before both audio paths, with no GUI requirement.
 assert block.index('songHasTransportPriority(') < block.index('sidHostAction(trigger')
 assert 'songPriority?SidHostAction::stop' in block
-assert 'if(command&&!songPriority&&requested==0)' in block
+assert 'if(command&&!songPriority)' in block
 assert 'if(!songPriority && sidRenderRequested(' in block
 assert 'sidTransportEngaged.store(true)' in block
 assert 'rejectedSongTransport.store(rawSongTransport)' in block
@@ -147,9 +147,9 @@ assert 'return v<.25?0.:v<.75?.5:1.;' in params
 print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play order')
 
 # TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
-for token in ['sidCtlLock','sidCtlAutosave','sidCtlMap','beginMapping()','grid.setVisible(!locked)','proc.sidMappingListen.store(true)']:
+for token in ['sidCtlLock','sidCtlAutosave','grid.setVisible(!locked)']:
     assert token in s, token
-for token in ['consumeSidMidi(midi,hostTimelineRunning)','sidMidiGateCanStart(requested,sidMidiReady.load(),sidMidiStarted)','if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
+for token in ['if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
     assert token in p, token
 assert 'samplerAuditionPage.store(0)' in e
 print('OK: TEST28 live trace loops, MIDI page isolation, playlist protection and mapping wiring')
@@ -167,7 +167,7 @@ assert 'Definition {"fragmentPage", "Open SID Fragments", {\'S\', alt}}' in shor
 assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
 assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist As", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
-assert 'e.setProperty("root",root,nullptr);e.setProperty("low",lo,nullptr);e.setProperty("high",hi,nullptr);e.setProperty("mapped",mapped,nullptr)' in p
+assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
 assert 'auto copy=tree.createCopy();copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
 
@@ -271,30 +271,23 @@ assert 'expandSidPlaylistRows(tree)' in p and 'if(song!=old)' in p
 assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
 assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
 assert 'if(start>0){if(sidPlaying.load()||sidTransportEngaged.load()){sidSeekTarget=start;sidSeekWake.notify_one();}else prepareSidStartLocked();}' in p
-assert 'SID Playlist MIDI Channel' in params and 'sidHostMidiConsumes(message)' in p
+assert 'Legacy SID Playlist MIDI Channel (unused)' in params and 'sidHostMidiConsumes(message)' not in p
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
 assert 'makeSidExportPlan(whole,tracks)' in s and 't.startMs=sidStartMs.load()' in p and 'pos>=f.start' in export
 print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')
 
-# TEST06: append-only global controls and processor-owned held-note transport.
+# Retired playlist MIDI: preserve host IDs but remove all operational code and shortcut.
 h=(r/'Source/PluginProcessor.h').read_text()
 assert 'sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68' in params
-assert 'std::rotate(groups[0].begin()+1,groups[0].end()-2,groups[0].end())' in s
-assert 'if(i==sidPlaylistMidiExclusiveIndex)return v>.5?"On":"Off"' in s
-assert 'if(i==sidPlaylistMidiChannelIndex)return juce::String(juce::roundToInt(v))' in s
-assert 'sidMidiGateRelease(sidMidiRequest.load(),ch,m.getNoteNumber())' in p
-assert 'sidPlaylistAcceptsNote(exclusive,sidMode.load(),hostRunning,ch,channel)' in p
-assert 'if(sidExclusive||sidMidiRequest.load()!=0){midi.clear();return;}' in block
-assert 'sidMidiGateCanStart(requested,sidMidiReady.load(),sidMidiStarted)' in block
-assert 'const bool keyed=sidMidiAudioToken!=0' in block
-assert 'if(sidMidiExclusive()){cancelLiveCaptureLocked();' in p
-assert 'sidSynthAcceptsChannel(integer(param(3)),message.getChannel())' in p
+assert 'i!=sidPlaylistMidiChannelIndex&&i!=sidPlaylistMidiExclusiveIndex' in s
+assert 'matches("sidCtlMap")' not in s and 'beginMapping()' not in s
+assert 'sidMidiRequest' not in p and 'sidKeyRows' not in h and 'sidMidiExclusive()' not in p
+assert 'stripLegacySidMapping()' in p and 'sidSynthAcceptsChannel(integer(param(3)),message.getChannel())' in p
 assert 'startTimerHz(30)' in p
-assert 'sidMidiRequest.load()==midiRequest' in p
-assert 'sidMidiExclusive() || sidMidiRequest.load()!=0 || sidTransportEngaged.load()' in h
-print('OK TEST06: F1 channel/exclusive controls, persistent routing, gated MIDI notes, stale-load protection and no auto-advance')
+assert 'HostTimelineCursor' not in h and 'sidTimelineOrigin' not in p
+print('OK: retired playlist MIDI, retained synth channels, no host timeline')
 
 # TEST07: fixed full-speed scan, pre-positioned Start and terse focus locations.
 assert 'sidIsLegacySeekSpeed(i)' in s
@@ -332,13 +325,13 @@ assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(rows))' i
 assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
 assert 'Unlock before removing' not in p
 assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
-assert 'capacity=24' in cache and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
+assert 'capacity=48' in cache and 'class SidSeekHistory' in cache and 'capacity=24' in cache and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
 print('OK TEST11: independent playlist marks, batch deletion including locked rows and dense seek prefetch')
 
 # 0.99.10 TEST13: the row name (not only a transient status message) carries position.
 row=s.split('juce::String getNameForRow(int row) override',1)[1].split('void paintListBoxItem',1)[0]
 assert 'playlistNames[row]+"  "+juce::String(row+1)+" of "+juce::String(playlistNames.size())' in row
-assert row.index('if(mappingOpen')<row.index('playlistNames[row]')
+assert 'mappingOpen' not in row
 assert 'currentRowTitle()' in s and 'safe->dialogResult+". "+(returnFocus==&safe->playlist?safe->currentRowTitle():label)' in s
 assert 'juce::String("SID opened")' in s and '"Playlist opened"' in s
 assert 'if(target.getComponent()==&safe->playlist&&row!=safe->playlist.getSelectedRow())return;' in s
@@ -353,3 +346,22 @@ assert 'result==-1?dialog->selectedId():result' in menu
 assert 'owner.exitModalState(0)' in menu and 'lastFocus=&exportButton;dialogResult.clear();restoreFocus()' in menu
 assert 'showMenuAsync' not in menu
 print('OK TEST13: accessible row position, combined open result, focused export choices and Escape restoration')
+
+# TEST17: no silent buffer on ordinary mutex contention; speculative work does not own the audio mutex.
+lock=(r/'Source/SidAudioLock.h').read_text(encoding='utf-8')
+assert 'if(seeking)(void)lock.try_lock();else lock.lock();' in lock
+assert 'auto lock=sidLockAudio(sidMutex,sidSeekTarget.load()>=0);' in p
+worker=p.split('void BiscotProcessor::sidSeekLoop(){',1)[1].split('void BiscotProcessor::serviceSidSeek(){',1)[0]
+assert 'std::mutex sleepMutex;' in worker and 'lock(sleepMutex)' in worker
+assert 'sidCheckpoints.reset(key);\n  if(!(buildKey==key))' in worker
+assert 'if(building.session&&building.frame>=buildTarget){if(buildingHistory)sidHistory.put(' in worker
+assert '++sidCheckpointGeneration;sidCheckpoints.reset' not in p
+wet=(r/'Source/SidWetRouting.h').read_text(encoding='utf-8')
+assert 'if(width==1.f){if(master!=1.f)for(auto& x:frame)x*=master;return;}' in wet
+print('OK TEST17: continuous playback lock policy, worker-owned checkpoints and exact neutral output')
+
+assert 'storeSidRegions();captureSidMix();sidLoadedRow.store(-1)' in p
+assert 'restoreSidRegionsLocked(entry)' in p and 'sidAdjacentCaptureRow' in p
+assert 'Playlist-"+juce::Uuid()' not in p
+assert 'sidHistory.closestFrame(limit,after)>sidCheckpoints.closestFrame(limit,after)' in p
+print('OK: persistent per-row slices, cross-song navigation, named-only autosave and two-level seek cache')
