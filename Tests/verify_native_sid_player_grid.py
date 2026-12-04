@@ -434,3 +434,12 @@ assert 'SidLoopPreparation' in p and 'activatePreparedLoopLocked(position)' in p
 assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p
 assert 'sidCheckpoints.recycleRedundant' in p
 print('OK TEST31.6: all-page slice context, reusable register loop, exact boundaries and reverse ladder')
+
+# TEST31.7: global value mode cannot hide the selected slice's curve rows.
+assert 'return sidSliceCurveRowsVisible(sliceNumber)?sliceGroups' in s
+assert 'wasExpanded!=expandedNow' in s and 'snapshot.number=captureRegions.selected+1' in p
+assert 'snapshot.automated[l.parameter]=true' in p and 'if(snapshot.mode>0)snapshot.values' in p
+assert 'sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)' in p
+assert 'Automation Curve' in s and 'automation available.' in s
+assert 'proc.clearSidSliceLane(i,curve)' in s
+print('OK TEST31.7: selected slice automation stays visible in Global, with explicit per-page labels')

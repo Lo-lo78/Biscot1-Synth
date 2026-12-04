@@ -10,6 +10,10 @@ inline constexpr int sidSliceCurveCount=7;
 // Transport controls remain song-wide; audio controls on pages 2 through 8
 // may be automated. Enumerated parameters always switch discretely.
 inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&sidPlayerParameters[i].page>=2&&sidIsMixParameter(i);}
+// A selected slice exposes its automation rows even in Global. Only the
+// parameter value (not the curve) is global when no endpoint is selected.
+inline constexpr bool sidSliceCurveRowsVisible(int sliceNumber) noexcept {return sliceNumber>0;}
+inline constexpr bool sidSliceCanEdit(int sliceNumber,int mode,bool curve) noexcept {return sidSliceCurveRowsVisible(sliceNumber)&&(curve||mode>0);}
 inline constexpr bool sidSliceDiscrete(size_t i) noexcept {return sidSliceEligible(i)&&sidPlayerChoices(sidPlayerParameters[i])!=nullptr;}
 // Use the same row expansion for every page and every physical SID.
 inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size_t curveFirst){

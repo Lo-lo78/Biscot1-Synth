@@ -214,10 +214,10 @@ public:
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode);
- struct SidSliceUiSnapshot {int mode=0,number=0;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};};
+ struct SidSliceUiSnapshot {int mode=0,number=0;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
  SidSliceUiSnapshot sidSliceUiSnapshot();
  bool setSidSliceEditValue(size_t i,float value,bool curve);
- bool clearSidSliceLane(size_t i);
+ bool clearSidSliceLane(size_t i,bool curve=false);
  juce::String rewindSidSong();
  juce::String jumpSidSliceBoundary(bool end);
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};

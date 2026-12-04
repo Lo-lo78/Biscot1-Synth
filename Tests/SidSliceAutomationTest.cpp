@@ -6,9 +6,24 @@
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // Global values and slice curves are independent; curves remain visible
+ // with a selected slice even outside explicit Start/End editing.
+ for(int mode:{-1,0,1,2}){
+  if(sidSliceCurveRowsVisible(0)||sidSliceCanEdit(0,mode,true)||!sidSliceCurveRowsVisible(1)||!sidSliceCanEdit(1,mode,true)||sidSliceCanEdit(1,mode,false)!=(mode>0))return 43;
+ }
  // Every audio page has an adjacent curve row for each eligible parameter.
  for(unsigned chip=0;chip<3;++chip)for(int page=2;page<=8;++page){std::vector<size_t> base;for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidPlayerParameters[i].page==page&&sidChipParameter(i,chip)==i&&sidSliceEligible(i))base.push_back(i);const auto rows=sidSliceGridRows(base,1000);if(base.empty()||rows.size()!=base.size()*2)return 34;for(size_t i=0;i<base.size();++i)if(rows[2*i]!=base[i]||rows[2*i+1]!=1000+base[i])return 35;}
  for(unsigned chip=0;chip<3;++chip)for(size_t i:{size_t(33),size_t(34),size_t(35),size_t(36),size_t(37),size_t(38),size_t(47),size_t(48),size_t(49),sidFilterEngineIndex,sidFilterInputGainIndex,sidFilterOutputGainIndex})if(!sidSliceEligible(sidChipParameter(i,chip)))return 36;
+ // Exercise actual Digi and Filter parameter IDs, including every physical chip.
+ for(unsigned chip=0;chip<3;++chip){
+  std::vector<SidCaptureMarker> regions{{1.,2.,false,{}}};
+  const auto digi=sidChipParameter(28,chip),pan=sidChipParameter(31,chip),cut=sidChipParameter(33,chip),res=sidChipParameter(34,chip),bypass=sidChipParameter(38,chip);
+  sidPutSliceLane(regions[0].lanes,{digi,0,200,1});sidPutSliceLane(regions[0].lanes,{pan,-100,100,1});sidPutSliceLane(regions[0].lanes,{cut,-80,80,1});sidPutSliceLane(regions[0].lanes,{res,0,100,2});sidPutSliceLane(regions[0].lanes,{bypass,0,1,1});
+  SidMixSnapshot global{};for(size_t i=0;i<global.size();++i)global[i]=sidPlayerParameters[i].initial;
+  auto mix=global;sidApplySlice(regions,1.25,mix);if(mix[digi]!=50||mix[pan]!=-50||mix[cut]!=-40||mix[res]!=6.25f||mix[bypass]!=0)return 44;
+  mix=global;sidApplySlice(regions,1.75,mix);if(mix[digi]!=150||mix[pan]!=50||mix[cut]!=40||mix[res]!=56.25f||mix[bypass]!=1)return 45;
+  mix=global;sidApplySlice(regions,2.,mix);if(mix!=global)return 46;
+ }
  for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
@@ -57,6 +72,24 @@ int main(int argc,char** argv)try{
    for(int i=0;i<n;++i){const double t=(pos+i)/rate;float x=audio[0][i],y=audio[1][i];if(t>.21&&t<.39)energy[1]+=x*x+y*y;else if(t>.1&&t<.18)energy[0]+=x*x+y*y;else if(t>.75&&t<.85)energy[2]+=x*x+y*y;}pos+=n;source+=advanced;}
   if(energy[0]<.0001||energy[1]>1.e-12||energy[2]<.0001)return 14;
   std::cout<<rate<<" Hz: real SID local mute and global restore OK\n";
+ }
+ // Actual audio, not just eligibility: isolate the low-pass output and a
+ // genuine C64 volume-DAC tune, mute locally using their own automation lanes.
+ std::vector<uint8_t> digiSid(124,0);digiSid[0]='P';digiSid[1]='S';digiSid[2]='I';digiSid[3]='D';digiSid[5]=2;digiSid[7]=124;digiSid[8]=digiSid[10]=digiSid[12]=0x10;digiSid[13]=digiSid[15]=digiSid[17]=1;digiSid[119]=0x14;
+ std::vector<uint8_t> code{0x60,0xa2,0x00,0xbd,0x20,0x10,0x8d,0x18,0xd4,0xa0,0x10,0x88,0xd0,0xfd,0xe8,0xe0,0x40,0xd0,0xf0,0x60};
+ code.resize(32,0);for(int i=0;i<64;++i)code.push_back(uint8_t(std::lround(7.5+7.5*std::sin(i*.28))));digiSid.insert(digiSid.end(),code.begin(),code.end());
+ for(double rate:{44100.,48000.,96000.})for(bool digi:{false,true}){
+  SidMixSnapshot global{};for(size_t i=0;i<global.size();++i)global[i]=sidPlayerParameters[i].initial;
+  if(digi){global[28]=1000;global[1]=global[10]=global[19]=0;}else{global[35]=2;global[36]=2;global[33]=70;global[28]=0;global[sidFilterEngineIndex]=0;}
+  const size_t parameter=digi?28:47;
+  std::vector<SidCaptureMarker> regions{{.2,.9,false,{{parameter,0,0,1}}}};
+  auto render=std::make_unique<SidOfflineRender>(digi?digiSid:data,rate,0,global,120,false);
+  SidOfflineRender::AudioBlock audio{};double energy[3]{},source=0;
+  for(int pos=0,total=int(rate*1.35);pos<total;){const double seconds=source/rate;const int n=sidSliceBlock(regions,seconds,1./rate,std::min(256,total-pos));auto mix=global;sidApplySlice(regions,seconds,mix);render->applyMix(mix,120);double advanced=0;if(!render->renderBuses(audio,n,&advanced)||advanced<=0)return 47;
+   for(int i=0;i<n;++i){const double t=(pos+i)/rate;const float x=audio[0][i],y=audio[1][i];if(t>.73&&t<.84)energy[1]+=x*x+y*y;else if(t>.07&&t<.18)energy[0]+=x*x+y*y;else if(t>1.17&&t<1.28)energy[2]+=x*x+y*y;}pos+=n;source+=advanced;
+  }
+  std::cout<<rate<<" Hz: "<<(digi?"Digi Volume":"Filter Low Pass Volume")<<" energy "<<energy[0]<<", "<<energy[1]<<", "<<energy[2]<<'\n';
+  if(energy[0]<.0001||energy[2]<.0001||energy[1]>.01*std::min(energy[0],energy[2]))return 48;
  }
  std::cout<<"Slice curves, boundaries, independent lane settings, restore and actual SID render: OK\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 15;}
