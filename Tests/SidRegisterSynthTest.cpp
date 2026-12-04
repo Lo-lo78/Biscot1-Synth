@@ -18,6 +18,23 @@ int main(){
  chip.setVoice(0,1,true);auto phase=chip.phase(0);chip.clock(1000,[](double){});check(chip.phase(0)!=phase,"mute preserves oscillator");
  chip.write(4,0x28);chip.clock(50,[](double){});check(chip.phase(0)==0,"TEST bit");
  chip.write(4,0x20);chip.clock(985248/2,[](double){});check(chip.envelope(0)==0,"release");
+ // One parity for every Gate rising edge, regardless of operator or mute.
+ {
+  auto d=std::make_unique<SidRegisterSynth>();d->prepare(985248.,48000.);d->setModel(false);d->setVoice(3,0.,true);d->write(24,15);d->setDelaySends(1,0,0);
+  for(unsigned i=0;i<3;++i){d->write(7*i,0x68);d->write(7*i+1,0x1d);d->write(7*i+5,0);d->write(7*i+6,0xf0);}
+  d->setEventPan(0,100,0,0,0);d->write(4,0x21);
+  auto energy=[&](unsigned cycles){std::array<double,2> e{};d->clockFrame(cycles,[&](const SidAudioFrame& x){for(unsigned c=0;c<2;++c)e[c]+=x[14+c]*x[14+c];});return e;};
+  auto a=energy(20000);check(a[0]>0.01&&a[1]==0.,"first gate pans left");
+  d->write(4,0x41);d->write(0,0x69);check(d->snapshot().nextPan==-1.f,"wave and pitch changes do not retrigger pan");
+  d->write(4,0x20);d->write(4,0x21);auto b=energy(20000);check(b[1]>0.01&&b[0]==0.,"same operator second gate pans right");
+  d->write(18,0x21);d->write(11,0x21);auto s=d->snapshot();check(s.panDirections[0]==-1&&s.panDirections[2]==1&&s.panDirections[1]==-1&&s.nextPan==1,"global parity across operators, including disabled pan");
+  d->setEventPan(0,100,100,0,0);d->write(4,0x20);d->write(4,0x21);d->clockSilent(985248/80);s=d->snapshot();check(s.panDirections[0]==1&&s.panAges[0]==985248/80,"seek advances only held event age");
+  a=energy(100);check(a[0]>a[1]*100.,"held pan reaches first side");d->clockSilent(985248/40-100);b=energy(100);check(b[1]>b[0]*100.,"held pan continues to opposite side");
+  d->restoreSnapshot(s);check(d->snapshot().panDirections==s.panDirections&&d->snapshot().panAges==s.panAges&&d->snapshot().nextPan==s.nextPan,"event pan snapshot continuity");
+  d->write(4,0x20);auto released=d->snapshot().panAges[0];d->clockSilent(300);check(d->snapshot().panAges[0]==released,"autopan freezes on release");
+  d->setEventPan(0,0,0,100,50);d->write(4,0x21);a=energy(20000);check(a[0]>a[1]*10.,"envelope pan uses same negative event sign");
+  std::cout<<"Native player event pan: shared gate parity, independent motion, release, sends and snapshot OK\n";
+ }
  // The independent digi path is a volume-DAC contribution, not a fourth oscillator.
  auto digiEnergy=[](bool boost,bool mute,double pan,double gain=1.){auto storage=std::make_unique<SidRegisterSynth>(); auto& d=*storage;d.prepare(985248,44100);d.setModel(false);d.setDigiBoost(boost);d.setVoice(3,gain,mute,pan);std::array<double,2> e{};
   for(int n=0;n<2000;++n){d.write(24,n%2?15:0);d.clockStereo(80,[&](double l,double r){if(n>1000){e[0]+=l*l;e[1]+=r*r;}});}return e;};

@@ -50,6 +50,7 @@ public:
  void sampling(float c,float r,SidConfig::sampling_method_t,bool) override {chip.prepare(c,r);m_status=true;}
  void model(SidConfig::sid_model_t m,bool) override {chip.setModel(m==SidConfig::MOS6581);}
  void voiceGain(unsigned i,double level,bool mute,double pan,double ratio,unsigned wave,double pw){chip.setVoice(i,level,mute,pan,ratio,wave,pw);}
+ void setEventPan(unsigned i,float a,float c,float e,float ec){chip.setEventPan(i,a,c,e,ec);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){chip.setFilter(c,r,m,route,model,bypass);}
  void setFilterEngine(unsigned e){chip.setFilterEngine(e);}
  void setFilterIO(double input,double output){chip.setFilterIO(input,output);}
@@ -133,6 +134,7 @@ public:
  unsigned chipCount()const noexcept{return chips;}
  void selectChip(unsigned c)noexcept{controlChip=std::min(c,chips-1);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
+ void setEventPan(unsigned i,float a,float c,float e,float ec){activeDevice()->setEventPan(i,a,c,e,ec);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){activeDevice()->setFilter(c,r,m,route,model,bypass);}
  void setFilterEngine(unsigned e){activeDevice()->setFilterEngine(e);}
  void setFilterIO(double input,double output){activeDevice()->setFilterIO(input,output);}

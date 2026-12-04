@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "../Source/SidCaptureRegions.h"
+#include "../Source/SidOfflineRender.h"
+#include <fstream>
+#include <iostream>
+using namespace biscot;
+int main(int argc,char** argv)try{
+ if(argc!=2)return 1;
+ SidCaptureRegions markers;if(!markers.begin(.25)||!markers.finish(.75)||!markers.begin(1.)||!markers.finish(1.25))return 2;
+ auto& a=markers.regions[0];auto& b=markers.regions[1];
+ const size_t pan=4,mute=2,master=45,op2=sidChipParameter(13,1);
+ sidPutSliceLane(a.lanes,{pan,-100,100,1});sidPutSliceLane(a.lanes,{master,0,100,0});sidPutSliceLane(a.lanes,{mute,0,1,1});sidPutSliceLane(a.lanes,{op2,-50,50,4});sidPutSliceLane(b.lanes,{pan,20,20,1});
+ SidMixSnapshot base{};for(size_t i=0;i<base.size();++i)base[i]=sidPlayerParameters[i].initial;base[pan]=5;base[master]=80;base[op2]=15;
+ const auto at=[&](double t){auto mix=base;sidApplySlice(markers.regions,t,mix);return mix;};
+ if(at(.249)!=base||at(.75)!=base||at(.99)!=base||at(1.25)!=base)return 3;
+ if(at(.25)[pan]!=-100||at(.375)[pan]!=-50||at(.5)[pan]!=0||at(.625)[pan]!=50||at(.749)[pan]<99)return 4;
+ if(at(.49)[master]!=0||at(.5)[master]!=100||at(.49)[mute]!=0||at(.5)[mute]!=1||at(1.1)[pan]!=20||at(.5)[op2]!=0)return 5;
+ if(sidSliceBlock(markers.regions,.249,1./1000.,256)!=1||sidSliceBlock(markers.regions,.49,1./1000.,256)!=10||sidSliceBlock(markers.regions,.749,1./1000.,256)!=1)return 6;
+ for(int curve=0;curve<sidSliceCurveCount;++curve){if(sidSliceCurve(0,curve)!=0||std::abs(sidSliceCurve(1,curve)-1)>1.e-6)return 7;float prev=0;for(int n=0;n<100;++n){const float x=sidSliceCurve(n/100.,curve);if(x<prev||x>1)return 8;prev=x;}}
+ const auto saved=a.lanes;markers.selected=0;if(!markers.changeBoundary(false,.125)||!markers.changeBoundary(true,.625)||markers.changeBoundary(true,1.1)||markers.regions[0].lanes.size()!=saved.size())return 9;
+ if(at(.1)!=base||at(.125)[pan]!=-100||at(.375)[pan]!=0||at(.625)!=base)return 10;
+ SidCaptureRegions restored;std::vector<SidCaptureMarker> snapshot;for(const auto& r:markers.regions)snapshot.push_back({r.start,r.end,r.saved,r.lanes});restored.restoreMarkers(snapshot,0,-1);auto mix=base;sidApplySlice(restored.regions,.375,mix);if(mix!=at(.375))return 11;
+ // A real SID render: mute the master in the middle, return to global outside.
+ std::ifstream in(argv[1],std::ios::binary);std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 12;
+ std::vector<SidCaptureMarker> automation{{.2,.4,false,{{master,0,0,1}}},{.5,.7,false,{{master,0,100,1}}}};
+ for(double rate:{44100.,48000.,96000.}){
+  base[master]=100;auto render=std::make_unique<SidOfflineRender>(data,rate,0,base,120,false);double source=0,energy[3]{};int total=int(rate*.9);SidOfflineRender::AudioBlock audio{};
+  for(int pos=0;pos<total;){const double seconds=source/rate;const int n=sidSliceBlock(automation,seconds,render->playbackRate()/rate,std::min(256,total-pos));auto p=base;sidApplySlice(automation,seconds,p);render->applyMix(p,120);double advanced=0;if(!render->renderBuses(audio,n,&advanced)||advanced<=0)return 13;
+   for(int i=0;i<n;++i){const double t=(pos+i)/rate;float x=audio[0][i],y=audio[1][i];if(t>.21&&t<.39)energy[1]+=x*x+y*y;else if(t>.1&&t<.18)energy[0]+=x*x+y*y;else if(t>.75&&t<.85)energy[2]+=x*x+y*y;}pos+=n;source+=advanced;}
+  if(energy[0]<.0001||energy[1]>1.e-12||energy[2]<.0001)return 14;
+  std::cout<<rate<<" Hz: real SID local mute and global restore OK\n";
+ }
+ std::cout<<"Slice curves, boundaries, independent lane settings, restore and actual SID render: OK\n";return 0;
+}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 15;}

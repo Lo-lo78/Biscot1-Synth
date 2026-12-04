@@ -268,6 +268,9 @@ jobs:
         run: .\build\Release\DigiElasticTest.exe
       - name: Test playlist export routing and audio writers
         run: .\build\Release\SidPlaylistExportTest.exe Experiments/SidPlayer/TestTone.sid
+      - name: Test SID slice curves, boundaries and real audio restoration
+        shell: pwsh
+        run: .\build\Release\SidSliceAutomationTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Verify synthetic SID fragment integration
         run: python Tests/verify_sid_fragments.py
       - name: Test synthetic SID fragment resynthesis

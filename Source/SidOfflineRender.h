@@ -36,7 +36,7 @@ public:
   const auto v=[&](size_t i){return p[sidChipParameter(i,chip)];};
   const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=v(j+1)>0||(solo&&v(j+2)==0);
-   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,std::exp2(semitones/12.)*pitch,unsigned(v(j+7)),v(j+8)/100.);}
+   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,std::exp2(semitones/12.)*pitch,unsigned(v(j+7)),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));}}
    else session.setVoice(3,v(j)/100.,muted,v(j+3)/100.);
   }
   session.setDigiBoost(v(32)>0);if constexpr(requires {session.setDelaySends(0.,0.,0.,0.);})session.setDelaySends(v(sidDelaySendFirst)/100.,v(sidDelaySendFirst+1)/100.,v(sidDelaySendFirst+2)/100.,v(sidDelaySendFirst+3)/100.);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
@@ -105,6 +105,7 @@ public:
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
  void setPlaybackRate(double r,double t=1.){for(auto& c:chips)c->setPlaybackRate(r,t);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){current().setVoice(i,gain,mute,pan,ratio,wave,pw);}
+ void setEventPan(unsigned i,float a,float c,float e,float ec){current().setEventPan(i,a,c,e,ec);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){current().setFilter(c,r,m,route,model,bypass);}
  void setFilterEngine(unsigned e){current().setFilterEngine(e);}
  void setFilterIO(double i,double o){current().setFilterIO(i,o);}

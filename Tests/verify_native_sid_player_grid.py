@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,172', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,208', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -47,8 +47,8 @@ for token in ['sidOp1Output','sidOp2Output','sidOp3Output','sidFilterOutput','si
     assert token in params,token
 assert 'id.endsWith("Output")' in s
 assert p.index('if(d.index>=262&&d.index<=264)addCatalogParameter(d)') < p.index('for(size_t i=sidOutputFirst;')
-assert 'device.setOutputRouting(routing)' in p
-assert 'sidProcessWet(frame,sidDelay,delayOutput,bpm,master,width,&send)' in p
+assert 'device.setOutputRouting(routing,mix!=nullptr)' in p
+assert 'sidProcessWet(frame,sidDelay,blockOutput,bpm,blockMaster,blockWidth,&send)' in p
 print('OK: TEST10 exclusive routing, wet return and stable parameter order')
 
 # TEST11 synth output IDs, order and accessible pages.
@@ -88,7 +88,7 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n)','audio[2*j]','j<7','currentTrack.store']:
+for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
 print('OK: TEST14 named stereo and seven routed output exports')
 
@@ -401,3 +401,7 @@ assert 'if(count>1)label+=", Subsong "' in p
 assert 'fields.joinIntoString(", ")' not in s
 assert 'auto columns=proc.sidEntryColumns(&songs)' in s
 print("OK TEST25.1: concise row labels, full numeric fields preserved")
+
+assert "sidEventPanIndex(op,f)" in s and "sidEventPanFirst" in params
+assert "device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3))" in p
+print("OK TEST29: operator event pan grid and live wiring")

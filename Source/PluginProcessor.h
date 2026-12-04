@@ -208,7 +208,16 @@ public:
  void setFragmentValue(int,double);
  void previewFragment(int);
  void stopFragment() noexcept;
- juce::String markFragment(bool end);
+ juce::String markFragment(bool end,double position=-1.);
+ double sidSliceMarkPosition();
+ juce::String setSidSliceBoundary(bool end,double seconds,double anchor);
+ double sidSliceBoundary(bool end,double anchor);
+ juce::String setSidSliceEditMode(int mode);
+ struct SidSliceUiSnapshot {int mode=0,number=0;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};};
+ SidSliceUiSnapshot sidSliceUiSnapshot();
+ bool setSidSliceEditValue(size_t i,float value,bool curve);
+ bool clearSidSliceLane(size_t i);
+ juce::String rewindSidSong();
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
@@ -307,7 +316,7 @@ private:
  void restoreSidRegionsLocked(juce::ValueTree);
  void applySidEntryLock(juce::ValueTree);
  mutable std::recursive_mutex sidLibraryMutex; // Non-audio playlist, disk and state operations.
- std::mutex sidMutex;
+ mutable std::mutex sidMutex;
  std::atomic<bool> sidAdvance{false};
  std::atomic<bool> sidAdvanceOwned{false};
  double sidRendered=0;
@@ -324,7 +333,7 @@ private:
  SidSeekHistory<SidNativeSession> sidHistory; // long-range anchors, same worker
  double historyStride=0.; // worker-owned
  SidSeekKey sidCheckpointKey() const noexcept;
- void applySidRenderControls();
+ void applySidRenderControls(const SidMixSnapshot* mix=nullptr);
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;
  void timerCallback() override;

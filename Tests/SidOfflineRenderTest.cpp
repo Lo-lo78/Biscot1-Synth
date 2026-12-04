@@ -34,6 +34,11 @@ int main(int argc,char** argv) try {
   auto muted=p;muted[2]=1;muted[38]=1;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
   reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setVoice(0,1.,true);reference->setOutputRouting(biscot::sidExportRoutes);
   for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
+  // The actual offline player must apply the same event pan as the native session.
+  auto panMix=p;panMix[38]=1;panMix[biscot::sidEventPanIndex(0)]=100;panMix[biscot::sidEventPanIndex(0,1)]=45;
+  split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,panMix,120,true);
+  reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setOutputRouting(biscot::sidExportRoutes);reference->setEventPan(0,100,45,0,0);
+  double panDifference=0.;for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 37;for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 38;for(int i=0;i<256;++i)panDifference+=std::abs(audio[2][i]-audio[3][i]);}if(panDifference<.01)return 39;
   // Wet-only output is captured on 13/14, even when original routing has no Main send.
   auto fx=p;for(unsigned i=0;i<5;++i)fx[biscot::sidOutputFirst+i]=5;fx[38]=1;fx[39]=10;fx[41]=100;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fx,120,true);double wet=0;auto dryFx=fx;dryFx[41]=0;auto dry=std::make_unique<biscot::SidOfflineRender>(data,rate,0,dryFx,120,true);
   for(int n=0;n<100;++n){if(!split->renderBuses(audio,256)||!dry->renderBuses(ref,256))return 19;for(int c=0;c<12;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 20;for(int i=0;i<256;++i){wet+=audio[12][i]*audio[12][i]+audio[13][i]*audio[13][i];if(audio[0][i]!=0||audio[1][i]!=0)return 28;}}

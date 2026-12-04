@@ -24,6 +24,7 @@ int main(){
  static_assert(sidIsSongSetting(sidMasterVolumeIndex)&&sidIsSongSetting(sidSeekSecondsIndex));
  static_assert(!sidIsSongSetting(sidTriggerIndex)&&!sidIsSongSetting(sidSongStepIndex)&&!sidIsSongSetting(sidSeekStepIndex));
  static_assert(!sidIsSongSetting(sidPlayerParameters.size()));
+ for(unsigned c=0;c<3;++c)for(unsigned op=0;op<3;++op)for(unsigned f=0;f<4;++f){const auto base=sidEventPanIndex(op,f),id=sidChipParameter(base,c);if(sidBaseParameter(id)!=base||!sidIsSongSetting(id)||sidPlayerParameters[id].page!=int(op+2)||sidPlayerParameters[id].initial!=0.f)return 10;}
  std::array<float,sidPlayerParameters.size()> first{},second{};
  for(size_t i=0;i<first.size();++i)first[i]=second[i]=sidPlayerParameters[i].initial;
  first[sidMasterVolumeIndex]=25.f;second[sidMasterVolumeIndex]=75.f;

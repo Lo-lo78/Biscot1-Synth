@@ -60,7 +60,7 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
-    check (settings.get ("sidCtlExport") == Chord {'W', alt});
+    check (settings.get ("sidCtlExport") == Chord {'W', alt|shift});
     check (settings.get ("sidCtlPause") == Chord {K::spaceKey, ctrl});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.get ("sidCtlScanUp") == disabledChord);
@@ -70,6 +70,11 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
     check (settings.get ("sidCtlCaptureStart") == Chord {'Q', ctrl});
     check (settings.get ("sidCtlCaptureEnd") == Chord {'W', ctrl});
+    check (settings.get ("sidCtlSliceStart") == Chord {'Q', alt});
+    check (settings.get ("sidCtlSliceEnd") == Chord {'W', alt});
+    check (settings.get ("sidCtlSliceGlobal") == Chord {'G', alt});
+    check (settings.get ("sidCtlRewind") == Chord {K::backspaceKey, ctrl});
+    check (settings.get ("sidCtlSliceClear") == Chord {K::backspaceKey, shift});
     check (settings.get ("sidCtlCaptureLoop") == Chord {'L', ctrl});
     check (settings.get ("sidCtlCapturePrev") == Chord {K::leftKey, ctrl | alt});
     check (settings.get ("sidCtlCaptureNext") == Chord {K::rightKey, ctrl | alt});
@@ -110,7 +115,7 @@ static int testShortcutSettings()
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // 112 definitions minus four retired commands = 107 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==57);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==62);
     check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
     check(settings.assigned({'S',ctrl|shift},sidGridScope)==indexOf("sidCtlPlaylistSaveAs"));
     check(settings.assigned({'S',ctrl|shift},sidPlayerAreaScope)==indexOf("sidCtlPlaylistSaveAs"));
