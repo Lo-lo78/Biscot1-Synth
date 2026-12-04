@@ -109,7 +109,15 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check(counts[0]==43&&counts[1]==8&&counts[2]==56);
+    // 112 definitions minus four retired commands = 107 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==57);
+    check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
+    check(settings.assigned({'S',ctrl|shift},sidGridScope)==indexOf("sidCtlPlaylistSaveAs"));
+    check(settings.assigned({'S',ctrl|shift},sidPlayerAreaScope)==indexOf("sidCtlPlaylistSaveAs"));
+    check(settings.get("sidCtlPauseRow")==Chord{'P',alt});
+    check(settings.assigned({'P',alt},sidPlayerAreaScope)==indexOf("sidCtlPauseRow"));
+    check(settings.assigned({'P',alt},sidGridScope)<0);
+    check(settings.assigned({'P',alt},synthScope)==indexOf("sidPlayer"));
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
     check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());
@@ -191,6 +199,8 @@ static int testShortcutSettings()
     check(restored.get("sidCtlPage1")==Chord{K::F10Key,0});
     check(restored.get("sidCtlCompare")==Chord{K::F9Key,0});
     check(restored.get("sidCtlGridInfinite")==Chord{'M',ctrl});
+    check(restored.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
+    check(restored.get("sidCtlPauseRow")==Chord{'P',alt});
 #endif
     check(restored.get("patSave")==Chord{'S',ctrl|shift});
     check(restored.get("songSave")==Chord{'S',ctrl});
