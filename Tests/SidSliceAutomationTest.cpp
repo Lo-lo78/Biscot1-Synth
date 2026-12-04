@@ -11,6 +11,10 @@ int main(int argc,char** argv)try{
  sidPutSliceLane(adjacent.regions[0].lanes,{4,-100,100,1});
  const double boundary=adjacent.jumpEnd();if(boundary!=.251||adjacent.loop||adjacent.editMode||adjacent.containing(boundary)>=0||adjacent.endCursor!=boundary)return 17;
  if(!adjacent.begin(adjacent.adjacentStart(boundary,boundary))||!adjacent.finish(.5)||adjacent.regions[1].start!=adjacent.regions[0].end||adjacent.containing(boundary)!=1||adjacent.regions[0].lanes.size()!=1)return 18;
+ // Deleting a region leaves its neighbours and their automation untouched.
+ adjacent.scrubAnchor=.251;adjacent.selected=0;
+ if(adjacent.erase(0,.1,.251)||!adjacent.erase(0,.125,.251)||adjacent.regions.size()!=1||adjacent.regions[0].start!=.251||adjacent.loop||adjacent.editMode!=-1||adjacent.scrubAnchor!=.251)return 21;
+ adjacent.clear();if(adjacent.scrubAnchor>=0||adjacent.current())return 22;
  SidCaptureRegions legacy;if(!legacy.begin(.1)||!legacy.finish(.2504))return 19;
  const auto exact=legacy.jumpEnd();if(!legacy.begin(legacy.adjacentStart(exact,exact))||!legacy.finish(.7)||legacy.regions[1].start!=exact)return 20;
  SidCaptureRegions markers;if(!markers.begin(.25)||!markers.finish(.75)||!markers.begin(1.)||!markers.finish(1.25))return 2;

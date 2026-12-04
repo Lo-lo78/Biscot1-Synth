@@ -377,6 +377,17 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   updateHeading();
  }
  void syncSliceMode(){sliceUi=proc.sidSliceUiSnapshot();const int next=sliceUi.mode,number=sliceUi.number;if(next==sliceMode){if(number!=sliceNumber){sliceNumber=number;if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();report("Slice changed. Unconfirmed edit cancelled");}updateHeading();}return;}sliceNumber=number;for(size_t pg=0;pg<groups.size();++pg){const auto& base=chip==0?groups[pg]:extraGroups[size_t(chip-1)][pg];const auto& expanded=sliceGroups[size_t(chip)][pg];const auto& from=sliceMode?expanded:base;const auto& to=next?expanded:base;const auto old=from[size_t(std::clamp(lastSelected[pg],0,int(from.size())-1))];const auto key=curveRow(old)?curveParameter(old):old;const auto it=std::find(to.begin(),to.end(),key);lastSelected[pg]=it==to.end()?0:int(it-to.begin());}sliceMode=next;if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();report("Slice context changed. Unconfirmed edit cancelled");}populate();}
+ void deleteSliceDialog(juce::Component* source){
+  if(durationDialog)return;
+  if(proc.sidEntryLocked()||proc.sidComparingOriginal()){report("SID locked or Original");return;}
+  const auto target=proc.sidSliceDeleteTarget();auto rows=proc.sidPlaylistRows();const auto row=proc.currentSidEntry();
+  if(target.index<0||!juce::isPositiveAndBelow(row,int(rows.size()))){report("No completed slice selected");return;}
+  const auto entry=rows[size_t(row)];const auto song=proc.sidSong.load();dialogResult.clear();
+  auto* dialog=new juce::AlertWindow("Delete slice","Delete Slice "+juce::String(target.index+1)+", Start "+juce::String(target.start,3)+", End "+juce::String(target.end,3)+", and all its automation?",juce::MessageBoxIconType::WarningIcon,this);
+  dialog->addButton("Delete",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
+  durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,target,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1){safe->dialogResult=safe->sameBoundarySong(entry,song)?safe->proc.deleteSidSlice(target):juce::String("Song changed. Slice not deleted");safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
+ }
  void sliceBoundaryDialog(bool end,double anchor,juce::ValueTree entry,unsigned song,juce::Component* source){
   if(durationDialog)return;dialogResult.clear();auto* dialog=new juce::AlertWindow(end?"Slice End":"Slice Start","Position in seconds (decimal) or minutes:seconds",juce::MessageBoxIconType::NoIcon,this);
   dialog->addTextEditor("position",juce::String(proc.sidSliceBoundary(end,anchor),3),"Position");dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
@@ -430,7 +441,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  void enterEdit(){edit.setText(numericText(index(),gridValue(index())),false);edit.grabKeyboardFocus();edit.selectAll();}
  std::vector<juce::Component*> focusOrder(){std::vector<juce::Component*> items;if(!proc.sidEntryLocked())items={&grid,&value,&edit};items.push_back(&openButton);items.insert(items.end(),{&playlist,&info});if(!proc.sidEntryLocked())items.push_back(&lengthMode);items.insert(items.end(),{&playButton,&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton});return items;}
  void moveFocus(juce::Component* source,int delta){auto items=focusOrder();auto it=std::find(items.begin(),items.end(),source);const int n=int(items.size());const int pos=it==items.end()?0:(int(it-items.begin())+delta+n)%n;auto* target=items[size_t(pos)];if(source!=target){lastAreaFocus=nullptr;if(target==&playlist)updateCurrentRowAccessibility(true);}target->grabKeyboardFocus();announceArea(target);}
- void playStop(){if(proc.songTransportBlocksSid()){report("SID Transport Off. Song Tracker active");return;}if(!proc.sidActive.load()){report("Open a SID first");return;}if(proc.sidTransportPlaying()){proc.setSidValue(sidTriggerIndex,0);proc.stopNativeSid();report("Stopped");}else{proc.setSidValue(sidTriggerIndex,1);proc.setNativeSidPlaying(true);report("Play");}}
+ void playStop(){if(proc.songTransportBlocksSid()){report("SID Transport Off. Song Tracker active");return;}if(!proc.sidActive.load()){report("Open a SID first");return;}if(proc.sidTransportPlaying()){report(proc.stopSidPlayer()?"Stopped at scrub position":"Stopped");}else{proc.setSidValue(sidTriggerIndex,1);proc.setNativeSidPlaying(true);report("Play");}}
  void playPause(){
   if(proc.songTransportBlocksSid()){report("SID Transport Off. Song Tracker active");return;}
   if(!proc.sidActive.load()){report("Open a SID first");return;}
@@ -704,6 +715,7 @@ public:
    if(matches("sidCtlCaptureStart"))markSlice(false,source);
    else if(matches("sidCtlCaptureEnd"))markSlice(true,source);
    else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")||matches("sidCtlSliceGlobal")){const int mode=matches("sidCtlSliceStart")?1:matches("sidCtlSliceEnd")?2:0;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(mode&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();report(message);}
+   else if(matches("sidCtlDeleteSlice"))deleteSliceDialog(source);
    else if(matches("sidCtlRewind")){report(proc.rewindSidSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlJumpSliceStart")||matches("sidCtlJumpSliceEnd")){report(proc.jumpSidSliceBoundary(matches("sidCtlJumpSliceEnd")));syncSliceMode();refreshLabels();}
    else if(matches("sidCtlCaptureLoop"))report(proc.toggleFragmentLoop());

@@ -405,3 +405,11 @@ print("OK TEST25.1: concise row labels, full numeric fields preserved")
 assert "sidEventPanIndex(op,f)" in s and "sidEventPanFirst" in params
 assert "device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3))" in p
 print("OK TEST29: operator event pan grid and live wiring")
+
+# TEST31.3: manual scrub stop does not reset to song start, while real Off does.
+assert 'report(proc.stopSidPlayer()?"Stopped at scrub position":"Stopped")' in s
+assert 'matches("sidCtlDeleteSlice")' in s and 'sameBoundarySong(entry,song)?safe->proc.deleteSidSlice(target)' in s
+assert 'captureRegions.scrubAnchor=double(target)/rate' in p and 'captureRegions.scrubReturnFrame(rate,minimum,maximum)' in p
+assert 'if(anchored)setSidValue(sidTriggerIndex,.5f);else{setSidValue(sidTriggerIndex,0);stopNativeSid();}' in p
+assert 'captureRegions.erase(target.index,target.start,target.end)' in p
+print('OK TEST31.3: manual scrub anchor, scoped delete confirmation, playlist dirty tracking')

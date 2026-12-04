@@ -219,6 +219,9 @@ public:
  bool clearSidSliceLane(size_t i);
  juce::String rewindSidSong();
  juce::String jumpSidSliceBoundary(bool end);
+ struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
+ SidSliceDeleteTarget sidSliceDeleteTarget();
+ juce::String deleteSidSlice(SidSliceDeleteTarget target);
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();
@@ -234,7 +237,8 @@ public:
  bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
  void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid())return;sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
- int seekNativeSid(int deltaMs);
+ int seekNativeSid(int deltaMs,bool rememberScrub=true);
+ bool stopSidPlayer(); // true when returning to the manual scrub point
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1},sidChipCount{1};

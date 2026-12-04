@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 #include <memory>
 #include "SidSliceAutomation.h"
@@ -29,10 +30,11 @@ struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;
  double draft=-1;
+ double scrubAnchor=-1; // session-only manual seek return point, in source seconds
  double endCursor=-1; // exact boundary while paused after Jump to End; not serialized
  bool loop=false;
  int editMode=0; // -1 explicit Global, 0 automatic, 1 Start, 2 End
- void clear(){regions.clear();selected=-1;draft=-1;endCursor=-1;loop=false;editMode=0;}
+ void clear(){regions.clear();selected=-1;draft=-1;scrubAnchor=-1;endCursor=-1;loop=false;editMode=0;}
  SidCaptureRegion* current() noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  const SidCaptureRegion* current()const noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
@@ -42,6 +44,15 @@ struct SidCaptureRegions {
   }
   selected=std::clamp(selection,-1,int(regions.size())-1);
   if(std::isfinite(unfinished)&&unfinished>=0&&unfinished<sidCaptureMaxSeconds&&containing(unfinished)<0)draft=unfinished;
+ }
+ // Delete only the confirmed region; playback can have changed selection meanwhile.
+ bool erase(int index,double start,double end){
+  if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end)return false;
+  regions.erase(regions.begin()+index);selected=std::min(index,int(regions.size())-1);loop=false;editMode=-1;endCursor=-1;return true;
+ }
+ std::int64_t scrubReturnFrame(double rate,std::int64_t minimum,std::int64_t maximum) const noexcept {
+  if(scrubAnchor<0||!std::isfinite(scrubAnchor)||!(rate>0)||!std::isfinite(rate))return -1;
+  return std::clamp<std::int64_t>(std::llround(scrubAnchor*rate),minimum,maximum);
  }
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved;});}
  int containing(double pos)const noexcept {auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double t,const auto& r){return t<r.start;});if(it==regions.begin())return -1;--it;return pos<it->end?int(it-regions.begin()):-1;}
