@@ -417,17 +417,17 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  double stepAmount()const{const auto& d=gridParameter(index());return index()==sidTriggerIndex?.5:((curveRow(index())||index()==compareGridIndex||sidPlayerChoices(d))?1.:double(d.step)*steps[size_t(stepIndex)]);}
  void setValue(double n,bool speak=true,bool explicitRequest=false){
-  auto i=index();const auto& d=gridParameter(i);
+  auto i=index();const auto& d=gridParameter(i);const double before=gridValue(i);
   if(i==compareGridIndex){if((n>=.5)!=(!proc.sidComparingOriginal())){const auto msg=proc.toggleSidCompare();syncSongs();refreshLabels();report(msg);}else if(explicitRequest&&speak)announceToActiveScreenReader(grid,labelFor(selected));return;}
   if(proc.sidEntryLocked()){report("SID locked");return;}
   if(proc.sidComparingOriginal()&&sidIsSongSetting(i)){if(speak)report("Original. Switch to Compare to edit");refreshLabels();return;}
   n=sidGridQuantize(d,n);
   const double raw=i==sidTriggerIndex?sidTransportGridValue(n):n;
-  if(curveRow(i)||(sliceMode&&sidSliceEligible(i))){const bool isCurve=curveRow(i);if(isCurve&&sidSliceDiscrete(curveParameter(i))){if(speak&&explicitRequest)report("Square, fixed for this parameter");return;}if(sidGridSame(d,raw,gridValue(i))){if(speak&&explicitRequest)announceToActiveScreenReader(grid,labelFor(selected));return;}if(!proc.setSidSliceEditValue(isCurve?curveParameter(i):i,float(raw),isCurve)){report("Select a slice first");return;}sliceUi=proc.sidSliceUiSnapshot();edit.setText(numericText(i,gridValue(i)),false);refreshLabels();if(speak)announceToActiveScreenReader(grid,labelFor(selected));return;}
+  if(curveRow(i)||(sliceMode&&sidSliceEligible(i))){const bool isCurve=curveRow(i);if(isCurve&&sidSliceDiscrete(curveParameter(i))){if(speak&&explicitRequest)report("Square, fixed for this parameter");return;}if(sidGridSame(d,raw,gridValue(i))){if(speak&&explicitRequest)announceToActiveScreenReader(grid,labelFor(selected));return;}if(!proc.setSidSliceEditValue(isCurve?curveParameter(i):i,float(raw),isCurve)){report("Select a slice first");return;}sliceUi=proc.sidSliceUiSnapshot();edit.setText(numericText(i,gridValue(i)),false);refreshLabels();if(speak&&(explicitRequest||!sidGridSame(d,before,gridValue(i))))announceToActiveScreenReader(grid,labelFor(selected));return;}
   if(i==sidSongStepIndex&&raw!=1.){const int row=proc.currentSidEntry();if(row<0||(raw<1.&&row==0)||(raw>1.&&row>=int(playlistRows.size())-1))return;}
   if(i==sidTriggerIndex&&raw>0&&proc.songTransportBlocksSid()){report("SID Transport Off. Song Tracker active");return;}
   if(std::abs(raw-proc.sidValue(i))<d.step*.1){if(speak&&explicitRequest)announceToActiveScreenReader(grid,labelFor(selected));return;}
-  proc.setSidValue(i,float(raw));if(i==sidTriggerIndex){if(raw==0)proc.stopNativeSid();else proc.setNativeSidPlaying(raw>.75);}edit.setText(numericText(i,gridValue(i)),false);refreshLabels();if(speak)announceToActiveScreenReader(grid,labelFor(selected));
+  proc.setSidValue(i,float(raw));if(i==sidTriggerIndex){if(raw==0)proc.stopNativeSid();else proc.setNativeSidPlaying(raw>.75);}edit.setText(numericText(i,gridValue(i)),false);refreshLabels();if(speak&&(explicitRequest||!sidGridSame(d,before,gridValue(i))))announceToActiveScreenReader(grid,labelFor(selected));
  }
  void adjust(int dir,int scale=1){const auto i=index();const auto& d=gridParameter(i);const auto current=gridValue(i);const auto next=sidGridQuantize(d,current+dir*(i==sidTriggerIndex?1:scale)*stepAmount());if(sidGridSame(d,current,next))return;if(curveRow(i)&&sidSliceDiscrete(curveParameter(i)))return;setValue(next);}
  void adjustLimit(bool maximum){const auto i=index();const auto& d=gridParameter(i);const double next=maximum?d.max:d.min;if(sidGridSame(d,gridValue(i),next)||(curveRow(i)&&sidSliceDiscrete(curveParameter(i))))return;setValue(next);}
@@ -658,7 +658,6 @@ public:
   // the Player shortcut (the default chords intentionally overlap).
   if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){
    if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
-   else if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit&&keyboardTheme()){const int target=parameterKeyboard::blockTarget(selected,code==K::pageUpKey?-1:1,int(entries().size()));if(target>=0)select(target);}
    return true;
   }
   if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")||
@@ -774,9 +773,23 @@ public:
      if(code==K::homeKey||code==K::endKey){adjustLimit(code==K::homeKey);return true;}
      if(code==K::pageUpKey||code==K::pageDownKey){adjust(code==K::pageDownKey?-1:1,40);return true;}
     }
+    if(m==shortcuts::alt&&(code==K::upKey||code==K::downKey)){const int target=parameterKeyboard::blockTarget(selected,code==K::upKey?-1:1,int(entries().size()));if(target>=0)select(target);return true;}
     if(!alt&&!ctrl&&parameterKeyboard::keyOffset(code)>=0)return true;
    }
-   if(alt&&!ctrl){if(code==K::upKey||code==K::downKey){adjust(code==K::upKey?1:-1,shift?10:1);return true;}if(!shift){if(code==K::leftKey||code==K::rightKey){changeStep(code==K::rightKey?1:-1);return true;}if(code==K::homeKey||code==K::endKey){adjustLimit(code==K::homeKey);return true;}}}
+   // Same Grid / Value contract as the main synth: Alt+Up increases,
+   // Alt+Down decreases, Alt+Shift is ten steps. Keyboard consumed its
+   // block navigation above; no new keyboard-theme chords are introduced.
+   if(m==shortcuts::alt){
+    if(code==K::upKey){adjust(1);return true;}
+    if(code==K::downKey){adjust(-1);return true;}
+    if(code==K::leftKey){changeStep(-1);return true;}
+    if(code==K::rightKey){changeStep(1);return true;}
+    if(code==K::homeKey||code==K::endKey){adjustLimit(code==K::homeKey);return true;}
+   }
+   if(m==(shortcuts::alt|shortcuts::shift)){
+    if(code==K::upKey){adjust(1,10);return true;}
+    if(code==K::downKey){adjust(-1,10);return true;}
+   }
    if(ctrl&&!alt&&!shift&&(code==K::homeKey||code==K::endKey)){select(code==K::homeKey?0:int(entries().size())-1);return true;}
    if(m==0){
     if(code==K::backspaceKey){if(!shortcutSettings)setValue(gridParameter(index()).initial,true,true);return true;}

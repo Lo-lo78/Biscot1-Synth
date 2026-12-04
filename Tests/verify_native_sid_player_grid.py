@@ -225,8 +225,15 @@ print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and conte
 key_handler=s[s.index(' bool handleKey('):s.index(' explicit SidPlayerPanel(')]
 page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){'
 assert 'if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);' in key_handler
-assert 'else if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit&&keyboardTheme())' in key_handler
-assert 'if(m==shortcuts::alt&&(code==K::upKey||code==K::downKey))' not in key_handler
+assert 'else if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit&&keyboardTheme())' not in key_handler
+keyboard_branch=key_handler[key_handler.index('if(keyboardTheme()){', key_handler.index('if(param){')):key_handler.index('// Same Grid / Value contract')]
+assert 'if(m==shortcuts::alt&&(code==K::upKey||code==K::downKey))' in keyboard_branch
+assert 'parameterKeyboard::blockTarget(selected,code==K::upKey?-1:1,int(entries().size()))' in keyboard_branch
+assert 'adjust(code==K::upKey?1:-1)' in keyboard_branch
+standard_branch=key_handler[key_handler.index('// Same Grid / Value contract'):key_handler.index('if(ctrl&&!alt&&!shift&&(code==K::homeKey||code==K::endKey))')]
+for token in ['if(code==K::upKey){adjust(1);return true;}','if(code==K::downKey){adjust(-1);return true;}','if(code==K::upKey){adjust(1,10);return true;}','if(code==K::downKey){adjust(-1,10);return true;}','if(code==K::leftKey){changeStep(-1);return true;}','if(code==K::rightKey){changeStep(1);return true;}']:
+    assert token in standard_branch, token
+assert s.count('explicitRequest||!sidGridSame(d,before,gridValue(i))')==2
 assert 'adjustLimit(code==K::homeKey)' in key_handler
 assert 'if(sidGridSame(d,current,next))return;' in s
 assert 'if(sidGridSame(d,raw,gridValue(i)))' in s

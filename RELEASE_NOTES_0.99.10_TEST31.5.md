@@ -1,0 +1,3 @@
+# Biscot1 Synth 0.99.10 TEST31.5
+
+Based on TEST31.4. Restore the original SID Player Keyboard theme navigation, matching the main synthesizer: plain Up/Down changes values; Alt+Up/Down changes blocks; remove the TEST31.4-only Alt+Shift+Page block navigation. Standard Grid/Value uses the main synthesizer direction contract (Alt+Up increases, Alt+Down decreases; Alt+Shift for ten steps; Alt+Home/End maximum/minimum; Alt+Page for large adjustments). Preserve the player-specific ranges and existing step scales. Announce only actual value changes during adjustments, also in Slice Start/End. Explicit resets and numeric entry still confirm. Main editor, DSP, shortcut catalog and slice clipboard are unchanged.
