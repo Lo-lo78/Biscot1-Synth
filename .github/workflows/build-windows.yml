@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify native SID player grid and shortcuts
         run: python Tests/verify_native_sid_player_grid.py
+      - name: Verify SID Player VST3 search and global FX persistence
+        run: python Tests/verify_sid_player_fx_search.py
       - name: Verify silent SID Player and Fragments boundaries
         run: python Tests/verify_sid_silent_edges.py
       - name: Verify independent Digi import and preset serialization
