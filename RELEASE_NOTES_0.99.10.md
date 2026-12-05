@@ -8,7 +8,7 @@ This release consolidates the native SID work validated in TEST31. It adds sever
 
 - Alt+P opens the native player. Bundled libsidplayfp 2.16.1 runs the C64 program; Biscot1 generates audio. Single-chip support, with limitations for RSID files requiring external ROMs.
 - Per-song mix, oscillator and filter controls, tempo, varispeed, BPM sync, silent seeking, subsongs and length databases. Playlist MIDI key ranges trigger songs without transposition.
-- Song locks and optional playlist Auto Save; independent named playlists. Host SID transport automation works with the panel closed; Song and SID Play/Pause are mutually exclusive.
+- Song locks and explicit-only saving of independent named playlists. Host SID transport automation works with the panel closed; Song and SID Play/Pause are mutually exclusive.
 - Stereo or six-source multitrack float WAV export, independent of the live mix.
 
 ## Digi Tune and SID Fragments

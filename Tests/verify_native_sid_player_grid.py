@@ -29,7 +29,7 @@ for token in ['SidPlayerParameter,208', '"SID Cutoff Offset",6,-100,100,0.01f,0'
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
-for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'if(storeSidRegions()|captureSidMix()){sidMixDirty=true;', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();if(!tree.isValid())return "No playlist";', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
+for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
 assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
@@ -147,9 +147,9 @@ assert 'return v<.25?0.:v<.75?.5:1.;' in params
 print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play order')
 
 # TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
-for token in ['sidCtlLock','sidCtlAutosave','grid.setVisible(!locked)']:
+for token in ['sidCtlLock','sidCtlPlaylistNew','grid.setVisible(!locked)']:
     assert token in s, token
-for token in ['if(!bool(tree.getProperty("autosave",true)))','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
+for token in ['copy.removeProperty("autosave",nullptr)','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
     assert token in p, token
 assert 'samplerAuditionPage.store(0)' in e
 print('OK: TEST28 live trace loops, MIDI page isolation, playlist protection and mapping wiring')
@@ -168,7 +168,7 @@ assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
 assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
 assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
-assert 'auto copy=tree.createCopy();copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
+assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
 
 # TEST29.1: local tracker save/open bindings and independent scopes.
@@ -335,10 +335,13 @@ assert 'marks.all()' in s and 'marks.toggle(old)' in s and 'marks.extend(old,' i
 assert 'm==shortcuts::ctrl&&code==K::deleteKey' in s
 assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(songs))' in s
 assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
-assert 'Unlock before removing' not in p
+assert 'locked SID(s) protected from deletion' in p
+assert 'proc.toggleSidEntryLocks(std::move(songs))' in s
+assert 'const bool locking=std::any_of(rows.begin(),rows.end()' in p
+assert 'if(rows.empty())return notice;' in p
 assert 'for(auto it=rows.rbegin();it!=rows.rend();++it)tree.removeChild(*it,nullptr)' in p
 assert 'capacity=48' in cache and 'class SidSeekHistory' in cache and cache.count('capacity=48')==2 and 'sidPrefetchCandidate' in p and 'building.frame<=sidSeekTarget' in p
-print('OK TEST11: independent playlist marks, batch deletion including locked rows and dense seek prefetch')
+print('OK TEST11: independent playlist marks, batch deletion protecting locked rows and dense seek prefetch')
 
 # 0.99.10 TEST13: the row name (not only a transient status message) carries position.
 row=s.split('juce::String getNameForRow(int row) override',1)[1].split('void paintListBoxItem',1)[0]
@@ -376,7 +379,7 @@ assert 'storeSidRegions();captureSidMix();sidLoadedRow.store(-1)' in p
 assert 'restoreSidRegionsLocked(entry)' in p and 'sidAdjacentCaptureRow' in p
 assert 'Playlist-"+juce::Uuid()' not in p
 assert 'sidHistory.closestFrame(limit,after)>sidCheckpoints.closestFrame(limit,after)' in p
-print('OK: persistent per-row slices, cross-song navigation, named-only autosave and two-level seek cache')
+print('OK: persistent per-row slices, cross-song navigation, explicit-only playlist saving and two-level seek cache')
 
 # TEST23: independent archive lane, key-checked publication, rewind priority.
 parallel=(r/'Source/SidSeekParallel.h').read_text(encoding='utf-8')
@@ -457,3 +460,14 @@ pause=p[p.index('double BiscotProcessor::pauseSidPlayer('):p.index('void BiscotP
 assert 'sidMutex' in pause and 'sidPlaying.store(false)' in pause and 'sidSeekTarget>=0' in pause
 assert 'serviceSidTraceSeekLocked(wanted)' in p and 'if(inLoop)requestSidSliceSeekLocked(target)' in p
 print('OK TEST31.8: focus-safe Enter, separate slice scrub, synchronous positioned Pause and loop-aware Stop')
+
+# TEST31.9: external playlist writes only from explicit save.
+assert 'persistSidPlaylist' not in p and 'toggleSidPlaylistAutosave' not in p
+assert 'sidCtlAutosave' not in shortcuts and 'sidCtlAutosave' not in s
+assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctrl}}' in shortcuts
+new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('juce::String BiscotProcessor::saveSidPlaylist',1)[0]
+assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
+assert 'if(dest.existsAsFile())safe->dialogResult=' in s
+assert 'code==\'0\'){report(playlistTitle());' in s
+assert p.count('dest.replaceWithText(xml->toString())')==1
+print('OK TEST31.9: explicit playlist save, new identity, name announcement and legacy autosave removed')

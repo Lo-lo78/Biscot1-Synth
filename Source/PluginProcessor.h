@@ -169,7 +169,8 @@ public:
  juce::String makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks) const;
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
  juce::String toggleSidEntryLock();
- juce::String toggleSidPlaylistAutosave();
+ juce::String toggleSidEntryLocks(std::vector<int>);
+ void newSidPlaylist();
  juce::String toggleSidCompare();
  bool sidComparingOriginal()const noexcept{return sidOriginalAudition.load();}
  void setSidGridEditing(bool editing) noexcept;
@@ -369,12 +370,9 @@ private:
  std::string sidCurrentHash;
  struct SidMetadataCache;
  std::unique_ptr<SidMetadataCache> sidMetadataCache; // UI-only, never used by processBlock.
- void persistSidPlaylist();
  bool captureSidMix();
  void restoreSidMix(juce::ValueTree);
- bool sidMixDirty=false;
  std::atomic<bool> sidMixSwitching{false};
- juce::uint32 sidMixChangedAt=0;
  juce::ValueTree sidPlaylistTree() const;
  juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
