@@ -23,5 +23,5 @@ assert '0,2000' not in '\n'.join(line for line in (panel+processor).splitlines()
 assert 'sidPauseFrameCount(t.pauseMs,rate)' in export
 assert 'render->renderTail(audio,n);write(n,true)' in export and 'f.end+pause,latency' in export
 assert 'render->applyMix(t.mix,bpm);fxMix=t.mix' not in export
-assert 'if(assigned<0&&!param&&m==shortcuts::ctrl&&code==\'P\')assigned=shortcuts::indexOf("sidCtlPauseRow")' in panel
+assert 'matches("sidCtlPauseRow"))beginPauseEdit' in panel
 print('OK TEST31.20: deferred host focus, synth Escape, exact long pause storage and latency-aligned export tail')

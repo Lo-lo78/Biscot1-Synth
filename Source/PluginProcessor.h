@@ -183,6 +183,7 @@ public:
  juce::String saveSidPlaylist(const juce::File&);
  juce::File currentSidPlaylistFile() const;
  juce::String setSidPauseAfter(int row,std::int64_t milliseconds);
+ juce::String setSidSongFade(int row,const SidSongFade& fade);
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
@@ -332,6 +333,7 @@ private:
  std::atomic<bool> sidLocked{false},sidOriginalAudition{false},sidGridEditing{false};
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
  std::atomic<std::int64_t> sidPauseAfterMs{0};
+ SidSongFade sidSongFade{}; // sidMutex
  bool sidTailStarted=false;
  int sidFxDrainFrames=0;
  std::int64_t sidPauseFrames=0; // guarded by sidMutex

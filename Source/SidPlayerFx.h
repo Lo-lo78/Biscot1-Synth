@@ -21,8 +21,8 @@ namespace biscot {
 class SidPlayerFx {
 public:
  static constexpr int slots=4;
- struct Saved {juce::PluginDescription description;juce::String identity;juce::MemoryBlock state;std::vector<float> parameters;bool bypass=false;bool occupied=false;};
- struct Slot {Saved saved;std::unique_ptr<juce::AudioPluginInstance> instance;juce::String error;int cursor=0,step=0;bool delta=false;SidFxDelta deltaHistory,sendHistory;std::array<std::vector<float>,2> sendScratch;};
+ struct Saved {juce::PluginDescription description;juce::String identity;juce::MemoryBlock state;std::vector<float> parameters;bool bypass=false;bool occupied=false;int gridRows=10,gridCursor=0,gridStep=0;};
+ struct Slot {Saved saved;std::unique_ptr<juce::AudioPluginInstance> instance;juce::String error;bool delta=false;SidFxDelta deltaHistory,sendHistory;std::array<std::vector<float>,2> sendScratch;};
  struct Param {juce::String name,text;float value=0,initial=0;int steps=0;bool discrete=false;};
  using Snapshot=std::array<Saved,slots>;
 private:
@@ -65,9 +65,9 @@ public:
  // The serialized topology and per-song state use stable insert IDs, so a
  // moved insert keeps its settings, while a replaced insert starts afresh.
  static juce::String encode(const Snapshot& copy){juce::XmlElement xml("BiscotSIDPlayerFX");xml.setAttribute("version",3);
-  for(int i=0;i<slots;++i){const auto& s=copy[size_t(i)];if(!s.occupied)continue;auto* e=xml.createNewChildElement("Slot");e->setAttribute("index",i);e->setAttribute("id",s.identity);e->setAttribute("bypass",s.bypass);e->setAttribute("state",s.state.toBase64Encoding());if(!s.parameters.empty()){juce::StringArray values;for(float v:s.parameters)values.add(juce::String(double(v),9));e->setAttribute("parameters",values.joinIntoString(" "));}e->addChildElement(s.description.createXml().release());}return xml.toString();}
+  for(int i=0;i<slots;++i){const auto& s=copy[size_t(i)];if(!s.occupied)continue;auto* e=xml.createNewChildElement("Slot");e->setAttribute("index",i);e->setAttribute("id",s.identity);e->setAttribute("bypass",s.bypass);e->setAttribute("gridRows",s.gridRows);e->setAttribute("gridCursor",s.gridCursor);e->setAttribute("gridStep",s.gridStep);e->setAttribute("state",s.state.toBase64Encoding());if(!s.parameters.empty()){juce::StringArray values;for(float v:s.parameters)values.add(juce::String(double(v),9));e->setAttribute("parameters",values.joinIntoString(" "));}e->addChildElement(s.description.createXml().release());}return xml.toString();}
  static Snapshot decode(const juce::String& text){Snapshot copy{};if(text.isEmpty())return copy;auto xml=juce::XmlDocument::parse(text);if(!xml||!xml->hasTagName("BiscotSIDPlayerFX"))return copy;
-  for(auto* e:xml->getChildIterator()){const int i=e->getIntAttribute("index",-1);if(!e->hasTagName("Slot")||i<0||i>=slots)continue;auto* d=e->getChildByName("PLUGIN");Saved s;if(!d||!s.description.loadFromXml(*d))continue;s.identity=e->getStringAttribute("id");if(s.identity.isEmpty())continue;s.occupied=true;s.bypass=e->getBoolAttribute("bypass");s.state.fromBase64Encoding(e->getStringAttribute("state"));for(const auto& v:juce::StringArray::fromTokens(e->getStringAttribute("parameters")," ",""))if(v.isNotEmpty())s.parameters.push_back(v.getFloatValue());copy[size_t(i)]=std::move(s);}return copy;}
+  for(auto* e:xml->getChildIterator()){const int i=e->getIntAttribute("index",-1);if(!e->hasTagName("Slot")||i<0||i>=slots)continue;auto* d=e->getChildByName("PLUGIN");Saved s;if(!d||!s.description.loadFromXml(*d))continue;s.identity=e->getStringAttribute("id");if(s.identity.isEmpty())continue;s.occupied=true;s.bypass=e->getBoolAttribute("bypass");s.gridRows=std::clamp(e->getIntAttribute("gridRows",10),1,36);s.gridCursor=std::max(0,e->getIntAttribute("gridCursor",0));s.gridStep=std::clamp(e->getIntAttribute("gridStep",0),-10,10);s.state.fromBase64Encoding(e->getStringAttribute("state"));for(const auto& v:juce::StringArray::fromTokens(e->getStringAttribute("parameters")," ",""))if(v.isNotEmpty())s.parameters.push_back(v.getFloatValue());copy[size_t(i)]=std::move(s);}return copy;}
  static Snapshot withSong(const Snapshot& topology,const Snapshot& song){auto result=sidFxWithSong(topology,song);for(auto& slot:result)if(slot.occupied)for(const auto& old:song)if(old.occupied&&old.identity==slot.identity){slot.parameters=old.parameters;break;}return result;}
  static Snapshot withDefaults(const Snapshot& current,const Snapshot& previous){return withSong(current,previous);}
  std::uint64_t revision()const noexcept{return editRevision.load();}
@@ -111,14 +111,16 @@ public:
  void clearDelta(){std::lock_guard<std::shared_mutex> l(mutex);for(auto& s:rack)s.delta=false;}
  juce::String name(int i){std::shared_lock<std::shared_mutex> l(mutex);const auto& s=rack[size_t(i)];auto text="FX "+juce::String(i+1)+": ";if(!s.saved.occupied)return text+"Empty";return text+s.saved.description.name+(s.saved.bypass?". Bypassed":"")+(s.delta?(s.instance&&s.deltaHistory.supports(std::max(0,s.instance->getLatencySamples()))?". Delta Solo on":". Delta Solo suspended: latency exceeds dry history"):"")+(s.error.isNotEmpty()?". Unavailable: "+s.error:juce::String());}
  int count(int i){std::shared_lock<std::shared_mutex> l(mutex);auto& s=rack[size_t(i)];return s.instance?s.instance->getParameters().size():0;}
- int cursor(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].cursor;}
- void cursor(int i,int p){std::lock_guard<std::shared_mutex> l(mutex);rack[size_t(i)].cursor=p;}
- int step(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].step;}
- void step(int i,int n){std::lock_guard<std::shared_mutex> l(mutex);rack[size_t(i)].step=std::clamp(n,-10,10);}
+ int cursor(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].saved.gridCursor;}
+ void cursor(int i,int p){std::lock_guard<std::shared_mutex> l(mutex);auto& v=rack[size_t(i)].saved.gridCursor;if(v!=p){v=p;++editRevision;}}
+ int step(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].saved.gridStep;}
+ void step(int i,int n){std::lock_guard<std::shared_mutex> l(mutex);auto& v=rack[size_t(i)].saved.gridStep;n=std::clamp(n,-10,10);if(v!=n){v=n;++editRevision;}}
  Param info(int i,int p){std::shared_lock<std::shared_mutex> l(mutex);Param out;if(auto* a=param(rack[size_t(i)],p)){out.name=a->getName(256);out.value=a->getValue();out.text=a->getText(out.value,256);if(out.text.isEmpty())out.text=juce::String(out.value,5);const auto unit=a->getLabel();if(unit.isNotEmpty()&&!out.text.containsIgnoreCase(unit))out.text+=" "+unit;out.initial=a->getDefaultValue();out.steps=a->getNumSteps();out.discrete=a->isDiscrete()||a->isBoolean();}return out;}
  juce::String format(int i,int p,float v){std::shared_lock<std::shared_mutex> l(mutex);if(auto* a=param(rack[size_t(i)],p)){auto t=a->getText(v,256);if(t.isNotEmpty())return t;}return juce::String(v,5);}
  juce::String set(int i,int p,float v){if(!ready.load())return "Player FX not ready";if(!std::isfinite(v))return "Invalid parameter value";{std::lock_guard<std::shared_mutex> l(mutex);if(auto* a=param(rack[size_t(i)],p)){a->beginChangeGesture();a->setValueNotifyingHost(std::clamp(v,0.f,1.f));a->endChangeGesture();updateLatencyLocked();}}return changed();}
  juce::String setText(int i,int p,const juce::String& text){float v=0;{std::shared_lock<std::shared_mutex> l(mutex);auto* a=param(rack[size_t(i)],p);if(!a)return "No parameter";v=a->getValueForText(text);}return set(i,p,v);}
+ int rows(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].saved.gridRows;}
+ void rows(int i,int n){std::lock_guard<std::shared_mutex> l(mutex);auto& v=rack[size_t(i)].saved.gridRows;n=std::clamp(n,1,36);if(v!=n){v=n;++editRevision;}}
  bool occupied(int i){std::shared_lock<std::shared_mutex> l(mutex);return rack[size_t(i)].saved.occupied;}
  juce::String unavailable(){if(!ready.load())return "Player FX loading";std::shared_lock<std::shared_mutex> l(mutex);for(auto& s:rack)if(s.saved.occupied&&!s.saved.bypass&&!s.instance)return "Player FX unavailable: "+s.saved.description.name+". Open Player FX to bypass or replace it";return {};}
  int latency()const noexcept{return latencySamples.load();}

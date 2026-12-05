@@ -7,7 +7,7 @@ panel=(root/'Source/SidPlayerFxPanel.h').read_text()
 cpp=(root/'Tests/ShortcutSettingsTests.cpp').read_text()
 shortcuts=(root/'Source/ShortcutPreferences.h').read_text()
 ids=re.findall(r'Definition\s*\{\s*"([^"]+)"',shortcuts)
-assert len(ids)==len(set(ids))==126
+assert len(ids)==len(set(ids))==165
 assert f'definitions.size() == {len(ids)}' in cpp
 retired={'sidCtlScanDown','sidCtlScanUp','sidCtlMap','sidCtlTrim'}
 groups=[0,0,0]
@@ -15,7 +15,7 @@ for id in ids:
     if id not in retired:
         groups[2 if id.startswith('sidCtl') else 1 if id.startswith(('trackerPage','pat','song')) else 0]+=1
 assert f'counts[0]=={groups[0]}&&counts[1]=={groups[1]}&&counts[2]=={groups[2]}' in cpp
-for token in ("m==ctrl&&k=='D'", "m==(ctrl|shift)&&k=='D'", 'fx.toggleDelta(slot)', 'fx.clearDelta()'):
+for token in ('matches("sidCtlFxDelta")', 'matches("sidCtlFxClearDelta")', 'fx.toggleDelta(slot)', 'fx.clearDelta()'):
     assert token in panel, token
 assert 'bool delta=false;SidFxDelta deltaHistory' in rack
 assert 'delta' not in rack.split('struct Saved {')[1].split('};')[0]

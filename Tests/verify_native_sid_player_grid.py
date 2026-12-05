@@ -13,7 +13,7 @@ assert 'unloadButton' not in s
 assert 'struct PlaylistList final : juce::ListBox' in s
 assert 'canSelectMultipleItems' in s
 assert 'returnFocus->grabKeyboardFocus()' in s
-assert 'code==K::deleteKey' in s
+assert 'listMatches("sidCtlListDelete")' in s
 print('OK: SID player grid controls, section boundaries, transport and automation wiring')
 
 for token in ['lengthMode.addItem("Manual",2)', 'beginDurationEdit(&playlist)', 'dialog->addTextEditor("start"', 'dialog->addTextEditor("end"', 'safe->proc.setSidTrim(start,end)', 'safe->restoreFocus()']:
@@ -88,7 +88,7 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced,&fxTaps)','audio[2*j]','j<7','currentTrack.store']:
+for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition,t.startMs,t.endMs)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
 print('OK: TEST14 named stereo and seven routed output exports')
 
@@ -332,7 +332,7 @@ print("OK: Windows-safe SID checkpoint lookup name")
 # TEST11: selection marks are independent of focus and of persisted row locks.
 assert 'SidPlaylistSelection marks' in s and '"Selected. "' in s
 assert 'marks.all()' in s and 'marks.toggle(old)' in s and 'marks.extend(old,' in s
-assert 'm==shortcuts::ctrl&&code==K::deleteKey' in s
+assert 'listMatches("sidCtlListClear")' in s
 assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(songs))' in s
 assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
 assert 'locked SID(s) protected from deletion' in p
@@ -472,6 +472,6 @@ assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctr
 new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('juce::String BiscotProcessor::saveSidPlaylist',1)[0]
 assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
 assert 'if(dest.existsAsFile())safe->dialogResult=' in s
-assert 'code==\'0\'){report(playlistTitle());' in s
+assert 'shortcutSettings->matches("sidCtlPlaylistName",chord)' in s and 'report(playlistTitle());' in s
 assert p.count('dest.replaceWithText(xml->toString())')==1
 print('OK TEST31.9: explicit playlist save, new identity, name announcement and legacy autosave removed')

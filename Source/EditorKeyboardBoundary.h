@@ -34,12 +34,15 @@ inline bool finishEditorKey(juce::Component& boundary,const juce::KeyPress& key,
 // unhandled keys. Every Biscot modal has result 0 for Cancel. Text fields
 // handle Escape themselves (rather than relying on a host-forwarded shortcut).
 class KeyboardAlertWindow : public juce::AlertWindow {
+ int fieldOrder=0;
 public:
  using juce::AlertWindow::AlertWindow;
  void addTextEditor(const juce::String& name,const juce::String& initial,
                     const juce::String& label={},bool password=false) {
   juce::AlertWindow::addTextEditor(name,initial,label,password);
   if(auto* field=getTextEditor(name)) {
+   field->setExplicitFocusOrder(++fieldOrder);
+   field->setTabKeyUsedAsCharacter(false);
    auto safe=juce::Component::SafePointer<KeyboardAlertWindow>(this);
    field->setEscapeAndReturnKeysConsumed(true);
    field->onEscapeKey=[safe]{if(safe&&safe->isCurrentlyModal())safe->exitModalState(0);};
@@ -48,8 +51,16 @@ public:
    field->onReturnKey=[safe]{if(safe&&safe->isCurrentlyModal())safe->exitModalState(1);};
   }
  }
+ void addComboBox(const juce::String& name,const juce::StringArray& items,const juce::String& label={}) {
+  juce::AlertWindow::addComboBox(name,items,label);if(auto* box=getComboBoxComponent(name))box->setExplicitFocusOrder(++fieldOrder);
+ }
+ void addButton(const juce::String& name,int result,const juce::KeyPress& first={},const juce::KeyPress& second={}) {
+  juce::AlertWindow::addButton(name,result,first,second);
+  for(int i=0;i<getNumChildComponents();++i)if(auto* b=dynamic_cast<juce::TextButton*>(getChildComponent(i));b&&b->getButtonText()==name)b->setExplicitFocusOrder(++fieldOrder);
+ }
  bool keyPressed(const juce::KeyPress& key) override {
   if(isPlainEscape(key)){exitModalState(0);return true;}
+  if(key.getKeyCode()==juce::KeyPress::tabKey&&!key.getModifiers().isCtrlDown()&&!key.getModifiers().isAltDown()&&!key.getModifiers().isCommandDown()){handleUnhandledTab(*this,key);return true;}
   if(juce::AlertWindow::keyPressed(key))return true;
   handleUnhandledTab(*this,key);
   return true;

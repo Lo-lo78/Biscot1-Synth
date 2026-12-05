@@ -14,10 +14,17 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 126);
+    check (definitions.size() == 165);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check (indexOf ("sidCtlAutosave") < 0);
-    check (settings.get("sidCtlPlayerFx")==Chord{'V',alt});
+    check (settings.get("sidCtlPlayerFx")==Chord{'F',alt});
+    check(settings.get("sidCtlFade")==Chord{'I',ctrl});
+    check(settings.assigned({K::F1Key,0},sidFxScope)==indexOf("sidCtlFxSlot1"));
+    check(settings.assigned({K::F1Key,0},sidGridScope)==indexOf("sidCtlPage1"));
+    check(settings.assigned({K::F5Key,0},sidFxScope)==indexOf("sidCtlFxRowsDown"));
+    check(settings.assigned({K::F6Key,0},sidFxScope)==indexOf("sidCtlFxRowsUp"));
+    check(settings.assigned({'A',ctrl},sidListScope)==indexOf("sidCtlListAll"));
+    check(settings.assigned({K::deleteKey,ctrl},sidFxScope)==indexOf("sidCtlFxRemove"));
     check (settings.get("sidCtlPlaylistNew")==Chord{'N',ctrl});
     check(settings.get("sidCtlCompare")==Chord{K::F9Key,0});
     check(settings.assigned({K::F9Key,0},sidGridScope)==indexOf("sidCtlCompare"));
@@ -121,8 +128,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 126 definitions minus four retired commands = 122 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==71);
+    // 165 definitions minus four retired commands = 161 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==110);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));
@@ -134,9 +141,9 @@ static int testShortcutSettings()
     check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
     check(settings.assigned({'S',ctrl|shift},sidGridScope)==indexOf("sidCtlPlaylistSaveAs"));
     check(settings.assigned({'S',ctrl|shift},sidPlayerAreaScope)==indexOf("sidCtlPlaylistSaveAs"));
-    check(settings.get("sidCtlPauseRow")==Chord{'P',alt});
-    check(settings.assigned({'P',alt},sidPlayerAreaScope)==indexOf("sidCtlPauseRow"));
-    check(settings.assigned({'P',alt},sidGridScope)<0);
+    check(settings.get("sidCtlPauseRow")==Chord{'P',ctrl});
+    check(settings.assigned({'P',ctrl},sidPlayerAreaScope)==indexOf("sidCtlPauseRow"));
+    check(settings.assigned({'P',ctrl},sidGridScope)==indexOf("sidCtlPauseRow"));
     check(settings.assigned({'P',alt},synthScope)==indexOf("sidPlayer"));
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
     check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
@@ -220,7 +227,7 @@ static int testShortcutSettings()
     check(restored.get("sidCtlCompare")==Chord{K::F9Key,0});
     check(restored.get("sidCtlGridInfinite")==Chord{'M',ctrl});
     check(restored.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
-    check(restored.get("sidCtlPauseRow")==Chord{'P',alt});
+    check(restored.get("sidCtlPauseRow")==Chord{'P',ctrl});
 #endif
     check(restored.get("patSave")==Chord{'S',ctrl|shift});
     check(restored.get("songSave")==Chord{'S',ctrl});

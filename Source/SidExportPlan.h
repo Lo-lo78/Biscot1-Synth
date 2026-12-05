@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidCaptureRegions.h"
+#include "SidSongFade.h"
 #include "SidPlayerFx.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 namespace biscot {
@@ -9,5 +10,6 @@ struct SidExportTrack {
  std::array<float,sidPlayerParameters.size()> mix{};
  std::vector<SidCaptureMarker> slices;
  SidPlayerFx::Snapshot effects{};
+ SidSongFade fade{};
 };
 }
