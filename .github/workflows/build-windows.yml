@@ -11,6 +11,8 @@ jobs:
         run: python Tests/verify_native_sid_player_grid.py
       - name: Verify SID Player VST3 search and global FX persistence
         run: python Tests/verify_sid_player_fx_search.py
+      - name: Verify SID Player FX Delta Solo wiring and shortcut counts
+        run: python Tests/verify_sid_player_fx_delta.py
       - name: Verify silent SID Player and Fragments boundaries
         run: python Tests/verify_sid_silent_edges.py
       - name: Verify independent Digi import and preset serialization
@@ -260,6 +262,8 @@ jobs:
         run: .\build\Release\SidPlaylistSelectionTest.exe
       - name: Test SID Player FX export latency
         run: .\build\Release\SidFxLatencyTest.exe
+      - name: Test SID Player FX Delta Solo alignment
+        run: .\build\Release\SidFxDeltaTest.exe
       - name: Test fast SID seek and digital state equivalence
         run: .\build\Release\SeekFastTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test independent SID slice memory and synth MIDI routing

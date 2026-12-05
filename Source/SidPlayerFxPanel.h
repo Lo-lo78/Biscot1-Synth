@@ -38,6 +38,8 @@ class SidPlayerFxPanel final: public juce::Component {
  void changeStep(int dir){const int old=fx.step(slot);fx.step(slot,old+dir);if(old!=fx.step(slot))speak("Step "+juce::String(fx.step(slot)));}
  void manual(){if(!valid())return;auto error=fx.setText(slot,selected,edit.getText());updateValue();grid.grabKeyboardFocus();speak(error.isEmpty()?label(selected):error);}
  void toggleBypass(){auto error=fx.bypass(slot);refresh();if(error.isNotEmpty())speak(error);}
+ void toggleDelta(){const auto message=fx.toggleDelta(slot);refresh(false);speak(message);}
+ void clearDelta(){fx.clearDelta();refresh(false);speak("All Delta Solo off");}
  void removeFx(){auto error=fx.remove(slot);refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
  void module(const juce::File& path){descriptions.clear();types.clear(juce::dontSendNotification);auto names=fx.discover(path,descriptions);for(int i=0;i<names.size();++i)types.addItem(names[i],i+1);if(names.isEmpty()){speak("No compatible VST3 audio effect found");return;}types.setSelectedId(1,juce::dontSendNotification);if(names.size()==1)loadFx();else{types.grabKeyboardFocus();speak("Select an effect, then Load selected VST3");}}
  void loadFx(){const int index=types.getSelectedId()-1;if(!juce::isPositiveAndBelow(index,descriptions.size())){const int i=plugins.getSelectedId()-1;if(juce::isPositiveAndBelow(i,modules.size()))module(modules[i]);else speak("Select or browse a VST3 first");return;}const auto error=fx.load(slot,*descriptions[index]);refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
@@ -90,6 +92,8 @@ public:
   if(m==ctrl&&(k==K::upKey||k==K::downKey)){changeSlot(k==K::upKey?-1:1,false);grid.grabKeyboardFocus();return true;}
   if((m==(ctrl|shift)&&(k==K::upKey||k==K::downKey))||(m==ctrl&&(k==K::pageUpKey||k==K::pageDownKey))){changeSlot(k==K::upKey||k==K::pageUpKey?-1:1,true);grid.grabKeyboardFocus();return true;}
   if(m==ctrl&&k=='B'){toggleBypass();return true;}
+  if(m==ctrl&&k=='D'){toggleDelta();return true;}
+  if(m==(ctrl|shift)&&k=='D'){clearDelta();return true;}
   if(m==ctrl&&k==K::deleteKey){removeFx();return true;}
   if(m==alt&&k=='E'){if(valid()){edit.grabKeyboardFocus();edit.selectAll();}return true;}
   if(m==0&&k==K::returnKey){if(source==&plugins){descriptions.clear();loadFx();return true;}if(source==&types){loadFx();return true;}if(source==&edit){manual();return true;}if(source==&grid){if(valid())value.grabKeyboardFocus();else scan();return true;}if(source==&value){grid.grabKeyboardFocus();return true;}if(auto* b=dynamic_cast<juce::Button*>(source);b&&b->hasKeyboardFocus(true)){b->triggerClick();return true;}}

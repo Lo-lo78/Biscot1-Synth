@@ -1,0 +1,8 @@
+# Biscot1 Synth 0.99.10 TEST31.14
+
+- Fix the remaining native C++ shortcut regression: 126 definitions, 122 visible editor rows (43 General, 8 Tracker, 71 SID Player). The Windows TEST31.13 log shows that the VST3 compiled successfully but the workflow stopped at the two stale shortcut-count assertions.
+- Alt+V: Ctrl+D toggles Delta Solo for the current FX, Ctrl+Shift+D clears all Delta Solo states. The slot name announces the active state. Bypass clears the slot's Delta; moving a slot moves its audition state and history. Unloaded/bypassed effects cannot enter Delta mode.
+- Per-insert stereo input history is allocated outside audio processing, kept warm while Delta is off, and reset alongside the effect on transport/chain resets. Difference = dry input delayed by that insert's reported latency minus wet output. Downstream effects still process the result. Delta does not add latency. Up to 262144 samples of latency per insert are supported; a block whose latency changes during processing remains wet rather than subtracting a misaligned signal. Unsupported latency suspends Delta, leaving normal audio processing active.
+- Delta is session-only monitoring state, not part of global FX XML or the independent offline export chain. Normal FX settings remain persistent; stereo export retains the existing latency crop and flush. Separate output stems and MIDI synthesis are unchanged.
+- Add a Release-safe C++ Delta test (116 cases) and source wiring checks. Existing 480-case export crop test now performs checks even with NDEBUG.
+- Real VST3 latency reporting, latency changes, host PDC and screen-reader behavior require testing on Windows/REAPER. No change to the current live stem alignment or scrub timing behavior.
