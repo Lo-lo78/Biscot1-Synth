@@ -12,8 +12,8 @@ class SidFxDelta {
  std::size_t next=0, filled=0;
 public:
  static constexpr int reserveLatency=262144;
- void prepare(int maxBlock){
-  for(auto& c:history)c.resize(std::size_t(reserveLatency)+1);
+ void prepare(int maxBlock,int maxLatency=reserveLatency){
+  for(auto& c:history)c.resize(std::size_t(std::max(0,maxLatency))+1);
   for(auto& c:dry)c.resize(std::size_t(std::max(1,maxBlock)));
   reset();
  }
@@ -32,6 +32,8 @@ public:
   }
   return aligned;
  }
+ void copyAligned(float* left,float* right,int n)const noexcept {for(int i=0;i<n;++i){left[i]=dry[0][std::size_t(i)];right[i]=dry[1][std::size_t(i)];}}
+ void addAligned(float* left,float* right,int n)const noexcept {for(int i=0;i<n;++i){left[i]+=dry[0][std::size_t(i)];right[i]+=dry[1][std::size_t(i)];}}
  void subtract(float* left,float* right,int n)const noexcept {
   for(int i=0;i<n;++i){left[i]=dry[0][std::size_t(i)]-left[i];right[i]=dry[1][std::size_t(i)]-right[i];}
  }

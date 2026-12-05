@@ -22,7 +22,7 @@ class SidPlayerFxPanel final: public juce::Component {
  juce::String filteredQuery;
  juce::OwnedArray<juce::PluginDescription> descriptions;
  std::unique_ptr<juce::FileChooser> chooser;
- int slot=0,selected=0;bool updating=false;juce::Rectangle<int> drawing;
+ int slot=0,selected=0;std::uint64_t lastSongGeneration=0;bool updating=false;juce::Rectangle<int> drawing;
  IncrementalParameterSearch search;
  static constexpr int rows=10,visibleColumns=4;
  std::array<juce::Component*,11> controls(){return {&grid,&value,&edit,&find,&pluginSearch,&plugins,&browse,&types,&load,&remove,&bypass};}
@@ -30,9 +30,10 @@ class SidPlayerFxPanel final: public juce::Component {
  juce::String label(int i){auto p=fx.info(slot,i);return p.name+" "+p.text;}
  bool valid()const{return selected>=0&&selected<fx.count(slot);}
  void updateValue(){updating=true;auto p=fx.info(slot,selected);value.setValue(p.value,juce::dontSendNotification);value.setTitle(p.name+" "+p.text);value.setName(p.name+" "+p.text);edit.setText(p.text,false);edit.setTitle("Edit "+p.name);if(valid()){grid.changeItemText(selected+1,label(selected));grid.setSelectedId(selected+1,juce::dontSendNotification);}updating=false;repaint();}
- void refresh(bool announce=true){updating=true;const int n=fx.count(slot);selected=n?std::clamp(fx.cursor(slot),0,n-1):0;header.setText(fx.name(slot)+" | Total latency "+juce::String(fx.latency())+" samples",juce::dontSendNotification);grid.clear(juce::dontSendNotification);for(int i=0;i<n;++i)grid.addItem(label(i),i+1);if(n==0){grid.addItem("No parameters",1);grid.setSelectedId(1,juce::dontSendNotification);}grid.setSelectedId(selected+1,juce::dontSendNotification);value.setEnabled(n>0);edit.setEnabled(n>0);updating=false;updateValue();if(announce)speak(fx.name(slot)+(n?". "+label(selected):juce::String()));}
+ void refresh(bool announce=true){lastSongGeneration=fx.songGeneration();updating=true;const int n=fx.count(slot);selected=n?std::clamp(fx.cursor(slot),0,n-1):0;header.setText(fx.name(slot)+" | Total latency "+juce::String(fx.latency())+" samples",juce::dontSendNotification);grid.clear(juce::dontSendNotification);for(int i=0;i<n;++i)grid.addItem(label(i),i+1);if(n==0){grid.addItem("No parameters",1);grid.setSelectedId(1,juce::dontSendNotification);}grid.setSelectedId(selected+1,juce::dontSendNotification);value.setEnabled(n>0);edit.setEnabled(n>0);updating=false;updateValue();if(announce)speak(fx.name(slot)+(n?". "+label(selected):juce::String()));}
  void select(int n){if(n<0||n>=fx.count(slot)||n==selected)return;selected=n;fx.cursor(slot,n);updateValue();speak(label(n));}
- void changeSlot(int dir,bool move){const int next=slot+dir;if(next<0||next>=SidPlayerFx::slots)return;if(move){if(!fx.occupied(slot))return;auto error=fx.move(slot,next);slot=next;refresh();if(error.isNotEmpty())speak(error);return;}slot=next;refresh();}
+ juce::String editTopology(const std::function<juce::String()>& action){return onTopologyEdit?onTopologyEdit(action):action();}
+ void changeSlot(int dir,bool move){const int next=slot+dir;if(next<0||next>=SidPlayerFx::slots)return;if(move){if(!fx.occupied(slot))return;auto error=editTopology([&]{return fx.move(slot,next);});if(error.isEmpty())slot=next;refresh();if(error.isNotEmpty())speak(error);return;}slot=next;refresh();}
  void setValue(float v){if(!valid())return;auto error=fx.set(slot,selected,v);updateValue();speak(error.isEmpty()?label(selected):error);header.setText(fx.name(slot)+" | Total latency "+juce::String(fx.latency())+" samples",juce::dontSendNotification);}
  void adjust(int direction,int multiple=1){if(!valid())return;auto p=fx.info(slot,selected);const double step=p.discrete&&p.steps>1&&p.steps<1000000?1./(p.steps-1):.001*std::pow(2.,fx.step(slot));const float next=float(std::clamp(double(p.value)+direction*multiple*step,0.,1.));if(next!=p.value)setValue(next);}
  void changeStep(int dir){const int old=fx.step(slot);fx.step(slot,old+dir);if(old!=fx.step(slot))speak("Step "+juce::String(fx.step(slot)));}
@@ -40,9 +41,9 @@ class SidPlayerFxPanel final: public juce::Component {
  void toggleBypass(){auto error=fx.bypass(slot);refresh();if(error.isNotEmpty())speak(error);}
  void toggleDelta(){const auto message=fx.toggleDelta(slot);refresh(false);speak(message);}
  void clearDelta(){fx.clearDelta();refresh(false);speak("All Delta Solo off");}
- void removeFx(){auto error=fx.remove(slot);refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
+ void removeFx(){auto error=editTopology([&]{return fx.remove(slot);});refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
  void module(const juce::File& path){descriptions.clear();types.clear(juce::dontSendNotification);auto names=fx.discover(path,descriptions);for(int i=0;i<names.size();++i)types.addItem(names[i],i+1);if(names.isEmpty()){speak("No compatible VST3 audio effect found");return;}types.setSelectedId(1,juce::dontSendNotification);if(names.size()==1)loadFx();else{types.grabKeyboardFocus();speak("Select an effect, then Load selected VST3");}}
- void loadFx(){const int index=types.getSelectedId()-1;if(!juce::isPositiveAndBelow(index,descriptions.size())){const int i=plugins.getSelectedId()-1;if(juce::isPositiveAndBelow(i,modules.size()))module(modules[i]);else speak("Select or browse a VST3 first");return;}const auto error=fx.load(slot,*descriptions[index]);refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
+ void loadFx(){const int index=types.getSelectedId()-1;if(!juce::isPositiveAndBelow(index,descriptions.size())){const int i=plugins.getSelectedId()-1;if(juce::isPositiveAndBelow(i,modules.size()))module(modules[i]);else speak("Select or browse a VST3 first");return;}const auto error=editTopology([&]{return fx.load(slot,*descriptions[index]);});refresh();grid.grabKeyboardFocus();if(error.isNotEmpty())speak(error);}
  // IDs refer to the full module array, never to the filtered row number.
  void filterModules(){
   descriptions.clear();types.clear(juce::dontSendNotification);plugins.clear(juce::dontSendNotification);
@@ -78,10 +79,12 @@ class SidPlayerFxPanel final: public juce::Component {
  }
 public:
  std::function<void()> onClose,onPlay,onPause;
+ std::function<juce::String(const std::function<juce::String()>&)> onTopologyEdit;
  explicit SidPlayerFxPanel(SidPlayerFx& chain):fx(chain){setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);setWantsKeyboardFocus(true);setTitle("SID Player FX");header.setAccessible(false);status.setAccessible(false);addAndMakeVisible(header);addAndMakeVisible(status);
   int order=1;for(auto* c:controls()){addAndMakeVisible(c);c->setWantsKeyboardFocus(true);c->setExplicitFocusOrder(order++);}addAndMakeVisible(close);close.setExplicitFocusOrder(order);grid.setName("FX parameter Grid");pluginSearch.setName("Search VST3");pluginSearch.setTitle("Search VST3");pluginSearch.setMultiLine(false);pluginSearch.setReturnKeyStartsNewLine(false);pluginSearch.setTextToShowWhenEmpty("Search VST3 by name",juce::Colours::grey);plugins.setName("Installed VST3 modules");plugins.setEnabled(false);types.setName("VST3 effects in selected module");value.setName("Value");edit.setName("Edit");value.setRange(0.,1.,0.);value.textFromValueFunction=[this](double v){return fx.format(slot,selected,float(v));};value.setSliderStyle(juce::Slider::LinearHorizontal);value.setTextBoxStyle(juce::Slider::NoTextBox,true,0,0);
   grid.onChange=[this]{if(!updating)select(grid.getSelectedId()-1);};value.onValueChange=[this]{if(!updating)setValue(float(value.getValue()));};pluginSearch.onTextChange=[this]{if(filteredQuery!=pluginSearch.getText())filterModules();};find.onClick=[this]{scan();};browse.onClick=[this]{browseFile();};load.onClick=[this]{loadFx();};remove.onClick=[this]{removeFx();};bypass.onClick=[this]{toggleBypass();};close.onClick=[this]{if(onClose)onClose();};plugins.onChange=[this]{descriptions.clear();types.clear(juce::dontSendNotification);};
  }
+ void refreshSong(){if(fx.isReady()&&lastSongGeneration!=fx.songGeneration()){search.reset();refresh(false);if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();speak(fx.name(slot)+(valid()?". "+label(selected):juce::String()));}}}
  void activate(){if(chooser)return;fx.restore();refresh(false);grid.grabKeyboardFocus();auto warning=fx.unavailable();speak(fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
  bool handle(const juce::KeyPress& key,juce::Component* source){using K=juce::KeyPress;const auto c=shortcuts::fromKey(key);const int k=c.code,m=c.mods;using namespace shortcuts;
   if(chooser)return false;

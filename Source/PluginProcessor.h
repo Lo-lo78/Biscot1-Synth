@@ -43,6 +43,7 @@
 #include "SidPlaylistTiming.h"
 #include "SidExportPlan.h"
 #include "SidPlayerFx.h"
+#include <functional>
 #include "SidPersonalLengths.h"
 #include <mutex>
 #include <thread>
@@ -151,6 +152,7 @@ public:
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  SidPlayerFx sidPlayerFx;
+ juce::String editSidFxTopology(const std::function<juce::String()>& action);
  // The SID mixer is separate from the instrument and appended to APVTS.
  juce::String loadNativeSid(const juce::File&,unsigned song=0,bool keepTransport=false);
  juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0,bool keepTransport=false);
@@ -168,7 +170,7 @@ public:
  juce::String removeSidEntry(int);
  juce::String removeSidEntries(std::vector<int>);
  std::vector<juce::ValueTree> sidPlaylistRows() const;
- juce::String makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks) const;
+ juce::String makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks);
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
  juce::String toggleSidEntryLock();
  juce::String toggleSidEntryLocks(std::vector<int>);
@@ -373,7 +375,10 @@ private:
  std::string sidCurrentHash;
  struct SidMetadataCache;
  std::unique_ptr<SidMetadataCache> sidMetadataCache; // UI-only, never used by processBlock.
- bool captureSidMix();
+ std::uint64_t sidFxCapturedRevision=0;
+ void captureSidFx();
+ void restoreSidFx(juce::ValueTree,juce::ValueTree={});
+ bool captureSidMix(bool includeFx=true);
  void restoreSidMix(juce::ValueTree);
  std::atomic<bool> sidMixSwitching{false};
  juce::ValueTree sidPlaylistTree() const;

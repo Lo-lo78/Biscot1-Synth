@@ -12,7 +12,7 @@ enum class SidExportMode { both, stereo, multitrack };
 enum class SidAudioExportFormat { wav=1,aiff,flac,mp3,aac };
 // Owned by the panel; one worker with immutable mix/playlist snapshots, never the live processor.
 class SidWavExportJob final:public juce::Thread {
- std::vector<SidExportTrack> tracks;double rate,bpm;SidExportMode mode;SidAudioExportFormat format;juce::String name;bool whole;std::unique_ptr<SidPlayerFx> effects;
+ std::vector<SidExportTrack> tracks;double rate,bpm;SidExportMode mode;SidAudioExportFormat format;juce::String name;bool whole;std::vector<std::unique_ptr<SidPlayerFx>> chains;
  static std::filesystem::path nativePath(const juce::File& path){return std::filesystem::u8path(path.getFullPathName().toStdString());}
  struct Writer {juce::File path;std::unique_ptr<SidWavWriter> wav;std::unique_ptr<SidAiffWriter> aiff;
   void write(const float* l,const float* r,int n){if(wav)wav->write(l,r,n);else aiff->write(l,r,n);}
@@ -52,17 +52,19 @@ class SidWavExportJob final:public juce::Thread {
    const auto add=[&](juce::File dir,juce::String suffix){if(dir.createDirectory().failed())throw std::runtime_error("Cannot create export subfolder");Writer w;w.path=dir.getChildFile(base+suffix+(format==SidAudioExportFormat::aiff?".aiff":".wav"));if(format==SidAudioExportFormat::aiff)w.aiff=std::make_unique<SidAiffWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);else w.wav=std::make_unique<SidWavWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);writers.push_back(std::move(w));};
    if(stereo)add(folder,{});
    if(split)for(unsigned j=0;j<7;++j)add(folder.getChildFile(base)," - Output "+juce::String(int(j*2+1))+"-"+juce::String(int(j*2+2)));
+   auto* effects=track<chains.size()?chains[track].get():nullptr;
    if(effects)effects->requestReset();const int latency=effects?effects->latency():0;
+   SidFxTapBlock fxTaps{};SidMixSnapshot fxMix=t.mix;
    int64_t processed=0;const auto write=[&](int n,bool stems,bool zeros=false){
     if(stereo){for(int i=0;i<n;++i){float a=0,b=0;if(!zeros)for(unsigned j=0;j<14;j+=2){a+=audio[j][i];b+=audio[j+1][i];}l[i]=a;r[i]=b;}
-     if(effects){float* channels[]{l.data(),r.data()};juce::AudioBuffer<float> block(channels,2,n);effects->process(block);if(effects->latency()!=latency)throw std::runtime_error("Player FX latency changed during export. Set a fixed latency and retry");}
+     if(effects&&effects->hasActiveFx()){float* channels[]{l.data(),r.data()};juce::AudioBuffer<float> block(channels,2,n);SidFxRoutingBlock routing{};sidBuildFxRouting(routing,fxTaps,n,fxMix);if(!effects->process(block,&routing))throw std::runtime_error((juce::String("Player FX processing failed. ")+effects->processingErrorText()).toStdString());if(effects->latency()!=latency)throw std::runtime_error("Player FX latency changed during export. Set a fixed latency and retry");}
      const auto crop=sidFxCrop(processed,n,f.start,f.end+pause,latency);if(crop.count)writers[0].write(l.data()+crop.offset,r.data()+crop.offset,crop.count);
     }
     if(split&&stems){unsigned k=stereo?1:0;for(unsigned j=0;j<7;++j)writers[k++].write(audio[2*j].data(),audio[2*j+1].data(),n);}processed+=n;
    };
    juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());const auto* bytes=static_cast<const uint8_t*>(data.getData());
    auto render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false);
-   double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);render->applyMix(mix,bpm);}double advanced=0.;if(!render->renderBuses(audio,n,&advanced))throw std::runtime_error("SID rendering failed");sourcePosition+=advanced;write(n,pos>=f.start);pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}if(!t.slices.empty())render->applyMix(t.mix,bpm);
+   double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);fxMix=mix;render->applyMix(mix,bpm);}double advanced=0.;if(!render->renderBuses(audio,n,&advanced,&fxTaps))throw std::runtime_error("SID rendering failed");sourcePosition+=advanced;write(n,pos>=f.start);pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}if(!t.slices.empty())render->applyMix(t.mix,bpm);fxMix=t.mix;fxTaps={};
    for(int64_t remaining=pause;remaining>0;){check();const int n=int(std::min<int64_t>(remaining,SidOfflineRender::blockSize));render->renderTail(audio,n);write(n,true);remaining-=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
    if(stereo)for(int remaining=latency;remaining>0;){check();const int n=std::min(remaining,SidOfflineRender::blockSize);write(n,false,true);remaining-=n;}
    for(auto& w:writers){w.finish();if(external())toEncode.push_back({w.path,double(total)/rate});}
@@ -72,7 +74,7 @@ class SidWavExportJob final:public juce::Thread {
 
 public:
  std::atomic<float> progress{0.f};std::atomic<int> currentTrack{0};std::atomic<bool> encoding{false};juce::String error;juce::File folder;
- SidWavExportJob(std::vector<SidExportTrack> list,double sr,double tempo,SidExportMode m,SidAudioExportFormat f,juce::String renderName,bool playlist,std::unique_ptr<SidPlayerFx> chain={}):juce::Thread("Biscot1 audio export"),tracks(std::move(list)),rate(sr),bpm(tempo),mode(m),format(f),name(std::move(renderName)),whole(playlist),effects(std::move(chain)){}
+ SidWavExportJob(std::vector<SidExportTrack> list,double sr,double tempo,SidExportMode m,SidAudioExportFormat f,juce::String renderName,bool playlist,std::vector<std::unique_ptr<SidPlayerFx>> chain={}):juce::Thread("Biscot1 audio export"),tracks(std::move(list)),rate(sr),bpm(tempo),mode(m),format(f),name(std::move(renderName)),whole(playlist),chains(std::move(chain)){}
  ~SidWavExportJob()override{signalThreadShouldExit();stopThread(-1);}
  void run()override{try{
   if(tracks.empty())throw std::runtime_error("No tracks to export");if(external())process({encoder(),"-version"});check();

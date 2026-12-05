@@ -15,12 +15,24 @@ for token in ('pluginSearch{*this,"Search VST3"}', '&find,&pluginSearch,&plugins
               'source==&pluginSearch||source==&plugins||source==&types'):
     assert token in panel, token
 assert 'descriptions.clear();types.clear(juce::dontSendNotification);plugins.clear' in panel
-assert 'SIDPlayerFX.xml' in rack
-assert 'juce::TemporaryFile temp(file)' in rack
-assert 'if(!ready.load()||offline)return' in rack
-assert 'replace(i,std::move(s));return persist();' in rack
-assert 's.saved.state.fromBase64Encoding' in rack
+assert 'SIDPlayerFX.xml' not in rack
+assert 'juce::TemporaryFile temp(file)' not in rack
+assert 'replace(i,std::move(s));return changed();' in rack
+assert 's.state.fromBase64Encoding' in rack
 assert 's.instance=instantiate(s.saved,s.error)' in rack
 assert 'void BiscotProcessor::timerCallback(){\n sidPlayerFx.restore();' in processor
 assert 'sidPlayerFx.prepare(sr,maxBlock);' in processor
-print('OK: search focus, filtered module ID mapping, no-match safety and global restore/persist wiring')
+assert 'tree.setProperty("fxChain",SidPlayerFx::encode(topology),nullptr)' in processor
+assert 'entry.setProperty("fxState",SidPlayerFx::encode(current),nullptr)' in processor
+assert 'restoreSidFx(tree,entry);restoreSidMix(entry)' in processor
+assert 'sidPlayerFx.setSnapshot({});' in processor
+assert 'captureSidFx();tracks.clear()' in processor
+assert 't.effects=SidPlayerFx::withSong(topology' in processor
+assert 'auto fxGuard=sidPlayerFx.beginBlock()' in processor
+assert 'sidPlayerFx.processLocked(fxView,&fxRouting)' in processor
+export=(root/'Source/SidWavExport.h').read_text()
+player=(root/'Source/SidPlayerPanel.h').read_text()
+assert 'SidPlayerFx::cloneForExport(track.effects,rate,fxError)' in player
+assert 'track<chains.size()?chains[track].get():nullptr' in export
+assert 'startGate.reset(latency())' in rack and 'audio.clear(0,mute)' in rack
+print('OK: VST3 search, playlist topology and per-song state, independent export and start gate wiring')

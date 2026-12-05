@@ -46,7 +46,8 @@ struct SidRegisterEnvelope {
 // Seven stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
 // In routed mode: seven exclusive destination buses.
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
-using SidAudioFrame = std::array<double,16>;
+inline constexpr unsigned sidFxTapFirst=16, sidFxTapChannels=10, sidAudioFrameChannels=sidFxTapFirst+sidFxTapChannels;
+using SidAudioFrame = std::array<double,sidAudioFrameChannels>;
 class SidRegisterSynth {
  struct Voice {std::uint32_t phase=0,noise=0x7ffff8,rawPhase=0,rawNoise=0x7ffff8,phaseFraction=0;SidRegisterEnvelope env;unsigned digiStage=0,digiAge=0;bool digiHeld=false;double digiSample=0.;};
  std::array<Voice,3> voice{};
@@ -210,7 +211,7 @@ class SidRegisterSynth {
   for(unsigned i=0;i<3;++i){const auto& m=mixer[i];const double x=m.mute?0.:oscillator(i)*(voice[i].env.level/255.)*m.gain;
    const double pan=voicePan(i);
    for(unsigned c=0;c<2;++c){const double p=c==0?1.-std::max(0.,pan):1.+std::min(0.,pan);
-    if(!filterBypass&&(routing&(1u<<i))){wet[c]+=x*p;send[c]+=x*p*delaySends[i];}else if(i!=2||!(originalMode&8)||(routing&4)){dry[c]+=x*p;result[2+2*i+c]=x*p;send[c]+=x*p*delaySends[i];}
+    if(!filterBypass&&(routing&(1u<<i))){wet[c]+=x*p;send[c]+=x*p*delaySends[i];result[sidFxTapFirst+2*i+c]=x*p;}else if(i!=2||!(originalMode&8)||(routing&4)){dry[c]+=x*p;result[2+2*i+c]=x*p;send[c]+=x*p*delaySends[i];result[sidFxTapFirst+2*i+c]=x*p;}
    }
   }
   const double lastVolume=(regs[24]&15)/15.;
@@ -229,6 +230,9 @@ class SidRegisterSynth {
    const double filtered=(filterEngine?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset))*filterOutputGain;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    result[14+c]=routedFrame[14+c]=send[c]*volume/3.+digi*p*delaySends[3];
+   for(unsigned i=0;i<3;++i){auto& tap=result[sidFxTapFirst+2*i+c];tap*=volume/3.;routedFrame[sidFxTapFirst+2*i+c]=tap;}
+   result[sidFxTapFirst+6+c]=routedFrame[sidFxTapFirst+6+c]=digi*p;
+   result[sidFxTapFirst+8+c]=routedFrame[sidFxTapFirst+8+c]=((mode&7)?filtered:0.)*volume/3.;
    if(exclusiveRouting){
     // Sum BEFORE the shared destination amplifier, not after five independent
     // nonlinear amplifiers. With all sources on Main this is the old mix.

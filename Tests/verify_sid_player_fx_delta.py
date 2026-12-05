@@ -20,11 +20,11 @@ for token in ("m==ctrl&&k=='D'", "m==(ctrl|shift)&&k=='D'", 'fx.toggleDelta(slot
 assert 'bool delta=false;SidFxDelta deltaHistory' in rack
 assert 'delta' not in rack.split('struct Saved {')[1].split('};')[0]
 assert 'if(s.saved.bypass)s.delta=false' in rack
-assert 'if(s.instance&&!offline)s.deltaHistory.prepare(block)' in rack
-assert 's.deltaHistory.reset();if(s.instance)s.instance->reset();' in rack
-assert 'const bool audition=!offline&&s.deltaHistory.capture(' in rack
+assert 's.deltaHistory.prepare(block,offline?own:std::max(own,SidFxDelta::reserveLatency))' in rack
+assert 's.deltaHistory.reset();s.sendHistory.reset();if(s.instance)s.instance->reset();' in rack
+assert 'const bool aligned=s.deltaHistory.capture(' in rack
 assert rack.index('s.deltaHistory.capture(')<rack.index('s.instance->processBlock(view,emptyMidi)')<rack.index('s.deltaHistory.subtract(')
-assert 'if(audition&&delay==std::max(0,s.instance->getLatencySamples()))' in rack
+assert 'else if(audition&&aligned&&stable)' in rack
 assert 'std::make_unique<SidPlayerFx>(true)' in rack
 assert 'std::swap(rack[size_t(from)],rack[size_t(to)])' in rack
 print('OK: Delta key handling, per-insert latency alignment, runtime-only state, export isolation, shortcut counts')

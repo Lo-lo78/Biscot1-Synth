@@ -25,11 +25,11 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,208', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,232', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
-for token in ['bool BiscotProcessor::captureSidMix()', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
+for token in ['bool BiscotProcessor::captureSidMix(bool includeFx)', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
 assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
@@ -39,7 +39,7 @@ for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.rese
 assert 'sidPanel->restoreAfterHostFocus()' in e
 assert '.withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)' in p
 assert 'l.outputBuses.size()!=7' in p
-assert 'sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step,sendPtrs)' in p
+assert 'sidSession->render(audio[0].data(),audio[1].data(),n,1.f,sidStems,&step,sendPtrs,fxTapPtrs)' in p
 print('OK: native dialog focus restoration and seven stereo output buses')
 
 # TEST10: choice IDs, accessible labels, per-song recall and host order.
@@ -88,7 +88,7 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced)','audio[2*j]','j<7','currentTrack.store']:
+for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced,&fxTaps)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
 print('OK: TEST14 named stereo and seven routed output exports')
 

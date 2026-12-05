@@ -47,6 +47,16 @@ int main(){
  auto sendTest=[](double amount,bool mute){auto d=std::make_unique<SidRegisterSynth>();d->prepare(985248.,44100.);d->setModel(false);d->setDigiBoost(true);d->setVoice(3,1.,mute,-1.);d->setDelaySends(0.,0.,0.,amount);std::array<double,3> e{};for(int i=0;i<300;++i){d->write(24,i%2?15:0);d->clockFrame(120,[&](const SidAudioFrame& x){e[0]+=x[0]*x[0];e[1]+=x[14]*x[14];e[2]+=x[15]*x[15];});}return e;};
  const auto offSend=sendTest(0.,false),onSend=sendTest(1.,false),mutedSend=sendTest(1.,true);
  check(offSend[0]==onSend[0]&&offSend[1]==0.&&onSend[1]>0.01&&onSend[2]==0.&&mutedSend[1]==0.,"Digi send isolation and pan");
+ // Hosted FX taps are independent of the dry bus destination. The operator
+ // tap is pre-filter and follows its pan/mute; Filter is the real filtered output.
+ {auto d=std::make_unique<SidRegisterSynth>();d->prepare(985248.,44100.);d->setModel(false);d->setVoice(3,1.,true);d->setOutputRouting({1,2,3,4,5});
+  for(unsigned v=0;v<3;++v){unsigned b=7*v;d->write(b,0x68+v*13);d->write(b+1,0x1d+v*2);d->write(b+5,0);d->write(b+6,0xf0);d->write(b+4,0x21);}
+  d->setVoice(0,1.,false,-1.);d->setVoice(1,1.,false,1.);d->write(21,0);d->write(22,120);d->write(23,1);d->write(24,0x1f);
+  auto energy=[&]{std::array<double,10> e{};d->clockFrame(985248/10,[&](const SidAudioFrame& x){for(unsigned c=0;c<e.size();++c)e[c]+=x[sidFxTapFirst+c]*x[sidFxTapFirst+c];check(x[0]==0&&x[1]==0,"tap does not duplicate dry into Main");});return e;};
+  auto e=energy();check(e[0]>.01&&e[1]==0.&&e[2]==0.&&e[3]>.01&&e[4]>.01&&e[5]>.01&&e[6]==0.&&e[7]==0.&&e[8]>.001,"all independent operator/filter sends and pan");
+  d->setVoice(0,1.,true);d->setVoice(1,1.,true);d->setVoice(2,1.,true);e=energy();for(unsigned c=0;c<8;++c)check(e[c]==0.,"muted taps silent");
+  d->setVoice(3,1.,false,-1.);d->setDigiBoost(true);double l=0,r=0;for(int n=0;n<300;++n){d->write(24,n%2?15:0);d->clockFrame(120,[&](const SidAudioFrame& x){l+=x[sidFxTapFirst+6]*x[sidFxTapFirst+6];r+=x[sidFxTapFirst+7]*x[sidFxTapFirst+7];});}check(l>.001&&r==0.,"independent digi tap and pan");
+ }
  auto referenceStorage=std::make_unique<SidRegisterSynth>(); auto pitchedStorage=std::make_unique<SidRegisterSynth>();
  auto& reference=*referenceStorage; auto& pitched=*pitchedStorage;for(auto* d:{&reference,&pitched}){d->prepare(985248,44100);d->write(14,0x68);d->write(15,0x1d);d->write(18,0x21);}
  pitched.setVoice(2,1,false,0,2,4,0.2);for(int i=0;i<100;++i){reference.clock(47,[](double){});pitched.clock(47,[](double){});check(reference.read(27)==pitched.read(27),"OSC3 hardware readback unaffected by remix");}

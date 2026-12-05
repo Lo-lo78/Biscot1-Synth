@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cstdint>
 namespace biscot {
+struct SidFxStartGate {
+ int remaining=0;
+ void reset(int latency) noexcept {remaining=std::max(0,latency);}
+ int consume(int n) noexcept {const int muted=std::min(remaining,std::max(0,n));remaining-=muted;return muted;}
+};
 struct SidFxCrop {int offset=0,count=0;};
 // Output of a chain with L samples of latency corresponds to input at t-L.
 // Keep exactly the requested input interval, irrespective of block boundaries.

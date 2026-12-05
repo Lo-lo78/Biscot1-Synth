@@ -16,7 +16,7 @@ ids=command_ids(prefs)
 assert len(base_ids)==len(set(base_ids))==49, base_ids
 assert len(ids)==len(set(ids))==126 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
-assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open global VST3 FX\", {'V', alt}}" in prefs
+assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'V', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs
 assert 'sidCtlAutosave' not in ids
 base_editor=without_player(e)
