@@ -15,6 +15,12 @@ jobs:
         run: python Tests/verify_sid_player_fx_delta.py
       - name: Verify SID Player FX sends and routing
         run: python Tests/verify_sid_player_fx_sends.py
+      - name: Verify SID Player continuous hosted FX
+        run: python Tests/verify_sid_player_fx_continuity.py
+      - name: Verify shared SID FX shortcuts, focus and live Compare
+        run: python Tests/verify_sid_player_fx_shared_controls.py
+      - name: Verify editor keyboard isolation and modal Escape
+        run: python Tests/verify_editor_keyboard_boundary.py
       - name: Verify silent SID Player and Fragments boundaries
         run: python Tests/verify_sid_silent_edges.py
       - name: Verify independent Digi import and preset serialization

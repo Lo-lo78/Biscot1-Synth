@@ -194,6 +194,7 @@ inline bool assignable (Chord chord, int scope=synthScope)
 {
     if (chord == disabledChord) return true;
     if ((chord.mods & ~modifierMask) != 0) return false;
+    if(chord.code=='C'&&chord.mods==alt&&(scope==synthScope||sidContext(scope)))return false;
     // The existing command defaults are valid, including the few reserved navigation chords.
     for (size_t i=0;i<definitions.size();++i) if ((commandScope(i)==scope || (sidContext(commandScope(i))&&sidContext(scope))) && chord == definitions[i].original) return true;
     if(sidContext(scope) && chord.code=='E'&&chord.mods==alt) return false;
@@ -290,6 +291,7 @@ public:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
             if(!xml->hasAttribute("sidSliceKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlExport")&&chord==Chord{'W',alt})chord=definitions[size_t(row)].original;
 #endif
+            if(chord==Chord{'C',alt}&&(commandScope(size_t(row))==synthScope||sidContext(commandScope(size_t(row)))))chord=disabledChord;
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }

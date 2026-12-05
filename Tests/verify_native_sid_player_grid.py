@@ -31,7 +31,7 @@ for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatt
     assert token in s,token
 for token in ['bool BiscotProcessor::captureSidMix(bool includeFx)', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
-assert 'if(sidMixSwitching.load()&&!songPriority)return;' in p
+assert 'if(sidMixSwitching.load()&&!songPriority){clockSidFx(sidMode.load()||sidTransportEngaged.load());midi.clear();return;}' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
 # TEST09: native dialog return must not reopen the player, and all six stereo buses exist.
 for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.reset();safe->restoreFocus();','returnFocus->grabKeyboardFocus()','handler->grabFocus()','restoreAfterHostFocus()']:
@@ -95,13 +95,13 @@ print('OK: TEST14 named stereo and seven routed output exports')
 # TEST15: separate timeline tempo, accessible metadata and worker seek.
 for token in ['sidTempoIndex=62','"sidSpeed","SID Varispeed"','"sidTempo","SID Tempo"','sidPlaybackRates']: assert token in params,token
 for token in ['setReadOnly(true)','matches("sidCtlInfo")','SystemClipboard::copyTextToClipboard(info.getText())','matches("sidCtlExport")','kind==Dialog::playlistOpen','proc.setSidValue(sidTempoIndex,next)']: assert token in s,token
-for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->scanSilent(','if(sidSeekTarget>=0){midi.clear();return;}','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
+for token in ['sidSeekWorker=std::thread','sidSeekWake.notify_one()','sidSession->scanSilent(','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}','nativeSidInformation()','sidSession->setPlaybackRate(speed,rates.tempo)']: assert token in p,token
 print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning')
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
 for token in ['matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','rememberFocus(source);if(source==&edit)','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
-for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){midi.clear();return;}']: assert token in p,token
+for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
 shortcuts=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
@@ -352,7 +352,7 @@ assert 'juce::String("SID opened")' in s and '"Playlist opened"' in s
 assert 'if(target.getComponent()==&safe->playlist&&row!=safe->playlist.getSelectedRow())return;' in s
 # Named, focused modal choices, not pre-focus popup announcements.
 menu=s.split('class ExportChoiceDialog',1)[1].split('void pollExport()',1)[0]
-assert 'juce::AlertWindow' in menu and 'list.selectRow(0)' in menu
+assert 'public KeyboardAlertWindow' in menu and 'list.selectRow(0)' in menu
 assert 'safe->list.hasKeyboardFocus(true)' in menu and 'peer->isFocused()' in menu
 assert 'safe->menuTitle+". "+safe->labels[row],true' in menu
 assert 'showExportChoices("Audio Export Format",{"WAV, 32 bit float"' in menu
@@ -400,7 +400,9 @@ assert 'const int length=sidPlaybackEndMs()' in p and 'if(sidGridIsEditing()){se
 assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
 assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={sidTriggerIndex,compareGridIndex' in s
 assert 'sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal())' in h
-assert 'sidOriginalAudition.store(original);++sidCheckpointGeneration' in p
+assert 'sidOriginalAudition.store(original);updateSidDuration();sidAdvance.store(false);' in p
+assert 'if(canReuse&&previousKey==nextKey&&previousSpeed==sidValue(sidSpeedIndex)' in p
+assert '++sidCheckpointGeneration;sidDelay.clearDelay();' in p
 assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' in p
 assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
 assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p

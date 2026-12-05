@@ -21,7 +21,7 @@ assert 'bool delta=false;SidFxDelta deltaHistory' in rack
 assert 'delta' not in rack.split('struct Saved {')[1].split('};')[0]
 assert 'if(s.saved.bypass)s.delta=false' in rack
 assert 's.deltaHistory.prepare(block,offline?own:std::max(own,SidFxDelta::reserveLatency))' in rack
-assert 's.deltaHistory.reset();s.sendHistory.reset();if(s.instance)s.instance->reset();' in rack
+assert 's.deltaHistory.reset();s.sendHistory.reset();if(offline&&s.instance)s.instance->reset();' in rack
 assert 'const bool aligned=s.deltaHistory.capture(' in rack
 assert rack.index('s.deltaHistory.capture(')<rack.index('s.instance->processBlock(view,emptyMidi)')<rack.index('s.deltaHistory.subtract(')
 assert 'else if(audition&&aligned&&stable)' in rack

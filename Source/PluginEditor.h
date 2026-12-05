@@ -8,6 +8,7 @@
 #include "ParameterKeyboardTheme.h"
 #include "SynthSectionNavigation.h"
 #include "ShortcutEditorPanel.h"
+#include "EditorKeyboardBoundary.h"
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidPlayerPanel.h"
 #endif
@@ -31,7 +32,17 @@ public:
  void focusOfChildComponentChanged(FocusChangeType) override;
  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
  bool keyPressed(const juce::KeyPress&) override;
+ bool keyStateChanged(bool) override;
 private:
+ bool dispatchEditorKey(const juce::KeyPress&);
+ void requestHostClose();
+ struct HostCloseButton final:juce::TextButton {
+  BiscotEditor& owner;
+  explicit HostCloseButton(BiscotEditor& e):juce::TextButton("Close plugin (Alt+C)"),owner(e){}
+  bool keyPressed(const juce::KeyPress& k)override;
+ } hostClose{*this};
+ std::vector<std::pair<juce::String,float>> operatorClipboard;
+ bool copyPasteOperator(bool paste);
  enum class Control { grid, value, edit };
  struct ParameterGrid final : juce::ComboBox {
    explicit ParameterGrid(BiscotEditor& e) : owner(e) {}

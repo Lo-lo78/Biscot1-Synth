@@ -4,6 +4,7 @@
 #include "ScreenReaderAnnouncer.h"
 #include "ShortcutPreferences.h"
 #include "IncrementalParameterSearch.h"
+#include "ParameterKeyboardTheme.h"
 namespace biscot {
 // Native Grid / Value / Edit, with the same column navigation as FX Params.
 class SidPlayerFxPanel final: public juce::Component {
@@ -16,7 +17,7 @@ class SidPlayerFxPanel final: public juce::Component {
  KeyControl<juce::ComboBox> grid{*this},plugins{*this},types{*this};
  KeyControl<juce::Slider> value{*this};
  KeyControl<juce::TextEditor> edit{*this,"Edit"},pluginSearch{*this,"Search VST3"};
- KeyControl<juce::TextButton> find{*this,"Find installed VST3"},browse{*this,"Browse VST3"},load{*this,"Load selected VST3"},remove{*this,"Remove FX"},bypass{*this,"Bypass FX"},close{*this,"Return to SID Player"};
+ KeyControl<juce::TextButton> hostClose{*this,"Close plugin (Alt+C)"},find{*this,"Find installed VST3"},browse{*this,"Browse VST3"},load{*this,"Load selected VST3"},remove{*this,"Remove FX"},bypass{*this,"Bypass FX"},close{*this,"Return to SID Player"};
  juce::Label header,status;
  juce::Array<juce::File> modules;
  juce::String filteredQuery;
@@ -25,7 +26,7 @@ class SidPlayerFxPanel final: public juce::Component {
  int slot=0,selected=0;std::uint64_t lastSongGeneration=0;bool updating=false;juce::Rectangle<int> drawing;
  IncrementalParameterSearch search;
  static constexpr int rows=10,visibleColumns=4;
- std::array<juce::Component*,11> controls(){return {&grid,&value,&edit,&find,&pluginSearch,&plugins,&browse,&types,&load,&remove,&bypass};}
+ std::array<juce::Component*,12> controls(){return {&grid,&value,&edit,&find,&pluginSearch,&plugins,&browse,&types,&load,&remove,&bypass,&hostClose};}
  void speak(const juce::String& text){status.setText(text,juce::dontSendNotification);if(auto* c=juce::Component::getCurrentlyFocusedComponent();c&&(c==this||isParentOf(c)))announceToActiveScreenReader(*c,text);else announceToActiveScreenReader(grid,text);}
  juce::String label(int i){auto p=fx.info(slot,i);return p.name+" "+p.text;}
  bool valid()const{return selected>=0&&selected<fx.count(slot);}
@@ -78,19 +79,24 @@ class SidPlayerFxPanel final: public juce::Component {
   chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::canSelectDirectories,[safe](const juce::FileChooser& f){if(!safe)return;const auto result=f.getResult();juce::MessageManager::callAsync([safe,result]{if(!safe)return;safe->chooser.reset();if(result==juce::File{}){safe->browse.grabKeyboardFocus();return;}if(!result.hasFileExtension("vst3")){safe->speak("Select a .vst3 file or bundle");return;}safe->module(result);});});
  }
 public:
- std::function<void()> onClose,onPlay,onPause;
+ std::function<void()> onClose,onPlay,onPause,onHostClose;
+ std::function<bool(const juce::KeyPress&,bool)> onPlayerKey;
+ std::function<bool()> keyboardMode;
  std::function<juce::String(const std::function<juce::String()>&)> onTopologyEdit;
  explicit SidPlayerFxPanel(SidPlayerFx& chain):fx(chain){setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);setWantsKeyboardFocus(true);setTitle("SID Player FX");header.setAccessible(false);status.setAccessible(false);addAndMakeVisible(header);addAndMakeVisible(status);
   int order=1;for(auto* c:controls()){addAndMakeVisible(c);c->setWantsKeyboardFocus(true);c->setExplicitFocusOrder(order++);}addAndMakeVisible(close);close.setExplicitFocusOrder(order);grid.setName("FX parameter Grid");pluginSearch.setName("Search VST3");pluginSearch.setTitle("Search VST3");pluginSearch.setMultiLine(false);pluginSearch.setReturnKeyStartsNewLine(false);pluginSearch.setTextToShowWhenEmpty("Search VST3 by name",juce::Colours::grey);plugins.setName("Installed VST3 modules");plugins.setEnabled(false);types.setName("VST3 effects in selected module");value.setName("Value");edit.setName("Edit");value.setRange(0.,1.,0.);value.textFromValueFunction=[this](double v){return fx.format(slot,selected,float(v));};value.setSliderStyle(juce::Slider::LinearHorizontal);value.setTextBoxStyle(juce::Slider::NoTextBox,true,0,0);
-  grid.onChange=[this]{if(!updating)select(grid.getSelectedId()-1);};value.onValueChange=[this]{if(!updating)setValue(float(value.getValue()));};pluginSearch.onTextChange=[this]{if(filteredQuery!=pluginSearch.getText())filterModules();};find.onClick=[this]{scan();};browse.onClick=[this]{browseFile();};load.onClick=[this]{loadFx();};remove.onClick=[this]{removeFx();};bypass.onClick=[this]{toggleBypass();};close.onClick=[this]{if(onClose)onClose();};plugins.onChange=[this]{descriptions.clear();types.clear(juce::dontSendNotification);};
+  grid.onChange=[this]{if(!updating)select(grid.getSelectedId()-1);};value.onValueChange=[this]{if(!updating)setValue(float(value.getValue()));};pluginSearch.onTextChange=[this]{if(filteredQuery!=pluginSearch.getText())filterModules();};find.onClick=[this]{scan();};browse.onClick=[this]{browseFile();};load.onClick=[this]{loadFx();};remove.onClick=[this]{removeFx();};bypass.onClick=[this]{toggleBypass();};close.onClick=[this]{if(onClose)onClose();};hostClose.onClick=[this]{if(onHostClose)onHostClose();};plugins.onChange=[this]{descriptions.clear();types.clear(juce::dontSendNotification);};
  }
+ void playerMessage(const juce::String& text){speak(text);}
  void refreshSong(){if(fx.isReady()&&lastSongGeneration!=fx.songGeneration()){search.reset();refresh(false);if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();speak(fx.name(slot)+(valid()?". "+label(selected):juce::String()));}}}
- void activate(){if(chooser)return;fx.restore();refresh(false);grid.grabKeyboardFocus();auto warning=fx.unavailable();speak(fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
+ void activate(){if(chooser)return;fx.restore();refresh(false);grid.grabKeyboardFocus();auto warning=fx.unavailable();speak((keyboardMode&&keyboardMode()?juce::String("Keyboard. "):juce::String())+fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
  bool handle(const juce::KeyPress& key,juce::Component* source){using K=juce::KeyPress;const auto c=shortcuts::fromKey(key);const int k=c.code,m=c.mods;using namespace shortcuts;
   if(chooser)return false;
   if(source){for(auto* c:controls())if(source==c||c->isParentOf(source)){source=c;break;}}
+  if(m==alt&&(k=='C'||k==K::F4Key)){if(onHostClose)onHostClose();return true;}
   if(m==0&&k==K::escapeKey){if(source==&edit){updateValue();grid.grabKeyboardFocus();}else if(source==&pluginSearch||source==&plugins||source==&types){grid.grabKeyboardFocus();}else if(onClose)onClose();return true;}
   if(m==0&&k==K::F10Key){scan();return true;}
+  if(onPlayerKey&&(m!=0||k!=K::spaceKey||source==&grid||source==&value)&&onPlayerKey(key,source==&edit||source==&pluginSearch))return true;
   if(source==&pluginSearch&&k!=K::tabKey){if(m==0&&k==K::downKey){focusResults(false);return true;}if(m==0&&k==K::returnKey){focusResults(true);return true;}return false;}
   if(m==ctrl&&(k==K::upKey||k==K::downKey)){changeSlot(k==K::upKey?-1:1,false);grid.grabKeyboardFocus();return true;}
   if((m==(ctrl|shift)&&(k==K::upKey||k==K::downKey))||(m==ctrl&&(k==K::pageUpKey||k==K::pageDownKey))){changeSlot(k==K::upKey||k==K::pageUpKey?-1:1,true);grid.grabKeyboardFocus();return true;}
@@ -104,6 +110,17 @@ public:
   if(source==&edit)return false;
   if(m==0&&k==K::spaceKey&&(source==&grid||source==&value)){if(onPlay)onPlay();return true;}if(m==ctrl&&k==K::spaceKey){if(onPause)onPause();return true;}
   if(source!=&grid&&source!=&value)return false;
+  if(m==alt&&(k==K::pageUpKey||k==K::pageDownKey)){adjust(k==K::pageUpKey?1:-1,40);return true;}
+  if(keyboardMode&&keyboardMode()){
+   if(m==0){const int offset=shortcuts::isFunctionKey(k)?-1:parameterKeyboard::keyOffset(k);if(offset>=0){const auto target=parameterKeyboard::keyTarget(selected,offset,fx.count(slot));if(target>=0){if(target==selected)speak(label(selected));else select(target);}return true;}
+    if(k==K::upKey||k==K::downKey){adjust(k==K::upKey?1:-1);return true;}
+    if(k==K::leftKey||k==K::rightKey){changeStep(k==K::rightKey?1:-1);return true;}
+    if(k==K::homeKey||k==K::endKey){setValue(k==K::homeKey?1.f:0.f);return true;}
+    if(k==K::pageUpKey||k==K::pageDownKey){adjust(k==K::pageUpKey?1:-1,40);return true;}
+   }
+   if(m==alt&&(k==K::upKey||k==K::downKey)){const auto target=parameterKeyboard::blockTarget(selected,k==K::upKey?-1:1,fx.count(slot));if(target>=0)select(target);return true;}
+   if(!(m&(ctrl|alt))&&parameterKeyboard::keyOffset(k)>=0)return true;
+  }
   if(m==alt||(m==(alt|shift))){if(k==K::upKey||k==K::downKey){adjust(k==K::upKey?1:-1,m&shift?10:1);return true;}if(k==K::leftKey||k==K::rightKey){changeStep(k==K::rightKey?1:-1);return true;}if(k==K::homeKey||k==K::endKey){setValue(k==K::homeKey?1.f:0.f);return true;}}
   if(m==ctrl&&(k==K::homeKey||k==K::endKey)){select(k==K::homeKey?0:fx.count(slot)-1);return true;}
   if(m==0){if(k==K::backspaceKey){setValue(fx.info(slot,selected).initial);return true;}
@@ -114,7 +131,7 @@ public:
   return k==K::upKey||k==K::downKey||k==K::leftKey||k==K::rightKey||k==K::homeKey||k==K::endKey||k==K::pageUpKey||k==K::pageDownKey;
  }
  bool keyPressed(const juce::KeyPress& key)override{return handle(key,juce::Component::getCurrentlyFocusedComponent());}
- void resized()override{auto a=getLocalBounds().reduced(12);header.setBounds(a.removeFromTop(30));status.setBounds(a.removeFromTop(30));grid.setBounds(a.removeFromTop(32));auto v=a.removeFromTop(32);edit.setBounds(v.removeFromRight(190));value.setBounds(v);auto b=a.removeFromBottom(34);close.setBounds(b.removeFromRight(b.getWidth()/3));bypass.setBounds(b.removeFromRight(b.getWidth()/2));remove.setBounds(b);auto c=a.removeFromBottom(34);load.setBounds(c.removeFromRight(c.getWidth()/3));types.setBounds(c);auto d=a.removeFromBottom(34);find.setBounds(d.removeFromLeft(d.getWidth()/3));browse.setBounds(d.removeFromRight(d.getWidth()/2));plugins.setBounds(d);pluginSearch.setBounds(a.removeFromBottom(32));drawing=a.reduced(4);}
+ void resized()override{auto a=getLocalBounds().reduced(12);header.setBounds(a.removeFromTop(30));status.setBounds(a.removeFromTop(30));grid.setBounds(a.removeFromTop(32));auto v=a.removeFromTop(32);edit.setBounds(v.removeFromRight(190));value.setBounds(v);auto b=a.removeFromBottom(34);hostClose.setBounds(b.removeFromRight(b.getWidth()/4));close.setBounds(b.removeFromRight(b.getWidth()/3));bypass.setBounds(b.removeFromRight(b.getWidth()/2));remove.setBounds(b);auto c=a.removeFromBottom(34);load.setBounds(c.removeFromRight(c.getWidth()/3));types.setBounds(c);auto d=a.removeFromBottom(34);find.setBounds(d.removeFromLeft(d.getWidth()/3));browse.setBounds(d.removeFromRight(d.getWidth()/2));plugins.setBounds(d);pluginSearch.setBounds(a.removeFromBottom(32));drawing=a.reduced(4);}
  void mouseDown(const juce::MouseEvent& e)override{if(!drawing.contains(e.getPosition())||drawing.getWidth()<visibleColumns||drawing.getHeight()<rows)return;const int w=drawing.getWidth()/visibleColumns,h=drawing.getHeight()/rows;const int col=(e.x-drawing.getX())/w,row=(e.y-drawing.getY())/h;if(col<visibleColumns&&row<rows){select(selected/(rows*visibleColumns)*(rows*visibleColumns)+col*rows+row);grid.grabKeyboardFocus();}}
  void paint(juce::Graphics& g)override{g.fillAll(juce::Colour(0xff171f2b));const int start=selected/(rows*visibleColumns)*(rows*visibleColumns),n=fx.count(slot);const int w=drawing.getWidth()/visibleColumns,h=std::max(1,drawing.getHeight()/rows);for(int i=start;i<std::min(n,start+rows*visibleColumns);++i){const int j=i-start;auto r=juce::Rectangle<int>(drawing.getX()+j/rows*w,drawing.getY()+j%rows*h,w,h).reduced(2);g.setColour(juce::Colour(i==selected?0xff365d82:0xff222b38));g.fillRoundedRectangle(r.toFloat(),4.f);g.setColour(juce::Colours::white);g.drawFittedText(label(i),r.reduced(4),juce::Justification::centredLeft,1);}}
 };
