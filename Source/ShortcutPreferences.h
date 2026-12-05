@@ -76,6 +76,7 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {'S', ctrl}},
     Definition {"sidCtlPlaylistSaveAs", "SID Player: Save Playlist As", {'S', ctrl|shift}},
     Definition {"sidCtlPauseRow", "SID Player: Insert or edit pause after song", {'P', alt}},
+    Definition {"sidCtlPlayerFx", "SID Player: Open global VST3 FX", {'V', alt}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
     Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID", {K::upKey, ctrl}},
     Definition {"sidCtlNextFile", "SID Player Grid: Next SID", {K::downKey, ctrl}},

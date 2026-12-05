@@ -42,6 +42,7 @@
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
 #include "SidExportPlan.h"
+#include "SidPlayerFx.h"
 #include "SidPersonalLengths.h"
 #include <mutex>
 #include <thread>
@@ -149,11 +150,12 @@ public:
  }
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ SidPlayerFx sidPlayerFx;
  // The SID mixer is separate from the instrument and appended to APVTS.
  juce::String loadNativeSid(const juce::File&,unsigned song=0,bool keepTransport=false);
  juce::String loadNativeSidData(const juce::MemoryBlock&,const juce::String&,unsigned song=0,bool keepTransport=false);
  void closeNativeSid();
- void enterSidMode() {std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}
+ void enterSidMode() {{std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);sidMode.store(true);state.state.setProperty("nativeSidMode",true,nullptr);}if(getLatencySamples()!=sidPlayerFx.latency())setLatencySamples(sidPlayerFx.latency());}
  void leaveSidMode();
  void detachSidPanel();
  static juce::File sidRoot();
@@ -329,6 +331,7 @@ private:
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
  std::atomic<int> sidPauseAfterMs{0};
  bool sidTailStarted=false;
+ int sidFxDrainFrames=0;
  std::int64_t sidPauseFrames=0; // guarded by sidMutex
  std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
  void stripLegacySidMapping();

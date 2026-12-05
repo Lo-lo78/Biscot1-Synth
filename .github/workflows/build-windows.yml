@@ -256,6 +256,8 @@ jobs:
         run: .\build\Release\SidMetadataTest.exe
       - name: Test SID playlist multi-selection and range reversal
         run: .\build\Release\SidPlaylistSelectionTest.exe
+      - name: Test SID Player FX export latency
+        run: .\build\Release\SidFxLatencyTest.exe
       - name: Test fast SID seek and digital state equivalence
         run: .\build\Release\SeekFastTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test independent SID slice memory and synth MIDI routing
