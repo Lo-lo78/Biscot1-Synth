@@ -35,7 +35,7 @@ public:
  bool keyStateChanged(bool) override;
 private:
  bool dispatchEditorKey(const juce::KeyPress&);
- void requestHostClose();
+ bool requestHostClose();
  struct HostCloseButton final:juce::TextButton {
   BiscotEditor& owner;
   explicit HostCloseButton(BiscotEditor& e):juce::TextButton("Close plugin (Alt+C)"),owner(e){}

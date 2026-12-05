@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidOfflineRender.h"
+#include "SidPlaylistTiming.h"
 #include "SidWavWriter.h"
 #include "SidAiffWriter.h"
 #include "SidExportPlan.h"
@@ -40,12 +41,12 @@ class SidWavExportJob final:public juce::Thread {
   const auto progressFile=wav.getSiblingFile(wav.getFileName()+".progress");args.add("-nostats");args.add("-progress");args.add(progressFile.getFullPathName());args.add(target.getFullPathName());process(args,progressFile,base,span,seconds);progressFile.deleteFile();if(!target.existsAsFile()||target.getSize()<=0)throw std::runtime_error("Encoded audio missing");if(!wav.deleteFile())throw std::runtime_error("Cannot remove temporary WAV");
  }
  void renderAll(){
-  int64_t work=0;for(const auto& t:tracks){auto f=frames(t);if(f.end<=f.start)throw std::runtime_error("End must be after Start");work+=f.end+std::llround(t.pauseMs*rate/1000.);}
+  int64_t work=0;for(const auto& t:tracks){auto f=frames(t);if(f.end<=f.start)throw std::runtime_error("End must be after Start");const auto pause=sidPauseFrameCount(t.pauseMs,rate);if(f.end>INT64_MAX-pause||work>INT64_MAX-f.end-pause)throw std::runtime_error("Playlist export duration overflow");work+=f.end+pause;}
   const bool stereo=mode!=SidExportMode::multitrack,split=mode!=SidExportMode::stereo;
   int64_t done=0;const double renderSpan=external()?.9:1.;SidOfflineRender::AudioBlock audio{};std::array<float,SidOfflineRender::blockSize> l{},r{};
   struct EncodedFile {juce::File path;double seconds;};std::vector<EncodedFile> toEncode;juce::StringArray used;
   for(size_t track=0;track<tracks.size();++track){
-   check();const auto& t=tracks[track];currentTrack.store(int(track+1));const auto f=frames(t);const auto pause=std::llround(t.pauseMs*rate/1000.);const auto total=f.end-f.start+pause;
+   check();const auto& t=tracks[track];currentTrack.store(int(track+1));const auto f=frames(t);const auto pause=sidPauseFrameCount(t.pauseMs,rate);const auto total=f.end-f.start+pause;
    auto title=juce::File::createLegalFileName(t.title).trim().trimCharactersAtEnd(". ").substring(0,100);if(title.isEmpty())title=t.source.getFileNameWithoutExtension();if(title.isEmpty())title="Track";
    auto base=title;for(int n=2;used.contains(base,true);++n)base=title+" ("+juce::String(n)+")";used.add(base);
    std::vector<Writer> writers;
@@ -64,7 +65,10 @@ class SidWavExportJob final:public juce::Thread {
    };
    juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());const auto* bytes=static_cast<const uint8_t*>(data.getData());
    auto render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false);
-   double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);fxMix=mix;render->applyMix(mix,bpm);}double advanced=0.;if(!render->renderBuses(audio,n,&advanced,&fxTaps))throw std::runtime_error("SID rendering failed");sourcePosition+=advanced;write(n,pos>=f.start);pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}if(!t.slices.empty())render->applyMix(t.mix,bpm);fxMix=t.mix;fxTaps={};
+   double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);fxMix=mix;render->applyMix(mix,bpm);}double advanced=0.;if(!render->renderBuses(audio,n,&advanced,&fxTaps))throw std::runtime_error("SID rendering failed");sourcePosition+=advanced;write(n,pos>=f.start);pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
+   // Keep the last effective mix and FX send/insert routing through the tail.
+   // Stop the SID source, not its delay or hosted effect returns.
+   fxTaps={};
    for(int64_t remaining=pause;remaining>0;){check();const int n=int(std::min<int64_t>(remaining,SidOfflineRender::blockSize));render->renderTail(audio,n);write(n,true);remaining-=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
    if(stereo)for(int remaining=latency;remaining>0;){check();const int n=std::min(remaining,SidOfflineRender::blockSize);write(n,false,true);remaining-=n;}
    for(auto& w:writers){w.finish();if(external())toEncode.push_back({w.path,double(total)/rate});}

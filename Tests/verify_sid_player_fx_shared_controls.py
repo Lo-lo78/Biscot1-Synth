@@ -12,7 +12,7 @@ for command in ['sidCtlBack','sidCtlForward','sidCtlSliceBack','sidCtlSliceForwa
     assert f'"{command}"' in shared, command
 assert 'closePlayerFx();return true;' in shared
 assert 'onPlayerKey(key,' in fx and 'return sharedFxKey(key,typing)' in player
-assert 'lastFocus=focusSlot(proc.sidPlayerUi.focus)' in player
+assert 'lastFocus=focusSlot(proc.sidPlayerUi.focus)' in player and 'lastFocus=target' in player
 assert 'restoreAfterHostFocus()' in editor and 'rememberFocus(&playlist)' in player
 assert 'WM_CLOSE' in editor and 'equalsIgnoreCase("REAPERwnd")' in editor
 assert 'chord.code==\'C\'&&chord.mods==alt' in shortcuts

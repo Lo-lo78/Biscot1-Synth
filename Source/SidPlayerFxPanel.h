@@ -13,6 +13,7 @@ class SidPlayerFxPanel final: public juce::Component {
   SidPlayerFxPanel& owner;
   template<class... Args> KeyControl(SidPlayerFxPanel& p,Args&&... args):Base(std::forward<Args>(args)...),owner(p){}
   bool keyPressed(const juce::KeyPress& key)override{return owner.handle(key,this)||Base::keyPressed(key);}
+  void focusGained(juce::Component::FocusChangeType why)override{Base::focusGained(why);owner.rememberUiFocus();}
  };
  KeyControl<juce::ComboBox> grid{*this},plugins{*this},types{*this};
  KeyControl<juce::Slider> value{*this};
@@ -23,7 +24,7 @@ class SidPlayerFxPanel final: public juce::Component {
  juce::String filteredQuery;
  juce::OwnedArray<juce::PluginDescription> descriptions;
  std::unique_ptr<juce::FileChooser> chooser;
- int slot=0,selected=0;std::uint64_t lastSongGeneration=0;bool updating=false;juce::Rectangle<int> drawing;
+ int& slot;int& focusMemory;bool trackFocus=false;int selected=0;std::uint64_t lastSongGeneration=0;bool updating=false;juce::Rectangle<int> drawing;
  IncrementalParameterSearch search;
  static constexpr int rows=10,visibleColumns=4;
  std::array<juce::Component*,12> controls(){return {&grid,&value,&edit,&find,&pluginSearch,&plugins,&browse,&types,&load,&remove,&bypass,&hostClose};}
@@ -83,13 +84,18 @@ public:
  std::function<bool(const juce::KeyPress&,bool)> onPlayerKey;
  std::function<bool()> keyboardMode;
  std::function<juce::String(const std::function<juce::String()>&)> onTopologyEdit;
- explicit SidPlayerFxPanel(SidPlayerFx& chain):fx(chain){setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);setWantsKeyboardFocus(true);setTitle("SID Player FX");header.setAccessible(false);status.setAccessible(false);addAndMakeVisible(header);addAndMakeVisible(status);
+ explicit SidPlayerFxPanel(SidPlayerFx& chain,int& savedSlot,int& savedFocus):fx(chain),slot(savedSlot),focusMemory(savedFocus){setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);setWantsKeyboardFocus(true);setTitle("SID Player FX");header.setAccessible(false);status.setAccessible(false);addAndMakeVisible(header);addAndMakeVisible(status);
   int order=1;for(auto* c:controls()){addAndMakeVisible(c);c->setWantsKeyboardFocus(true);c->setExplicitFocusOrder(order++);}addAndMakeVisible(close);close.setExplicitFocusOrder(order);grid.setName("FX parameter Grid");pluginSearch.setName("Search VST3");pluginSearch.setTitle("Search VST3");pluginSearch.setMultiLine(false);pluginSearch.setReturnKeyStartsNewLine(false);pluginSearch.setTextToShowWhenEmpty("Search VST3 by name",juce::Colours::grey);plugins.setName("Installed VST3 modules");plugins.setEnabled(false);types.setName("VST3 effects in selected module");value.setName("Value");edit.setName("Edit");value.setRange(0.,1.,0.);value.textFromValueFunction=[this](double v){return fx.format(slot,selected,float(v));};value.setSliderStyle(juce::Slider::LinearHorizontal);value.setTextBoxStyle(juce::Slider::NoTextBox,true,0,0);
   grid.onChange=[this]{if(!updating)select(grid.getSelectedId()-1);};value.onValueChange=[this]{if(!updating)setValue(float(value.getValue()));};pluginSearch.onTextChange=[this]{if(filteredQuery!=pluginSearch.getText())filterModules();};find.onClick=[this]{scan();};browse.onClick=[this]{browseFile();};load.onClick=[this]{loadFx();};remove.onClick=[this]{removeFx();};bypass.onClick=[this]{toggleBypass();};close.onClick=[this]{if(onClose)onClose();};hostClose.onClick=[this]{if(onHostClose)onHostClose();};plugins.onChange=[this]{descriptions.clear();types.clear(juce::dontSendNotification);};
  }
+ void rememberUiFocus(){if(!trackFocus||!isShowing())return;auto* c=juce::Component::getCurrentlyFocusedComponent();if(!c)return;auto list=controls();for(size_t i=0;i<list.size();++i)if(c==list[i]||list[i]->isParentOf(c)){focusMemory=int(i);return;}if(c==&close||close.isParentOf(c))focusMemory=int(list.size());}
+ void focusOfChildComponentChanged(FocusChangeType)override{rememberUiFocus();}
+ void suspendUiTracking(){trackFocus=false;}
+ bool restoreUiFocus(){if(chooser)return false;trackFocus=false;auto list=controls();auto* target=focusMemory==int(list.size())?static_cast<juce::Component*>(&close):list[size_t(std::clamp(focusMemory,0,int(list.size())-1))];if(!target->isShowing()||!target->isEnabled())target=&grid;target->grabKeyboardFocus();if(!target->hasKeyboardFocus(true))return false;trackFocus=true;rememberUiFocus();return true;}
+ void prepareHostRestore(){trackFocus=false;slot=std::clamp(slot,0,SidPlayerFx::slots-1);fx.restore();refresh(false);}
  void playerMessage(const juce::String& text){speak(text);}
  void refreshSong(){if(fx.isReady()&&lastSongGeneration!=fx.songGeneration()){search.reset();refresh(false);if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();speak(fx.name(slot)+(valid()?". "+label(selected):juce::String()));}}}
- void activate(){if(chooser)return;fx.restore();refresh(false);grid.grabKeyboardFocus();auto warning=fx.unavailable();speak((keyboardMode&&keyboardMode()?juce::String("Keyboard. "):juce::String())+fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
+ void activate(){if(chooser)return;prepareHostRestore();focusMemory=0;grid.grabKeyboardFocus();trackFocus=true;rememberUiFocus();auto warning=fx.unavailable();speak((keyboardMode&&keyboardMode()?juce::String("Keyboard. "):juce::String())+fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
  bool handle(const juce::KeyPress& key,juce::Component* source){using K=juce::KeyPress;const auto c=shortcuts::fromKey(key);const int k=c.code,m=c.mods;using namespace shortcuts;
   if(chooser)return false;
   if(source){for(auto* c:controls())if(source==c||c->isParentOf(source)){source=c;break;}}

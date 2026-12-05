@@ -254,7 +254,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  startTimerHz(8);
  const int savedPanel=int(proc.state.state.getProperty("editorLastPanel",0));
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(savedPanel==1||(proc.sidMode.load()&&proc.sidActive.load())){sidReturnGroup=group;showSynthWidgets(false);sidPanel->activate();}
+ if(savedPanel==1||(!proc.state.state.hasProperty("editorLastPanel")&&proc.sidMode.load()&&proc.sidActive.load())){sidReturnGroup=group;showSynthWidgets(false);sidPanel->activate();}
  else
 #endif
  if(savedPanel==2||savedPanel==3){lastTrackerWasSong=savedPanel==3;openTracker();}
@@ -945,9 +945,9 @@ void BiscotEditor::focus(Control c,bool deferred){
  if(deferred)juce::MessageManager::callAsync(action);else action();
 }
 juce::Component* BiscotEditor::rememberedPageFocus(){
- std::array<juce::Component*,7> controls{&grid,&value,&edit,&digiList,&digiOpen,&digiExport,&editShortcuts};
+ std::array<juce::Component*,8> controls{&grid,&value,&edit,&digiList,&digiOpen,&digiExport,&editShortcuts,&hostClose};
  const int index=int(proc.state.state.getProperty(juce::Identifier("editorFocus"+juce::String(group)),0));
- auto* c=controls[size_t(std::clamp(index,0,6))];
+ auto* c=controls[size_t(std::clamp(index,0,7))];
  if(c->isShowing()&&c->isEnabled())return c;
  return samplerPage()&&!samplerGridAvailable()?static_cast<juce::Component*>(&digiList):static_cast<juce::Component*>(&grid);
 }
@@ -957,12 +957,12 @@ void BiscotEditor::restorePageFocus(){
 void BiscotEditor::focusOfChildComponentChanged(FocusChangeType){
  if(!focusMemoryReady||!sectionLabel.isVisible()||!isShowing())return;
  auto* c=juce::Component::getCurrentlyFocusedComponent();if(!c)return;
- std::array<juce::Component*,7> controls{&grid,&value,&edit,&digiList,&digiOpen,&digiExport,&editShortcuts};
+ std::array<juce::Component*,8> controls{&grid,&value,&edit,&digiList,&digiOpen,&digiExport,&editShortcuts,&hostClose};
  for(size_t i=0;i<controls.size();++i)if(c==controls[i]||controls[i]->isParentOf(c)){proc.state.state.setProperty(juce::Identifier("editorFocus"+juce::String(group)),int(i),nullptr);break;}
 }
 void BiscotEditor::initialFocus(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(sidPanel&&sidPanel->isVisible()){if(!sidPanel->hasKeyboardFocus(true))sidPanel->restoreAfterHostFocus();return;}
+ if(sidPanel&&sidPanel->isVisible()){sidPanel->restoreAfterHostFocus();return;}
 #endif
  if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
  if(initialFocusPending)return;
@@ -1206,6 +1206,7 @@ bool BiscotEditor::HostCloseButton::keyPressed(const juce::KeyPress& k){
  }
  if(chord.mods==shortcuts::alt&&(chord.code=='C'||chord.code==juce::KeyPress::F4Key)){owner.requestHostClose();return true;}
  if(chord.mods==0&&(chord.code==juce::KeyPress::returnKey||chord.code==juce::KeyPress::spaceKey)){owner.requestHostClose();return true;}
+ if(chord.mods==0&&chord.code==juce::KeyPress::escapeKey)return owner.handleKey(k,Control::grid);
  return juce::TextButton::keyPressed(k);
 }
 bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
@@ -1216,7 +1217,7 @@ bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
   owner.focus(chord.mods==shortcuts::shift?Control::edit:Control::grid);return true;
  }
  if(chord.mods==0 && (chord.code==juce::KeyPress::returnKey || chord.code==juce::KeyPress::spaceKey)){owner.openShortcutEditor();return true;}
- if((owner.samplerPage()&&chord.mods==0&&chord.code==juce::KeyPress::escapeKey)||owner.shortcutSettings.assigned(chord)>=0 || owner.shortcutSettings.original(chord)>=0)return owner.handleKey(k,Control::grid);
+ if((chord.mods==0&&chord.code==juce::KeyPress::escapeKey)||owner.shortcutSettings.assigned(chord)>=0 || owner.shortcutSettings.original(chord)>=0)return owner.handleKey(k,Control::grid);
  return juce::TextButton::keyPressed(k);
 }
 void BiscotEditor::openShortcutEditor(){
@@ -1260,7 +1261,7 @@ bool BiscotEditor::copyPasteOperator(bool paste){
  int changed=0;for(const auto& item:operatorClipboard)if(const auto* d=matching(group,item.first))if(auto* p=proc.state.getParameter(BiscotProcessor::id(d->index))){p->beginChangeGesture();p->setValueNotifyingHost(item.second);p->endChangeGesture();++changed;}
  refreshLabels(true);announce(grid,"Operator "+juce::String(group)+" pasted. "+juce::String(changed)+" parameters");return true;
 }
-void BiscotEditor::requestHostClose(){
+bool BiscotEditor::requestHostClose(){
 #if JUCE_WINDOWS
  // VST3 does not provide a portable editor-close request. Only close a
  // verified floating FX window; never post WM_CLOSE to the REAPER main window.
@@ -1268,11 +1269,16 @@ void BiscotEditor::requestHostClose(){
   const auto root=GetAncestor(hwnd,GA_ROOT);wchar_t titleText[1024]{},classText[256]{};
   if(root&&IsWindow(root)){GetWindowTextW(root,titleText,1024);GetClassNameW(root,classText,256);
    const juce::String caption(titleText),windowClass(classText);
-   if(!windowClass.equalsIgnoreCase("REAPERwnd")&&(caption.startsWithIgnoreCase("FX:")||caption.startsWithIgnoreCase("VST3:")||caption.startsWithIgnoreCase("VST3i:")||caption.startsWithIgnoreCase("Biscot1 Synth"))){PostMessageW(root,WM_CLOSE,0,0);return;}
+   if(!windowClass.equalsIgnoreCase("REAPERwnd")&&(caption.startsWithIgnoreCase("FX:")||caption.startsWithIgnoreCase("VST3:")||caption.startsWithIgnoreCase("VST3i:")||caption.startsWithIgnoreCase("Biscot1 Synth"))){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    if(sidPanel&&sidPanel->isVisible())sidPanel->rememberHostLocation();
+#endif
+    PostMessageW(root,WM_CLOSE,0,0);return true;}
   }
  }
 #endif
  if(auto* c=juce::Component::getCurrentlyFocusedComponent())announce(*c,"Host window cannot be closed safely. Use the host close command");
+ return false;
 }
 bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(shortcutEditor.isVisible())return true;
@@ -1284,6 +1290,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  const auto chord=shortcuts::fromKey(k);
  if(chord.mods==shortcuts::alt&&(code=='C'||code==juce::KeyPress::F4Key)){requestHostClose();return true;}
  const int assigned=shortcutSettings.assigned(chord);
+ if(c!=Control::edit&&isSynthGroup(group)&&chord.mods==0&&code==juce::KeyPress::escapeKey)return requestHostClose();
  if(c!=Control::edit&&assigned<0&&chord.mods==shortcuts::ctrl&&(code=='C'||code=='V')&&copyPasteOperator(code=='V'))return true;
  const auto matches=[&](const char* id){return assigned>=0 && assigned==shortcuts::indexOf(id);};
  if(biscotParameterSearchCharacter(k)==0 || c==Control::edit || assigned>=0)parameterSearch.reset();

@@ -182,7 +182,7 @@ public:
  int sidPlaybackEndMs()const noexcept{return sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
  juce::String saveSidPlaylist(const juce::File&);
  juce::File currentSidPlaylistFile() const;
- juce::String setSidPauseAfter(int row,int milliseconds);
+ juce::String setSidPauseAfter(int row,std::int64_t milliseconds);
  juce::String openSidPlaylist(const juce::File&);
  juce::String importSidLengths(const juce::File&);
  juce::StringArray sidEntries() const;
@@ -198,7 +198,7 @@ public:
  void refreshSidLengths();
  int currentSidEntry() const;
  // Per-instance UI memory survives destruction/recreation of the editor.
- struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false;};
+ struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;};
  SidPlayerUiMemory sidPlayerUi;
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
@@ -331,7 +331,7 @@ private:
  bool sidNativeNeedsRestart=false;
  std::atomic<bool> sidLocked{false},sidOriginalAudition{false},sidGridEditing{false};
  std::array<std::atomic<float>,sidPlayerParameters.size()> sidLockedMix{};
- std::atomic<int> sidPauseAfterMs{0};
+ std::atomic<std::int64_t> sidPauseAfterMs{0};
  bool sidTailStarted=false;
  int sidFxDrainFrames=0;
  std::int64_t sidPauseFrames=0; // guarded by sidMutex

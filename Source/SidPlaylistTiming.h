@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <optional>
+#include <string_view>
+#include <stdexcept>
 namespace biscot {
 // Editing is an audition-only unlimited playback override, never a saved trim.
 inline constexpr int sidEditingEnd(int storedEnd,bool editing) noexcept {return editing?-1:storedEnd;}
@@ -14,6 +18,30 @@ inline constexpr bool sidValidTrim(int start,int end,int modeEnd) noexcept {
 }
 inline constexpr int sidTrackDuration(int start,int end) noexcept {return end>0?std::max(0,end-std::max(0,start)):-1;}
 
+// Decimal seconds, exact to milliseconds. Reject overflow or excess precision.
+inline std::optional<std::int64_t> sidParsePauseMilliseconds(std::string_view text) noexcept {
+ constexpr auto max=std::numeric_limits<std::int64_t>::max();
+ std::int64_t seconds=0,fraction=0;int digits=0;bool point=false,any=false;
+ for(char c:text){if(c=='.'||c==','){if(point)return {};point=true;continue;}if(c<'0'||c>'9')return {};any=true;const int d=c-'0';
+  if(point){if(++digits>3)return {};fraction=fraction*10+d;}
+  else{if(seconds>(max-d)/10)return {};seconds=seconds*10+d;}}
+ if(!any)return {};while(digits<3){fraction*=10;++digits;}
+ if(seconds>(max-fraction)/1000)return {};return seconds*1000+fraction;
+}
+inline std::int64_t sidPauseFrameCount(std::int64_t ms,double rate) {
+ if(ms<=0)return 0;
+ const long double frames=static_cast<long double>(ms)*rate/1000.L;
+ // Reserve headroom for latency, song length and rounding, including MSVC
+ // where long double has the same precision as double.
+ if(!std::isfinite(frames)||frames>=static_cast<long double>(std::numeric_limits<std::int64_t>::max()/2))throw std::overflow_error("Pause exceeds supported audio duration");
+ return std::llround(frames);
+}
+inline std::int64_t sidRealtimePauseFrames(std::int64_t ms,double rate) noexcept {
+ // Never throw from the audio callback, even for malformed imported values.
+ const long double frames=static_cast<long double>(std::max<std::int64_t>(0,ms))*rate/1000.L;
+ constexpr auto limit=std::numeric_limits<std::int64_t>::max()/2;
+ return !std::isfinite(frames)||frames>=static_cast<long double>(limit)?limit:std::llround(frames);
+}
 inline std::int64_t sidLengthFrames(int milliseconds,double sampleRate) noexcept {
  return milliseconds>0?std::int64_t(std::llround(milliseconds*sampleRate/1000.)):-1;
 }

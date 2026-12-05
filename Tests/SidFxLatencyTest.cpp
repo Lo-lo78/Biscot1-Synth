@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFxLatency.h"
+#include "../Source/SidPlaylistTiming.h"
 #include "../Source/SidFxPlaylistMemory.h"
 #include <array>
 #include <stdexcept>
@@ -18,6 +19,29 @@ int main(){
   for(int p=0;p<latency+2*block;p+=block){const int n=gate.consume(block);CHECK(n>=0&&n<=block);CHECK(n==std::clamp(latency-p,0,block));muted+=n;}
   CHECK(muted==latency);CHECK(gate.consume(block)==0);gate.reset(latency);CHECK(gate.consume(block)==std::min(block,latency));
  }
+ // Exact decimal pause parsing and long tails, independent of trim and latency.
+ CHECK(sidParsePauseMilliseconds("0.000")==0);
+ CHECK(sidParsePauseMilliseconds("0.001")==1);
+ CHECK(sidParsePauseMilliseconds("2.001")==2001);
+ CHECK(sidParsePauseMilliseconds("12.750")==12750);
+ CHECK(sidParsePauseMilliseconds("120,125")==120125);
+ CHECK(sidParsePauseMilliseconds("2147483.648")==2147483648LL);
+ CHECK(!sidParsePauseMilliseconds("-1")&&!sidParsePauseMilliseconds(".")&&!sidParsePauseMilliseconds("1.2345")&&!sidParsePauseMilliseconds("1.2.3"));
+ CHECK(sidParsePauseMilliseconds("9223372036854775.807")==INT64_MAX);
+ CHECK(!sidParsePauseMilliseconds("9223372036854775.808"));
+ CHECK(sidPauseFrameCount(2147483648LL,48000)==103079215104LL);
+ CHECK(sidPauseFrameCount(12750,48000)==612000);
+ CHECK(sidRealtimePauseFrames(12750,48000)==612000);
+ bool overflow=false;try{(void)sidPauseFrameCount(INT64_MAX,48000);}catch(const std::overflow_error&){overflow=true;}CHECK(overflow);
+ int tailCases=0;
+ for(int rate:{44100,48000,96000})for(int ms:{0,1,2001,12750,60000})for(int latency:{0,127,2048,32768}){
+  const std::int64_t start=37,end=1024,pause=sidPauseFrameCount(ms,rate),stop=end+pause;
+  std::int64_t count=0;
+  for(std::int64_t p=0;p<stop+latency;){const int n=int(std::min<std::int64_t>(256,stop+latency-p));const auto crop=sidFxCrop(p,n,start,stop,latency);
+   if(crop.count){CHECK(p+crop.offset-latency==start+count);count+=crop.count;}p+=n;}
+  CHECK(count==stop-start);++tailCases;
+ }
+ std::cout<<tailCases<<" long-tail/trim/latency cases and 64-bit duration parsing OK\n";
  // Two songs can use the same insert IDs with independent values and bypass.
  struct Insert {int identity=0,state=0;bool bypass=false,occupied=false;};
  using Rack=std::array<Insert,4>;
