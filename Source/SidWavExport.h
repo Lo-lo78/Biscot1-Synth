@@ -5,6 +5,7 @@
 #include "SidWavWriter.h"
 #include "SidAiffWriter.h"
 #include "SidExportPlan.h"
+#include "SidExportSelection.h"
 #include "SidPlayerFx.h"
 #include "SidFxLatency.h"
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -36,8 +37,8 @@ class SidWavExportJob final:public juce::Thread {
  void encode(const juce::File& wav,double base,double span,double seconds){const char* ext=format==SidAudioExportFormat::flac?".flac":format==SidAudioExportFormat::mp3?".mp3":".m4a";
   const auto target=wav.withFileExtension(ext);juce::StringArray args{encoder(),"-nostdin","-hide_banner","-loglevel","error","-n","-i",wav.getFullPathName()};
   if(format==SidAudioExportFormat::flac){args.add("-c:a");args.add("flac");args.add("-sample_fmt");args.add("s32");args.add("-bits_per_raw_sample");args.add("24");}
-  else if(format==SidAudioExportFormat::mp3){args.add("-c:a");args.add("libmp3lame");args.add("-b:a");args.add("320k");args.add("-ar");args.add(rate>=48000?"48000":"44100");}
-  else{args.add("-c:a");args.add("aac");args.add("-b:a");args.add("256k");args.add("-ar");args.add("48000");}
+  else if(format==SidAudioExportFormat::mp3){args.add("-c:a");args.add("libmp3lame");args.add("-b:a");args.add("320k");args.add("-ar");args.add(juce::String(int(std::lround(rate))));}
+  else{args.add("-c:a");args.add("aac");args.add("-b:a");args.add("256k");args.add("-ar");args.add(juce::String(int(std::lround(rate))));}
   const auto progressFile=wav.getSiblingFile(wav.getFileName()+".progress");args.add("-nostats");args.add("-progress");args.add(progressFile.getFullPathName());args.add(target.getFullPathName());process(args,progressFile,base,span,seconds);progressFile.deleteFile();if(!target.existsAsFile()||target.getSize()<=0)throw std::runtime_error("Encoded audio missing");if(!wav.deleteFile())throw std::runtime_error("Cannot remove temporary WAV");
  }
  void renderAll(){
@@ -81,7 +82,7 @@ public:
  SidWavExportJob(std::vector<SidExportTrack> list,double sr,double tempo,SidExportMode m,SidAudioExportFormat f,juce::String renderName,bool playlist,std::vector<std::unique_ptr<SidPlayerFx>> chain={}):juce::Thread("Biscot1 audio export"),tracks(std::move(list)),rate(sr),bpm(tempo),mode(m),format(f),name(std::move(renderName)),whole(playlist),chains(std::move(chain)){}
  ~SidWavExportJob()override{signalThreadShouldExit();stopThread(-1);}
  void run()override{try{
-  if(tracks.empty())throw std::runtime_error("No tracks to export");if(external())process({encoder(),"-version"});check();
+  if(tracks.empty())throw std::runtime_error("No tracks to export");if(!sidExportRateValid(int(format),int(std::lround(rate))))throw std::runtime_error("Unsupported export sample rate");if(external())process({encoder(),"-version"});check();
   const auto root=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Biscot1-Synth").getChildFile("Audio Export").getChildFile(whole?juce::String("Playlist"):tracks.front().source.getFileNameWithoutExtension());
   if(root.createDirectory().failed())throw std::runtime_error("Cannot create Audio Export folder");
   for(int i=1;i<100000;++i){auto candidate=root.getChildFile(i==1?name:name+" ("+juce::String(i)+")");std::error_code ec;if(std::filesystem::create_directory(nativePath(candidate),ec)){folder=candidate;break;}if(ec&&!candidate.exists())throw std::runtime_error("Cannot create render folder");}

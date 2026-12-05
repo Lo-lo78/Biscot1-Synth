@@ -690,13 +690,12 @@ std::vector<juce::ValueTree> BiscotProcessor::sidPlaylistRows() const{
  const auto tree=sidPlaylistTree();std::vector<juce::ValueTree> rows;rows.reserve(tree.getNumChildren());
  for(int i=0;i<tree.getNumChildren();++i)rows.push_back(tree.getChild(i));return rows;
 }
-juce::String BiscotProcessor::makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks){
+juce::String BiscotProcessor::makeSidExportPlan(const std::vector<int>& rows,std::vector<SidExportTrack>& tracks){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);captureSidFx();tracks.clear();const auto tree=sidPlaylistTree();const int current=currentSidEntry();
  if(!tree.getNumChildren())return "Playlist empty";
- if(!whole&&(current<0||current>=tree.getNumChildren()||!sidActive.load()||sidLoadedRow.load()!=current))return "Open a SID first";
- const int begin=whole?0:current,end=whole?tree.getNumChildren():current+1;
+ if(rows.empty())return "No songs selected";
  const auto topology=SidPlayerFx::decode(tree.getProperty("fxChain").toString());
- for(int i=begin;i<end;++i){auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;auto file=e.getProperty("file").toString();
+ for(int i:rows){if(i<0||i>=tree.getNumChildren())return "Playlist selection changed";auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;auto file=e.getProperty("file").toString();
   if(!file.endsWithIgnoreCase(".sid")||file!=juce::File::createLegalFileName(file))return "Invalid SID link at row "+juce::String(i+1);
   t.source=sidLibrary().getChildFile(file);t.title=e.getProperty("title",file).toString();t.song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
   t.pauseMs=std::max<std::int64_t>(0,juce::int64(e.getProperty("pauseAfterMs",e.getProperty("pauseBeforeMs",0))));

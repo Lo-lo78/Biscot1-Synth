@@ -77,7 +77,7 @@ for token in ['sidSongStep','sidSubsongStep','sidSeekStep','sidSpeed','sidTempoS
 assert p.index('if(d.index>=265&&d.index<=268)addCatalogParameter(d)') < p.index('for(size_t i=sidLegacyCount;')
 for token in ['sidNavigationPending','sidSession->setPlaybackRate(speed,rates.tempo)','sidRendered+=advanced','sidValue(0)*2.f','if(!sidIsSongSetting(i))continue;']:
     assert token in p,token
-for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Current song: Stereo and Outputs','std::make_unique<SidWavExportJob>']:
+for token in ['matches("sidCtlSlower")','matches("sidCtlFaster")','exportMenu()','Stereo and Outputs, submenu','std::make_unique<SidWavExportJob>']:
     assert token in s,token
 print('OK: TEST13 appended transport controls, speed, BPM reference, offline export wiring')
 
@@ -287,7 +287,7 @@ assert 'Legacy SID Playlist MIDI Channel (unused)' in params and 'sidHostMidiCon
 assert 'const auto next=currentSidEntry()+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
-assert 'makeSidExportPlan(whole,tracks)' in s and 't.startMs=std::max(0,int(e.getProperty("trimStart",0)))' in p and 'live?sidWorkingValue(j)' in p and 'pos>=f.start' in export
+assert 'makeSidExportPlan(rows,tracks)' in s and 't.startMs=std::max(0,int(e.getProperty("trimStart",0)))' in p and 'live?sidWorkingValue(j)' in p and 'pos>=f.start' in export
 print('OK TEST05: unified track rows, independent start/end, legacy navigation, host MIDI routing and trimmed export')
 
 # Retired playlist MIDI: preserve host IDs but remove all operational code and shortcut.
@@ -345,19 +345,21 @@ print('OK TEST11: independent playlist marks, batch deletion protecting locked r
 
 # 0.99.10 TEST13: the row name (not only a transient status message) carries position.
 row=s.split('juce::String getNameForRow(int row) override',1)[1].split('void paintListBoxItem',1)[0]
-assert 'playlistNames[row]+"  "+juce::String(row+1)+" of "+juce::String(playlistNames.size())' in row
+assert 'playlistNames[row]+".  "+juce::String(row+1)+" of "+juce::String(playlistNames.size())' in row
 assert 'mappingOpen' not in row
 assert 'currentRowTitle()' in s and 'safe->dialogResult+". "+(returnFocus==&safe->playlist?safe->currentRowTitle():label)' in s
 assert 'juce::String("SID opened")' in s and '"Playlist opened"' in s
 assert 'if(target.getComponent()==&safe->playlist&&row!=safe->playlist.getSelectedRow())return;' in s
 # Named, focused modal choices, not pre-focus popup announcements.
 menu=s.split('class ExportChoiceDialog',1)[1].split('void pollExport()',1)[0]
-assert 'public KeyboardAlertWindow' in menu and 'list.selectRow(0)' in menu
+assert 'public KeyboardAlertWindow' in menu and 'showLevel(0,0)' in menu
 assert 'safe->list.hasKeyboardFocus(true)' in menu and 'peer->isFocused()' in menu
 assert 'safe->menuTitle+". "+safe->labels[row],true' in menu
-assert 'showExportChoices("Audio Export Format",{"WAV, 32 bit float"' in menu
-assert 'showExportChoices("Audio Export",' in menu and 'ids.insert(ids.end(),{4,5,6})' in menu
-assert 'result==-1?dialog->selectedId():result' in menu
+assert 'menuTitle="Audio Export Format"' in menu and 'WAV, 32 bit float, submenu' in menu
+assert 'menuTitle="Sample Rate"' in menu and 'sidExportRates(formatIndex+1)' in menu
+assert 'owner.accept(true)' in menu and 'owner.accept(false)' in menu and 'owner.back()' in menu
+assert 'else if(confirm){rateIndex=row;exitModalState(1);}' in menu
+assert 'safe->askExportName(mode,format,rate,rows)' in menu
 assert 'owner.exitModalState(0)' in menu and 'lastFocus=&exportButton;dialogResult.clear();restoreFocus()' in menu
 assert 'showMenuAsync' not in menu
 print('OK TEST13: accessible row position, combined open result, focused export choices and Escape restoration')
@@ -451,7 +453,7 @@ print('OK TEST31.7: selected slice automation stays visible in Global, with expl
 
 # TEST31.8: Enter is an import command only with actual SID List focus;
 # regular buttons keep their own activation. Both seek scopes are explicit.
-assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!pauseSelected' in s
+assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!proc.sidEntryLocked()' in s
 assert 'button&&button->hasKeyboardFocus(true)' in s
 assert 'matches("sidCtlSliceBack")' in s and 'matches("sidCtlSliceForward")' in s
 assert 'captureRegions.loop=false;const int previousSlice' in p

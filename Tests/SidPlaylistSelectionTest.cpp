@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidPlaylistSelection.h"
+#include "../Source/SidExportSelection.h"
 #include <iostream>
 using namespace biscot;
 int main(){
@@ -25,5 +26,14 @@ int main(){
  m.clear();r=m.extend(0,-1,&changed);if(r!=0||!changed||!m.marked(0))return 16;
  r=m.extend(r,-1,&changed);if(r!=0||changed||!m.marked(0))return 17;
  r=m.extend(r,1,&changed);if(r!=0||!changed||m.marked(0))return 18;
- std::cout<<"Playlist mark/range reversal, independent toggles, all/clear and silent boundaries OK\n";
+ if(sidExportRows({},2,12)!=std::vector<int>{2})return 19;
+ if(sidExportRows({8,2,6,2},6,12)!=std::vector<int>{2,6,8})return 20;
+ if(sidExportRows({8,2,6},4,12)!=std::vector<int>{2,4,6,8})return 21;
+ if(sidExportRows({-1,12,2},-1,12)!=std::vector<int>{2})return 22;
+ if(!sidExportRows({},-1,0).empty())return 23;
+ m.resize(12);m.all();if(sidExportRows(m.rows(),4,12).size()!=12)return 24;
+ for(int f=1;f<=5;++f){for(int rate:{44100,48000,88200,96000,176400,192000})if(sidExportRateValid(f,rate)!=(f<=3||rate<=48000))return 25;
+ if(sidExportRateValid(f,22050))return 26;}
+ if(sidExportRateValid(0,44100)||sidExportRateValid(6,48000))return 27;
+ std::cout<<"Playlist mark/range reversal, independent toggles, all/clear, silent boundaries, export selection and sample rate validation OK\n";
 }

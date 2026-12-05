@@ -21,6 +21,8 @@ jobs:
         run: python Tests/verify_sid_player_fx_shared_controls.py
       - name: Verify player host focus and long export tails
         run: python Tests/verify_sid_player_focus_tail.py
+      - name: Verify selection export, submenu navigation and sample rates
+        run: python Tests/verify_sid_export_selection.py
       - name: Verify editor keyboard isolation and modal Escape
         run: python Tests/verify_editor_keyboard_boundary.py
       - name: Verify silent SID Player and Fragments boundaries

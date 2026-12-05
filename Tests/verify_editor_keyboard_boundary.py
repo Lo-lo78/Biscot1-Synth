@@ -20,5 +20,6 @@ assert 'if(isPlainEscape(key)){exitModalState(0);return true;}' in header
 assert 'if(juce::AlertWindow::keyPressed(key))return true;' in header
 assert 'if(source==&edit)return false;' in fx
 assert 'if(m==alt&&(k==K::pageUpKey||k==K::pageDownKey)){adjust(k==K::pageUpKey?1:-1,40);return true;}' in fx
-assert 'if(pauseSelected)beginPauseEdit(&playlist);else beginDurationEdit(&playlist);' in panel
+assert 'if(m==0&&code==K::returnKey){beginDurationEdit(&playlist);return true;}' in panel
+assert 'matches("sidCtlPauseRow")&&!param)beginPauseEdit' in panel
 print('OK: editor fallback, Escape, Tab, modal edit cancellation and Alt+Page FX adjustments')

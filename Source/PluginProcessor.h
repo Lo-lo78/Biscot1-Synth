@@ -170,7 +170,7 @@ public:
  juce::String removeSidEntry(int);
  juce::String removeSidEntries(std::vector<int>);
  std::vector<juce::ValueTree> sidPlaylistRows() const;
- juce::String makeSidExportPlan(bool whole,std::vector<SidExportTrack>& tracks);
+ juce::String makeSidExportPlan(const std::vector<int>& rows,std::vector<SidExportTrack>& tracks);
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
  juce::String toggleSidEntryLock();
  juce::String toggleSidEntryLocks(std::vector<int>);
@@ -198,7 +198,7 @@ public:
  void refreshSidLengths();
  int currentSidEntry() const;
  // Per-instance UI memory survives destruction/recreation of the editor.
- struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;};
+ struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;std::array<int,5> exportRates{};};
  SidPlayerUiMemory sidPlayerUi;
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
