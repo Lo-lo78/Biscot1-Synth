@@ -42,6 +42,7 @@ public:
   juce::AlertWindow::addTextEditor(name,initial,label,password);
   if(auto* field=getTextEditor(name)) {
    field->setExplicitFocusOrder(++fieldOrder);
+   if(label.isNotEmpty()){field->setTitle(label);field->setDescription({});}
    field->setTabKeyUsedAsCharacter(false);
    auto safe=juce::Component::SafePointer<KeyboardAlertWindow>(this);
    field->setEscapeAndReturnKeysConsumed(true);
@@ -52,7 +53,7 @@ public:
   }
  }
  void addComboBox(const juce::String& name,const juce::StringArray& items,const juce::String& label={}) {
-  juce::AlertWindow::addComboBox(name,items,label);if(auto* box=getComboBoxComponent(name))box->setExplicitFocusOrder(++fieldOrder);
+  juce::AlertWindow::addComboBox(name,items,label);if(auto* box=getComboBoxComponent(name)){box->setExplicitFocusOrder(++fieldOrder);if(label.isNotEmpty()){box->setTitle(label);box->setDescription({});}}
  }
  void addButton(const juce::String& name,int result,const juce::KeyPress& first={},const juce::KeyPress& second={}) {
   juce::AlertWindow::addButton(name,result,first,second);

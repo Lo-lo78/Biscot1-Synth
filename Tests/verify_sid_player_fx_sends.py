@@ -12,14 +12,14 @@ assert 'Off (Insert)|Send' in params and 'sidIsFxRouting(i)?i:' in params
 assert 'groups[6].push_back(i)' in panel and 'sendUnavailable(i)' in panel
 assert 'proc.editSidFxTopology(action)' in panel and 'sidFxSlotMap(before,after)' in proc
 assert 'sidPutSliceLane' in proc and 'region.lanes' in proc
-assert 'sidBuildFxRouting(fxRouting,fxTaps,n,effective)' in proc and 'sidPlayerFx.processLocked(fxView,&fxRouting)' in proc
+assert 'sidBuildFxRouting(fxRouting,fxTaps,n,effective)' in proc and 'sidPlayerFx.processLocked(fxView,&fxRouting,silence)' in proc
 assert 'sidFxTapFirst+2*i+c' in synth and 'sidFxTapFirst+6+c' in synth and 'sidFxTapFirst+8+c' in synth
 for source in (native,trace): assert 'frame[sidFxTapFirst+c]' in source and 'taps[c][i]' in source
-assert 'scratchTaps[c][i]' in offline and 'renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition,t.startMs,t.endMs)' in export
+assert 'scratchTaps[c][i]' in offline and 'renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence)' in export
 assert 'sidBuildFxRouting(routing,fxTaps,n,fxMix)' in export and 'fxMix=mix' in export
 assert 's.sendHistory.capture(' in rack and 'n,prefix,sendMode)' in rack
 assert 's.sendHistory.copyAligned(' in rack and 's.deltaHistory.addAligned(' in rack
 assert 's.deltaHistory.capture(' in rack and 'sendMode||audition' in rack
-assert 'if(!effects->process(block,&routing))throw' in export
+assert 'if(!effects->process(block,&routing,silence))throw' in export
 assert 'fxTaps={}' in export and 'sidFxCrop(' in export
 print('OK: independent source sends, insert default, per-song and slice automation, stereo export, prefix and own latency compensation')

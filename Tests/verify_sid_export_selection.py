@@ -3,7 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 read=lambda f:(r/'Source'/f).read_text(encoding='utf-8')
 p=read('SidPlayerPanel.h'); c=read('PluginProcessor.cpp'); e=read('SidWavExport.h')
-assert 'names.add(songs[i]+".  Pause, "+pauseText(ms)+" seconds")' in p
+assert 'names.add(songs[i]+".  Tail, "+pauseText(ms)+" seconds")' in p
 assert 'displayRows.emplace_back(i,true)' not in p
 assert 'sidExportRows(std::move(selectedSongs),proc.currentSidEntry(),int(playlistRows.size()))' in p
 assert 'makeSidExportPlan(rows,tracks)' in p and 'for(int i:rows)' in c.split('BiscotProcessor::makeSidExportPlan',1)[1].split('BiscotProcessor::removeSidEntry',1)[0]

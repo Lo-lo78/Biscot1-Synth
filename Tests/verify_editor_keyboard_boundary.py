@@ -8,9 +8,11 @@ assert 'if(handled)return true;' in header and 'if(isPlainEscape(key))return fal
 assert 'handleUnhandledTab(boundary,key);\n return true;' in header
 assert 'boundary.isParentOf(focused)' in header and 'moveKeyboardFocusToSibling(!modifiers.isShiftDown())' in header
 assert 'BiscotEditor::keyStateChanged(bool){return hasKeyboardFocus(true);}' in editor
-for name in ('Pause after song','Start and End','Save Playlist As','Delete slice','Audio Export'):
+for name in ('Save Playlist As','Delete slice','Audio Export'):
     assert f'new KeyboardAlertWindow("{name}"' in panel
-assert 'new KeyboardAlertWindow(end?"Slice End":"Slice Start"' in panel
+assert 'new KeyboardAlertWindow({}, {},' in panel
+assert 'end?"Slice end":"Slice start"' in panel
+assert 'field->setTitle(label)' in header
 assert 'new juce::AlertWindow' not in panel
 assert 'public KeyboardAlertWindow' in panel and 'public KeyboardAlertWindow' in editor
 assert 'field->setEscapeAndReturnKeysConsumed(true);' in header

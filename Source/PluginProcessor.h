@@ -227,8 +227,11 @@ public:
  juce::String rewindSidSong();
  juce::String jumpSidSliceBoundary(bool end);
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
- SidSliceDeleteTarget sidSliceDeleteTarget();
+ SidSliceDeleteTarget sidSliceDeleteTarget(bool atPlayhead=false);
+ SidSliceDeleteTarget sidSliceRangeTarget(double anchor,bool end);
+ juce::String editSidSliceRange(SidSliceDeleteTarget target,double start,double end);
  juce::String deleteSidSlice(SidSliceDeleteTarget target);
+ juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
  juce::String copySidSlice(bool cut);
  juce::String pasteSidSlice();
  juce::String toggleFragmentLoop();

@@ -282,6 +282,8 @@ jobs:
         run: .\build\Release\SidFxSendTest.exe
       - name: Test SID song fade curves
         run: .\build\Release\SidSongFadeTest.exe
+      - name: Test SID slice content and latency
+        run: .\build\Release\SidSliceContentTest.exe
       - name: Test fast SID seek and digital state equivalence
         run: .\build\Release\SeekFastTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test independent SID slice memory and synth MIDI routing

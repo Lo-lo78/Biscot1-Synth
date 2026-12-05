@@ -6,7 +6,7 @@ for name in ['fadeInMs','fadeOutMs','fadeInCurve','fadeOutCurve']:
     assert f'entry.setProperty("{name}"' in proc and f'entry.getProperty("{name}"' in panel
 assert 'sidSongFade=readSidSongFade(entry)' in proc and 't.fade=readSidSongFade(e)' in proc
 assert 'sidSongFadeGain(sidSongFade,' in proc and 'tap[i]*=gain' in proc and 'sends[0][i]*gain' in proc
-assert 'sidSongFadeGain(*fade,' in offline and 'renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition,t.startMs,t.endMs)' in exp
+assert 'sidSongFadeGain(*fade,' in offline and 'renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence)' in exp
 assert 'render->renderTail(audio,n);write(n,true)' in exp
 assert panel.index('addTextEditor("fadeIn"')<panel.index('addComboBox("inCurve"')<panel.index('addTextEditor("fadeOut"')<panel.index('addComboBox("outCurve"')
 assert 'setExplicitFocusOrder(++fieldOrder)' in modal and 'conciseDialogResult' in panel

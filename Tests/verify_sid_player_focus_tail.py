@@ -21,7 +21,7 @@ assert 'std::int64_t pauseMs' in plan and 'std::atomic<std::int64_t> sidPauseAft
 assert 'juce::int64(ms)' in processor and 'sidRealtimePauseFrames(sidPauseAfterMs.load()' in processor
 assert '0,2000' not in '\n'.join(line for line in (panel+processor).splitlines() if 'pauseAfterMs' in line or 'sidPauseAfterMs' in line)
 assert 'sidPauseFrameCount(t.pauseMs,rate)' in export
-assert 'render->renderTail(audio,n);write(n,true)' in export and 'f.end+pause,latency' in export
+assert 'render->renderTail(audio,n);write(n,true)' in export and 'keptEnd+pause,latency' in export
 assert 'render->applyMix(t.mix,bpm);fxMix=t.mix' not in export
 assert 'matches("sidCtlPauseRow"))beginPauseEdit' in panel
 print('OK TEST31.20: deferred host focus, synth Escape, exact long pause storage and latency-aligned export tail')

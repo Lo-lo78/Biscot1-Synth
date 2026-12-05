@@ -6,6 +6,7 @@
 #include <vector>
 #include <memory>
 #include "SidSliceAutomation.h"
+#include "SidSliceContent.h"
 namespace biscot {
 inline constexpr double sidCaptureMaxSeconds=3600., sidCaptureMinSeconds=.001;
 // Edit in integer milliseconds to keep Grid, Value and the render interval in sync.
@@ -17,7 +18,7 @@ inline bool editSidFragmentBoundary(double& start,double& end,bool editEnd,doubl
  else start=std::clamp(ms,0.,std::max(0.,std::floor(end*1000.-1.+1.e-7)))/1000.;
  return old!=(editEnd?end:start);
 }
-struct SidCaptureMarker {double start,end;bool saved=false;std::vector<SidSliceLane> lanes;};
+struct SidCaptureMarker {double start,end;bool saved=false;std::vector<SidSliceLane> lanes;SidSliceContent content=SidSliceContent::normal;};
 template<class HasMarkers> inline int sidAdjacentCaptureRow(int row,int rows,int direction,HasMarkers has) {
  if(direction==0||row<0||row>=rows)return -1;direction=direction<0?-1:1;
  for(int i=row+direction;i>=0&&i<rows;i+=direction)if(has(i))return i;
@@ -27,6 +28,7 @@ struct SidTrace;
 struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const SidTrace> trace;std::vector<SidSliceLane> lanes;
  // Transient register sources: never serialized with the playlist.
  std::vector<std::shared_ptr<const SidTrace>> previewTraces;std::uint64_t previewGeneration=0;double previewRate=0.;
+ SidSliceContent content=SidSliceContent::normal;
 };
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
 struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;};
@@ -52,7 +54,7 @@ struct SidCaptureRegions {
  void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
   clear();for(const auto& marker:markers){if(regions.size()>=65535)break;
    if(!std::isfinite(marker.start)||!std::isfinite(marker.end)||marker.start<0||marker.end>sidCaptureMaxSeconds||marker.end-marker.start<sidCaptureMinSeconds-1.e-9||(!regions.empty()&&marker.start<regions.back().end))continue;
-   regions.push_back({marker.start,marker.end,marker.saved,{},marker.lanes});
+   regions.push_back({marker.start,marker.end,marker.saved,{},marker.lanes});regions.back().content=marker.content;
   }
   selected=std::clamp(selection,-1,int(regions.size())-1);
   if(std::isfinite(unfinished)&&unfinished>=0&&unfinished<sidCaptureMaxSeconds&&containing(unfinished)<0)draft=unfinished;
@@ -82,7 +84,24 @@ struct SidCaptureRegions {
   auto it=std::lower_bound(regions.begin(),regions.end(),start,[](const auto& r,double t){return r.start<t;});
   const int index=int(it-regions.begin());regions.insert(it,{start,std::min(end,sidCaptureMaxSeconds),false,{},clip.lanes});selected=index;draft=-1;endCursor=-1;loop=true;editMode=1;return PasteResult::ok;
  }
- bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved;});}
+ bool setContent(int index,double start,double end,SidSliceContent mode){
+  if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end||mode==SidSliceContent::normal)return false;
+  selected=index;regions[size_t(index)].content=mode;loop=false;editMode=-1;editPinned=false;endCursor=-1;scrubAnchor=-1;return true;
+ }
+ bool editRange(int index,double oldStart,double oldEnd,double start,double end){
+  if(!std::isfinite(start)||!std::isfinite(end))return false;
+  if(start!=oldStart)start=std::round(start*1000.)/1000.;if(end!=oldEnd)end=std::round(end*1000.)/1000.;
+  if(start<0||end>sidCaptureMaxSeconds||end-start<sidCaptureMinSeconds-1.e-9)return false;
+  if(index==-2){if(draft<0||draft!=oldStart||regions.size()>=65535)return false;}
+  else if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=oldStart||regions[size_t(index)].end!=oldEnd)return false;
+  if(index>=0&&((index>0&&start<regions[size_t(index-1)].end)||(size_t(index+1)<regions.size()&&end>regions[size_t(index+1)].start)))return false;
+  for(int i=0;i<int(regions.size());++i)if(i!=index&&start<regions[size_t(i)].end&&end>regions[size_t(i)].start)return false;
+  if(index==-2){draft=start;if(!finish(end)){draft=oldStart;return false;}}
+  else{auto& region=regions[size_t(index)];if(start!=region.start||end!=region.end){region.start=start;region.end=end;region.saved=false;region.trace.reset();region.previewTraces.clear();region.previewGeneration=0;region.previewRate=0.;}selected=index;}
+  loop=current()->content!=SidSliceContent::ripple;editMode=1;endCursor=-1;return true;
+ }
+ bool hasContentEdits() const noexcept {return std::any_of(regions.begin(),regions.end(),[](const auto& r){return r.content!=SidSliceContent::normal;});}
+ bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved&&r.content==SidSliceContent::normal;});}
  int containing(double pos)const noexcept {auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double t,const auto& r){return t<r.start;});if(it==regions.begin())return -1;--it;return pos<it->end?int(it-regions.begin()):-1;}
  // End is exclusive. Preserve the exact boundary, including legacy sub-ms markers.
  double adjacentStart(double seconds,double anchor) const noexcept {
