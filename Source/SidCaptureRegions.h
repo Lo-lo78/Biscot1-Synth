@@ -111,6 +111,14 @@ struct SidCaptureRegions {
  bool hasContentEdits() const noexcept {return std::any_of(regions.begin(),regions.end(),[](const auto& r){return r.content!=SidSliceContent::normal;});}
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved&&r.content==SidSliceContent::normal;});}
  int containing(double pos)const noexcept {auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double t,const auto& r){return t<r.start;});if(it==regions.begin())return -1;--it;return pos<it->end?int(it-regions.begin()):-1;}
+ // A loop or explicitly pinned slice owns the boundary edit even while
+ // the audible playhead is wrapping or waiting for a seek. A stale selection
+ // in Global mode must not intercept the creation of a new slice in a gap.
+ int boundaryRegion(double anchor) const noexcept {
+  if(draft>=0)return -1;
+  if(current()&&(loop||(editPinned&&editMode>0)))return selected;
+  return containing(anchor);
+ }
  // End is exclusive. Preserve the exact boundary, including legacy sub-ms markers.
  double adjacentStart(double seconds,double anchor) const noexcept {
   if(seconds==anchor&&containing(anchor)<0){auto it=std::lower_bound(regions.begin(),regions.end(),anchor,[](const auto& r,double t){return r.end<t;});if(it!=regions.end()&&it->end==anchor)return anchor;}

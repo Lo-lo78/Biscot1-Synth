@@ -3558,7 +3558,13 @@ static juce::String captureRegionLabel(const SidCaptureRegions& regions){
  const auto* r=regions.current();if(!r)return "No capture regions";
  return "Slice "+juce::String(regions.selected+1)+" of "+juce::String(int(regions.regions.size()))+", Start "+juce::String(r->start,3)+", End "+juce::String(r->end,3)+", Loop "+(regions.loop?"On":"Off")+(r->content==SidSliceContent::ripple?", Ripple delete":r->content==SidSliceContent::silence?", Silence":"");
 }
-double BiscotProcessor::sidSliceMarkPosition(){std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return -1.;if(captureRegions.endCursor>=0&&!sidTransportPlaying()&&sidCommand.load()!=3)return captureRegions.endCursor;return (sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load();}
+double BiscotProcessor::sidSliceMarkPosition(SidSliceDeleteTarget* target){
+ std::lock_guard<std::mutex> lock(sidMutex);
+ if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return -1.;
+ const double pos=captureRegions.endCursor>=0&&!sidTransportPlaying()&&sidCommand.load()!=3?captureRegions.endCursor:captureRegions.scrubPosition((sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load());
+ if(target){*target={};if(captureRegions.draft>=0)*target={-2,captureRegions.draft,std::max(captureRegions.draft+.001,pos)};else if(const int i=captureRegions.boundaryRegion(pos);i>=0){const auto& r=captureRegions.regions[size_t(i)];*target={i,r.start,r.end};}}
+ return pos;
+}
 juce::String BiscotProcessor::markFragment(bool end,double position){
  // Delayed single-key dispatch uses the position at the actual key press, not
  // the later moment when the double-press window expires. A delayed capture
@@ -3575,19 +3581,25 @@ juce::String BiscotProcessor::markFragment(bool end,double position){
  if(liveCapture){SidTracePtr t;try{t=liveCapture->finishLive();}catch(...){}cancelLiveCaptureLocked();if(t){auto& region=captureRegions.regions[size_t(captureRegions.selected)];size_t bytes=0;for(const auto& item:captureRegions.regions)if(item.trace)bytes+=700+item.trace->events.size()*10;if(double(t->cycles)/t->initial.clock>=sidCaptureMinSeconds&&bytes+700+t->events.size()*10<=SidTrace::maxBytes){region.trace=t;region.end=std::min(region.end,region.start+double(t->cycles)/t->initial.clock);}}}
  captureRegions.editMode=1;captureRegions.editPinned=true;retainSidSlicePositionLocked(pos);return captureRegionLabel(captureRegions)+". Edit Slice Start";
 }
-double BiscotProcessor::sidSliceBoundary(bool end,double anchor){std::lock_guard<std::mutex> lock(sidMutex);if(captureRegions.draft>=0)return end?std::max(captureRegions.draft+.001,anchor):captureRegions.draft;const int i=captureRegions.containing(anchor);if(i>=0){const auto& r=captureRegions.regions[size_t(i)];return end?r.end:r.start;}return anchor;}
-juce::String BiscotProcessor::setSidSliceBoundary(bool end,double seconds,double anchor){
+double BiscotProcessor::sidSliceBoundary(bool end,double anchor){std::lock_guard<std::mutex> lock(sidMutex);if(captureRegions.draft>=0)return end?std::max(captureRegions.draft+.001,anchor):captureRegions.draft;const int i=captureRegions.boundaryRegion(anchor);if(i>=0){const auto& r=captureRegions.regions[size_t(i)];return end?r.end:r.start;}return anchor;}
+juce::String BiscotProcessor::setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target){
  std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load())return "Open a SID first";if(sidEntryLocked()||sidComparingOriginal())return "SID locked or Original";
  if(!std::isfinite(seconds)||seconds<0||seconds>sidCaptureMaxSeconds||!std::isfinite(anchor)||anchor<0)return "Invalid seconds";seconds=end?std::round(seconds*1000.)/1000.:captureRegions.adjacentStart(seconds,anchor);
  const double oldPos=(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load();const bool hadTrace=bool(playerTrace);
- const int inside=captureRegions.containing(anchor);bool completed=false;
+ const int inside=target?target->index:captureRegions.boundaryRegion(anchor);const bool manualScrub=captureRegions.sliceScrubCursor>=0;bool completed=false;
+ // A delayed keypress must never edit a different region after navigation.
+ if(target){
+  if(inside==-2){if(captureRegions.draft!=target->start)return "Slice changed. Nothing edited";}
+  else if(captureRegions.draft>=0)return "Slice changed. Nothing edited";
+  else if(inside>=0){if(inside>=int(captureRegions.regions.size()))return "Slice changed. Nothing edited";const auto& r=captureRegions.regions[size_t(inside)];if(r.start!=target->start||r.end!=target->end)return "Slice changed. Nothing edited";}
+ }
  if(captureRegions.draft>=0){if(!end){if(!captureRegions.begin(seconds))return "Invalid or overlapping Start";}else if(!captureRegions.finish(seconds))return "Invalid or overlapping End";else completed=true;}
  else if(inside>=0){const int old=captureRegions.selected;captureRegions.selected=inside;if(!captureRegions.changeBoundary(end,seconds)){captureRegions.selected=old;return "Invalid or overlapping slice boundary";}captureRegions.editMode=end?2:1;}
  else {if(end)return "Set Slice Start first";if(!captureRegions.begin(seconds))return "Invalid or overlapping Start";}
  cancelLiveCaptureLocked();const auto newKey=sidLoopKeyLocked();if(!newKey||(playerTrace&&!(sidActiveLoopKey==newKey)))dropPlayerTraceLocked();sidRegionsDirty.store(true);
  if(captureRegions.draft>=0){if(hadTrace){sidSeekTarget=std::llround(oldPos*sidHostRate.load());sidSeekWake.notify_one();}return "Slice Start "+juce::String(captureRegions.draft,3)+" seconds";}
  // Keep the position captured before opening the dialog, or at the key press.
- if(completed)captureRegions.editMode=1;captureRegions.editPinned=true;retainSidSlicePositionLocked(anchor);return captureRegionLabel(captureRegions)+(captureRegions.editMode==2?". Edit Slice End":". Edit Slice Start");
+ if(completed)captureRegions.editMode=1;captureRegions.editPinned=true;retainSidSlicePositionLocked(anchor);if(!manualScrub)captureRegions.sliceScrubCursor=-1;return captureRegionLabel(captureRegions)+(captureRegions.editMode==2?". Edit Slice End":". Edit Slice Start");
 }
 juce::String BiscotProcessor::setSidSliceEditMode(int mode){std::lock_guard<std::mutex> lock(sidMutex);if(mode==0){captureRegions.editMode=-1;captureRegions.editPinned=false;return "Global song settings";}if(sidEntryLocked()||sidComparingOriginal())return "SID locked or Original";const double pos=(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load();const int i=captureRegions.containing(pos);if(i>=0)captureRegions.selected=i;if(!captureRegions.current())return "Set Slice Start and End first";if(i<0){captureRegions.loop=true;cancelLiveCaptureLocked();seekCaptureStartLocked();}captureRegions.editMode=mode;captureRegions.editPinned=true;sidRegionsDirty.store(true);return "Slice "+juce::String(captureRegions.selected+1)+(mode==1?" Start":" End");}
 BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot(){std::lock_guard<std::mutex> lock(sidMutex);SidSliceUiSnapshot snapshot;
@@ -3630,7 +3642,7 @@ BiscotProcessor::SidSliceDeleteTarget BiscotProcessor::sidSliceDeleteTarget(bool
 BiscotProcessor::SidSliceDeleteTarget BiscotProcessor::sidSliceRangeTarget(double anchor,bool end){
  std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return {};
  if(captureRegions.draft>=0)return end?SidSliceDeleteTarget{-2,captureRegions.draft,std::max(captureRegions.draft+.001,anchor)}:SidSliceDeleteTarget{};
- const int i=captureRegions.containing(anchor);if(i<0)return {};const auto& r=captureRegions.regions[size_t(i)];return {i,r.start,r.end};
+ const int i=captureRegions.boundaryRegion(anchor);if(i<0)return {};const auto& r=captureRegions.regions[size_t(i)];return {i,r.start,r.end};
 }
 juce::String BiscotProcessor::editSidSliceRange(SidSliceDeleteTarget target,double start,double end,double anchor){
  std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked or Original";

@@ -49,6 +49,19 @@ int main(int argc,char** argv)try{
  scrub.selected=0;scrub.loop=true;scrub.sliceScrubCursor=1.999;
  if(scrub.scrubPosition(1.05)!=1.999||scrub.scrubPosition(1.5)!=1.999)return 67;
  scrub.seek(2.5);if(scrub.sliceScrubCursor>=0||scrub.loop||scrub.scrubPosition(2.5)!=2.5)return 68;
+ // Single-key boundary edits retain the selected slice, its automation and
+ // content mode, even when playback has wrapped away from the scrub cursor.
+ SidCaptureRegions edit;
+ if(!edit.begin(1.)||!edit.finish(2.)||!edit.begin(3.)||!edit.finish(4.))return 70;
+ edit.selected=0;edit.loop=true;edit.sliceScrubCursor=1.6;
+ sidPutSliceLane(edit.regions[0].lanes,{4,-100,100,4});edit.regions[0].content=SidSliceContent::silence;
+ if(edit.boundaryRegion(edit.scrubPosition(3.2))!=0||edit.boundaryRegion(3.2)!=0)return 71;
+ if(!edit.changeBoundary(false,1.6)||!edit.changeBoundary(true,2.4)||edit.regions.size()!=2||edit.regions[0].start!=1.6||edit.regions[0].end!=2.4||edit.regions[0].lanes.size()!=1||edit.regions[0].lanes[0].curve!=4||edit.regions[0].content!=SidSliceContent::silence)return 72;
+ if(edit.changeBoundary(true,3.1)||edit.changeBoundary(false,2.4)||edit.regions[0].start!=1.6||edit.regions[0].end!=2.4)return 73;
+ edit.loop=false;edit.editPinned=true;edit.editMode=2;if(edit.boundaryRegion(2.8)!=0)return 74;
+ edit.seek(2.8);if(edit.boundaryRegion(2.8)!=-1||edit.boundaryRegion(3.2)!=1)return 75;
+ if(!edit.begin(2.8)||edit.boundaryRegion(3.2)!=-1)return 76;
+ edit.draft=-1;edit.selected=0;if(edit.jumpEnd()!=2.4||edit.boundaryRegion(2.4)!=-1)return 77;
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
  single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;

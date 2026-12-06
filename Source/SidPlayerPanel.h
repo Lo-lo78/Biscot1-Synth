@@ -217,7 +217,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static size_t curveParameter(size_t i){return i-curveFirst;}
  static constexpr SidPlayerParameter curveGridParameter{"sliceCurveUI","Curve",0,0,float(sidSliceCurveCount-1),1,1};
  BiscotProcessor::SidSliceUiSnapshot sliceUi;
- int sliceMode=0,sliceNumber=0,lastBoundaryKey=-1;unsigned boundarySerial=0;double boundaryAnchor=-1.;juce::ValueTree boundaryEntry;unsigned boundarySong=0;
+ int sliceMode=0,sliceNumber=0,lastBoundaryKey=-1;unsigned boundarySerial=0;double boundaryAnchor=-1.;BiscotProcessor::SidSliceDeleteTarget boundaryTarget;juce::ValueTree boundaryEntry;unsigned boundarySong=0;
  std::array<std::array<std::vector<size_t>,8>,3> sliceGroups;
  static constexpr SidPlayerParameter compareGridParameter{"sidCompareUI","SID Compare",1,0,1,1,1};
  static const SidPlayerParameter& gridParameter(size_t i){return curveRow(i)?curveGridParameter:i==compareGridIndex?compareGridParameter:sidPlayerParameters[i];}
@@ -541,8 +541,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  void sliceBoundaryDialog(bool end,double anchor,juce::ValueTree entry,unsigned song,juce::Component* source){
   if(durationDialog)return;
-  const auto target=proc.sidSliceRangeTarget(anchor,end);
-  if(target.index!=-1){
+  const auto target=boundaryTarget;
+  if(target.index>=0||(target.index==-2&&end)){
    dialogResult.clear();conciseDialogResult=true;auto* dialog=new KeyboardAlertWindow({}, {},juce::MessageBoxIconType::NoIcon,this);
    dialog->addTextEditor("sliceStart",juce::String(target.start,3),"Slice start");dialog->addTextEditor("sliceEnd",juce::String(target.end,3),"Slice end");
    dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
@@ -550,15 +550,15 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(auto* field=dialog->getTextEditor(end?"sliceEnd":"sliceStart")){field->grabKeyboardFocus();field->selectAll();}return;
   }
   dialogResult.clear();conciseDialogResult=true;auto* dialog=new KeyboardAlertWindow({}, {},juce::MessageBoxIconType::NoIcon,this);
-  dialog->addTextEditor("position",juce::String(proc.sidSliceBoundary(end,anchor),3),end?"Slice end":"Slice start");dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,end,anchor,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1&&!safe->sameBoundarySong(entry,song))safe->dialogResult="Song changed. Slice not edited";else if(result==1){const double seconds=parseSliceSeconds(dialog->getTextEditorContents("position"));safe->dialogResult=seconds>=0?safe->proc.setSidSliceBoundary(end,seconds,anchor):juce::String("Invalid position");safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
+  dialog->addTextEditor("position",juce::String(target.index==-2?target.start:anchor,3),end?"Slice end":"Slice start");dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,end,anchor,entry,song,target](int result){if(!safe)return;safe->durationDialog=false;if(result==1&&!safe->sameBoundarySong(entry,song))safe->dialogResult="Song changed. Slice not edited";else if(result==1){const double seconds=parseSliceSeconds(dialog->getTextEditorContents("position"));safe->dialogResult=seconds>=0?safe->proc.setSidSliceBoundary(end,seconds,anchor,&target):juce::String("Invalid position");safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
   if(auto* field=dialog->getTextEditor("position")){field->grabKeyboardFocus();field->selectAll();}
  }
  bool sameBoundarySong(const juce::ValueTree& entry,unsigned song){auto rows=proc.sidPlaylistRows();const auto row=proc.currentSidEntry();return entry.isValid()&&juce::isPositiveAndBelow(row,int(rows.size()))&&rows[size_t(row)]==entry&&proc.sidSong.load()==song;}
- void flushBoundary(){if(lastBoundaryKey<0)return;const bool end=lastBoundaryKey!=0;lastBoundaryKey=-1;++boundarySerial;if(!sameBoundarySong(boundaryEntry,boundarySong))return;report(proc.markFragment(end,boundaryAnchor));syncSliceMode();refreshLabels();}
+ void flushBoundary(){if(lastBoundaryKey<0)return;const bool end=lastBoundaryKey!=0;lastBoundaryKey=-1;++boundarySerial;if(!sameBoundarySong(boundaryEntry,boundarySong))return;report(proc.setSidSliceBoundary(end,boundaryAnchor,boundaryAnchor,&boundaryTarget));syncSliceMode();refreshLabels();}
  void markSlice(bool end,juce::Component* source){
   if(lastBoundaryKey==int(end)&&sameBoundarySong(boundaryEntry,boundarySong)){lastBoundaryKey=-1;++boundarySerial;sliceBoundaryDialog(end,boundaryAnchor,boundaryEntry,boundarySong,source);return;}
-  if(lastBoundaryKey>=0)flushBoundary();const double pos=proc.sidSliceMarkPosition();auto rows=proc.sidPlaylistRows();const int row=proc.currentSidEntry();if(pos<0||!juce::isPositiveAndBelow(row,int(rows.size()))){report("Open an unlocked SID first");return;}
+  if(lastBoundaryKey>=0)flushBoundary();const double pos=proc.sidSliceMarkPosition(&boundaryTarget);auto rows=proc.sidPlaylistRows();const int row=proc.currentSidEntry();if(pos<0||!juce::isPositiveAndBelow(row,int(rows.size()))){report("Open an unlocked SID first");return;}
   lastBoundaryKey=int(end);boundaryAnchor=pos;boundaryEntry=rows[size_t(row)];boundarySong=proc.sidSong.load();const unsigned serial=++boundarySerial;juce::Component::SafePointer<SidPlayerPanel> safe(this);
   juce::Timer::callAfterDelay(250,[safe,serial]{if(safe&&safe->boundarySerial==serial)safe->flushBoundary();});
  }

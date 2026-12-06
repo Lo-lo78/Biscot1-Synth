@@ -506,3 +506,18 @@ assert 'retainSidSlicePositionLocked(anchor)' in p
 assert 'sidTraceScrubCache->closest(double(target)' in p and 'restoreScrubPoint(point->state)' in p
 assert 'sidTraceScrubCache->put(position' in p
 print('OK TEST31.30: retained slice position and bounded trace checkpoint seeks')
+
+# TEST31.36: freeze both the scrub position and target before the double-key timer.
+from pathlib import Path
+boundary_panel = Path('Source/SidPlayerPanel.h').read_text(encoding='utf-8')
+boundary_processor = Path('Source/PluginProcessor.cpp').read_text(encoding='utf-8')
+boundary_regions = Path('Source/SidCaptureRegions.h').read_text(encoding='utf-8')
+assert 'sidSliceMarkPosition(&boundaryTarget)' in boundary_panel
+assert 'setSidSliceBoundary(end,boundaryAnchor,boundaryAnchor,&boundaryTarget)' in boundary_panel
+assert 'const auto target=boundaryTarget;' in boundary_panel
+assert 'captureRegions.scrubPosition(' in boundary_processor
+assert 'target?target->index:captureRegions.boundaryRegion(anchor)' in boundary_processor
+assert 'if(r.start!=target->start||r.end!=target->end)return "Slice changed. Nothing edited"' in boundary_processor
+assert 'if(current()&&(loop||(editPinned&&editMode>0)))return selected;' in boundary_regions
+assert 'if(!manualScrub)captureRegions.sliceScrubCursor=-1;' in boundary_processor
+print('OK TEST31.36: captured target and manual cursor, in-place slice boundary edits')

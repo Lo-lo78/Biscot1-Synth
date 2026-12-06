@@ -230,9 +230,10 @@ public:
  void setFragmentValue(int,double);
  void previewFragment(int);
  void stopFragment() noexcept;
+ struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  juce::String markFragment(bool end,double position=-1.);
- double sidSliceMarkPosition();
- juce::String setSidSliceBoundary(bool end,double seconds,double anchor);
+ double sidSliceMarkPosition(SidSliceDeleteTarget* target=nullptr);
+ juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode);
  struct SidSliceUiSnapshot {int mode=0,number=0;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
@@ -241,7 +242,6 @@ public:
  bool clearSidSliceLane(size_t i,bool curve=false);
  juce::String rewindSidSong();
  juce::String jumpSidSliceBoundary(bool end);
- struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  SidSliceDeleteTarget sidSliceDeleteTarget(bool atPlayhead=false);
  SidSliceDeleteTarget sidSliceRangeTarget(double anchor,bool end);
  juce::String editSidSliceRange(SidSliceDeleteTarget target,double start,double end,double anchor);
