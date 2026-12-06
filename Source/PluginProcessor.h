@@ -39,6 +39,7 @@
 #include "SidFragment.h"
 #include "SidCaptureRegions.h"
 #include "SidLoopPreparation.h"
+#include "SidTraceScrubCache.h"
 #include "SidPlayerParameters.h"
 #include "SidPlaylistTiming.h"
 #include "SidExportPlan.h"
@@ -243,7 +244,7 @@ public:
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  SidSliceDeleteTarget sidSliceDeleteTarget(bool atPlayhead=false);
  SidSliceDeleteTarget sidSliceRangeTarget(double anchor,bool end);
- juce::String editSidSliceRange(SidSliceDeleteTarget target,double start,double end);
+ juce::String editSidSliceRange(SidSliceDeleteTarget target,double start,double end,double anchor);
  juce::String deleteSidSlice(SidSliceDeleteTarget target);
  juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
  juce::String copySidSlice(bool cut);
@@ -339,6 +340,9 @@ private:
  std::unique_ptr<MultiSidTraceSession> sidPreparedLoop;
  SidLoopKey sidPreparedLoopKey{},sidActiveLoopKey{},sidLoopRequestedKey{},sidFailedLoopKey{};
  bool sidTraceSeekFresh=false;
+ std::unique_ptr<SidTraceScrubCache> sidTraceScrubCache=std::make_unique<SidTraceScrubCache>();
+ bool prepareSidTraceScrubLocked(const SidLoopKey&,double clock,double tempo);
+ void retainSidSlicePositionLocked(double anchor);
  SidLoopKey sidLoopKeyLocked() const noexcept;
  bool activatePreparedLoopLocked(double nativePosition);
  void resetPlayerLoopLocked(double start);

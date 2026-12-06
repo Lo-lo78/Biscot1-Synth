@@ -32,7 +32,14 @@ struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const
 };
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
 struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;};
-inline constexpr int sidSliceScrubStepMs=100;
+inline constexpr int sidSliceScrubStepMs=200;
+// Preserve the editing cursor, with End represented by the last playable frame.
+inline std::int64_t sidSliceRetainedFrame(double start,double end,double anchor,double rate) noexcept {
+ if(!(rate>0.)||!std::isfinite(rate)||!std::isfinite(anchor)||!std::isfinite(start)||!std::isfinite(end)||end<=start)return -1;
+ const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;
+ if(first>last)return -1;
+ return std::clamp<std::int64_t>(std::llround(std::clamp(anchor,start,end)*rate),first,last);
+}
 inline std::int64_t sidSliceScrubFrame(double start,double end,std::int64_t current,int deltaMs,double rate) noexcept {
  if(!(rate>0.)||!std::isfinite(rate)||!std::isfinite(start)||!std::isfinite(end)||end<=start||deltaMs==0)return -1;
  const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;

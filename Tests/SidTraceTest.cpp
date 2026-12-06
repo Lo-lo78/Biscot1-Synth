@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
 #include "../Source/SidLoopPreparation.h"
+#include "../Source/SidTraceScrubCache.h"
 #include <fstream>
 #include <iostream>
 #include <chrono>
@@ -69,6 +70,22 @@ int main(int argc,char** argv) try{
   replay.setVoice(3,0,true);replay.render(b.data(),nullptr,256,1.f); // live edit, no C64 reset
   std::cout<<sr<<" Hz: live capture of "<<trace->events.size()<<" events and immediate deterministic rewind OK\n";
  }
+ // Restore all chips and invalidate old points after a mix/rate change.
+ for(double sr:{44100.,48000.,96000.})for(unsigned chips:{1u,2u,3u}){
+  MultiSidTraceSession replay(SidTraceSet(chips,digi.trace),sr,1);
+  SidMixSnapshot mix{};for(size_t i=0;i<mix.size();++i)mix[i]=sidPlayerParameters[i].initial;
+  for(unsigned c=0;c<chips;++c){replay.selectChip(c);replay.setVoice(3,10,false);replay.setDigiBoost(true);replay.setOutputRouting({0,0,0,0,0});}replay.selectChip(0);replay.resetTrace();
+  auto cache=std::make_unique<SidTraceScrubCache>();const SidLoopKey key{1,sr,2.,2.2};
+  if(!cache->prepare(key,mix,1.,1.))return 50;
+  const auto frame=2.*sr+128.;if(!replay.render(nullptr,nullptr,128,1.f))return 51;cache->put(frame,mix,replay);
+  std::array<float,256> a{},b{},ar{},br{};if(!replay.render(a.data(),ar.data(),256,1.f))return 52;
+  const auto* point=cache->closest(frame+200.);if(!point||point->frame!=frame||cache->closest(frame-1.))return 53;
+  replay.restoreScrubPoint(point->state);if(!replay.render(b.data(),br.data(),256,1.f)||a!=b||ar!=br)return 54;
+  if(!cache->prepare(key,mix,1.,1.)||!cache->closest(frame))return 55;
+  mix[45]=50.f;if(!cache->prepare(key,mix,1.,1.)||cache->closest(frame))return 56;
+  cache->put(frame,mix,replay);if(cache->prepare(key,mix,2.,1.)||cache->closest(frame))return 57;
+ }
+ std::cout<<"Scrub checkpoint restore: 9 rate/chip configurations, identical continuation and invalidation OK\n";
  // Bounded live capture must fail closed instead of reallocating on the audio thread.
  SidTraceRecorder limited(1);limited.clock(*chip,1,discard);limited.write(*chip,24,1);limited.write(*chip,24,2);if(!limited.failed()||limited.finishLive())return 30;
 

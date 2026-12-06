@@ -463,7 +463,7 @@ slice_seek=p[p.index('int BiscotProcessor::seekSidSlice('):p.index('double Bisco
 assert 'captureRegions.containing(position)' in slice_seek and 'if(i<0)return -1' in slice_seek
 assert 'captureRegions.scrubEntry(position,deltaMs)' in slice_seek and 'captureRegions.sliceScrubCursor' in slice_seek
 assert 'entering?(deltaMs<0?last:first)' in slice_seek
-assert 'callAfterDelay(250,' in s and 'seekCaptureStartLocked(false)' in p
+assert 'callAfterDelay(250,' in s and 'retainSidSlicePositionLocked(anchor)' in p
 assert 'captureRegions.loop=true' in slice_seek and 'requestSidSliceSeekLocked(target)' in slice_seek
 pause=p[p.index('double BiscotProcessor::pauseSidPlayer('):p.index('void BiscotProcessor::serviceSidTraceSeekLocked(')]
 assert 'sidMutex' in pause and 'sidPlaying.store(false)' in pause and 'sidSeekTarget>=0' in pause
@@ -488,3 +488,10 @@ assert 'sidCtlPlaylistNext' in shortcuts and 'sidCtlPlaylistPrevious' in shortcu
 assert 'sidPlaylistAdjacentTab' in s and 'listSearch.next' in s
 assert 'n.hasType("SIDPlaylistTabs")' in p
 assert p.count('dest.replaceWithText(xml->toString())')==1
+
+# TEST31.30: preserve the anchor of the numeric editor and reuse nearby trace states.
+assert 'editSidSliceRange(target,a,b,anchor)' in s
+assert 'retainSidSlicePositionLocked(anchor)' in p
+assert 'sidTraceScrubCache->closest(double(target)' in p and 'restoreScrubPoint(point->state)' in p
+assert 'sidTraceScrubCache->put(position' in p
+print('OK TEST31.30: retained slice position and bounded trace checkpoint seeks')

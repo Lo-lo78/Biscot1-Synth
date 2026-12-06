@@ -25,11 +25,13 @@ int main(int argc,char** argv)try{
   mix=global;sidApplySlice(regions,2.,mix);if(mix!=global)return 46;
  }
  for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
- // Slice scrub: 100 ms moves on the source timeline, bounded by the last
+ // Slice scrub: 200 ms moves on the source timeline, bounded by the last
  // frame strictly before End. Outside the slice the panel selects a directional entry.
+ static_assert(sidSliceScrubStepMs==200);
  for(double rate:{44100.,48000.,96000.}){
   const double start=1.127,end=1.349;
   const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;
+  if(sidSliceRetainedFrame(start,end,end,rate)!=last||sidSliceRetainedFrame(start,end,start-.5,rate)!=first||sidSliceRetainedFrame(start,end,start+.1,rate)!=std::llround((start+.1)*rate))return 69;
   const auto step=std::int64_t(std::llround(rate*sidSliceScrubStepMs/1000.));
   const auto seek=[&](std::int64_t frame,int dir){return sidSliceScrubFrame(start,end,frame,dir*sidSliceScrubStepMs,rate);};
   if(seek(first,1)!=first+step||seek(first,-1)!=first||seek(last,1)!=last||seek(last,-1)!=last-step)return 60;

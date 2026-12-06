@@ -1025,7 +1025,7 @@ SidLoopKey BiscotProcessor::sidLoopKeyLocked() const noexcept {
  if(const auto* r=captureRegions.current();r&&r->content!=SidSliceContent::ripple)return {sidCheckpointGeneration,sidHostRate.load(),r->start,r->end};
  return {};
 }
-void BiscotProcessor::dropPlayerTraceLocked(){sidLoopRequestedKey={};if(playerTrace){sidRendered=sidNativePosition;sidStopped=sidNativeNeedsRestart;
+void BiscotProcessor::dropPlayerTraceLocked(){sidTraceScrubCache->clear();sidLoopRequestedKey={};if(playerTrace){sidRendered=sidNativePosition;sidStopped=sidNativeNeedsRestart;
  // A temporary source can be reused after a scrub or stop, without rescanning.
  if(sidActiveLoopKey&&sidActiveLoopKey.generation==sidCheckpointGeneration&&sidActiveLoopKey.rate==sidHostRate.load()){
   sidPreparedLoop=std::move(playerTrace);sidPreparedLoopKey=sidActiveLoopKey;
@@ -1130,13 +1130,23 @@ double BiscotProcessor::pauseSidPlayer(){
  if(captureRegions.endCursor>=0)return captureRegions.endCursor;
  return (sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load();
 }
+bool BiscotProcessor::prepareSidTraceScrubLocked(const SidLoopKey& key,double clock,double tempo){
+ SidMixSnapshot base{};for(size_t i=0;i<base.size();++i)if(sidIsMixParameter(i))base[i]=sidValue(i);
+ return sidTraceScrubCache->prepare(key,base,clock,tempo);
+}
 void BiscotProcessor::serviceSidTraceSeekLocked(const SidLoopKey& key){
  if(sidSeekTarget<0)return;
  const auto target=sidSeekTarget.load();
  if(!playerTrace){if(!activatePreparedLoopLocked(sidRendered))return;sidRendered=key.start*key.rate;sidSeekTarget=target;sidLoopRequestedKey=key;}
  const auto rates=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,sidCurrentBpm.load(),sidValue(sidSourceBpmIndex));
- // Restart the trace on backwards moves (or when coming from varispeed).
- if(target<sidRendered-.5||(rates.clock!=1.&&sidRendered!=key.start*key.rate&&sidTraceSeekFresh)){resetPlayerLoopLocked(key.start);sidRendered=key.start*key.rate;}
+ // Restore a nearby complete sequencer state instead of replaying the
+ // slice from Start on every backward key press. Varispeed keeps the
+ // previous conservative reconstruction path.
+ const bool rewind=target<sidRendered-.5||(rates.clock!=1.&&sidRendered!=key.start*key.rate&&sidTraceSeekFresh);
+ const bool cached=prepareSidTraceScrubLocked(key,rates.clock,rates.tempo);
+ const auto* point=cached?sidTraceScrubCache->closest(double(target),rewind?-1.:sidRendered):nullptr;
+ if(point){applySidRenderControls(&point->mix);playerTrace->setPlaybackRate(1.,rates.tempo);playerTrace->restoreScrubPoint(point->state);sidRendered=point->frame;}
+ else if(rewind){resetPlayerLoopLocked(key.start);sidRendered=key.start*key.rate;}
  sidTraceSeekFresh=false;
  playerTrace->setPlaybackRate(1.,rates.tempo);
  const auto started=std::chrono::steady_clock::now();
@@ -1148,6 +1158,7 @@ void BiscotProcessor::serviceSidTraceSeekLocked(const SidLoopKey& key){
   count=sidSliceBlock(captureRegions.regions,seconds,1./key.rate,count);
   double advanced=0.;if(!playerTrace->render(nullptr,nullptr,count,1.f,{},&advanced)||advanced<=0.){dropPlayerTraceLocked();sidFailedLoopKey=key;return;}
   sidRendered+=advanced;
+  if(cached)sidTraceScrubCache->put(sidRendered,mix,*playerTrace);
   if(std::chrono::steady_clock::now()-started>=std::chrono::milliseconds(3))break;
  }
  if(target-sidRendered<=.5){sidSeekTarget=-1;sidLoopRequestedKey={};playerTrace->setPlaybackRate(rates.clock,rates.tempo);}
@@ -2704,6 +2715,8 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     const double editedFadeEnd=contentEdits&&fadeEnd>0?fadeEnd-1000.*sidRippleSeconds(captureRegions.regions,0.,fadeEnd/1000.):fadeEnd;
     const auto rates=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,bpm,sidValue(sidSourceBpmIndex));
     const double speed=rates.clock;if(playerTrace)playerTrace->setPlaybackRate(speed,rates.tempo);else sidSession->setPlaybackRate(speed,rates.tempo);
+    const bool cacheTrace=playerTrace&&prepareSidTraceScrubLocked(sidActiveLoopKey,speed,rates.tempo);
+    SidMixSnapshot traceBase{};if(cacheTrace&&!sliceAutomation)for(size_t j=0;j<traceBase.size();++j)traceBase[j]=sidValue(j);
     const auto* region=captureRegions.current();
     const bool looping=sidMode.load()&&captureRegions.loop&&region&&region->content!=SidSliceContent::ripple;
     const double end=(looping||(playerTrace&&region))?region->end*sidHostRate.load():double(limit);
@@ -2770,6 +2783,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
      if(silence){for(size_t c=sidPlayerFx.hasActiveFx()?2:0;c<audio.size();++c)std::fill_n(audio[c].data(),n,0.f);}
      for(size_t c=0;c<audio.size();++c)if(destinations[c])std::copy_n(audio[c].data(),n,destinations[c]+offset);
      position+=step;offset+=n;renderedFrames=offset;
+     if(cacheTrace&&playerTrace)sidTraceScrubCache->put(position,sliceAutomation?effective:traceBase,*playerTrace);
      if(looping&&sidLoopAtEnd(position,end,speed)){
       if(playerTrace){resetPlayerLoopLocked(region->start);position=region->start*sidHostRate.load();appliedSliceMix=false;}
       else if(activatePreparedLoopLocked(position)){playerTrace->setPlaybackRate(speed,rates.tempo);position=region->start*sidHostRate.load();appliedSliceMix=false;}
@@ -3523,6 +3537,18 @@ void BiscotProcessor::seekCaptureStartLocked(bool prepareTraceFirst){
   sidSeekTarget=std::llround(r->start*sidHostRate.load());sidDelay.clearDelay();sidSeekWake.notify_one();
  }
 }
+void BiscotProcessor::retainSidSlicePositionLocked(double anchor){
+ const auto* r=captureRegions.current();if(!r)return;
+ const double rate=sidHostRate.load();const auto target=sidSliceRetainedFrame(r->start,r->end,anchor,rate);if(target<0)return;
+ captureRegions.endCursor=-1;captureRegions.scrubAnchor=double(target)/rate;
+ captureRegions.loop=r->content!=SidSliceContent::ripple;
+ captureRegions.sliceScrubCursor=captureRegions.loop?captureRegions.scrubAnchor:-1.;
+ // As with explicit Start navigation, a queued Stop must not cancel the edit.
+ if(sidCommand.load()==3){sidCommand.store(0);sidTransportEngaged.store(false);sidPlaying.store(false);sidStopped=true;sidRendered=0;sidTriggerOwns=false;}
+ if(sidSeekTarget<0&&!sidStopped&&std::abs(sidRendered-double(target))<=.5){sidAdvance.store(false);return;}
+ if(captureRegions.loop)requestSidSliceSeekLocked(target);
+ else{sidPauseFrames=0;sidTailStarted=false;sidPreparingStart=false;sidAdvance.store(false);sidSeekTarget=target;sidDelay.clearDelay();sidSeekWake.notify_one();}
+}
 static juce::String captureRegionLabel(const SidCaptureRegions& regions){
  const auto* r=regions.current();if(!r)return "No capture regions";
  return "Slice "+juce::String(regions.selected+1)+" of "+juce::String(int(regions.regions.size()))+", Start "+juce::String(r->start,3)+", End "+juce::String(r->end,3)+", Loop "+(regions.loop?"On":"Off")+(r->content==SidSliceContent::ripple?", Ripple delete":r->content==SidSliceContent::silence?", Silence":"");
@@ -3542,7 +3568,7 @@ juce::String BiscotProcessor::markFragment(bool end,double position){
  if(captureRegions.draft<0)return "Set Capture Start before End";
  if(!captureRegions.finish(pos))return "Invalid End or overlapping capture. Choose another Start or End";sidRegionsDirty.store(true);
  if(liveCapture){SidTracePtr t;try{t=liveCapture->finishLive();}catch(...){}cancelLiveCaptureLocked();if(t){auto& region=captureRegions.regions[size_t(captureRegions.selected)];size_t bytes=0;for(const auto& item:captureRegions.regions)if(item.trace)bytes+=700+item.trace->events.size()*10;if(double(t->cycles)/t->initial.clock>=sidCaptureMinSeconds&&bytes+700+t->events.size()*10<=SidTrace::maxBytes){region.trace=t;region.end=std::min(region.end,region.start+double(t->cycles)/t->initial.clock);}}}
- captureRegions.editMode=1;captureRegions.editPinned=true;seekCaptureStartLocked();return captureRegionLabel(captureRegions)+". Edit Slice Start";
+ captureRegions.editMode=1;captureRegions.editPinned=true;retainSidSlicePositionLocked(pos);return captureRegionLabel(captureRegions)+". Edit Slice Start";
 }
 double BiscotProcessor::sidSliceBoundary(bool end,double anchor){std::lock_guard<std::mutex> lock(sidMutex);if(captureRegions.draft>=0)return end?std::max(captureRegions.draft+.001,anchor):captureRegions.draft;const int i=captureRegions.containing(anchor);if(i>=0){const auto& r=captureRegions.regions[size_t(i)];return end?r.end:r.start;}return anchor;}
 juce::String BiscotProcessor::setSidSliceBoundary(bool end,double seconds,double anchor){
@@ -3553,11 +3579,10 @@ juce::String BiscotProcessor::setSidSliceBoundary(bool end,double seconds,double
  if(captureRegions.draft>=0){if(!end){if(!captureRegions.begin(seconds))return "Invalid or overlapping Start";}else if(!captureRegions.finish(seconds))return "Invalid or overlapping End";else completed=true;}
  else if(inside>=0){const int old=captureRegions.selected;captureRegions.selected=inside;if(!captureRegions.changeBoundary(end,seconds)){captureRegions.selected=old;return "Invalid or overlapping slice boundary";}captureRegions.editMode=end?2:1;}
  else {if(end)return "Set Slice Start first";if(!captureRegions.begin(seconds))return "Invalid or overlapping Start";}
- cancelLiveCaptureLocked();dropPlayerTraceLocked();sidRegionsDirty.store(true);
+ cancelLiveCaptureLocked();const auto newKey=sidLoopKeyLocked();if(!newKey||(playerTrace&&!(sidActiveLoopKey==newKey)))dropPlayerTraceLocked();sidRegionsDirty.store(true);
  if(captureRegions.draft>=0){if(hadTrace){sidSeekTarget=std::llround(oldPos*sidHostRate.load());sidSeekWake.notify_one();}return "Slice Start "+juce::String(captureRegions.draft,3)+" seconds";}
- // Keep the existing capture audition behavior. This also keeps Start/End
- // editing attached to the selected interval even after changing its bounds.
- captureRegions.loop=true;if(completed)captureRegions.editMode=1;captureRegions.editPinned=true;captureRegions.sliceScrubCursor=-1;captureRegions.scrubAnchor=captureRegions.current()->start;seekCaptureStartLocked(false);return captureRegionLabel(captureRegions)+(captureRegions.editMode==2?". Edit Slice End":". Edit Slice Start");
+ // Keep the position captured before opening the dialog, or at the key press.
+ if(completed)captureRegions.editMode=1;captureRegions.editPinned=true;retainSidSlicePositionLocked(anchor);return captureRegionLabel(captureRegions)+(captureRegions.editMode==2?". Edit Slice End":". Edit Slice Start");
 }
 juce::String BiscotProcessor::setSidSliceEditMode(int mode){std::lock_guard<std::mutex> lock(sidMutex);if(mode==0){captureRegions.editMode=-1;captureRegions.editPinned=false;return "Global song settings";}if(sidEntryLocked()||sidComparingOriginal())return "SID locked or Original";const double pos=(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load();const int i=captureRegions.containing(pos);if(i>=0)captureRegions.selected=i;if(!captureRegions.current())return "Set Slice Start and End first";if(i<0){captureRegions.loop=true;cancelLiveCaptureLocked();seekCaptureStartLocked();}captureRegions.editMode=mode;captureRegions.editPinned=true;sidRegionsDirty.store(true);return "Slice "+juce::String(captureRegions.selected+1)+(mode==1?" Start":" End");}
 BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot(){std::lock_guard<std::mutex> lock(sidMutex);SidSliceUiSnapshot snapshot;
@@ -3569,8 +3594,8 @@ BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot(){std::l
   for(const auto& l:r->lanes)if(sidValidSliceLane(l)){snapshot.automated[l.parameter]=true;snapshot.curves[l.parameter]=l.curve;if(snapshot.mode>0)snapshot.values[l.parameter]=snapshot.mode==2?l.end:l.start;}
  }
  return snapshot;}
-bool BiscotProcessor::setSidSliceEditValue(size_t i,float value,bool curve){std::lock_guard<std::mutex> lock(sidMutex);auto* r=captureRegions.current();if(!r||captureRegions.draft>=0||!sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)||!sidSliceEligible(i)||sidEntryLocked()||sidComparingOriginal())return false;SidSliceLane lane{i,sidWorkingValue(i),sidWorkingValue(i),sidSliceDiscrete(i)?0:1};if(const auto* l=sidFindSliceLane(r->lanes,i))lane=*l;else if(!curve)lane.start=lane.end=value;if(curve){lane.curve=int(value);captureRegions.editPinned=true;}else if(captureRegions.editMode==2)lane.end=value;else lane.start=value;sidPutSliceLane(r->lanes,lane);sidRegionsDirty.store(true);return true;}
-bool BiscotProcessor::clearSidSliceLane(size_t i,bool curve){std::lock_guard<std::mutex> lock(sidMutex);auto* r=captureRegions.current();if(!r||captureRegions.draft>=0||!sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)||sidEntryLocked()||sidComparingOriginal())return false;const auto before=r->lanes.size();r->lanes.erase(std::remove_if(r->lanes.begin(),r->lanes.end(),[i](const auto& lane){return lane.parameter==i;}),r->lanes.end());if(before==r->lanes.size())return false;sidRegionsDirty.store(true);return true;}
+bool BiscotProcessor::setSidSliceEditValue(size_t i,float value,bool curve){std::lock_guard<std::mutex> lock(sidMutex);auto* r=captureRegions.current();if(!r||captureRegions.draft>=0||!sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)||!sidSliceEligible(i)||sidEntryLocked()||sidComparingOriginal())return false;SidSliceLane lane{i,sidWorkingValue(i),sidWorkingValue(i),sidSliceDiscrete(i)?0:1};if(const auto* l=sidFindSliceLane(r->lanes,i))lane=*l;else if(!curve)lane.start=lane.end=value;if(curve){lane.curve=int(value);captureRegions.editPinned=true;}else if(captureRegions.editMode==2)lane.end=value;else lane.start=value;sidPutSliceLane(r->lanes,lane);sidTraceScrubCache->clear();sidRegionsDirty.store(true);return true;}
+bool BiscotProcessor::clearSidSliceLane(size_t i,bool curve){std::lock_guard<std::mutex> lock(sidMutex);auto* r=captureRegions.current();if(!r||captureRegions.draft>=0||!sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)||sidEntryLocked()||sidComparingOriginal())return false;const auto before=r->lanes.size();r->lanes.erase(std::remove_if(r->lanes.begin(),r->lanes.end(),[i](const auto& lane){return lane.parameter==i;}),r->lanes.end());if(before==r->lanes.size())return false;sidTraceScrubCache->clear();sidRegionsDirty.store(true);return true;}
 juce::String BiscotProcessor::rewindSidSong(){if(songTransportBlocksSid())return "Song Tracker active";std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load())return "Open a SID first";cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.loop=false;captureRegions.sliceScrubCursor=-1;captureRegions.editMode=0;captureRegions.editPinned=false;captureRegions.draft=-1;captureRegions.scrubAnchor=-1;captureRegions.endCursor=-1;sidRegionsDirty.store(true);if(sidCommand.load()==3){sidCommand.store(0);sidTransportEngaged.store(false);sidPlaying.store(false);sidStopped=true;sidTriggerOwns=false;}sidPauseFrames=0;sidTailStarted=false;sidAdvance.store(false);sidPreparingStart=false;sidSeekTarget=std::llround(sidStartMs.load()*sidHostRate.load()/1000.);sidDelay.clearDelay();sidSeekWake.notify_one();return "Song start. Global song settings";}
 juce::String BiscotProcessor::jumpSidSliceBoundary(bool end){
  if(songTransportBlocksSid())return "Song Tracker active";
@@ -3602,11 +3627,14 @@ BiscotProcessor::SidSliceDeleteTarget BiscotProcessor::sidSliceRangeTarget(doubl
  if(captureRegions.draft>=0)return end?SidSliceDeleteTarget{-2,captureRegions.draft,std::max(captureRegions.draft+.001,anchor)}:SidSliceDeleteTarget{};
  const int i=captureRegions.containing(anchor);if(i<0)return {};const auto& r=captureRegions.regions[size_t(i)];return {i,r.start,r.end};
 }
-juce::String BiscotProcessor::editSidSliceRange(SidSliceDeleteTarget target,double start,double end){
+juce::String BiscotProcessor::editSidSliceRange(SidSliceDeleteTarget target,double start,double end,double anchor){
  std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked or Original";
  if(fragmentCaptureBusy.load())return "SID capture in progress";
  if(!captureRegions.editRange(target.index,target.start,target.end,start,end))return "Invalid or overlapping slice";
- cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.editPinned=true;captureRegions.scrubAnchor=captureRegions.current()->start;sidRegionsDirty.store(true);seekCaptureStartLocked();return "Slice saved";
+ cancelLiveCaptureLocked();
+ // A no-op numeric confirmation can reuse the existing trace and checkpoints.
+ const auto key=sidLoopKeyLocked();if(playerTrace&&!(sidActiveLoopKey==key))dropPlayerTraceLocked();
+ captureRegions.editPinned=true;sidRegionsDirty.store(true);retainSidSlicePositionLocked(anchor);return "Slice saved";
 }
 juce::String BiscotProcessor::deleteSidSlice(SidSliceDeleteTarget target){
  std::lock_guard<std::mutex> lock(sidMutex);

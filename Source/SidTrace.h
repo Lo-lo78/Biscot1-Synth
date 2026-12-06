@@ -68,13 +68,17 @@ inline SidTracePtr decodeSidTrace(const std::uint8_t* data,size_t n){
 // Register sequencer: no CPU emulation, no access to the original SID file.
 class SidTraceSession {
  SidTracePtr trace;SidRegisterSynth chip;std::uint64_t cycle=0;size_t next=0;double speed=1.,pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;
+public:
  struct LoopPoint {SidRegisterSynth::Snapshot state;std::uint64_t cycle=0;size_t next=0;double pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;};
+ private:
  LoopPoint loopPoint{};
 public:
  SidTraceSession(SidTracePtr t,double rate,unsigned):trace(std::move(t)){if(!trace)throw std::invalid_argument("Missing trace");chip.prepare(trace->initial.clock,rate);}
  void resetTrace()noexcept{cycle=0;next=0;read=write=0;chip.restoreSnapshot(trace->initial);}
- void markLoopPoint()noexcept{loopPoint={chip.snapshot(),cycle,next,pendingSpeed,pending,read,write};}
- void rewindLoopPoint()noexcept{chip.restoreSnapshot(loopPoint.state);cycle=loopPoint.cycle;next=loopPoint.next;pendingSpeed=loopPoint.pendingSpeed;pending=loopPoint.pending;read=loopPoint.read;write=loopPoint.write;}
+ LoopPoint capturePoint()const noexcept{return {chip.snapshot(),cycle,next,pendingSpeed,pending,read,write};}
+ void restorePoint(const LoopPoint& p)noexcept{chip.restoreSnapshot(p.state);cycle=p.cycle;next=p.next;pendingSpeed=p.pendingSpeed;pending=p.pending;read=p.read;write=p.write;}
+ void markLoopPoint()noexcept{loopPoint=capturePoint();}
+ void rewindLoopPoint()noexcept{restorePoint(loopPoint);}
  void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);chip.setPlaybackRate(speed,tempo);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setEventPan(unsigned i,float a,float c,float e,float ec){chip.setEventPan(i,a,c,e,ec);}

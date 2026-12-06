@@ -109,6 +109,9 @@ public:
  unsigned chipCount()const noexcept{return unsigned(chips.size());}
  void selectChip(unsigned c)noexcept{selected=std::min(c,chipCount()-1);}
  void resetTrace()noexcept{for(auto& c:chips)c->resetTrace();}
+ using ScrubPoint=std::array<SidTraceSession::LoopPoint,3>;
+ void captureScrubPoint(ScrubPoint& point)const noexcept{for(size_t i=0;i<chips.size();++i)point[i]=chips[i]->capturePoint();}
+ void restoreScrubPoint(const ScrubPoint& point)noexcept{for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
  void setPlaybackRate(double r,double t=1.){for(auto& c:chips)c->setPlaybackRate(r,t);}
@@ -125,6 +128,12 @@ public:
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,10>& taps={})noexcept{
   if(n<0||n>256)return false;
   if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced,send,taps);
+  // Seek renders still advance all chip DSP, but need no stem summing.
+  const auto empty=[](const auto& a){return std::none_of(a.begin(),a.end(),[](auto* p){return p!=nullptr;});};
+  if(!l&&!r&&empty(stems)&&empty(send)&&empty(taps)){
+   for(size_t k=0;k<chips.size();++k)if(!chips[k]->render(nullptr,nullptr,n,gain,{},k==0?advanced:nullptr))return false;
+   return true;
+  }
   for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;for(auto* p:send)if(p)p[i]=0;for(auto* p:taps)if(p)p[i]=0;}
   SidFxTapBlock scratchTaps{};const auto tapPtrs=sidFxTapPointers(scratchTaps);std::array<std::array<float,256>,16> scratch{};const std::array<float*,2> sendPtrs{scratch[14].data(),scratch[15].data()};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
   for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;const float norm=chips.size()==2?1.f/1.5f:1.f/2.5f;const float left=(k==chips.size()-1?.5f:1.f)*norm,right=(k==0?.5f:1.f)*norm;for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);for(size_t c=0;c<2;++c)if(send[c])send[c][i]+=scratch[14+c][i]*(c?right:left);for(size_t c=0;c<taps.size();++c)if(taps[c])taps[c][i]+=scratchTaps[c][i]*(c%2?right:left);}}
