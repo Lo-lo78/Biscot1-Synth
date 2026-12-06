@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <vector>
 namespace biscot {
-// Player-only serial stereo insert rack; playlist owns topology and song states.
+// Player-only serial stereo insert rack; each song owns its full topology and state.
 class SidPlayerFx {
 public:
  static constexpr int slots=4;
@@ -77,7 +77,7 @@ public:
  void setSnapshot(Snapshot copy){ {std::lock_guard<std::mutex> config(configuration);std::lock_guard<std::shared_mutex> l(mutex);pending=std::move(copy);recallPending.store(true);if(!prepared)ready.store(false);}if(auto* mm=juce::MessageManager::getInstanceWithoutCreating();mm&&mm->isThisTheMessageThread())restore();}
  // Only instantiate new identities on the message thread. A song change
  // recalls exposed parameters on the existing instance, never its DSP state.
- void restore(){if(offline)return;std::lock_guard<std::mutex> config(configuration);if(!prepared||!pending)return;auto copy=std::move(*pending);pending.reset();
+ void restore(){if(offline)return;std::lock_guard<std::mutex> config(configuration);if(!prepared||!pending)return;auto copy=std::move(*pending);pending.reset();bool changedTopology=false;
   for(int i=0;i<slots;++i){auto& target=copy[size_t(i)];bool same=false;int count=0;juce::MemoryBlock previous;
    {std::shared_lock<std::shared_mutex> l(mutex);const auto& old=rack[size_t(i)];same=target.occupied&&old.saved.occupied&&old.saved.identity==target.identity&&old.instance!=nullptr;if(same){count=old.instance->getParameters().size();previous=old.saved.state;}else if(!target.occupied&&!old.saved.occupied)continue;}
    if(same){
@@ -91,8 +91,8 @@ public:
     else{target.parameters=readParameters(*old.instance);old.error.clear();}
     old.saved=std::move(target);if(old.saved.bypass)old.delta=false;updateLatencyLocked();continue;
    }
-   Slot s;s.saved=std::move(target);if(s.saved.occupied){s.instance=instantiate(s.saved,s.error);if(!s.instance&&s.error.isEmpty())s.error="Cannot restore VST3";}replace(i,std::move(s));
-  }songRevision.fetch_add(1);recallPending.store(false);ready.store(true);
+   changedTopology=true;Slot s;s.saved=std::move(target);if(s.saved.occupied){s.instance=instantiate(s.saved,s.error);if(!s.instance&&s.error.isEmpty())s.error="Cannot restore VST3";}replace(i,std::move(s));
+  }if(changedTopology)needsReset.store(true);songRevision.fetch_add(1);recallPending.store(false);ready.store(true);
  }
  Snapshot snapshot(){std::lock_guard<std::shared_mutex> l(mutex);return snapshotLocked();}
  // Offline instances are created on the message thread before the job starts.
@@ -133,7 +133,7 @@ public:
  using AudioGuard=std::unique_lock<std::shared_mutex>;
  AudioGuard beginBlock(){return AudioGuard(mutex,std::try_to_lock);}
  bool process(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false){auto l=beginBlock();if(!l.owns_lock()){audio.clear();return false;}return processLocked(audio,routing,silence);}
- bool processLocked(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false){processingError.store(0);if(!ready.load()){audio.clear();processingError.store(3);return false;}if(audio.getNumChannels()!=2)return false;
+ bool processLocked(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false){processingError.store(0);if(!ready.load()||recallPending.load()){audio.clear();processingError.store(3);return false;}if(audio.getNumChannels()!=2)return false;
   if(needsReset.exchange(false)){for(auto& s:rack){s.deltaHistory.reset();s.sendHistory.reset();if(offline&&s.instance)s.instance->reset();}updateLatencyLocked();startGate.reset(latency());contentGate.reset();}
   if(!active.load()){if(silence)audio.clear();return true;}
   if(routing)lastSendModes=routing->send;

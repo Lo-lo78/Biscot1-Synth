@@ -22,12 +22,12 @@ assert 's.state.fromBase64Encoding' in rack
 assert 's.instance=instantiate(s.saved,s.error)' in rack
 assert 'void BiscotProcessor::timerCallback(){\n sidPlayerFx.restore();' in processor
 assert 'sidPlayerFx.prepare(sr,maxBlock);' in processor
-assert 'tree.setProperty("fxChain",SidPlayerFx::encode(topology),nullptr)' in processor
-assert 'entry.setProperty("fxState",SidPlayerFx::encode(current),nullptr)' in processor
+assert 'tree.removeProperty("fxChain",nullptr)' in processor and 'migrateSidSongFx(tree)' in processor
+assert 'entry.setProperty("fxState",SidPlayerFx::encode(sidPlayerFx.snapshot()),nullptr)' in processor
 assert 'restoreSidFx(tree,entry);restoreSidMix(entry)' in processor
 assert 'sidPlayerFx.setSnapshot({});' in processor
 assert 'captureSidFx();tracks.clear()' in processor
-assert 't.effects=SidPlayerFx::withSong(topology' in processor
+assert 't.effects=SidPlayerFx::decode(e.getProperty("fxState").toString())' in processor
 assert 'auto fxGuard=sidPlayerFx.beginBlock()' in processor
 assert 'sidPlayerFx.processLocked(fxView,&fxRouting,silence)' in processor
 export=(root/'Source/SidWavExport.h').read_text()
@@ -35,4 +35,10 @@ player=(root/'Source/SidPlayerPanel.h').read_text()
 assert 'SidPlayerFx::cloneForExport(track.effects,rate,fxError)' in player
 assert 'track<chains.size()?chains[track].get():nullptr' in export
 assert 'startGate.reset(latency())' in rack and 'audio.clear(0,mute)' in rack
-print('OK: VST3 search, playlist topology and per-song state, independent export and start gate wiring')
+print('OK: VST3 search, independent per-song topology and state, independent export and start gate wiring')
+# TEST31.26: topology mutations only touch the active row; export uses each row's full rack.
+edit=processor.split('juce::String BiscotProcessor::editSidFxTopology',1)[1].split('void BiscotProcessor::restoreSidFx',1)[0]
+assert 'for(int row=0;row<tree.getNumChildren();++row)' not in edit
+assert 'tree.getChild(sidLoadedRow.load())' in edit
+assert 'slot.identity=juce::Uuid().toString()' in processor
+assert 'if(changedTopology)needsReset.store(true)' in rack

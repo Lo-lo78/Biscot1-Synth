@@ -175,6 +175,12 @@ public:
  juce::String toggleSidEntryLock();
  juce::String toggleSidEntryLocks(std::vector<int>);
  void newSidPlaylist();
+ int sidPlaylistTabCount() const;
+ int sidPlaylistTabIndex() const;
+ juce::StringArray sidPlaylistTabNames() const;
+ bool sidPlaylistDirty();
+ juce::String switchSidPlaylistTab(int index,bool discard=false);
+ juce::String closeSidPlaylistTab();
  juce::String toggleSidCompare();
  bool sidComparingOriginal()const noexcept{return sidOriginalAudition.load();}
  void setSidGridEditing(bool editing) noexcept;
@@ -387,6 +393,11 @@ private:
  void restoreSidMix(juce::ValueTree);
  std::atomic<bool> sidMixSwitching{false};
  juce::ValueTree sidPlaylistTree() const;
+ juce::ValueTree sidTabsTree();
+ juce::ValueTree sidPlaylistTabTree(int index) const;
+ void parkSidPlaylist();
+ void rememberSavedSidPlaylist();
+ std::vector<std::pair<juce::ValueTree,juce::ValueTree>> sidSavedPlaylists;
  juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
  std::unique_ptr<SidNativeSession> sidSession;

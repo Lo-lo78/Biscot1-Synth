@@ -31,7 +31,7 @@ for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatt
     assert token in s,token
 for token in ['bool BiscotProcessor::captureSidMix(bool includeFx)', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
-assert 'if(sidMixSwitching.load()&&!songPriority){clockSidFx(sidMode.load()||sidTransportEngaged.load());midi.clear();return;}' in p
+assert 'if(sidMixSwitching.load()&&!songPriority){clockSidFx(false);midi.clear();return;}' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
 # TEST09: native dialog return must not reopen the player, and all six stereo buses exist.
 for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.reset();safe->restoreFocus();','returnFocus->grabKeyboardFocus()','handler->grabFocus()','restoreAfterHostFocus()']:
@@ -477,6 +477,14 @@ assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctr
 new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('juce::String BiscotProcessor::saveSidPlaylist',1)[0]
 assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
 assert 'if(dest.existsAsFile())safe->dialogResult=' in s
-assert 'shortcutSettings->matches("sidCtlPlaylistName",chord)' in s and 'report(playlistTitle());' in s
+assert 'shortcutSettings->matches("sidCtlPlaylistName",chord)' in s and 'report(tabTitle());' in s
 assert p.count('dest.replaceWithText(xml->toString())')==1
 print('OK TEST31.9: explicit playlist save, new identity, name announcement and legacy autosave removed')
+# TEST31.26: tabs park the active playlist without saving or destroying it.
+assert 'tabs.addChild(previous,index,nullptr)' in p
+assert 'sidPlaylistParkIndex(old,index)' in p and 'sidPlaylistAfterClose(old,index)' in p
+assert 'sidPlaylistDirty()' in s and 'closeAfterSave' in s
+assert 'sidCtlPlaylistNext' in shortcuts and 'sidCtlPlaylistPrevious' in shortcuts and 'sidCtlPlaylistClose' in shortcuts
+assert 'sidPlaylistAdjacentTab' in s and 'listSearch.next' in s
+assert 'n.hasType("SIDPlaylistTabs")' in p
+assert p.count('dest.replaceWithText(xml->toString())')==1

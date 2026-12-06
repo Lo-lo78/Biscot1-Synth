@@ -274,6 +274,8 @@ jobs:
         run: .\build\Release\SidMetadataTest.exe
       - name: Test SID playlist multi-selection and range reversal
         run: .\build\Release\SidPlaylistSelectionTest.exe
+      - name: Test SID playlist type-ahead and non-cyclic tab order
+        run: .\build\Release\SidPlaylistTypeAheadTest.exe
       - name: Test SID Player FX export latency
         run: .\build\Release\SidFxLatencyTest.exe
       - name: Test SID Player FX Delta Solo alignment
