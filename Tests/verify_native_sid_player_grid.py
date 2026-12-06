@@ -410,7 +410,12 @@ assert 'const int length=sidPlaybackEndMs()' in p and 'if(sidGridIsEditing()){se
 assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
 assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={sidTriggerIndex,compareGridIndex' in s
 assert 'sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal())' in h
-assert 'sidOriginalAudition.store(original);updateSidDuration();sidAdvance.store(false);' in p
+compare_body=p.split('juce::String BiscotProcessor::toggleSidCompare()',1)[1].split('void BiscotProcessor::setSidGridEditing',1)[0]
+# F9 now flushes DSP between the mode switch and the duration update.
+# Verify the required ordering rather than an obsolete contiguous source string.
+compare_sequence=['sidOriginalAudition.store(original);','sidPlayerFx.cutAuditionTails();','sidDelay.clearDelay();','updateSidDuration();','sidAdvance.store(false);','if(canReuse&&']
+compare_positions=[compare_body.index(token) for token in compare_sequence]
+assert compare_positions==sorted(compare_positions), 'Compare transition order'
 assert 'if(canReuse&&previousKey==nextKey&&previousSpeed==sidValue(sidSpeedIndex)' in p
 assert '++sidCheckpointGeneration;sidDelay.clearDelay();' in p
 assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' in p
