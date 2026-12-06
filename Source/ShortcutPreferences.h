@@ -68,7 +68,7 @@ inline const std::array definitions {
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
     Definition {"sidCtlList", "SID Player: Focus SID List", {'G', ctrl}},
     Definition {"sidCtlTrim", "Retired SID trim shortcut", disabledChord},
-    Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", {'D', ctrl}},
+    Definition {"sidCtlLengthMode", "SID Player: Focus Song Length Mode", disabledChord},
     Definition {"sidCtlPlay", "SID Player: Play / Stop", {K::spaceKey, 0}},
     Definition {"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}},
     Definition {"sidCtlLengths", "SID Player: Open Songlengths / STIL", {'T', ctrl}},
@@ -163,6 +163,8 @@ inline const std::array definitions {
     Definition {"sidCtlFxBypass", "Player FX: Bypass", {'B', ctrl}},
     Definition {"sidCtlFxDelta", "Player FX: Delta Solo", {'D', ctrl}},
     Definition {"sidCtlFxClearDelta", "Player FX: Clear all Delta Solo", {'D', ctrl | shift}},
+    Definition {"sidCtlFxCopy", "Player FX: Copy current slot", {'C', ctrl}},
+    Definition {"sidCtlFxPaste", "Player FX: Paste into current slot", {'V', ctrl}},
     Definition {"sidCtlFxRemove", "Player FX: Remove FX", {K::deleteKey, ctrl}},
     Definition {"sidCtlFxNumeric", "Player FX: Edit numeric value", {'E', alt}},
     Definition {"sidCtlFxLargeUp", "Player FX: Increase value (large)", {K::pageUpKey, alt}},
@@ -219,11 +221,12 @@ inline int indexOf (const char* id)
         if (juce::String (definitions[i].id) == id) return static_cast<int> (i);
     return -1;
 }
-inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trackerNavScope=4, sidGridScope=5, sidPlayerAreaScope=6, sidFxScope=7, sidListScope=8;
-inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||scope==sidPlayerAreaScope||scope==sidFxScope||scope==sidListScope;}
+inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trackerNavScope=4, sidGridScope=5, sidPlayerAreaScope=6, sidFxScope=7, sidListScope=8, sidFxSharedScope=9;
+inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||scope==sidPlayerAreaScope||scope==sidFxScope||scope==sidListScope||scope==sidFxSharedScope;}
 inline int commandScope(size_t row) {
     const juce::String id(definitions[row].id);
     if(id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
+    if(id=="sidCtlFxBypass"||id=="sidCtlFxDelta"||id=="sidCtlFxClearDelta")return sidFxSharedScope;
     if(id.startsWith("sidCtlFx"))return sidFxScope;
     if(id.startsWith("sidCtlList")&&id!="sidCtlList")return sidListScope;
     if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;
@@ -235,7 +238,7 @@ inline int commandScope(size_t row) {
     return synthScope;
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
-inline bool scopesOverlap(int a,int b) { if(a==sidFxScope||b==sidFxScope)return a==b;if(a==sidListScope||b==sidListScope)return a==b||a==sidScope||b==sidScope||a==sidPlayerAreaScope||b==sidPlayerAreaScope;return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
+inline bool scopesOverlap(int a,int b) { if(a==sidFxSharedScope||b==sidFxSharedScope)return sidContext(a)&&sidContext(b);if(a==sidFxScope||b==sidFxScope)return a==b;if(a==sidListScope||b==sidListScope)return a==b||a==sidScope||b==sidScope||a==sidPlayerAreaScope||b==sidPlayerAreaScope;return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
 inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap"||id=="sidCtlTrim";}
 inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:sidContext(scope)?2:0; }
 inline bool playerScope(size_t row) { return sidContext(commandScope(row)); }
@@ -341,6 +344,7 @@ public:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
             if(!xml->hasAttribute("sidSliceKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlExport")&&chord==Chord{'W',alt})chord=definitions[size_t(row)].original;
 #endif
+            if(!xml->hasAttribute("sidFxSharedKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlLengthMode")&&chord==Chord{'D',ctrl})chord=disabledChord;
             if(!xml->hasAttribute("sidScrubStepKeys")){
                 const std::string_view id=definitions[size_t(row)].id;
                 if((id=="sidCtlSeekStepDown"&&chord==Chord{K::pageDownKey,alt})||(id=="sidCtlSeekStepUp"&&chord==Chord{K::pageUpKey,alt}))chord=definitions[size_t(row)].original;
@@ -377,6 +381,9 @@ public:
         }
         if(!xml->hasAttribute("sidFxKeys"))for(const auto* id:{"sidCtlFade","sidCtlPlayerFx","sidCtlPauseRow","sidCtlListMark","sidCtlListRangeUp","sidCtlListRangeDown","sidCtlListAll","sidCtlListClear","sidCtlListDelete","sidCtlPlaylistName"}){
             const auto idx=size_t(indexOf(id));for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}}
+        // New FX clipboard defaults and shared FX controls must not invalidate older custom maps.
+        if(!xml->hasAttribute("sidFxSharedKeys"))for(const auto* id:{"sidCtlFxCopy","sidCtlFxPaste","sidCtlFxBypass","sidCtlFxDelta","sidCtlFxClearDelta"}){
+            const auto idx=size_t(indexOf(id));for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[idx]!=disabledChord&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}}
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
@@ -404,6 +411,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
+        xml.setAttribute("sidFxSharedKeys",1);
         xml.setAttribute("sidTransportKeys",1);
         xml.setAttribute("sidSeekKeys",1);
         xml.setAttribute("sidScrubStepKeys",1);

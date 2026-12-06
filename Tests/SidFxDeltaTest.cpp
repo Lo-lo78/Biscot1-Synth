@@ -37,5 +37,7 @@ int main(){try{
  for(int ch=0;ch<2;++ch)for(int i=0;i<4096;++i)CHECK(third[ch][i]==(i>=672?x[ch][i-672]*.125f:0.f));++cases;
  // A changing latency selects a different history tap without allocation or stale data.
  SidFxDelta d;d.prepare(64);auto a=signal(512);float l[64],r[64];for(int off=0;off<512;off+=64){int delay=off<256?7:53;CHECK(d.capture(a[0].data()+off,a[1].data()+off,64,delay,true));for(int i=0;i<64;++i){int t=off+i-delay;l[i]=t>=0?a[0][t]:0.f;r[i]=t>=0?a[1][t]:0.f;}d.subtract(l,r,64);for(int i=0;i<64;++i)CHECK(l[i]==0.f&&r[i]==0.f);}++cases;
+ // The Original path taps the entire rack input, not a downstream wet signal.
+ for(int latency:{0,1,17,672,1024}){auto dry=signal(2048);SidFxDelta history;history.prepare(256,4096);float l[256],r[256];for(int off=0;off<2048;off+=256){const bool original=off>=768;CHECK(history.capture(dry[0].data()+off,dry[1].data()+off,256,latency,original)==original);std::fill_n(l,256,99.f);std::fill_n(r,256,-99.f);if(original){history.copyAligned(l,r,256);for(int i=0;i<256;++i){const int t=off+i-latency;CHECK(l[i]==(t>=0?dry[0][t]:0.f));CHECK(r[i]==(t>=0?dry[1][t]:0.f));}}}++cases;}
  std::cout<<"FX Delta: "<<cases<<" stereo configurations passed (including serial inserts, reset, wrap and latency changes)\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

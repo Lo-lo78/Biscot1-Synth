@@ -127,7 +127,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   void modifierKeysChanged(const juce::ModifierKeys& keys) override {if(!keys.isShiftDown())owner.marks.endRange();juce::Component::modifierKeysChanged(keys);}
   void focusGained(FocusChangeType c) override {owner.updateCurrentRowAccessibility(true);juce::ListBox::focusGained(c);owner.recordControlFocus(this);owner.announceArea(this);}
  } playlist{*this};
- Button hostClose{*this,"Close plugin (Alt+C)"},openButton{*this,"Open SID"},playButton{*this,"Play / Stop"},lengthButton{*this,"Open Songlengths / STIL"},loadPlaylistButton{*this,"Open Playlist"},savePlaylistButton{*this,"Save Playlist As"},exportButton{*this,"Export Audio"},fxButton{*this,"Player FX"};
+ Button hostClose{*this,"Close plugin (Alt+C)"},openButton{*this,"Open SID"},playButton{*this,"Play / Stop"},lengthButton{*this,"Open Songlengths / STIL"},loadPlaylistButton{*this,"Open Playlist"},savePlaylistButton{*this,"Save Playlist As"},exportButton{*this,"Export Audio"},listenExportButton{*this,"Play exported audio"},fxButton{*this,"Player FX"};
  std::unique_ptr<SidWavExportJob> exportJob;
  int playlistRevision=-1;
  bool updatingPlaylist=false;
@@ -189,7 +189,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  juce::Component::SafePointer<juce::Component> lastFocus, gridFocus, playerFocus;
  bool gridArea(juce::Component* c)const{return c==&grid||c==&value||c==&edit;}
  // Fixed IDs, independent of disabled controls and of Tab order.
- std::array<juce::Component*,15> focusSlots(){return {&grid,&value,&edit,&openButton,&playlist,&playlist,&info,&lengthMode,&playButton,&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&fxButton,&hostClose};}
+ std::array<juce::Component*,16> focusSlots(){return {&grid,&value,&edit,&openButton,&playlist,&playlist,&info,&lengthMode,&playButton,&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&fxButton,&hostClose,&listenExportButton};}
  juce::Component* focusSlot(int id){auto slots=focusSlots();return slots[size_t(std::clamp(id,0,int(slots.size())-1))];}
  void rememberFocus(juce::Component* c){
   if(!c)return;auto slots=focusSlots();auto it=std::find(slots.begin(),slots.end(),c);if(it==slots.end())return;
@@ -450,7 +450,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   search.reset();updateHeading();announceToActiveScreenReader(source?*source:static_cast<juce::Component&>(grid),juce::String(next?"Keyboard":"Standard")+(saved?"":". Could not save theme"));
  }
  unsigned availableChips()const{return proc.sidActive.load()?std::clamp(proc.sidChipCount.load(),1u,3u):1u;}
- const auto& entries() const {return sidSliceCurveRowsVisible(sliceNumber)?sliceGroups[size_t(chip)][size_t(page-1)]:chip==0?groups[size_t(page-1)]:extraGroups[size_t(chip-1)][size_t(page-1)];}
+ const auto& entries() const {return (sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber))?sliceGroups[size_t(chip)][size_t(page-1)]:chip==0?groups[size_t(page-1)]:extraGroups[size_t(chip-1)][size_t(page-1)];}
  void selectChip(int next){if(next<0||next>=int(availableChips())||(next==chip&&grid.hasKeyboardFocus(true)))return;if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}chip=next;proc.sidPlayerUi.chip=chip;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,"SID "+juce::String(chip+1)+". "+labelFor(selected));}
  void syncChip(){if(chip>=int(availableChips())){chip=0;proc.sidPlayerUi.chip=0;search.reset();populate();}else updateHeading();}
  size_t index()const{return entries()[size_t(selected)];}
@@ -497,7 +497,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  void syncSliceMode(){
   sliceUi=proc.sidSliceUiSnapshot();const int next=sliceUi.mode,number=sliceUi.number;
   if(next==sliceMode&&number==sliceNumber)return;
-  const bool wasExpanded=sidSliceCurveRowsVisible(sliceNumber),expandedNow=sidSliceCurveRowsVisible(number);
+  const bool wasExpanded=sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber),expandedNow=next>0&&sidSliceCurveRowsVisible(number);
   if(wasExpanded!=expandedNow)for(size_t pg=0;pg<groups.size();++pg){
    const auto& base=chip==0?groups[pg]:extraGroups[size_t(chip-1)][pg];const auto& expanded=sliceGroups[size_t(chip)][pg];
    const auto& from=wasExpanded?expanded:base;const auto& to=expandedNow?expanded:base;
@@ -601,7 +601,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   setValue(text.getDoubleValue(),speak,true);edit.setText(numericText(index(),gridValue(index())),false);return true;
  }
  void enterEdit(){edit.setText(numericText(index(),gridValue(index())),false);edit.grabKeyboardFocus();edit.selectAll();}
- std::vector<juce::Component*> focusOrder(){std::vector<juce::Component*> items;if(!proc.sidEntryLocked())items={&grid,&value,&edit};items.push_back(&openButton);items.insert(items.end(),{&playlist,&info});if(!proc.sidEntryLocked())items.push_back(&lengthMode);items.insert(items.end(),{&playButton,&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&fxButton,&hostClose});return items;}
+ std::vector<juce::Component*> focusOrder(){std::vector<juce::Component*> items;if(!proc.sidEntryLocked())items={&grid,&value,&edit};items.push_back(&openButton);items.insert(items.end(),{&playlist,&info});if(!proc.sidEntryLocked())items.push_back(&lengthMode);items.insert(items.end(),{&playButton,&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&listenExportButton,&fxButton,&hostClose});return items;}
  void moveFocus(juce::Component* source,int delta){auto items=focusOrder();auto it=std::find(items.begin(),items.end(),source);const int n=int(items.size());const int pos=it==items.end()?0:(int(it-items.begin())+delta+n)%n;auto* target=items[size_t(pos)];if(source!=target){lastAreaFocus=nullptr;if(target==&playlist)updateCurrentRowAccessibility(true);}target->grabKeyboardFocus();announceArea(target);}
  void playStop(){if(proc.songTransportBlocksSid()){report("SID Transport Off. Song Tracker active");return;}if(!proc.sidActive.load()){report("Open a SID first");return;}if(proc.sidTransportPlaying()){report(proc.stopSidPlayer()?"Stopped at scrub position":"Stopped");}else{if(auto error=proc.sidPlayerFx.unavailable();error.isNotEmpty()){report(error);return;}proc.setSidValue(sidTriggerIndex,1);proc.setNativeSidPlaying(true);report("Play");}}
  void playPause(){
@@ -744,9 +744,18 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    juce::MessageManager::callAsync([safe,mode,format,rate,rows]{if(!safe)return;if(!safe->isShowing()){safe->exportNameDialog=false;safe->returningFromDialog=false;return;}safe->askExportName(mode,format,rate,rows);});
   }),true);dialog->focusList();
  }
+ void listenExport(){
+  if(chooser)return;const auto folder=proc.sidLastAudioExport;
+  if(!folder.isDirectory()){report("No completed audio export");return;}
+  auto files=folder.findChildFiles(juce::File::findFiles,true,"*.wav;*.aiff;*.aif;*.flac;*.mp3;*.m4a");
+  if(files.isEmpty()){report("No exported audio files");return;}
+  if(files.size()==1){if(!files[0].startAsProcess())report("Cannot open audio player");return;}
+  rememberFocus(&listenExportButton);returningFromDialog=true;chooser=std::make_unique<juce::FileChooser>("Play exported audio",folder,"*.wav;*.aiff;*.aif;*.flac;*.mp3;*.m4a");juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto result=f.getResult();juce::MessageManager::callAsync([safe,result]{if(!safe)return;safe->chooser.reset();safe->lastFocus=&safe->listenExportButton;safe->restoreFocus();if(result.existsAsFile()&&!result.startAsProcess())safe->report("Cannot open audio player");});});
+ }
  void pollExport(){
   if(!exportJob)return;
-  if(!exportJob->isThreadRunning()){const auto error=exportJob->error;const auto folder=exportJob->folder;exportJob.reset();exportButton.setButtonText("Export Audio");exportButton.setTitle("Export Audio");exportButton.setName("Export Audio");updateShortcutHints();const auto message=error.isEmpty()?"100 percent. Audio export complete. "+folder.getFullPathName():error;if(returningFromDialog)dialogResult=message;else report(message);return;}
+  if(!exportJob->isThreadRunning()){const auto error=exportJob->error;const auto folder=exportJob->folder;if(error.isEmpty())proc.sidLastAudioExport=folder;exportJob.reset();exportButton.setButtonText("Export Audio");exportButton.setTitle("Export Audio");exportButton.setName("Export Audio");updateShortcutHints();const auto message=error.isEmpty()?"100 percent. Audio export complete. "+folder.getFullPathName():error;if(returningFromDialog)dialogResult=message;else report(message);return;}
   const int percent=std::clamp(int(exportJob->progress.load()*100.f),0,99);if(percent/5>lastExportPercent/5){lastExportPercent=percent;report(juce::String(percent)+" percent");}
  }
  void changeFile(int dir){const int old=proc.currentSidEntry(), n=int(playlistRows.size());if(n<=0)return;const int next=std::clamp(old+dir,0,n-1);if(next!=old){for(int r=0;r<int(displayRows.size());++r)if(displayRows[size_t(r)]==std::make_pair(next,false)){playlist.selectRow(r);break;}}}
@@ -862,8 +871,11 @@ public:
    if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
    return true;
   }
+  // Bare Page keys navigate the parameter grid, never the song seek step.
+  if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey)){if(source!=&edit){const int start=selected/rowsPerColumn*rowsPerColumn,end=std::min(start+rowsPerColumn-1,int(entries().size())-1);select(std::clamp(selected+(code==K::pageUpKey?-5:5),start,end));}return true;}
+  if(!fromFx&&source!=&edit&&source!=&info&&fxPanel&&fxPanel->sharedAuditionCommand(assigned))return true;
   const bool seekStepCommand=matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")||matches("sidCtlSeekLargeDown")||matches("sidCtlSeekLargeUp");
-  if(seekStepCommand&&source!=&edit&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
+  if(seekStepCommand&&!param&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
   if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;
   if(seekStepCommand)return true;
   if(code==K::escapeKey&&m==0){rememberFocus(source);if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);proc.setSidValue(sidTriggerIndex,0);if(onClose)onClose();return true;}
@@ -1026,7 +1038,7 @@ public:
   add(lengthMode,"Song Length Mode");lengthMode.addItem("Database",1);lengthMode.addItem("Manual",2);lengthMode.addItem("Infinite",3);
   lengthMode.onChange=[this]{if(lengthMode.getSelectedId()<1)return;if(proc.sidComparingOriginal()){syncSongs();report("Original. Switch to Compare to edit");return;}proc.setSidLengthMode(static_cast<SidLengthMode>(lengthMode.getSelectedId()-1));syncPlaylist();syncSongs();};
 
-  add(playButton,"Play / Stop");add(lengthButton,"Open Songlengths / STIL");add(loadPlaylistButton,"Open Playlist");add(savePlaylistButton,"Save Playlist As");add(exportButton,"Export Audio");add(fxButton,"Player FX");add(hostClose,"Close plugin (Alt+C)");hostClose.onClick=[this]{if(onHostClose)onHostClose();};fxButton.onClick=[this]{openPlayerFx(&fxButton);};exportButton.onClick=[this]{exportMenu();};
+  add(playButton,"Play / Stop");add(lengthButton,"Open Songlengths / STIL");add(loadPlaylistButton,"Open Playlist");add(savePlaylistButton,"Save Playlist As");add(exportButton,"Export Audio");add(listenExportButton,"Play exported audio");listenExportButton.onClick=[this]{listenExport();};add(fxButton,"Player FX");add(hostClose,"Close plugin (Alt+C)");hostClose.onClick=[this]{if(onHostClose)onHostClose();};fxButton.onClick=[this]{openPlayerFx(&fxButton);};exportButton.onClick=[this]{exportMenu();};
   openButton.onClick=[this]{choose();};
 
   playButton.onClick=[this]{playStop();};
@@ -1045,7 +1057,7 @@ public:
   chip=std::clamp(proc.sidPlayerUi.chip,0,int(availableChips())-1);page=std::clamp(proc.sidPlayerUi.page,1,8);lastSelected=proc.sidPlayerUi.selected;
   proc.sidPlayerUi.pauseSelected=false;loadThemes();populate();syncPlaylist();syncSongs();
   lastFocus=focusSlot(proc.sidPlayerUi.focus);gridFocus=focusSlot(proc.sidPlayerUi.gridFocus);playerFocus=focusSlot(proc.sidPlayerUi.playerFocus);
-  fxPanel=std::make_unique<SidPlayerFxPanel>(proc.sidPlayerFx,proc.sidPlayerUi.fxSlot,proc.sidPlayerUi.fxFocus);addChildComponent(*fxPanel);fxPanel->onTopologyEdit=[this](const std::function<juce::String()>& action){return proc.editSidFxTopology(action);};fxPanel->onClose=[this]{closePlayerFx();};fxPanel->onHostClose=[this]{if(onHostClose)onHostClose();};fxPanel->fxShortcut=[this](shortcuts::Chord c){return shortcutSettings?shortcutSettings->assigned(c,shortcuts::sidFxScope):shortcuts::Settings{}.assigned(c,shortcuts::sidFxScope);};fxPanel->onPlayerKey=[this](const juce::KeyPress& key,bool typing){return sharedFxKey(key,typing);};fxPanel->keyboardMode=[this]{return keyboardTheme();};fxPanel->onPlay=[this]{playStop();};fxPanel->onPause=[this]{playPause();};
+  fxPanel=std::make_unique<SidPlayerFxPanel>(proc.sidPlayerFx,proc.sidPlayerUi.fxSlot,proc.sidPlayerUi.fxFocus);addChildComponent(*fxPanel);fxPanel->onTopologyEdit=[this](const std::function<juce::String()>& action){return proc.editSidFxTopology(action);};fxPanel->onCopySlot=[this](int slot){if(!proc.sidPlayerFx.isReady())return juce::String("Player FX not ready");const auto saved=proc.sidPlayerFx.snapshot()[size_t(slot)];if(!saved.occupied)return juce::String("Empty FX slot");proc.sidFxClipboard=saved;return juce::String("FX copied. ")+saved.description.name;};fxPanel->onPasteSlot=[this](int slot){if(!proc.sidFxClipboard)return juce::String("No copied FX");const auto error=proc.editSidFxTopology([&]{return proc.sidPlayerFx.paste(slot,*proc.sidFxClipboard);});return error.isEmpty()?juce::String("FX pasted. ")+proc.sidPlayerFx.name(slot):error;};fxPanel->onSharedMessage=[this](const juce::String& message){report(message);};fxPanel->onClose=[this]{closePlayerFx();};fxPanel->onHostClose=[this]{if(onHostClose)onHostClose();};fxPanel->fxShortcut=[this](shortcuts::Chord c){return shortcutSettings?shortcutSettings->assigned(c,shortcuts::sidFxScope):shortcuts::Settings{}.assigned(c,shortcuts::sidFxScope);};fxPanel->onPlayerKey=[this](const juce::KeyPress& key,bool typing){return sharedFxKey(key,typing);};fxPanel->keyboardMode=[this]{return keyboardTheme();};fxPanel->onPlay=[this]{playStop();};fxPanel->onPause=[this]{playPause();};
  }
  ~SidPlayerPanel() override {proc.setSidGridEditing(false);playlist.setModel(nullptr);}
  bool keyPressed(const juce::KeyPress& k)override{return handleKey(k,juce::Component::getCurrentlyFocusedComponent());}
@@ -1086,7 +1098,7 @@ public:
   auto a=getLocalBounds().reduced(12);heading.setBounds(a.removeFromTop(30));tabStrip.setBounds(a.removeFromTop(24));status.setBounds(a.removeFromTop(28));
   auto transport=a.removeFromTop(34);
   std::array<juce::Component*,2> buttons{&openButton,&playButton};for(int i=0;i<2;++i)buttons[size_t(i)]->setBounds(transport.removeFromLeft(transport.getWidth()/(2-i)).reduced(2));
-  auto tools=a.removeFromTop(34);std::array<juce::Component*,6> extra{&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&fxButton,&hostClose};for(int i=0;i<6;++i)extra[size_t(i)]->setBounds(tools.removeFromLeft(tools.getWidth()/(6-i)).reduced(2));
+  auto tools=a.removeFromTop(34);std::array<juce::Component*,7> extra{&lengthButton,&loadPlaylistButton,&savePlaylistButton,&exportButton,&listenExportButton,&fxButton,&hostClose};for(int i=0;i<7;++i)extra[size_t(i)]->setBounds(tools.removeFromLeft(tools.getWidth()/(7-i)).reduced(2));
   auto side=a.removeFromRight(a.getWidth()/3);lengthMode.setBounds(side.removeFromTop(30).reduced(4));
   info.setBounds(side.removeFromBottom(std::max(80,side.getHeight()/3)).reduced(4));playlist.setBounds(side.reduced(4));
   hints.setBounds(a.removeFromBottom(30));auto controls=a.removeFromBottom(48);edit.setBounds(controls.removeFromRight(160));controls.removeFromRight(10);value.setBounds(controls);a.removeFromBottom(14);grid.setBounds(a.removeFromTop(32));a.removeFromTop(10);drawingArea=a;

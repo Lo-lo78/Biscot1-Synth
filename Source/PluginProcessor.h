@@ -152,6 +152,8 @@ public:
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  SidPlayerFx sidPlayerFx;
+ std::optional<SidPlayerFx::Saved> sidFxClipboard;
+ juce::File sidLastAudioExport;
  juce::String editSidFxTopology(const std::function<juce::String()>& action);
  // The SID mixer is separate from the instrument and appended to APVTS.
  juce::String loadNativeSid(const juce::File&,unsigned song=0,bool keepTransport=false);

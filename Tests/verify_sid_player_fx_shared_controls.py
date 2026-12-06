@@ -30,3 +30,23 @@ assert 'captureSidMix(false)' in compare
 assert 'previousKey==nextKey' in compare and '!pitchAutomation' in compare
 assert compare.index('applySidRenderControls(&mix)')<compare.index('++sidCheckpointGeneration')<compare.index('sidSeekWake.notify_one()')
 print('Shared FX shortcuts, focus restoration, oscillator clipboard and live Compare wiring checked; common named catalog parameters:',len(common))
+
+# TEST31.29: whole-rack dry Compare path, contextual FX clipboard, and audio review.
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+rack=(root/'Source/SidPlayerFx.h').read_text()
+player=(root/'Source/SidPlayerPanel.h').read_text()
+fxpanel=(root/'Source/SidPlayerFxPanel.h').read_text()
+prefs=(root/'Source/ShortcutPreferences.h').read_text()
+assert 'SidFxDelta originalHistory' in rack
+assert rack.index('originalHistory.capture(')<rack.index('s.instance->processBlock(view,emptyMidi)')<rack.index('if(dryAudition)originalHistory.copyAligned(')
+assert 'const bool audition=!offline&&!dryAudition&&s.delta' in rack
+assert 's.saved.identity=juce::Uuid().toString();s.instance=instantiate(s.saved,s.error)' in rack
+assert 'proc.sidFxClipboard=saved' in player and 'proc.sidPlayerFx.paste(slot,*proc.sidFxClipboard)' in player
+assert 'matches("sidCtlFxCopy")||matches("sidCtlFxPaste")' in fxpanel
+assert 'fxPanel->sharedAuditionCommand(assigned)' in player and 'sidFxSharedScope' in prefs
+assert 'sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber)' in player
+assert player.index('if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey))')<player.index('if(seekStepCommand&&!param&&source!=&info)')
+assert 'if(error.isEmpty())proc.sidLastAudioExport=folder' in player
+assert 'files[0].startAsProcess()' in player and 'result.startAsProcess()' in player
+print('OK TEST31.29: dry audition, FX clipboard, shared commands, local curves, grid page keys, exported audio review')

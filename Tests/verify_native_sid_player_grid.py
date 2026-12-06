@@ -237,7 +237,7 @@ assert s.count('explicitRequest||!sidGridSame(d,before,gridValue(i))')==2
 assert 'adjustLimit(code==K::homeKey)' in key_handler
 assert 'if(sidGridSame(d,current,next))return;' in s
 assert 'if(sidGridSame(d,raw,gridValue(i)))' in s
-assert key_handler.index(page_guard)<key_handler.index('if(seekStepCommand&&source!=&edit&&source!=&info)')
+assert key_handler.index(page_guard)<key_handler.index('if(seekStepCommand&&!param&&source!=&info)')
 assert 'if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust' not in key_handler
 assert 'if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;' in shortcuts
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
@@ -444,14 +444,14 @@ assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p
 assert 'sidCheckpoints.recycleRedundant' in p
 print('OK TEST31.6: all-page slice context, reusable register loop, exact boundaries and reverse ladder')
 
-# TEST31.7: global value mode cannot hide the selected slice's curve rows.
-assert 'return sidSliceCurveRowsVisible(sliceNumber)?sliceGroups' in s
+# TEST31.29: Global hides automation curves even with a selected slice.
+assert 'return (sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber))?sliceGroups' in s
 assert 'wasExpanded!=expandedNow' in s and 'snapshot.number=captureRegions.selected+1' in p
 assert 'snapshot.automated[l.parameter]=true' in p and 'if(snapshot.mode>0)snapshot.values' in p
 assert 'sidSliceCanEdit(captureRegions.selected+1,captureRegions.editMode,curve)' in p
 assert 'Automation Curve' in s and 'automation available.' in s
 assert 'proc.clearSidSliceLane(i,curve)' in s
-print('OK TEST31.7: selected slice automation stays visible in Global, with explicit per-page labels')
+print('OK TEST31.7: slice automation is visible only in local slice mode')
 
 # TEST31.8: Enter is an import command only with actual SID List focus;
 # regular buttons keep their own activation. Both seek scopes are explicit.

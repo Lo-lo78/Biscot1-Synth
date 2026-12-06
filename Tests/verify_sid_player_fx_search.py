@@ -29,7 +29,7 @@ assert 'sidPlayerFx.setSnapshot({});' in processor
 assert 'captureSidFx();tracks.clear()' in processor
 assert 't.effects=SidPlayerFx::decode(e.getProperty("fxState").toString())' in processor
 assert 'auto fxGuard=sidPlayerFx.beginBlock()' in processor
-assert 'sidPlayerFx.processLocked(fxView,&fxRouting,silence)' in processor
+assert 'sidPlayerFx.processLocked(fxView,&fxRouting,silence,sidComparingOriginal())' in processor
 export=(root/'Source/SidWavExport.h').read_text()
 player=(root/'Source/SidPlayerPanel.h').read_text()
 assert 'SidPlayerFx::cloneForExport(track.effects,rate,fxError)' in player

@@ -82,6 +82,10 @@ class SidPlayerFxPanel final: public juce::Component {
  }
 public:
  std::function<void()> onClose,onPlay,onPause,onHostClose;
+ std::function<juce::String(int)> onCopySlot,onPasteSlot;
+ // Shared shortcuts retain the same current slot without changing player focus.
+ bool sharedAuditionCommand(int assigned){if(assigned==shortcuts::indexOf("sidCtlFxBypass")){auto error=fx.bypass(slot);if(error.isEmpty())error=fx.name(slot);if(onSharedMessage)onSharedMessage(error);return true;}if(assigned==shortcuts::indexOf("sidCtlFxDelta")){if(onSharedMessage)onSharedMessage(fx.toggleDelta(slot));return true;}if(assigned==shortcuts::indexOf("sidCtlFxClearDelta")){fx.clearDelta();if(onSharedMessage)onSharedMessage("All Delta Solo off");return true;}return false;}
+ std::function<void(const juce::String&)> onSharedMessage;
  std::function<bool(const juce::KeyPress&,bool)> onPlayerKey;
  std::function<bool()> keyboardMode;
  std::function<int(shortcuts::Chord)> fxShortcut;
@@ -114,6 +118,7 @@ public:
    if(matches("sidCtlFxBypass")){toggleBypass();return true;}
    if(matches("sidCtlFxDelta")){toggleDelta();return true;}
    if(matches("sidCtlFxClearDelta")){clearDelta();return true;}
+   if(matches("sidCtlFxCopy")||matches("sidCtlFxPaste")){if(source==&edit||source==&pluginSearch)return false;const bool paste=matches("sidCtlFxPaste");const auto message=paste?(onPasteSlot?onPasteSlot(slot):juce::String("No copied FX")):(onCopySlot?onCopySlot(slot):juce::String("No FX"));if(paste)refresh(false);speak(message);return true;}
    if(matches("sidCtlFxRemove")){removeFx();return true;}
    if(matches("sidCtlFxNumeric")){if(valid()){edit.grabKeyboardFocus();edit.selectAll();}return true;}
    if(matches("sidCtlFxLargeUp")||matches("sidCtlFxLargeDown")){if(source==&grid||source==&value)adjust(matches("sidCtlFxLargeUp")?1:-1,40);return true;}

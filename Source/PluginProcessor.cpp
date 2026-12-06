@@ -2641,7 +2641,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  // player receives the wet output; the MIDI synth/tracker never feed the rack.
  const auto clockSidFx=[&](bool audible){if(!sidPlayerFx.hasActiveFx())return;auto guard=sidPlayerFx.beginBlock();if(!guard.owns_lock())return;
   auto main=getBusBuffer(buffer,false,0);std::array<std::array<float,sidFxSendBlockSize>,2> scratch{};float* channels[]{scratch[0].data(),scratch[1].data()};
-  for(int off=0;off<buffer.getNumSamples();off+=sidFxSendBlockSize){const int n=std::min(sidFxSendBlockSize,buffer.getNumSamples()-off);juce::AudioBuffer<float> silent(channels,2,n);silent.clear();if(!sidPlayerFx.processIdleLocked(silent))break;if(audible&&main.getNumChannels()==2)for(int c=0;c<2;++c)main.addFrom(c,off,channels[c],n);}
+  for(int off=0;off<buffer.getNumSamples();off+=sidFxSendBlockSize){const int n=std::min(sidFxSendBlockSize,buffer.getNumSamples()-off);juce::AudioBuffer<float> silent(channels,2,n);silent.clear();if(!sidPlayerFx.processIdleLocked(silent,sidComparingOriginal()))break;if(audible&&main.getNumChannels()==2)for(int c=0;c<2;++c)main.addFrom(c,off,channels[c],n);}
  };
  if(sidMixSwitching.load()&&!songPriority){clockSidFx(false);midi.clear();return;}
  if((sidMode.load()&&!hostTimelineRunning)&&!sidActive.load()&&!songPriority){
@@ -2691,7 +2691,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
    // During a seek only the source is silent. Hosted FX tails stay audible.
    if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}
    if(sidPlaying.load()){
-    auto fxGuard=sidPlayerFx.beginBlock();if(!fxGuard.owns_lock()){midi.clear();return;}if(!sidPlayerFx.isReady()){auto idle=getBusBuffer(buffer,false,0);if(idle.getNumChannels()==2)sidPlayerFx.processIdleLocked(idle);midi.clear();return;}
+    auto fxGuard=sidPlayerFx.beginBlock();if(!fxGuard.owns_lock()){midi.clear();return;}if(!sidPlayerFx.isReady()){auto idle=getBusBuffer(buffer,false,0);if(idle.getNumChannels()==2)sidPlayerFx.processIdleLocked(idle,sidComparingOriginal());midi.clear();return;}
     captureRegions.endCursor=-1;
     const bool sliceAutomation=!sidComparingOriginal()&&captureRegions.hasAutomation();
     const bool contentEdits=!sidComparingOriginal()&&captureRegions.hasContentEdits();
@@ -2766,7 +2766,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
       for(size_t c=0;c<frame.size();++c)audio[c][i]=frame[c];
      }
      if(sidPlayerFx.hasActiveFx()){SidFxRoutingBlock fxRouting{};sidBuildFxRouting(fxRouting,fxTaps,n,effective);
-     float* fxChannels[]{audio[0].data(),audio[1].data()};juce::AudioBuffer<float> fxView(fxChannels,2,n);if(!sidPlayerFx.processLocked(fxView,&fxRouting,silence)){rendered=false;break;}}
+     float* fxChannels[]{audio[0].data(),audio[1].data()};juce::AudioBuffer<float> fxView(fxChannels,2,n);if(!sidPlayerFx.processLocked(fxView,&fxRouting,silence,sidComparingOriginal())){rendered=false;break;}}
      if(silence){for(size_t c=sidPlayerFx.hasActiveFx()?2:0;c<audio.size();++c)std::fill_n(audio[c].data(),n,0.f);}
      for(size_t c=0;c<audio.size();++c)if(destinations[c])std::copy_n(audio[c].data(),n,destinations[c]+offset);
      position+=step;offset+=n;renderedFrames=offset;
@@ -2787,7 +2787,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
 
       sidPauseFrames-=tail;if(sidPauseFrames<=0){sidTailStarted=false;sidPlaying.store(false);sidStopped=true;sidDelay.clearDelay();sidAdvanceOwned.store(sidTriggerOwns);sidAdvance.store(!isNonRealtime());if(isNonRealtime()){sidTransportEngaged.store(false);sidTriggerOwns=false;}}}}
 
-    if(rendered&&renderedFrames<available&&sidPlayerFx.hasActiveFx()){juce::AudioBuffer<float> rest(main.getArrayOfWritePointers(),2,renderedFrames,available-renderedFrames);if(!sidPlayerFx.processIdleLocked(rest)){buffer.clear();sidError.store(true);sidPlaying.store(false);sidStopped=true;sidTransportEngaged.store(false);sidTriggerOwns=false;sidAdvance.store(false);}}
+    if(rendered&&renderedFrames<available&&sidPlayerFx.hasActiveFx()){juce::AudioBuffer<float> rest(main.getArrayOfWritePointers(),2,renderedFrames,available-renderedFrames);if(!sidPlayerFx.processIdleLocked(rest,sidComparingOriginal())){buffer.clear();sidError.store(true);sidPlaying.store(false);sidStopped=true;sidTransportEngaged.store(false);sidTriggerOwns=false;sidAdvance.store(false);}}
    }else clockSidFx(true);
    midi.clear();return;
    }

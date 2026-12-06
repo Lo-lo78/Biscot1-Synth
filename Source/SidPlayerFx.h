@@ -32,7 +32,7 @@ private:
  mutable std::shared_mutex mutex;
  std::mutex configuration;
  double rate=44100.;int block=256;bool offline=false,prepared=false;
- std::optional<Snapshot> pending;std::atomic<std::uint64_t> editRevision{0},songRevision{0};SidFxStartGate startGate;SidContentGate contentGate;
+ std::optional<Snapshot> pending;std::atomic<std::uint64_t> editRevision{0},songRevision{0};SidFxStartGate startGate;SidContentGate contentGate;SidFxDelta originalHistory;
  std::atomic<int> latencySamples{0},processingError{0};std::atomic<bool> needsReset{true},ready{false},active{false},recallPending{false};
  juce::MidiBuffer emptyMidi;
  std::array<bool,slots> lastSendModes{}; // audio-lock protected; silence keeps the last routing
@@ -62,7 +62,7 @@ public:
  explicit SidPlayerFx(bool render=false):offline(render){formats.addFormat(std::make_unique<juce::VST3PluginFormat>());}
  ~SidPlayerFx(){for(auto& s:rack)if(s.instance)s.instance->releaseResources();}
  // Called from host prepareToPlay; no filesystem or plugin discovery here.
- void prepare(double sr,int n){std::lock_guard<std::mutex> config(configuration);std::lock_guard<std::shared_mutex> l(mutex);const double newRate=sr>0?sr:44100.;const int newBlock=std::max(256,n);if(prepared&&rate==newRate&&block>=newBlock)return;rate=newRate;block=newBlock;for(auto& s:rack)if(s.instance){s.instance->releaseResources();s.instance->setRateAndBufferSizeDetails(rate,block);s.instance->prepareToPlay(rate,block);prepareHistories(s);}contentGate.prepare(4*SidFxDelta::reserveLatency);prepared=true;needsReset.store(true);updateLatencyLocked();ready.store(!pending.has_value());}
+ void prepare(double sr,int n){std::lock_guard<std::mutex> config(configuration);std::lock_guard<std::shared_mutex> l(mutex);const double newRate=sr>0?sr:44100.;const int newBlock=std::max(256,n);if(prepared&&rate==newRate&&block>=newBlock)return;rate=newRate;block=newBlock;for(auto& s:rack)if(s.instance){s.instance->releaseResources();s.instance->setRateAndBufferSizeDetails(rate,block);s.instance->prepareToPlay(rate,block);prepareHistories(s);}contentGate.prepare(4*SidFxDelta::reserveLatency);if(!offline)originalHistory.prepare(block,4*SidFxDelta::reserveLatency);prepared=true;needsReset.store(true);updateLatencyLocked();ready.store(!pending.has_value());}
  // The serialized topology and per-song state use stable insert IDs, so a
  // moved insert keeps its settings, while a replaced insert starts afresh.
  static juce::String encode(const Snapshot& copy){juce::XmlElement xml("BiscotSIDPlayerFX");xml.setAttribute("version",3);
@@ -99,6 +99,7 @@ public:
  static std::unique_ptr<SidPlayerFx> cloneForExport(const Snapshot& copy,double sr,juce::String& error){auto result=std::make_unique<SidPlayerFx>(true);result->prepare(sr,256);for(int i=0;i<slots;++i){Slot s;s.saved=copy[size_t(i)];if(!s.saved.occupied||s.saved.bypass)continue;s.instance=result->instantiate(s.saved,error);if(!s.instance){error="Cannot export with "+s.saved.description.name+": "+error;return {};}result->replace(i,std::move(s));}int prefix=0;for(auto& s:result->rack)if(s.instance){s.sendHistory.prepare(result->block,prefix);prefix+=std::max(0,s.instance->getLatencySamples());}result->contentGate.prepare(result->latency());return result;}
  juce::StringArray discover(const juce::File& file,juce::OwnedArray<juce::PluginDescription>& descriptions){juce::StringArray names;if(formats.getNumFormats()==0)return names;formats.getFormat(0)->findAllTypesForFile(descriptions,file.getFullPathName());for(int i=descriptions.size();--i>=0;){auto* d=descriptions[i];if(d->isInstrument||d->name.containsIgnoreCase("Biscot1"))descriptions.remove(i);}for(auto* d:descriptions)names.add(d->name);return names;}
  juce::String load(int i,const juce::PluginDescription& d){restore();std::lock_guard<std::mutex> config(configuration);if(!ready.load())return "Player FX not prepared yet. Try again after the host prepares audio";Slot s;s.saved.description=d;s.saved.identity=juce::Uuid().toString();s.saved.occupied=true;s.instance=instantiate(s.saved,s.error);if(!s.instance)return s.error.isNotEmpty()?s.error:juce::String("Cannot load VST3");replace(i,std::move(s));return changed();}
+ juce::String paste(int i,Saved saved){restore();std::lock_guard<std::mutex> config(configuration);if(!isReady())return "Player FX not ready";if(!saved.occupied)return "No copied FX";Slot s;s.saved=std::move(saved);s.saved.identity=juce::Uuid().toString();s.instance=instantiate(s.saved,s.error);if(!s.instance)return s.error.isNotEmpty()?s.error:juce::String("Cannot load copied VST3");applyParameters(*s.instance,s.saved.parameters);replace(i,std::move(s));return changed();}
  juce::String remove(int i){restore();if(!ready.load())return "Player FX not ready";replace(i,Slot{});return changed();}
  juce::String move(int from,int to){if(!ready.load())return "Player FX not ready";if(to<0||to>=slots||from==to)return {};{std::lock_guard<std::shared_mutex> l(mutex);if(!rack[size_t(from)].saved.occupied)return {};std::swap(rack[size_t(from)],rack[size_t(to)]);std::swap(lastSendModes[size_t(from)],lastSendModes[size_t(to)]);updateLatencyLocked();}return changed();}
  juce::String bypass(int i){if(!ready.load())return "Player FX not ready"; {std::lock_guard<std::shared_mutex> l(mutex);auto& s=rack[size_t(i)];if(!s.saved.occupied)return {};s.saved.bypass=!s.saved.bypass;if(s.saved.bypass)s.delta=false;updateLatencyLocked();}return changed();}
@@ -133,17 +134,21 @@ public:
  using AudioGuard=std::unique_lock<std::shared_mutex>;
  AudioGuard beginBlock(){return AudioGuard(mutex,std::try_to_lock);}
  bool process(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false){auto l=beginBlock();if(!l.owns_lock()){audio.clear();return false;}return processLocked(audio,routing,silence);}
- bool processLocked(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false){processingError.store(0);if(!ready.load()||recallPending.load()){audio.clear();processingError.store(3);return false;}if(audio.getNumChannels()!=2)return false;
-  if(needsReset.exchange(false)){for(auto& s:rack){s.deltaHistory.reset();s.sendHistory.reset();if(offline&&s.instance)s.instance->reset();}updateLatencyLocked();startGate.reset(latency());contentGate.reset();}
+ bool processLocked(juce::AudioBuffer<float>& audio,const SidFxRoutingBlock* routing=nullptr,bool silence=false,bool original=false){processingError.store(0);if(!ready.load()||recallPending.load()){audio.clear();processingError.store(3);return false;}if(audio.getNumChannels()!=2)return false;
+  if(needsReset.exchange(false)){for(auto& s:rack){s.deltaHistory.reset();s.sendHistory.reset();if(offline&&s.instance)s.instance->reset();}updateLatencyLocked();startGate.reset(latency());contentGate.reset();originalHistory.reset();}
   if(!active.load()){if(silence)audio.clear();return true;}
+  // One dry history at the rack input, not a series of per-insert dry taps:
+  // Original must never expose wet samples left in a downstream delay line.
+  const bool dryAudition=original&&!offline;
+  if(!offline){const bool aligned=originalHistory.capture(audio.getReadPointer(0),audio.getReadPointer(1),audio.getNumSamples(),latency(),dryAudition);if(dryAudition&&!aligned){audio.clear();processingError.store(1);return false;}}
   if(routing)lastSendModes=routing->send;
   int prefix=0;
   for(size_t slot=0;slot<rack.size();++slot){auto& s=rack[slot];if(!s.saved.occupied)continue;if(s.saved.bypass){ // explicit bypass is dry, but keep the instance clocked
     if(s.instance)for(int off=0;off<audio.getNumSamples();off+=block){const int n=std::min(block,audio.getNumSamples()-off);for(auto& c:s.sendScratch)std::fill_n(c.data(),n,0.f);float* channels[]{s.sendScratch[0].data(),s.sendScratch[1].data()};juce::AudioBuffer<float> silent(channels,2,n);s.deltaHistory.capture(channels[0],channels[1],n,0,false);s.sendHistory.capture(channels[0],channels[1],n,prefix,false);emptyMidi.clear();s.instance->processBlock(silent,emptyMidi);}continue;}
-   if(!s.instance){audio.clear();processingError.store(3);return false;}
-   const bool sendMode=routing&&routing->send[slot];
+   if(!s.instance){if(dryAudition)continue;audio.clear();processingError.store(3);return false;}
+   const bool sendMode=!dryAudition&&routing&&routing->send[slot];
    for(int off=0;off<audio.getNumSamples();off+=block){const int n=std::min(block,audio.getNumSamples()-off);juce::AudioBuffer<float> view(audio.getArrayOfWritePointers(),2,off,n);
-    const int delay=std::max(0,s.instance->getLatencySamples());const bool audition=!offline&&s.delta;
+    const int delay=std::max(0,s.instance->getLatencySamples());const bool audition=!offline&&!dryAudition&&s.delta;
     const bool aligned=s.deltaHistory.capture(view.getReadPointer(0),view.getReadPointer(1),n,delay,sendMode||audition);
     if(routing){ // keep sends warm in Insert mode too, for mode automation
      const bool valid=off+n<=sidFxSendBlockSize;
@@ -158,6 +163,8 @@ public:
    }
    prefix+=std::max(0,s.instance->getLatencySamples());
   }updateLatencyLocked();
+  // Continue clocking the existing FX, but discard all wet output in Original.
+  if(dryAudition)originalHistory.copyAligned(audio.getWritePointer(0),audio.getWritePointer(1),audio.getNumSamples());
   // Suppress stale output while the new input is filling the lookahead.
   // Never skip source frames: the first real input emerges after L samples.
   const int mute=startGate.consume(audio.getNumSamples());if(mute>0)audio.clear(0,mute);
@@ -165,6 +172,6 @@ public:
  }
  // Zero source sends during transport silence; keep the last mode (including
  // slice automation). The audio buffer may contain the built-in delay tail.
- bool processIdleLocked(juce::AudioBuffer<float>& audio){SidFxRoutingBlock routing{};routing.send=lastSendModes;for(int off=0;off<audio.getNumSamples();off+=sidFxSendBlockSize){const int n=std::min(sidFxSendBlockSize,audio.getNumSamples()-off);juce::AudioBuffer<float> view(audio.getArrayOfWritePointers(),2,off,n);if(!processLocked(view,&routing))return false;}return true;}
+ bool processIdleLocked(juce::AudioBuffer<float>& audio,bool original=false){SidFxRoutingBlock routing{};routing.send=lastSendModes;for(int off=0;off<audio.getNumSamples();off+=sidFxSendBlockSize){const int n=std::min(sidFxSendBlockSize,audio.getNumSamples()-off);juce::AudioBuffer<float> view(audio.getArrayOfWritePointers(),2,off,n);if(!processLocked(view,&routing,false,original))return false;}return true;}
 };
 }
