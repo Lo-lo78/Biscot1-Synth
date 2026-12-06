@@ -42,6 +42,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
     return handleKey(key,playerArea?static_cast<juce::Component*>(&playlist):static_cast<juce::Component*>(&grid),true);
    }
   }
+  if(is("sidCtlSeekStepDown")||is("sidCtlSeekStepUp")||is("sidCtlSeekLargeDown")||is("sidCtlSeekLargeUp")){if(m==0&&(k==K::pageUpKey||k==K::pageDownKey))return false;changeSeekSetting(sidSeekSecondsIndex,is("sidCtlSeekStepUp")?1:is("sidCtlSeekStepDown")?-1:is("sidCtlSeekLargeUp")?5:-5);return true;}
   // Do not steal bare FX-grid navigation, parameter editing or typing.
   if(is("sidCtlPlayerBack")||is("sidCtlPlayerForward")||is("sidCtlVolumeUp")||is("sidCtlVolumeDown")||is("sidCtlReset")||is("sidCtlSliceClear")||is("sidCtlAuto")||is("sidCtlAutoAlias"))return false;
   // Dialogs, song pages and other player views need their own visible controls.
@@ -511,7 +512,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(lastBoundaryKey==int(end)&&sameBoundarySong(boundaryEntry,boundarySong)){lastBoundaryKey=-1;++boundarySerial;sliceBoundaryDialog(end,boundaryAnchor,boundaryEntry,boundarySong,source);return;}
   if(lastBoundaryKey>=0)flushBoundary();const double pos=proc.sidSliceMarkPosition();auto rows=proc.sidPlaylistRows();const int row=proc.currentSidEntry();if(pos<0||!juce::isPositiveAndBelow(row,int(rows.size()))){report("Open an unlocked SID first");return;}
   lastBoundaryKey=int(end);boundaryAnchor=pos;boundaryEntry=rows[size_t(row)];boundarySong=proc.sidSong.load();const unsigned serial=++boundarySerial;juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  juce::Timer::callAfterDelay(420,[safe,serial]{if(safe&&safe->boundarySerial==serial)safe->flushBoundary();});
+  juce::Timer::callAfterDelay(250,[safe,serial]{if(safe&&safe->boundarySerial==serial)safe->flushBoundary();});
  }
  void select(int n){
   n=std::clamp(n,0,int(entries().size())-1);if(n==selected)return; // silent edge
@@ -794,15 +795,16 @@ public:
    if(ctrl&&!alt&&code==K::homeKey){info.moveCaretToTop(shift);return true;}
    if(ctrl&&!alt&&code==K::endKey){info.moveCaretToEnd(shift);return true;}
   }
-  // Alt+Page is a large parameter adjustment in Grid/Value, and a seek-step
-  // adjustment only in the Player area. Resolve the focus before dispatching
-  // the Player shortcut (the default chords intentionally overlap).
+  // Player seek step is shared by Grid, Value and the playlist. Text fields
+  // keep their editing keys. Alt+Shift+Page retains the old large adjustment.
+  const bool seekStepCommand=matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")||matches("sidCtlSeekLargeDown")||matches("sidCtlSeekLargeUp");
+  if(seekStepCommand&&source!=&edit&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
   if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){
-   if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
+   if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
    return true;
   }
-  if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")||
-             matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")))return true;
+  if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;
+  if(seekStepCommand)return true;
   if(code==K::escapeKey&&m==0){rememberFocus(source);if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);proc.setSidValue(sidTriggerIndex,0);if(onClose)onClose();return true;}
   // Use General's actual assignments, not hardcoded Alt+D / Alt+S. A local
   // SID command wins if an existing custom map uses the same combination.
@@ -883,7 +885,6 @@ public:
    else if(matches("sidCtlPrevSong")||matches("sidCtlNextSong"))changeFile(matches("sidCtlPrevSong")?-1:1);
    else if(matches("sidCtlSlower")||matches("sidCtlFaster"))changeSpeed(matches("sidCtlFaster")?1:-1);
    else if(matches("sidCtlVarispeedDown")||matches("sidCtlVarispeedUp"))changeVarispeed(matches("sidCtlVarispeedUp")?1:-1);
-   else if(matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp"))changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:-1);
    else if(matches("sidCtlVolumeUp")||matches("sidCtlVolumeDown"))changeSongVolume(matches("sidCtlVolumeUp")?1:-1);
    else if(matches("sidCtlSliceBack")||matches("sidCtlSliceForward")){const auto ms=proc.seekSidSlice((matches("sidCtlSliceBack")?-1:1)*sidSliceScrubStepMs);if(ms>=0){syncSliceMode();report("Slice position "+juce::String(ms/1000.,3)+" seconds");}}
    else if(matches("sidCtlBack")||matches("sidCtlForward")||matches("sidCtlPlayerBack")||matches("sidCtlPlayerForward")){const auto ms=proc.seekNativeSid(((matches("sidCtlBack")||matches("sidCtlPlayerBack"))?-1:1)*sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex))));if(ms>=0)report("Position "+(ms==0?juce::String("0.00"):juce::String(sidLengthLabel(ms))));}

@@ -26,7 +26,7 @@ int main(int argc,char** argv)try{
  }
  for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
  // Slice scrub: 100 ms moves on the source timeline, bounded by the last
- // frame strictly before End. Outside the slice no seek may be requested.
+ // frame strictly before End. Outside the slice the panel selects a directional entry.
  for(double rate:{44100.,48000.,96000.}){
   const double start=1.127,end=1.349;
   const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;
@@ -37,6 +37,16 @@ int main(int argc,char** argv)try{
   auto cursor=first;for(int n=0;n<10;++n)cursor=seek(cursor,1);if(cursor!=last)return 62;
   for(int n=0;n<10;++n)cursor=seek(cursor,-1);if(cursor!=first)return 63;
  }
+ // Directional entry across gaps, skipped ripple cuts and a stable cursor
+ // even if the audible loop wraps between successive key presses.
+ SidCaptureRegions scrub;
+ if(!scrub.begin(1.)||!scrub.finish(2.)||!scrub.begin(3.)||!scrub.finish(4.)||!scrub.begin(5.)||!scrub.finish(6.))return 64;
+ if(scrub.scrubEntry(2.5,-1)!=0||scrub.scrubEntry(2.5,1)!=1||scrub.scrubEntry(0.,-1)!=-1||scrub.scrubEntry(7.,1)!=-1||scrub.scrubEntry(2.,-1)!=0)return 65;
+ scrub.regions[1].content=SidSliceContent::ripple;
+ if(scrub.scrubEntry(2.5,1)!=2||scrub.scrubEntry(4.5,-1)!=0||scrub.scrubEntry(3.5,1)!=2||scrub.scrubEntry(3.5,-1)!=0)return 66;
+ scrub.selected=0;scrub.loop=true;scrub.sliceScrubCursor=1.999;
+ if(scrub.scrubPosition(1.05)!=1.999||scrub.scrubPosition(1.5)!=1.999)return 67;
+ scrub.seek(2.5);if(scrub.sliceScrubCursor>=0||scrub.loop||scrub.scrubPosition(2.5)!=2.5)return 68;
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
  single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;

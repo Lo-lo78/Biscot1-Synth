@@ -316,7 +316,7 @@ private:
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
  SidSliceClipboard sidSliceClipboard; // per instance, RAM only, guarded by sidMutex
  std::atomic<bool> sidRegionsDirty{false};
- void seekCaptureStartLocked();
+ void seekCaptureStartLocked(bool prepareTraceFirst=true);
  void cancelLiveCaptureLocked();
  void dropPlayerTraceLocked();
  std::unique_ptr<SidTraceRecorder> liveCapture;

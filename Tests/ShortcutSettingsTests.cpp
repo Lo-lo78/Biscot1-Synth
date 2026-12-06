@@ -14,7 +14,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 166);
+    check (definitions.size() == 168);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check (indexOf ("sidCtlAutosave") < 0);
     check (settings.get("sidCtlPlayerFx")==Chord{'F',alt});
@@ -79,8 +79,10 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.get ("sidCtlScanUp") == disabledChord);
     check (settings.get ("sidCtlScanDown") == disabledChord);
-    check (settings.get ("sidCtlSeekStepUp") == Chord {K::pageUpKey, alt});
-    check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, alt});
+    check (settings.get ("sidCtlSeekStepUp") == Chord {K::pageUpKey, 0});
+    check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, 0});
+    check(settings.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
+    check(settings.get("sidCtlSeekLargeDown")==Chord{K::pageDownKey,alt});
     check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
     check (settings.get ("sidCtlCaptureStart") == Chord {'Q', ctrl});
     check (settings.get ("sidCtlCaptureEnd") == Chord {'W', ctrl});
@@ -106,7 +108,10 @@ static int testShortcutSettings()
     auto* retiredMap=legacy.createNewChildElement("KEY");retiredMap->setAttribute("id","sidCtlMap");retiredMap->setAttribute("code",K::returnKey);retiredMap->setAttribute("mods",alt);
     auto* retiredIncomplete=legacy.createNewChildElement("KEY");retiredIncomplete->setAttribute("id","sidCtlScanDown");
     auto* customKey=legacy.createNewChildElement("KEY");customKey->setAttribute("id","sidCtlOpen");customKey->setAttribute("code",'J');customKey->setAttribute("mods",alt);
+    auto* oldSeek=legacy.createNewChildElement("KEY");oldSeek->setAttribute("id","sidCtlSeekStepUp");oldSeek->setAttribute("code",K::pageUpKey);oldSeek->setAttribute("mods",alt);
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
+    check(migrated.get("sidCtlSeekStepUp")==Chord{K::pageUpKey,0});
+    check(migrated.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
     check(migrated.get("sidCtlVarispeedUp")==disabledChord);
     check(migrated.get("sidCtlVarispeedDown")==disabledChord);
     check(migrated.get("sidCtlMap")==disabledChord);check(migrated.get("sidCtlScanUp")==disabledChord);check(migrated.get("sidCtlScanDown")==disabledChord);
@@ -128,8 +133,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 166 definitions minus four retired commands = 162 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==111);
+    // 168 definitions minus four retired commands = 164 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==113);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));

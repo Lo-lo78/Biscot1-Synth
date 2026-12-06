@@ -96,8 +96,10 @@ inline const std::array definitions {
     Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", disabledChord},
     Definition {"sidCtlScanDown", "SID Player: Decrease seek speed (legacy)", disabledChord},
     Definition {"sidCtlScanUp", "SID Player: Increase seek speed (legacy)", disabledChord},
-    Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step", {K::pageDownKey, alt}},
-    Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step", {K::pageUpKey, alt}},
+    Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step by 1 second", {K::pageDownKey, 0}},
+    Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step by 1 second", {K::pageUpKey, 0}},
+    Definition {"sidCtlSeekLargeDown", "SID Player: Decrease seek step by 5 seconds", {K::pageDownKey, alt}},
+    Definition {"sidCtlSeekLargeUp", "SID Player: Increase seek step by 5 seconds", {K::pageUpKey, alt}},
     Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
     Definition {"sidCtlCaptureStart", "SID Player: Capture Start", {'Q', ctrl}},
     Definition {"sidCtlCaptureEnd", "SID Player: Capture End", {'W', ctrl}},
@@ -333,6 +335,10 @@ public:
 #if defined(BISCOT_NATIVE_SID_PLAYER)
             if(!xml->hasAttribute("sidSliceKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlExport")&&chord==Chord{'W',alt})chord=definitions[size_t(row)].original;
 #endif
+            if(!xml->hasAttribute("sidScrubStepKeys")){
+                const std::string_view id=definitions[size_t(row)].id;
+                if((id=="sidCtlSeekStepDown"&&chord==Chord{K::pageDownKey,alt})||(id=="sidCtlSeekStepUp"&&chord==Chord{K::pageUpKey,alt}))chord=definitions[size_t(row)].original;
+            }
             if(!xml->hasAttribute("sidFxKeys")){
                 const std::string_view id=definitions[size_t(row)].id;
                 if(id=="sidCtlPlayerFx"&&chord==Chord{'V',alt})chord=definitions[size_t(row)].original;
@@ -358,7 +364,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceBack","sidCtlSliceForward"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceBack","sidCtlSliceForward"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
@@ -394,6 +400,7 @@ public:
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("sidTransportKeys",1);
         xml.setAttribute("sidSeekKeys",1);
+        xml.setAttribute("sidScrubStepKeys",1);
         xml.setAttribute("samplerPageKeys",1);
         xml.setAttribute("sidTrackKeys",1);
         xml.setAttribute("sidSliceKeys",1);
