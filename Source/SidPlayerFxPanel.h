@@ -102,7 +102,7 @@ public:
  void playerMessage(const juce::String& text){speak(text);}
  void refreshSong(){if(fx.isReady()&&lastSongGeneration!=fx.songGeneration()){search.reset();refresh(false);if(edit.hasKeyboardFocus(true)){grid.grabKeyboardFocus();speak(fx.name(slot)+(valid()?". "+label(selected):juce::String()));}}}
  void activate(){if(chooser)return;prepareHostRestore();focusMemory=0;grid.grabKeyboardFocus();trackFocus=true;rememberUiFocus();auto warning=fx.unavailable();speak((keyboardMode&&keyboardMode()?juce::String("Keyboard. "):juce::String())+fx.name(slot)+(valid()?". "+label(selected):". F10 to find installed VST3")+(warning.isEmpty()?juce::String():". "+warning));}
- bool handle(const juce::KeyPress& key,juce::Component* source){using K=juce::KeyPress;const auto c=shortcuts::fromKey(key);const int k=c.code,m=c.mods;using namespace shortcuts;
+ bool handle(const juce::KeyPress& key,juce::Component* source){if(shortcuts::isHostUndoKey(key))return false;using K=juce::KeyPress;const auto c=shortcuts::fromKey(key);const int k=c.code,m=c.mods;using namespace shortcuts;
   if(chooser)return false;
   if(source){for(auto* c:controls())if(source==c||c->isParentOf(source)){source=c;break;}}
   if(m==alt&&(k=='C'||k==K::F4Key)){if(onHostClose)onHostClose();return true;}

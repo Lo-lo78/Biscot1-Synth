@@ -10,6 +10,20 @@ static int testShortcutSettings()
     const auto check = [&] (bool ok, const std::source_location where = std::source_location::current()) {
         if (!ok) { ++errors; std::cerr << where.file_name() << ':' << where.line() << ": check failed\n"; }
     };
+    for(int scope:{synthScope,sidScope,sidGridScope,sidPlayerAreaScope,sidFxScope,sidListScope,patternScope,songScope}) {
+        check(isHostUndoChord({'Z',ctrl}));
+        check(isHostUndoChord({'Z',ctrl|shift}));
+        check(!assignable({'Z',ctrl},scope));
+        check(!assignable({'Z',ctrl|shift},scope));
+        check(settings.assigned({'Z',ctrl},scope)<0);
+        check(settings.assigned({'Z',ctrl|shift},scope)<0);
+    }
+    check(!isHostUndoChord({'Z',ctrl|alt}));
+    check(!isHostUndoChord({'Z',ctrl|alt|shift}));
+    check(!isHostUndoChord({'Z',0}));
+    check(isHostUndoKey(K('z',juce::ModifierKeys(ctrl),26)));
+    check(isHostUndoKey(K(26,juce::ModifierKeys(ctrl|shift),26)));
+    check(!isHostUndoKey(K('Z',juce::ModifierKeys(ctrl|alt),26)));
     const auto theme = indexOf ("theme");
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);

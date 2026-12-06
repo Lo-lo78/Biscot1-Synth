@@ -520,6 +520,7 @@ void TrackerPatternPanel::resetWholePattern(){
 }
 bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
+ if(shortcuts::isHostUndoKey(k))return false;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
   code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
@@ -767,7 +768,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   }
   return true;
  }
- if(m.isCtrlDown() && letter('z')){
+ if(m.isCtrlDown() && m.isAltDown() && letter('z')){
   const int n=processor.trackerPatterns.activePattern;
   auto& from=m.isShiftDown()?redo[n]:undo[n];auto& to=m.isShiftDown()?undo[n]:redo[n];
   if(!from.empty()){

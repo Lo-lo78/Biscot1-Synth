@@ -7,7 +7,19 @@ assert 'return finishEditorKey(*this,key,dispatchEditorKey(key));' in editor
 assert 'if(handled)return true;' in header and 'if(isPlainEscape(key))return false;' in header
 assert 'handleUnhandledTab(boundary,key);\n return true;' in header
 assert 'boundary.isParentOf(focused)' in header and 'moveKeyboardFocusToSibling(!modifiers.isShiftDown())' in header
-assert 'BiscotEditor::keyStateChanged(bool){return hasKeyboardFocus(true);}' in editor
+assert 'if(shortcuts::isHostUndoKey(key))return false;' in editor
+assert editor.index('if(shortcuts::isHostUndoKey(key))return false;',editor.index('bool BiscotEditor::keyPressed(const juce::KeyPress& key){')) < editor.index('return finishEditorKey(*this,key,dispatchEditorKey(key));')
+assert 'if(shortcuts::isHostUndoKey(key))return false;' in header
+assert 'if(hostUndoDown||release)return false;' in editor
+assert 'return hasKeyboardFocus(true);' in editor
+assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
+assert 'if(shortcuts::isHostUndoKey(key))return false;' in fx
+assert 'if (isHostUndoChord(chord)) return false;' in read('ShortcutPreferences.h')
+assert 'if(isHostUndoChord(chord))chord=disabledChord;' in read('ShortcutPreferences.h')
+for name in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp','TrackerLibraryBrowser.cpp'):
+    assert 'if(shortcuts::isHostUndoKey(k))return false;' in read(name)
+assert "m.isCtrlDown() && m.isAltDown() && letter('z')" in read('TrackerPatternPanel.cpp')
+assert "m.isCtrlDown()&&m.isAltDown()&&letter('z')" in read('TrackerSongPanel.cpp')
 for name in ('Save Playlist As','Delete slice','Audio Export'):
     assert f'new KeyboardAlertWindow("{name}"' in panel
 assert 'new KeyboardAlertWindow({}, {},' in panel

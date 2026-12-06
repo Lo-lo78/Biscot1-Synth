@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PresetBrowser.h"
 #include "ScreenReaderAnnouncer.h"
+#include "ShortcutPreferences.h"
 #include "PluginProcessor.h"
 #include <algorithm>
 
@@ -455,6 +456,7 @@ void PresetBrowser::showMenu()
 }
 bool PresetBrowser::listKey (const juce::KeyPress& k)
 {
+    if (shortcuts::isHostUndoKey(k)) return false;
     const auto code = k.getKeyCode();
     const auto mods = k.getModifiers();
     if (code == juce::KeyPress::escapeKey || (mods.isAltDown()
@@ -531,6 +533,7 @@ bool PresetBrowser::keyPressed (const juce::KeyPress& key)
 }
 bool PresetBrowser::shortcut (const juce::KeyPress& key)
 {
+    if (shortcuts::isHostUndoKey(key)) return false;
     if (! active()) return false;
     if (mode == Mode::browse) return listKey (key);
     if (mode == Mode::save || mode == Mode::rename || mode == Mode::folder)

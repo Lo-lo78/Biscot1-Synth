@@ -281,3 +281,5 @@ In Alt+F, Ctrl+C copies the current FX slot (VST3, state, parameters, bypass and
 ### TEST31.30 – Slice scrub and position after confirmation
 
 Confirming Slice Start/End preserves the position captured before the dialog, clamped to the first or last playable frame if necessary, instead of jumping to Start. Ctrl+Shift+Left/Right moves by 200 ms with silent boundaries. At normal playback speed the seek worker reuses RAM-only SID sequencer checkpoints approximately every 100 ms; changes to mix, automation or source invalidate the checkpoints. Playlist storage and grid shortcuts are unchanged.
+
+Ctrl+Z and Ctrl+Shift+Z are reserved for DAW Undo/Redo while navigating the plugin; they cannot be assigned in Edit Shortcuts. Tracker Pattern and Song internal Undo/Redo now use Ctrl+Alt+Z and Ctrl+Alt+Shift+Z. Text fields retain local Undo/Redo and modal dialogs retain keyboard protection. Actual forwarding of unhandled shortcuts depends on the host.

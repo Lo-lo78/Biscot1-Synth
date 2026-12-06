@@ -5,6 +5,7 @@
 #include "TrackerPatternPlayback.h"
 #include "TrackerShortcutKey.h"
 #include "ScreenReaderAnnouncer.h"
+#include "ShortcutPreferences.h"
 #include "PresetBrowserMemory.h"
 #include <algorithm>
 #include <array>
@@ -274,6 +275,7 @@ void TrackerLibraryBrowser::finishConfirmation(bool approve){
 }
 bool TrackerLibraryBrowser::keyPressed(const juce::KeyPress& k){return handle(k);}
 bool TrackerLibraryBrowser::handle(const juce::KeyPress& k){
+ if(shortcuts::isHostUndoKey(k))return false;
  const int code=k.getKeyCode();const auto mod=k.getModifiers();
  if(confirming){
   if(code==juce::KeyPress::escapeKey){finishConfirmation(false);return true;}

@@ -207,6 +207,16 @@ inline Chord fromKey (const K& key)
     if (!(code >= K::F1Key && code <= K::F12Key) && code >= 'a' && code <= 'z') code -= 'a' - 'A';
     return {code, mods};
 }
+// These exact Windows Undo/Redo chords belong to the DAW, not the plugin.
+inline bool isHostUndoChord(Chord chord) {
+    return chord.code=='Z' && (chord.mods==ctrl || chord.mods==(ctrl|shift));
+}
+inline bool isHostUndoKey(const K& key) {
+    auto chord=fromKey(key);
+    // Some Windows key translations report Ctrl+Z as ASCII SUB (26).
+    if(chord.code==26 || key.getTextCharacter()==26)chord.code='Z';
+    return isHostUndoChord(chord);
+}
 inline K toKey (Chord chord)
 {
     auto character = chord.code >= K::F1Key && chord.code <= K::F12Key ? 0
@@ -246,6 +256,7 @@ inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12
 inline bool assignable (Chord chord, int scope=synthScope)
 {
     if (chord == disabledChord) return true;
+    if (isHostUndoChord(chord)) return false;
     if ((chord.mods & ~modifierMask) != 0) return false;
     if(chord.code=='C'&&chord.mods==alt&&(scope==synthScope||sidContext(scope)))return false;
     // The existing command defaults are valid, including the few reserved navigation chords.
@@ -355,6 +366,8 @@ public:
                 if(id=="sidCtlPauseRow"&&chord==Chord{'P',alt})chord=definitions[size_t(row)].original;
             }
             if(chord==Chord{'C',alt}&&(commandScope(size_t(row))==synthScope||sidContext(commandScope(size_t(row)))))chord=disabledChord;
+            // Release old custom DAW Undo/Redo assignments without resetting the rest.
+            if(isHostUndoChord(chord))chord=disabledChord;
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }

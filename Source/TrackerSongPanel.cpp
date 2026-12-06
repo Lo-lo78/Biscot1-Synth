@@ -567,6 +567,7 @@ void TrackerSongPanel::renameSong(){
 }
 bool TrackerSongPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
+ if(shortcuts::isHostUndoKey(k))return false;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('a')){if(onAbout)onAbout();return true;}
@@ -722,7 +723,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   return true;
  }
  if(!picker){
-  if(m.isCtrlDown()&&!m.isAltDown()&&letter('z')){undoRedo(m.isShiftDown());return true;}
+  if(m.isCtrlDown()&&m.isAltDown()&&letter('z')){undoRedo(m.isShiftDown());return true;}
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('r')){renameSong();return true;}
   if(m.isCtrlDown()&&m.isShiftDown()&&m.isAltDown()&&letter('c')){
    clipboard.copySong(processor.trackerSongs.activeSong,song());announce("Entire Song copied");return true;

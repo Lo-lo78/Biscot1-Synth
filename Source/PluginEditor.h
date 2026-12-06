@@ -34,6 +34,7 @@ public:
  bool keyPressed(const juce::KeyPress&) override;
  bool keyStateChanged(bool) override;
 private:
+ bool hostUndoKeyHeld=false;
  bool dispatchEditorKey(const juce::KeyPress&);
  bool requestHostClose();
  struct HostCloseButton final:juce::TextButton {

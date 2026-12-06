@@ -707,6 +707,7 @@ bool BiscotEditor::canEnterSampler(int target){
  return true;
 }
 bool BiscotEditor::handleDigiListKey(const juce::KeyPress& k){
+ if(shortcuts::isHostUndoKey(k))return false;
  using K=juce::KeyPress;const auto code=k.getKeyCode();const auto m=k.getModifiers();const int row=digiList.getSelectedRow(),n=getNumRows();
  if(code==K::escapeKey&&digiMappingOpen){digiMappingOpen=false;proc.mappingListen.store(false);digiList.updateContent();refreshDigiList();announce(digiList,"Mapping cancelled. "+getNameForRow(digiList.getSelectedRow()));return true;}
  if(code==K::tabKey&&!m.isCtrlDown()&&!m.isAltDown()){if(digiMappingOpen)return true;if(!m.isShiftDown()&&digiExport.isShowing()){digiExport.grabKeyboardFocus();return true;}if(!samplerGridAvailable()){if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();return true;}if(m.isShiftDown()&&digiOpen.isShowing())digiOpen.grabKeyboardFocus();else focus(m.isShiftDown()?Control::grid:Control::value);return true;}
@@ -993,11 +994,22 @@ void BiscotEditor::initialFocus(){
 }
 void BiscotEditor::focusGained(FocusChangeType){initialFocus();}
 bool BiscotEditor::keyPressed(const juce::KeyPress& key){
+ if(shortcuts::isHostUndoKey(key))return false;
  // Native child controls and all internal shortcuts get first refusal. Only
  // the final editor boundary consumes the otherwise unused keys.
  return finishEditorKey(*this,key,dispatchEditorKey(key));
 }
-bool BiscotEditor::keyStateChanged(bool){return hasKeyboardFocus(true);}
+bool BiscotEditor::keyStateChanged(bool isKeyDown){
+ // The native peer also asks about key-state events. Do not mark the
+ // reserved chord's key-down or key-up as handled at this boundary.
+ const auto mods=juce::ModifierKeys::getCurrentModifiersRealtime().getRawFlags()&shortcuts::modifierMask;
+ const bool zDown=juce::KeyPress::isKeyCurrentlyDown('Z');
+ const bool hostUndoDown=zDown&&shortcuts::isHostUndoChord({'Z',mods});
+ const bool release=hostUndoKeyHeld&&!zDown&&!isKeyDown;
+ hostUndoKeyHeld=hostUndoDown||(hostUndoKeyHeld&&zDown);
+ if(hostUndoDown||release)return false;
+ return hasKeyboardFocus(true);
+}
 bool BiscotEditor::dispatchEditorKey(const juce::KeyPress& key){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible()){
@@ -1089,6 +1101,7 @@ bool BiscotEditor::navigateAboutText(const juce::KeyPress& key){
  return false;
 }
 bool BiscotEditor::handleAboutKey(const juce::KeyPress& key){
+ if(shortcuts::isHostUndoKey(key))return false;
  if(!aboutOpen)return false;
  const auto code=key.getKeyCode();const auto mods=key.getModifiers();
  const auto ch=juce::CharacterFunctions::toLowerCase(key.getTextCharacter());
@@ -1141,6 +1154,7 @@ void BiscotEditor::finishFactoryReset(bool approved){
  announce(grid,approved?(keyboardTheme()?"Biscot1 initialized to factory state, Keyboard":"Biscot1 initialized to factory state"):"Initialize cancelled");
 }
 bool BiscotEditor::handleFactoryResetKey(const juce::KeyPress& k){
+ if(shortcuts::isHostUndoKey(k))return false;
  if(!resetConfirming)return false;
  const int code=k.getKeyCode();
  const auto ch=juce::CharacterFunctions::toLowerCase(k.getTextCharacter());
@@ -1281,6 +1295,7 @@ bool BiscotEditor::requestHostClose(){
  return false;
 }
 bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
+ if(shortcuts::isHostUndoKey(k))return false;
  if(shortcutEditor.isVisible())return true;
  if(aboutOpen)return handleAboutKey(k);
  if(resetConfirming)return handleFactoryResetKey(k);

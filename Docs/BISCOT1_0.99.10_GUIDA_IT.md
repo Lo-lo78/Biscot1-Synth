@@ -281,3 +281,5 @@ In Alt+F, Ctrl+C copia lo slot FX corrente (VST3, stato, parametri, bypass e gri
 ### TEST31.30 – Scrub degli slice e posizione dopo la conferma
 
 La conferma di Slice Start/End mantiene la posizione catturata prima del dialogo; se è oltre i nuovi limiti, la limita al primo o ultimo campione utile, senza tornare a Start. Ctrl+Shift+Sinistra/Destra avanza o arretra di 200 ms, con bordi silenziosi. Durante la riproduzione a velocità normale lo scrub riutilizza checkpoint del sequencer SID in RAM, a intervalli di circa 100 ms; i checkpoint vengono invalidati al cambio di mix, automazione o sorgente. Nessuna modifica alle playlist salvate o alle scorciatoie della griglia.
+
+Ctrl+Z e Ctrl+Maiusc+Z sono riservati a Undo/Redo della DAW quando si naviga nel plugin; non possono essere assegnati in Edit Shortcuts. Nel tracker Pattern e Song, Undo/Redo interni diventano Ctrl+Alt+Z e Ctrl+Alt+Maiusc+Z. I campi di testo mantengono il proprio Undo/Redo e le finestre modali continuano a proteggere la tastiera. La consegna effettiva dei comandi non gestiti dipende dall’host.

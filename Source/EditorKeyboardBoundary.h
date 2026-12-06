@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "ShortcutPreferences.h"
 
 namespace biscot {
 // This is the last JUCE component in our key dispatch chain, not a global
@@ -24,8 +25,9 @@ inline void handleUnhandledTab(juce::Component& boundary,const juce::KeyPress& k
 inline bool finishEditorKey(juce::Component& boundary,const juce::KeyPress& key,bool handled) {
  if(handled)return true;
  // Escape is the intentional exit to the host when no internal page or
- // dialog has consumed it. All other unassigned chords remain local no-ops.
+ // dialog has consumed it. DAW Undo/Redo are also reserved.
  if(isPlainEscape(key))return false;
+ if(shortcuts::isHostUndoKey(key))return false;
  handleUnhandledTab(boundary,key);
  return true;
 }

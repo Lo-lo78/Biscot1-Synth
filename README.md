@@ -678,7 +678,7 @@ The native tracker has no need for `gmem` or a Lua startup loader to retain Patt
 - `Alt+Up/Down`: change value; `Alt+PageUp/PageDown`: change by ten steps;
   `Alt+E`: exact numeric entry, Enter to accept, Esc to cancel. `Alt+Enter`: jump to a Pattern number.
 - `Delete`: remove selected cell; `Ctrl+C` and `Ctrl+V`: copy/paste one cell;
-  `Ctrl+Z` / `Ctrl+Shift+Z`: Pattern undo/redo.
+  `Ctrl+Alt+Z` / `Ctrl+Alt+Shift+Z`: Pattern undo/redo (Ctrl+Z / Ctrl+Shift+Z reserved for the DAW).
 - In the Enter-opened parameter picker, arrows navigate parameters; `Ctrl+Tab` cycles OP,
   Filter and LFO; `Enter` inserts and returns to F1; `Ctrl+Enter` inserts
   and remains in the picker. `Ctrl+Left/Right` changes the picker column height. `Esc` returns to F1.
@@ -795,7 +795,7 @@ Native `.biscot` format, tracker playback and DSP have **not changed** in this r
 
 ## TEST0.2.23 — Song F2 edit controls
 
-Song F2 now has step-range selection (Shift+arrows/Page), cell and step clipboard (Ctrl+C/X/V), independent Undo/Redo (Ctrl+Z/Ctrl+Shift+Z), Song name (Ctrl+R), ordering (Ctrl+Left/Right), Mute/Solo (M/S) and Song volume (+/-). Mixer changes are stored but will take audible effect only after the Phase 3 Song audio engine. F2 Ctrl+S standalone Song export remains Phase 4; Alt+S saves the complete preset including the Song bank. See RELEASE_NOTES_TEST0.2.23.md and SONG_MIGRATION_PLAN.md.
+Song F2 now has step-range selection (Shift+arrows/Page), cell and step clipboard (Ctrl+C/X/V), independent Undo/Redo (Ctrl+Alt+Z/Ctrl+Alt+Shift+Z), Song name (Ctrl+R), ordering (Ctrl+Left/Right), Mute/Solo (M/S) and Song volume (+/-). Mixer changes are stored but will take audible effect only after the Phase 3 Song audio engine. F2 Ctrl+S standalone Song export remains Phase 4; Alt+S saves the complete preset including the Song bank. See RELEASE_NOTES_TEST0.2.23.md and SONG_MIGRATION_PLAN.md.
 
 ## TEST0.2.26 — Song End, F2 auto-preview and page memory
 
