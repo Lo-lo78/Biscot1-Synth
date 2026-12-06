@@ -83,6 +83,11 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, 0});
     check(settings.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
     check(settings.get("sidCtlSeekLargeDown")==Chord{K::pageDownKey,alt});
+    for (const int code : {K::pageUpKey,K::pageDownKey}) {
+        check(settings.assigned({code,alt},sidGridScope)<0);
+        check(settings.assigned({code,alt},sidPlayerAreaScope)==indexOf(code==K::pageUpKey?"sidCtlSeekLargeUp":"sidCtlSeekLargeDown"));
+        check(settings.assigned({code,alt},sidFxScope)==indexOf(code==K::pageUpKey?"sidCtlFxLargeUp":"sidCtlFxLargeDown"));
+    }
     check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
     check (settings.get ("sidCtlCaptureStart") == Chord {'Q', ctrl});
     check (settings.get ("sidCtlCaptureEnd") == Chord {'W', ctrl});

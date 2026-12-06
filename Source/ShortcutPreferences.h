@@ -98,8 +98,8 @@ inline const std::array definitions {
     Definition {"sidCtlScanUp", "SID Player: Increase seek speed (legacy)", disabledChord},
     Definition {"sidCtlSeekStepDown", "SID Player: Decrease seek step by 1 second", {K::pageDownKey, 0}},
     Definition {"sidCtlSeekStepUp", "SID Player: Increase seek step by 1 second", {K::pageUpKey, 0}},
-    Definition {"sidCtlSeekLargeDown", "SID Player: Decrease seek step by 5 seconds", {K::pageDownKey, alt}},
-    Definition {"sidCtlSeekLargeUp", "SID Player: Increase seek step by 5 seconds", {K::pageUpKey, alt}},
+    Definition {"sidCtlSeekLargeDown", "SID Player area: Decrease seek step by 5 seconds", {K::pageDownKey, alt}},
+    Definition {"sidCtlSeekLargeUp", "SID Player area: Increase seek step by 5 seconds", {K::pageUpKey, alt}},
     Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
     Definition {"sidCtlCaptureStart", "SID Player: Capture Start", {'Q', ctrl}},
     Definition {"sidCtlCaptureEnd", "SID Player: Capture End", {'W', ctrl}},
@@ -220,7 +220,7 @@ inline int commandScope(size_t row) {
     if(id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
     if(id.startsWith("sidCtlFx"))return sidFxScope;
     if(id.startsWith("sidCtlList")&&id!="sidCtlList")return sidListScope;
-    if(id=="sidCtlPlaylistName")return sidPlayerAreaScope;
+    if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;
     if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward"||id=="sidCtlVolumeUp"||id=="sidCtlVolumeDown")return sidPlayerAreaScope;
     if(id.startsWith("sidCtl"))return sidScope;
     if(id.startsWith("trackerPage"))return trackerNavScope;

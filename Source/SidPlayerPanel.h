@@ -29,6 +29,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   // FX-scoped assignments have already been dispatched by the FX panel.
   const auto m=chord.mods,k=chord.code;
   if(m==0&&k>=K::F1Key&&k<=K::F8Key)return true;
+  // A remapped FX large-value key must not expose the player-area seek chord.
+  if(m==shortcuts::alt&&(k==K::pageUpKey||k==K::pageDownKey))return false;
   int assigned=shortcutSettings->assigned(chord,shortcuts::sidGridScope);
   const bool playerArea=assigned<0;
   if(playerArea)assigned=shortcutSettings->assigned(chord,shortcuts::sidPlayerAreaScope);
@@ -795,14 +797,14 @@ public:
    if(ctrl&&!alt&&code==K::homeKey){info.moveCaretToTop(shift);return true;}
    if(ctrl&&!alt&&code==K::endKey){info.moveCaretToEnd(shift);return true;}
   }
-  // Player seek step is shared by Grid, Value and the playlist. Text fields
-  // keep their editing keys. Alt+Shift+Page retains the old large adjustment.
-  const bool seekStepCommand=matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")||matches("sidCtlSeekLargeDown")||matches("sidCtlSeekLargeUp");
-  if(seekStepCommand&&source!=&edit&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
+  // Grid/Value own Alt+Page for large parameter changes, never seek speed.
+  // The five-second seek shortcuts belong exclusively to the player area.
   if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){
-   if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
+   if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);
    return true;
   }
+  const bool seekStepCommand=matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")||matches("sidCtlSeekLargeDown")||matches("sidCtlSeekLargeUp");
+  if(seekStepCommand&&source!=&edit&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
   if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;
   if(seekStepCommand)return true;
   if(code==K::escapeKey&&m==0){rememberFocus(source);if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);proc.setSidValue(sidTriggerIndex,0);if(onClose)onClose();return true;}

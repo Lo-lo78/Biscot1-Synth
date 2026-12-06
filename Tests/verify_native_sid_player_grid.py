@@ -224,7 +224,7 @@ print('OK TEST30.2: shared sampler shortcuts, scoped conflict priority and conte
 # Post-release: scoped modified Page keys, toggle transport with the same shortcut ID.
 key_handler=s[s.index(' bool handleKey('):s.index(' explicit SidPlayerPanel(')]
 page_guard='if(param&&(code==K::pageUpKey||code==K::pageDownKey)&&(ctrl||alt)){'
-assert 'if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);' in key_handler
+assert 'if(m==shortcuts::alt&&source!=&edit)adjust(code==K::pageUpKey?1:-1,40);' in key_handler
 assert 'else if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit&&keyboardTheme())' not in key_handler
 keyboard_branch=key_handler[key_handler.index('if(keyboardTheme()){', key_handler.index('if(param){')):key_handler.index('// Same Grid / Value contract')]
 assert 'if(m==shortcuts::alt&&(code==K::upKey||code==K::downKey))' in keyboard_branch
@@ -237,19 +237,21 @@ assert s.count('explicitRequest||!sidGridSame(d,before,gridValue(i))')==2
 assert 'adjustLimit(code==K::homeKey)' in key_handler
 assert 'if(sidGridSame(d,current,next))return;' in s
 assert 'if(sidGridSame(d,raw,gridValue(i)))' in s
-assert key_handler.index('if(seekStepCommand&&source!=&edit&&source!=&info)')<key_handler.index(page_guard)
+assert key_handler.index(page_guard)<key_handler.index('if(seekStepCommand&&source!=&edit&&source!=&info)')
+assert 'if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust' not in key_handler
+assert 'if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;' in shortcuts
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
 assert key_handler.index(page_guard)<key_handler.index('if(param){')
 assert 'if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;' in key_handler
 assert 'matches("sidCtlSeekLargeUp")?5:-5' in key_handler
-assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==2 # Alt+Shift+Page in Grid/Value and fallback plain Page in Value
+assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==2 # Alt+Page in Grid/Value and fallback plain Page in Value
 assert 'else if(matches("sidCtlPause"))playPause();' in key_handler
 toggle=s[s.index(' void playPause(){'):s.index(' void changeSpeed(')]
 for token in ['proc.songTransportBlocksSid()', 'proc.sidActive.load()', 'const bool wasPlaying=proc.sidTransportPlaying()', 'if(wasPlaying)', 'proc.setSidValue(sidTriggerIndex,.5f)', 'proc.pauseSidPlayer()', 'proc.setSidValue(sidTriggerIndex,1)', 'proc.setNativeSidPlaying(true)']:
     assert token in toggle, token
 assert 'stopNativeSid' not in toggle
 assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in shortcuts
-print('OK: scoped Page seek and Alt+Shift+Page parameter adjustment; Ctrl+Page player-only; Ctrl+Space toggles Play/Pause')
+print('OK: scoped Page seek and Alt+Page parameter adjustment; Ctrl+Page player-only; Ctrl+Space toggles Play/Pause')
 
 # 0.99.10 TEST02: open SID files selects the final successfully appended row.
 append=p[p.index('juce::String BiscotProcessor::appendSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
