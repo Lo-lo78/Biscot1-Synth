@@ -240,7 +240,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const juce::String id=gridParameter(i).id;
   if(id.endsWith("Mute")||id.endsWith("Solo")||id=="sidTempoSync"||id=="sidDigiBoost"||id=="sidBypass"||id=="sidDelaySync"||id=="sidDelayPingPong")return n?"On":"Off";
   if(id.endsWith("Wave")){static constexpr const char* w[]{"Original SID","Triangle","Saw","Triangle + Saw","Pulse","Triangle + Pulse","Saw + Pulse","Triangle + Saw + Pulse","Noise","Noise + Triangle","Noise + Saw","Noise + Triangle + Saw","Noise + Pulse","Noise + Triangle + Pulse","Noise + Saw + Pulse","All"};return w[std::clamp(n,0,15)];}
-  if(id=="sidFilterEngine"){static constexpr const char* m[]{"Biscot","reSIDfp Default","reSIDfp Bright","reSIDfp Dark","reSIDfp Very Bright","reSIDfp Very Dark"};return m[std::clamp(n,0,5)];}
+  if(id=="sidFilterEngine")return sidFilterEngineNames[size_t(std::clamp(n,0,int(sidBiscotWarm8580)))];
   if(id=="sidModel"){static constexpr const char* m[]{"Original SID","6581","8580"};return m[std::clamp(n,0,2)];}
   if(id=="sidFilterMode"){static constexpr const char* m[]{"Original SID","None","Low Pass","Band Pass","Low + Band","High Pass","Low + High","Band + High","Low + Band + High"};return m[std::clamp(n,0,8)];}
   if(id=="sidFilterRoute"){static constexpr const char* m[]{"Original SID","None","Op1","Op2","Op1 + Op2","Op3","Op1 + Op3","Op2 + Op3","All operators"};return m[std::clamp(n,0,8)];}

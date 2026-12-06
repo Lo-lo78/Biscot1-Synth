@@ -41,6 +41,25 @@ prefs=(root/'Source/ShortcutPreferences.h').read_text()
 assert 'SidFxDelta originalHistory' in rack
 assert rack.index('originalHistory.capture(')<rack.index('s.instance->processBlock(view,emptyMidi)')<rack.index('if(dryAudition)originalHistory.copyAligned(')
 assert 'const bool audition=!offline&&!dryAudition&&s.delta' in rack
+# Original must bypass the normal Insert AND Send input, not just the output.
+silent=rack.split('if(s.saved.bypass||dryAudition){',1)[1].split('if(!s.instance){audio.clear()',1)[0]
+assert 'std::fill_n(c.data(),n,0.f)' in silent
+assert 's.deltaHistory.capture(channels[0],channels[1],n,0,false)' in silent
+assert 's.sendHistory.capture(channels[0],channels[1],n,prefix,false)' in silent
+assert 's.instance->processBlock(silent,emptyMidi);}continue;}' in silent
+assert 'routing->input' not in silent and 'audio.getArrayOfWritePointers' not in silent
+assert rack.index('if(s.saved.bypass||dryAudition){')<rack.index('const bool sendMode=!dryAudition')
+# TEST31.34: hard audition boundary; no pre-switch tail or dry-history leakage.
+cut=rack.split('void cutAuditionTails(){',1)[1].split('void requestReset()',1)[0]
+assert 'if(offline)return' in cut and 'std::lock_guard<std::shared_mutex> l(mutex)' in cut
+assert 's.deltaHistory.reset();s.sendHistory.reset();if(s.instance)s.instance->reset();' in cut
+assert 'originalHistory.reset();contentGate.reset();updateLatencyLocked();startGate.reset(latency());' in cut
+assert 'saved.' not in cut and 's.delta=' not in cut
+assert 'sidPlayerFx.cutAuditionTails();sidDelay.clearDelay();' in compare
+assert proc.count('sidPlayerFx.cutAuditionTails()')==1
+assert compare.index('sidOriginalAudition.store(original)')<compare.index('sidPlayerFx.cutAuditionTails()')<compare.index('if(canReuse&&')
+
+
 assert 's.saved.identity=juce::Uuid().toString();s.instance=instantiate(s.saved,s.error)' in rack
 assert 'proc.sidFxClipboard=saved' in player and 'proc.sidPlayerFx.paste(slot,*proc.sidFxClipboard)' in player
 assert 'matches("sidCtlFxCopy")||matches("sidCtlFxPaste")' in fxpanel

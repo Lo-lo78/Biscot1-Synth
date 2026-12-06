@@ -529,6 +529,7 @@ private:
  SidAmpEnvelope filterEnvelope;
  std::array<bool,16> pedalDown{};
  std::array<SidFilterCore,2> filters{};
+ std::array<unsigned,2> lastFilterEngine{99,99};
  std::array<SidResidFilter,2> residFilters{};
  SidWaveCore waveCore;
  SidIdleSleep idleSleep{};

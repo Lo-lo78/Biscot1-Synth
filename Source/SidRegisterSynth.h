@@ -227,7 +227,7 @@ class SidRegisterSynth {
   for(unsigned c=0;c<2;++c){
    
    const auto routed=filterBypass?0u:unsigned(std::popcount(routing&7u));
-   const double filtered=(filterEngine?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset))*filterOutputGain;
+   const double filtered=(sidUsesResidFilter(filterEngine)?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    result[14+c]=routedFrame[14+c]=send[c]*volume/3.+digi*p*delaySends[3];
    for(unsigned i=0;i<3;++i){auto& tap=result[sidFxTapFirst+2*i+c];tap*=volume/3.;routedFrame[sidFxTapFirst+2*i+c]=tap;}
@@ -271,12 +271,13 @@ public:
   double clock=985248.,rate=44100.,phase=0.,digi=0.;
   std::uint32_t digiCount=0;
   bool model=true;
+  unsigned filterEngine=0;
   std::array<std::uint64_t,3> panAges{};
   std::array<float,3> panDirections{1.f,1.f,1.f};
   float nextPan=1.f;
  };
  Snapshot snapshot() const noexcept {
-  Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;
+  Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;s.filterEngine=filterEngine;
   for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;s.digiHold[i*3]=v.digiStage;s.digiHold[i*3+1]=v.digiAge;s.digiHold[i*3+2]=v.digiHeld;s.digiSample[i]=v.digiSample;}
   for(unsigned i=0;i<3;++i){s.panAges[i]=panAge(i);s.panDirections[i]=panEvents[i].direction;}s.nextPan=nextPanDirection;
   for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
@@ -289,8 +290,9 @@ public:
   for(unsigned i=0;i<3;++i){auto& v=voice[i];auto& e=v.env;const auto* d=s.voices.data()+11*i;v.phase=d[0]&0xffffff;v.noise=d[1]&0x7fffff;v.rawPhase=d[2]&0xffffff;v.rawNoise=d[3]&0x7fffff;v.phaseFraction=d[4]&65535;e.rateCounter=d[5]&32767;e.exponentialCounter=d[6];e.divider=std::clamp(d[7],1u,30u);e.level=std::min(d[8],255u);e.state=SidRegisterEnvelope::State(std::min(d[9],2u));e.gate=d[10]!=0;v.digiStage=std::min(s.digiHold[i*3],4u);v.digiAge=std::min(s.digiHold[i*3+1],1024u);v.digiHeld=s.digiHold[i*3+2]!=0;v.digiSample=std::clamp(s.digiSample[i],-1.,1.);updateFrequency(i);}
   panClock=*std::max_element(s.panAges.begin(),s.panAges.end());nextPanDirection=s.nextPan<0?-1.f:1.f;
   for(unsigned i=0;i<3;++i)panEvents[i]={panClock-s.panAges[i],s.panAges[i],s.panDirections[i]<0?-1.f:1.f};
-  for(unsigned i=0;i<2;++i){auto& f=filters[i];f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];}
-  for(unsigned i=0;i<2;++i)residFilters[i].restore(s.residFilter[i]);
+  // Do not reinterpret TPT state as Euler state (or vice versa) when
+  // auditioning a saved fragment with a different filter engine.
+  for(unsigned i=0;i<2;++i){auto& f=filters[i];if(s.filterEngine==filterEngine){f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];residFilters[i].restore(s.residFilter[i]);}else{f.reset();residFilters[i].reset();}}
   for(unsigned i=0;i<14;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
  }
  unsigned cyclesUntilFrame()const noexcept {return std::max(1u,unsigned(std::ceil((clockHz-samplePhase)*playbackRate/sampleRate)));}
@@ -309,7 +311,7 @@ public:
  }
  void setEventPan(unsigned i,float amount,float curve,float envAmount,float envCurve)noexcept{if(i<3)panSettings[i]={std::clamp(amount,-100.f,100.f),std::clamp(curve,0.f,100.f),std::clamp(envAmount,-100.f,100.f),std::clamp(envCurve,0.f,100.f)};}
  void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
- void setFilterEngine(unsigned e)noexcept{e=std::min(e,5u);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
+ void setFilterEngine(unsigned e)noexcept{e=std::min(e,sidBiscotWarm8580);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
  void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
  std::array<double,4> delaySends{};

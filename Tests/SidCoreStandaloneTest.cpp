@@ -22,13 +22,14 @@ int main(){
       const double v=waves.render(wave,phase,440./44100.,pwm,0.,model);
       require(std::isfinite(v),"bandlimited wave non-finite");
      }
- // Values independently calculated by translating the JSFX v2.38 @slider/@sample
- // filter equations with the same input sequence (reg 1200, resonance 7.5, LP).
+ // Independent reference samples: unchanged JSFX 6581; retuned 8580
+ // (7 Hz/register and three prewarped Euler substeps at 44.1 kHz).
  constexpr std::array<double,10> input{.2,-.4,.1,0.,.7,-.25,0.,0.,0.,0.};
  constexpr std::array<double,10> expected8580{
-   .19454767509231874,-.2804998650657974,-.1210879808274098,.01099106309347348,
-   .7388695810699597,.17456750440580154,-.13631775616541475,-.17127717903865938,
-   -.06849446624824947,.02077369056712828};
+   0.168348026841466,-0.2124142976844462,-0.1614206214822232,
+   0.00773608872643556,0.6587829414895517,0.2611226254463117,
+   -0.1521702508951462,-0.1922198095264051,-0.04826395948749057,
+   0.05004188577100929};
  constexpr std::array<double,10> expected6581{
    .2179145736727023,-.2815667132977439,-.10419243041827671,-.06508207689654749,
    .6894945381684204,.2479336271083588,.13889698098133996,.05491314662484066,
@@ -38,7 +39,7 @@ int main(){
    const auto& expected=model?expected6581:expected8580;
    for(size_t i=0;i<input.size();++i){
      const double y=filter.process(input[i],1200.,7.5,44100.,model,true,false,false);
-     require(close(y,expected[i],1.e-10),"JSFX filter sample parity");
+     require(close(y,expected[i],1.e-10),"calibrated 8580 / unchanged 6581 sample parity");
    }
    filter.reset();
    require(filter.lp==0. && filter.bp==0. && filter.body==0.,"filter reset");
@@ -112,5 +113,5 @@ int main(){
   }
   require(wet>dry,"extended resonance acts beyond the hardware register maximum");
  }
- std::puts("OK: JSFX LP parity, independent LP/BP/HP gain, reSID combined PWM table fidelity, table/mip integrity");
+ std::puts("OK: calibrated 8580 and original 6581 LP parity, independent LP/BP/HP gain, reSID combined PWM table fidelity, table/mip integrity");
 }

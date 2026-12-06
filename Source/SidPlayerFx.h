@@ -128,6 +128,16 @@ public:
  int latency()const noexcept{return latencySamples.load();}
  bool hasActiveFx()const noexcept{return active.load();}
  juce::String processingErrorText()const{switch(processingError.load()){case 1:return "Player FX send latency exceeds the allocated history";case 2:return "Player FX latency changed while processing a send";case 3:return "Player FX not ready or unavailable";case 4:return "Player FX latency exceeds slice silence history";default:return {};}}
+ // Explicit F9 audition transition only, called by the editor via the processor.
+ // Reset third-party DSP on the message thread, never in the audio callback.
+ // Keep the rack topology, stored parameters, bypass and Delta flags intact.
+ void cutAuditionTails(){if(offline)return;std::lock_guard<std::shared_mutex> l(mutex);
+  for(auto& s:rack){s.deltaHistory.reset();s.sendHistory.reset();if(s.instance)s.instance->reset();}
+  // Old dry history may contain the previous audition's mixer/delay output.
+  // Flush it, but keep the reported rack latency: the new dry/FX path fills
+  // its lookahead with the new source, not a fragment of the preceding mix.
+  originalHistory.reset();contentGate.reset();updateLatencyLocked();startGate.reset(latency());
+ }
  void requestReset()noexcept{if(offline)needsReset.store(true);}
  // Acquire before rendering the SID, not after: a busy rack must never
  // consume source samples which cannot be delivered to the lookahead.
@@ -143,9 +153,9 @@ public:
   if(!offline){const bool aligned=originalHistory.capture(audio.getReadPointer(0),audio.getReadPointer(1),audio.getNumSamples(),latency(),dryAudition);if(dryAudition&&!aligned){audio.clear();processingError.store(1);return false;}}
   if(routing)lastSendModes=routing->send;
   int prefix=0;
-  for(size_t slot=0;slot<rack.size();++slot){auto& s=rack[slot];if(!s.saved.occupied)continue;if(s.saved.bypass){ // explicit bypass is dry, but keep the instance clocked
+  for(size_t slot=0;slot<rack.size();++slot){auto& s=rack[slot];if(!s.saved.occupied)continue;if(s.saved.bypass||dryAudition){ // explicit bypass and Original clock every instance with independent silence
     if(s.instance)for(int off=0;off<audio.getNumSamples();off+=block){const int n=std::min(block,audio.getNumSamples()-off);for(auto& c:s.sendScratch)std::fill_n(c.data(),n,0.f);float* channels[]{s.sendScratch[0].data(),s.sendScratch[1].data()};juce::AudioBuffer<float> silent(channels,2,n);s.deltaHistory.capture(channels[0],channels[1],n,0,false);s.sendHistory.capture(channels[0],channels[1],n,prefix,false);emptyMidi.clear();s.instance->processBlock(silent,emptyMidi);}continue;}
-   if(!s.instance){if(dryAudition)continue;audio.clear();processingError.store(3);return false;}
+   if(!s.instance){audio.clear();processingError.store(3);return false;}
    const bool sendMode=!dryAudition&&routing&&routing->send[slot];
    for(int off=0;off<audio.getNumSamples();off+=block){const int n=std::min(block,audio.getNumSamples()-off);juce::AudioBuffer<float> view(audio.getArrayOfWritePointers(),2,off,n);
     const int delay=std::max(0,s.instance->getLatencySamples());const bool audition=!offline&&!dryAudition&&s.delta;
@@ -163,7 +173,8 @@ public:
    }
    prefix+=std::max(0,s.instance->getLatencySamples());
   }updateLatencyLocked();
-  // Continue clocking the existing FX, but discard all wet output in Original.
+  // Original clocks each FX with silence, discards its output, and never forwards
+  // dry source, sends or upstream wet tails into any instance.
   if(dryAudition)originalHistory.copyAligned(audio.getWritePointer(0),audio.getWritePointer(1),audio.getNumSamples());
   // Suppress stale output while the new input is filling the lookahead.
   // Never skip source frames: the first real input emerges after L samples.

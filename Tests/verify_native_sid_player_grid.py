@@ -118,7 +118,13 @@ assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
 assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
     assert f'{{{i}, "{name}",' in cat
-assert 'param(269)/100.' in p and 'resonanceOffset))*filterOutputGain' in register
+assert 'param(269)/100.,engine==sidBiscotWarm8580)' in p
+assert 'resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain' in register
+assert 'sidUsesResidFilter(engine)' in p and 'sidUsesResidFilter(filterEngine)' in register
+assert '{295, "Filter Engine", 0.0f, 6.0f' in cat
+for name in ('SID Filter Engine','SID 2 Filter Engine','SID 3 Filter Engine'):
+    assert f'"{name}",6,0,6,1,1' in (r/'Source/SidPlayerParameters.h').read_text()
+assert 'reSIDfp Very Dark|Biscot 8580 Warm' in (r/'Source/SidResidFilter.h').read_text()
 assert 'resonance+15.*resonanceOffset' in (r/'Source/SidFilterCore.h').read_text()
 print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only main controls')
 

@@ -577,7 +577,10 @@ juce::String BiscotProcessor::toggleSidCompare(){
  });
  const bool canReuse=!idle&&pending<0&&!sidStopped&&!playerTrace&&!captureRegions.loop&&!pitchAutomation;
  cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.loop=false;captureRegions.endCursor=-1;
- sidOriginalAudition.store(original);updateSidDuration();sidAdvance.store(false);
+ sidOriginalAudition.store(original);
+ // F9 is an explicit hard audition boundary, unlike normal Stop/Pause/seek.
+ sidPlayerFx.cutAuditionTails();sidDelay.clearDelay();
+ updateSidDuration();sidAdvance.store(false);
  const auto nextKey=sidCheckpointKey();
  const auto rate=sidHostRate.load();const auto end=sidLengthFrames(sidPlaybackEndMs(),rate);
  const double start=double(sidStartMs.load())*rate/1000.;
@@ -1862,14 +1865,16 @@ float BiscotProcessor::processLfo(int i,const std::array<float,3>& prev){
  return baseWave;
 }
 float BiscotProcessor::processFilter(float input,float registerCutoff,int channel,float resonanceMod){
- const unsigned engine=unsigned(std::clamp(integer(param(295)),0,5));
- if(engine){const unsigned routed=unsigned(param(114)>.5f)+unsigned(param(115)>.5f)+unsigned(param(116)>.5f);
+ const unsigned engine=unsigned(std::clamp(integer(param(295)),0,int(sidBiscotWarm8580)));
+ auto& last=lastFilterEngine[size_t(channel)];
+ if(last!=engine){filters[size_t(channel)].reset();residFilters[size_t(channel)].reset();last=engine;}
+ if(sidUsesResidFilter(engine)){const unsigned routed=unsigned(param(114)>.5f)+unsigned(param(115)>.5f)+unsigned(param(116)>.5f);
   return float(residFilters[size_t(channel)].process(input,registerCutoff,param(109)+resonanceMod,sampleRateHz,1000000.,param(5)>.5f,engine,routed,param(110)>.5f,param(111)>.5f,param(112)>.5f,param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.));}
  residFilters[size_t(channel)].reset();
  return (float)filters[(size_t)channel].process(input,registerCutoff,
    param(109)+resonanceMod,sampleRateHz,param(5)>0.5f,
    param(110)>0.5f,param(111)>0.5f,param(112)>0.5f,
-   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.);
+   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.,engine==sidBiscotWarm8580);
 }
 void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){
  // All parameter groups are used by this intermediate DSP. Exact JSFX parity,

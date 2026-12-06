@@ -5,7 +5,11 @@
 namespace biscot {
 // Model is independent of oscillator/envelope implementation. Curve positions
 // are the public reSIDfp control (not measured silicon revision identities).
-inline constexpr const char* sidFilterEngineChoices="Biscot|reSIDfp Default|reSIDfp Bright|reSIDfp Dark|reSIDfp Very Bright|reSIDfp Very Dark";
+// Append choices: stored raw engine IDs 0..5 remain unchanged.
+inline constexpr unsigned sidBiscotWarm8580=6;
+inline constexpr bool sidUsesResidFilter(unsigned e) noexcept {return e>=1&&e<=5;}
+inline constexpr const char* sidFilterEngineChoices="Biscot|reSIDfp Default|reSIDfp Bright|reSIDfp Dark|reSIDfp Very Bright|reSIDfp Very Dark|Biscot 8580 Warm";
+inline constexpr std::array<const char*,7> sidFilterEngineNames{"Biscot","reSIDfp Default","reSIDfp Bright","reSIDfp Dark","reSIDfp Very Bright","reSIDfp Very Dark","Biscot 8580 Warm"};
 inline constexpr std::array<double,6> sidFilterCurvePositions{.5,.5,.25,.75,.10,.90};
 class SidResidFilter {
  struct Impl;

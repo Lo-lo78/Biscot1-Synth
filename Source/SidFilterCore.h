@@ -2,35 +2,71 @@
 #include <algorithm>
 #include <cmath>
 namespace biscot {
-// Direct transliteration of Biscot1Synth v2.38.jsfx lines 3009-3157.
-// NOT a generic TPT SVF: this includes the actual JSFX model coefficients,
-// Euler state order, 6581 low-frequency leakage, and post-filter compensation.
+// Original JSFX-derived voicing; 6581 is kept sample-identical.
+// 8580 cutoff is calibrated to the bundled reSIDfp Default BP centres.
+// Warm adds a separate TPT two-integrator filter, sharing the portable state.
 struct SidFilterCore {
     double lp = 0, bp = 0, hp = 0, body = 0;
     static double softclip(double x) noexcept { return x/(1.+std::abs(x)); }
     static double clamp(double x,double lo,double hi) noexcept {return std::max(lo,std::min(hi,x));}
     void reset() noexcept {lp=bp=hp=body=0;}
+    static constexpr double pi=3.1415926535897932384626433832795;
+    static double cutoff8580(double reg) noexcept {return 7.*std::max(.5,clamp(reg,0.,2047.));}
+    // Two integrators, pure LP/BP/HP taps, no parallel BP leak into LP.
+    // BP polarity follows the native Biscot integrators. A gentle pre-filter
+    // low shelf and post-filter soft saturation preserve the synth character.
+    double processWarm8580(double input,double reg,double resonance,double sr,
+                          bool onLP,bool onBP,bool onHP,double lg,double bg,double hg,double ro) noexcept {
+        sr=std::max(1.,sr);
+        const double res=clamp(resonance+15.*ro,0.,15.)/15.;
+        const double q=.72*std::pow(2.56/.72,res);
+        const double k=(1.-.60*clamp(ro,0.,1.))/q;
+        const double g=std::tan(pi*std::min(cutoff8580(reg),sr*.42)/sr);
+        body+=(1.-std::exp(-2.*pi*135./sr))*(input-body);
+        const double x=input+.12*body;
+        // Trapezoidal integrator equivalent states (bp, lp). Keep their
+        // representation in the existing snapshot fields; traces tag the engine.
+        const double v1=(bp+g*(x-lp))/(1.+g*(g+k));
+        const double v2=lp+g*v1;
+        bp=2.*v1-bp;lp=2.*v2-lp;hp=x-k*v1-v2;
+        if(!onLP&&!onBP&&!onHP)return input;
+        const double out=((onLP?v2*lg:0.)+(onBP?v1*bg:0.)+(onHP?hp*hg:0.))*(1.06+.20*res);
+        // Smooth odd saturation, unity small-signal gain; no DC injection.
+        const double z=.35*out;
+        return .82*out+.18*out/std::sqrt(1.+z*z);
+    }
     double process(double input, double reg, double resonance, double sampleRate,
                    bool model6581, bool onLP,bool onBP,bool onHP,
-                   double lpGain=1.,double bpGain=1.,double hpGain=1.,double resonanceOffset=0.) noexcept {
-        static constexpr double pi=3.1415926535897932384626433832795;
+                   double lpGain=1.,double bpGain=1.,double hpGain=1.,double resonanceOffset=0.,bool warm8580=false) noexcept {
+        if(warm8580)return processWarm8580(input,reg,resonance,sampleRate,onLP,onBP,onHP,lpGain,bpGain,hpGain,resonanceOffset);
         const double sr=std::max(1.,sampleRate);
         const double cutNorm=clamp(reg,0.,2047.)/2047.;
         const double resNorm=clamp(resonance+15.*resonanceOffset,0.,15.)/15.;
         const double cutoff=std::min((model6581?28.+std::pow(cutNorm,2.12)*8170.
-                                                  :4.+std::pow(cutNorm,1.38)*12500.),sr*0.42);
-        const double f=clamp(2.*std::sin(pi*cutoff/sr),0.00015,0.98);
+                                                  :cutoff8580(reg)),sr*0.42);
+        // Fixed per sample rate, not per cutoff: avoid coefficient jumps during sweeps.
+        // The original Euler integrators need substeps to reach ~14.3 kHz safely.
+        const int steps=model6581?1:std::max(1,int(std::ceil(std::min(cutoff8580(2047.),sr*.42)/(sr*.13))));
+        const double f0=clamp(2.*std::sin(pi*cutoff/(sr*steps)),0.00015,0.98);
         const double damping=(1.-0.60*clamp(resonanceOffset,0.,1.))*clamp(model6581?1.30-resNorm*0.36:1.16-resNorm*0.90,
                                    model6581?1.06:0.62,1.55);
+        // Prewarp the native Euler BP centre, whose digital peak otherwise
+        // drifts upward with frequency and damping. Solve r^4+d*f0*r=1
+        // (f=f0*r) using three fixed Newton steps. 6581 stays untouched.
+        double f=f0;
+        if(!model6581){const double a=damping*f0;double r=1.;for(int i=0;i<3;++i){const double r2=r*r;r-=(r2*r2+a*r-1.)/(4.*r2*r+a);}f*=r;}
         const double stateLoss=model6581?0.99780-resNorm*0.00055:0.99980;
         const double bodyF=clamp(2.*std::sin(pi*135./sr),0.0001,0.20);
         const double bodyAmount=model6581?0.22*std::pow(1.-cutNorm,2.35):0.;
         // Update order is essential: hp from previous lp/bp, then bp, then lp.
-        hp=input-lp-damping*bp;
-        bp+=f*hp;
-        lp+=f*bp;
-        bp*=stateLoss;lp*=stateLoss;
-        bp=clamp(bp,-2.5,2.5);lp=clamp(lp,-2.5,2.5);hp=clamp(hp,-2.5,2.5);
+        const double subLoss=model6581?stateLoss:steps==1?0.99980:steps==2?0.9998999949994999:steps==3?0.999933328888395:0.9999499962495624;
+        for(int sub=0;sub<steps;++sub){
+            hp=input-lp-damping*bp;
+            bp+=f*hp;
+            lp+=f*bp;
+            bp*=subLoss;lp*=subLoss;
+            bp=clamp(bp,-2.5,2.5);lp=clamp(lp,-2.5,2.5);hp=clamp(hp,-2.5,2.5);
+        }
         body+=bodyF*(input-body);
         if(model6581){
             bp*=0.9992-resNorm*0.00035;
