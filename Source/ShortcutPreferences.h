@@ -75,6 +75,7 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistOpen", "SID Player: Open Playlist", {'O', alt}},
     Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {'S', ctrl}},
     Definition {"sidCtlPlaylistSaveAs", "SID Player: Save Playlist As", {'S', ctrl|shift}},
+    Definition {"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {'S', ctrl|alt|shift}},
     Definition {"sidCtlPauseRow", "SID Player: Edit tail", {'P', ctrl}},
     Definition {"sidCtlPlayerFx", "SID Player: Open playlist VST3 FX", {'F', alt}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
@@ -111,9 +112,9 @@ inline const std::array definitions {
     Definition {"sidCtlJumpSliceStart", "SID Player: Go to Slice Start", {',', ctrl}},
     Definition {"sidCtlDeleteSlice", "SID Player: Delete selected slice", {K::backspaceKey, ctrl | alt}},
     Definition {"sidCtlDeleteSliceContent", "SID Player: Delete slice content", {K::backspaceKey, ctrl | alt | shift}},
-    Definition {"sidCtlSliceCopy", "SID Player: Copy selected slice", {'C', ctrl}},
+    Definition {"sidCtlSliceCopy", "SID Player: Copy song (List) or slice", {'C', ctrl}},
     Definition {"sidCtlSliceCut", "SID Player: Cut selected slice", {'X', ctrl}},
-    Definition {"sidCtlSlicePaste", "SID Player: Paste slice at playhead", {'V', ctrl}},
+    Definition {"sidCtlSlicePaste", "SID Player: Paste song (List) or slice at playhead", {'V', ctrl}},
     Definition {"sidCtlJumpSliceEnd", "SID Player: Go to Slice End and exit loop", {'.', ctrl}},
     Definition {"sidCtlCaptureLoop", "SID Player: Toggle capture loop", {'L', ctrl}},
     Definition {"sidCtlCapturePrev", "SID Player: Previous capture region", {K::leftKey, ctrl | alt}},
@@ -173,6 +174,8 @@ inline const std::array definitions {
     Definition {"sidCtlListAll", "SID Player List: Select all", {'A', ctrl}},
     Definition {"sidCtlListClear", "SID Player List: Clear selection", {K::deleteKey, ctrl}},
     Definition {"sidCtlListDelete", "SID Player List: Delete unprotected songs", {K::deleteKey, 0}},
+    Definition {"sidCtlListMoveUp", "SID Player List: Move current song up", {K::upKey, alt}},
+    Definition {"sidCtlListMoveDown", "SID Player List: Move current song down", {K::downKey, alt}},
     Definition {"sidCtlPlaylistName", "SID Player: Announce playlist name", {'0', 0}},
     Definition {"sidCtlFxValueUp", "Player FX: Increase value / previous Keyboard block", {K::upKey, alt}},
     Definition {"sidCtlFxValueDown", "Player FX: Decrease value / next Keyboard block", {K::downKey, alt}},
@@ -367,7 +370,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceBack","sidCtlSliceForward"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceBack","sidCtlSliceForward"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}

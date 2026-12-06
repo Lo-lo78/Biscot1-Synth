@@ -14,7 +14,7 @@ def command_ids(source):
 base_ids=command_ids(without_player(prefs))
 ids=command_ids(prefs)
 assert len(base_ids)==len(set(base_ids))==49, base_ids
-assert len(ids)==len(set(ids))==171 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
+assert len(ids)==len(set(ids))==174 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs
@@ -29,4 +29,4 @@ assert 'std::array<bool,mainGroupCount> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
 for doc in [f'Docs/BISCOT1_{release_version}_GUIDE_EN.md',f'Docs/BISCOT1_{release_version}_GUIDA_IT.md',f'Docs/GITHUB_RELEASE_{release_version}_BODY_EN.md',f'RELEASE_NOTES_{release_version}.md']:
     for needle in [release_version,'Ctrl+Alt+K','Edit Shortcuts']: assert needle in src(doc),(doc,needle)
-print(f'OK: {release_version} metadata, 41 base main commands + 119 optional SID commands + 8 tracker commands, theme and editor wiring')
+print(f'OK: {release_version} metadata, 41 base main commands + 125 optional SID commands + 8 tracker commands, theme and editor wiring')

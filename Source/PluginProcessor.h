@@ -163,6 +163,7 @@ public:
  static juce::File sidRoot();
  static juce::File sidLibrary(){return sidRoot().getChildFile("SID");}
  static juce::File sidPlaylistFolder(){return sidRoot().getChildFile("Playlists");}
+ static juce::File sidPlaylistSetFolder(){return sidPlaylistFolder().getChildFile("Playlist Sets");}
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
@@ -187,6 +188,11 @@ public:
  bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
  int sidPlaybackEndMs()const noexcept{return sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
  juce::String saveSidPlaylist(const juce::File&);
+ juce::String saveSidPlaylistSet(const juce::File&);
+ juce::String openSidPlaylistSet(const juce::File&);
+ juce::String copySidPlaylistSong();
+ juce::String pasteSidPlaylistSong();
+ bool moveSidPlaylistSong(int direction);
  juce::File currentSidPlaylistFile() const;
  juce::String setSidPauseAfter(int row,std::int64_t milliseconds);
  juce::String setSidSongFade(int row,const SidSongFade& fade);
@@ -398,6 +404,7 @@ private:
  void parkSidPlaylist();
  void rememberSavedSidPlaylist();
  std::vector<std::pair<juce::ValueTree,juce::ValueTree>> sidSavedPlaylists;
+ juce::ValueTree sidPlaylistSongClipboard; // independent snapshot, per instance
  juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
  std::unique_ptr<SidNativeSession> sidSession;

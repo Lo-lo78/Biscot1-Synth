@@ -35,5 +35,9 @@ int main(){
  for(int f=1;f<=5;++f){for(int rate:{44100,48000,88200,96000,176400,192000})if(sidExportRateValid(f,rate)!=(f<=3||rate<=48000))return 25;
  if(sidExportRateValid(f,22050))return 26;}
  if(sidExportRateValid(0,44100)||sidExportRateValid(6,48000))return 27;
+ m.clear();m.toggle(2);m.toggle(5);m.swapRows(2,3);if(m.rows()!=std::vector<int>{3,5})return 28;
+ m.swapRows(5,4);if(m.rows()!=std::vector<int>{3,4})return 29;
+ m.swapRows(3,4);if(m.rows()!=std::vector<int>{3,4})return 30;
+ m.swapRows(-1,0);m.swapRows(11,12);if(m.rows()!=std::vector<int>{3,4})return 31;
  std::cout<<"Playlist mark/range reversal, independent toggles, all/clear, silent boundaries, export selection and sample rate validation OK\n";
 }

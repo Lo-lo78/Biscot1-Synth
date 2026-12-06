@@ -14,6 +14,7 @@ public:
  bool marked(int row)const{return row>=0&&row<int(marks.size())&&marks[row]!=0;}
  void clear(){endRange();std::fill(marks.begin(),marks.end(),0);}
  void all(){endRange();std::fill(marks.begin(),marks.end(),1);}
+ void swapRows(int a,int b){endRange();if(a>=0&&b>=0&&a<int(marks.size())&&b<int(marks.size()))std::swap(marks[a],marks[b]);}
  void toggle(int row){endRange();if(row>=0&&row<int(marks.size()))marks[row]=!marks[row];}
  std::vector<int> rows()const{std::vector<int> result;for(int i=0;i<int(marks.size());++i)if(marked(i))result.push_back(i);return result;}
  int extend(int row,int direction,bool* changed=nullptr){

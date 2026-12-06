@@ -14,7 +14,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 171);
+    check (definitions.size() == 174);
     check (indexOf ("sidCtlExtractDigi") < 0);
     check (indexOf ("sidCtlAutosave") < 0);
     check (settings.get("sidCtlPlayerFx")==Chord{'F',alt});
@@ -138,8 +138,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 171 definitions minus four retired commands = 164 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==116);
+    // 174 definitions minus four retired commands = 170 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==119);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));
@@ -150,6 +150,15 @@ static int testShortcutSettings()
         check(settings.assigned({'V',ctrl},scope)==indexOf("sidCtlSlicePaste"));
     }
     check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
+    check(settings.get("sidCtlPlaylistSetSave")==Chord{'S',ctrl|alt|shift});
+    check(settings.assigned({'S',ctrl|alt|shift},sidGridScope)==indexOf("sidCtlPlaylistSetSave"));
+    check(settings.assigned({'S',ctrl|alt|shift},sidListScope)==indexOf("sidCtlPlaylistSetSave"));
+    check(settings.assigned({'C',ctrl},sidListScope)==indexOf("sidCtlSliceCopy"));
+    check(settings.assigned({K::upKey,alt},sidListScope)==indexOf("sidCtlListMoveUp"));
+    check(settings.assigned({K::downKey,alt},sidListScope)==indexOf("sidCtlListMoveDown"));
+    check(settings.assigned({K::upKey,alt},sidGridScope)!=indexOf("sidCtlListMoveUp"));
+    check(settings.assigned({K::upKey,alt},sidFxScope)==indexOf("sidCtlFxValueUp"));
+    check(settings.assigned({'V',ctrl},sidListScope)==indexOf("sidCtlSlicePaste"));
     check(settings.assigned({'S',ctrl|shift},sidGridScope)==indexOf("sidCtlPlaylistSaveAs"));
     check(settings.assigned({'S',ctrl|shift},sidPlayerAreaScope)==indexOf("sidCtlPlaylistSaveAs"));
     check(settings.get("sidCtlPauseRow")==Chord{'P',ctrl});

@@ -367,7 +367,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   });
  }
  enum class Dialog { sid, lengths, playlistOpen, playlistSave };
- juce::String playlistTitle() const {const auto file=proc.currentSidPlaylistFile();return file==juce::File()?juce::String("Playlist: Untitled"):juce::String("Playlist: ")+file.getFileNameWithoutExtension();}
+ juce::String playlistTitle() const {const auto names=proc.sidPlaylistTabNames();return juce::String("Playlist: ")+names[proc.sidPlaylistTabIndex()];}
  juce::String tabTitle() const{return playlistTitle()+". "+juce::String(proc.sidPlaylistTabIndex()+1)+" of "+juce::String(proc.sidPlaylistTabCount());}
  void finishTabChange(const juce::String& error={}){resetListSearch();marks.clear();syncPlaylist();restoreTabMarks();syncSongs();lastAreaFocus=nullptr;playlist.grabKeyboardFocus();rememberFocus(&playlist);report(error.isEmpty()?tabTitle()+". "+currentRowTitle():error);}
  void newPlaylist(){rememberTabMarks();proc.newSidPlaylist();finishTabChange();}
@@ -384,6 +384,15 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(result==2){safe->closePlaylistNow();return;}const auto file=safe->proc.currentSidPlaylistFile();if(file==juce::File()){safe->choose(Dialog::playlistSave,true);return;}const auto error=safe->proc.saveSidPlaylist(file);if(error.isEmpty())safe->closePlaylistNow();else{safe->dialogResult=error;safe->restoreFocus();}}),true);
  }
  void savePlaylistNow(){const auto file=proc.currentSidPlaylistFile();if(file==juce::File()){choose(Dialog::playlistSave);return;}const auto error=proc.saveSidPlaylist(file);updateTabStrip();report(error.isEmpty()?juce::String("Saved. ")+playlistTitle():error);}
+ void savePlaylistSetDialog(){
+  if(chooser||durationDialog||exportNameDialog)return;
+  rememberFocus(canonicalFocus(juce::Component::getCurrentlyFocusedComponent()));durationDialog=true;returningFromDialog=true;dialogResult.clear();
+  auto* dialog=new KeyboardAlertWindow("Save Playlist Set","",juce::MessageBoxIconType::NoIcon,this);
+  dialog->addTextEditor("name","My Playlist Set","Name");dialog->addButton("Save",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
+  juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto name=dialog->getTextEditorContents("name").trim();if(name.isEmpty()||name!=juce::File::createLegalFileName(name))safe->dialogResult="Invalid name";else{auto dest=safe->proc.sidPlaylistSetFolder().getChildFile(name.endsWithIgnoreCase(".biscot-sidset")?name:name+".biscot-sidset");auto error=safe->proc.saveSidPlaylistSet(dest);safe->dialogResult=error.isEmpty()?juce::String("Playlist set saved"):error;}}safe->restoreFocus();}),true);
+  if(auto* field=dialog->getTextEditor("name")){field->grabKeyboardFocus();field->selectAll();}
+ }
  void choose(Dialog kind=Dialog::sid,bool closeAfterSave=false){
   if(chooser)return;
   const bool save=kind==Dialog::playlistSave;
@@ -397,7 +406,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(auto* field=dialog->getTextEditor("name")){field->grabKeyboardFocus();field->selectAll();}return;
   }
   juce::String title=kind==Dialog::sid?"Open SID files":kind==Dialog::lengths?"Open Songlengths database or STIL":save?"Save Playlist As":"Open Playlist";
-  juce::String pattern=kind==Dialog::sid?"*.sid":kind==Dialog::lengths?"*.md5;*.txt":"*.biscot-sidplaylist";
+  juce::String pattern=kind==Dialog::sid?"*.sid":kind==Dialog::lengths?"*.md5;*.txt":"*.biscot-sidplaylist;*.biscot-sidset";
   auto* focused=canonicalFocus(juce::Component::getCurrentlyFocusedComponent());
   if(focused)lastFocus=focused;else if(!lastFocus)lastFocus=&openButton;
   returningFromDialog=true;dialogResult.clear();
@@ -806,6 +815,18 @@ public:
     extendingSelection=false;return true;
    }
    if(listMatches("sidCtlListDelete")){deleteMarkedRows();return true;}
+   if(listMatches("sidCtlListMoveUp")||listMatches("sidCtlListMoveDown")){
+    const int direction=listMatches("sidCtlListMoveUp")?-1:1;
+    const int from=proc.currentSidEntry();auto preserved=marks;
+    if(proc.moveSidPlaylistSong(direction)){
+     preserved.swapRows(from,from+direction);syncPlaylist();marks=std::move(preserved);marks.resize(playlistNames.size());refreshMarks();
+     announceToActiveScreenReader(playlist,currentRowTitle());
+    }
+    return true;
+   }
+   // The existing configurable Ctrl+C/V commands are contextual: song in List, slice in Grid.
+   if(listMatches("sidCtlSliceCopy")){report(proc.copySidPlaylistSong());return true;}
+   if(listMatches("sidCtlSlicePaste")){const auto error=proc.pasteSidPlaylistSong();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Song pasted. ")+currentRowTitle():error);return true;}
   }else marks.endRange();
   const bool param=source==&grid||source==&value||source==&edit;
   const int scope=param?shortcuts::sidGridScope:shortcuts::sidPlayerAreaScope;
@@ -922,6 +943,7 @@ public:
    else if(matches("sidCtlPlaylistOpen"))choose(Dialog::playlistOpen);
    else if(matches("sidCtlPlaylistSave"))savePlaylistNow();
    else if(matches("sidCtlPlaylistSaveAs"))choose(Dialog::playlistSave);
+   else if(matches("sidCtlPlaylistSetSave"))savePlaylistSetDialog();
    else if(matches("sidCtlPauseRow"))beginPauseEdit(source?source:&playlist);
    else if(matches("sidCtlFade"))beginFadeEdit(source?source:&playlist);
    else if(matches("sidCtlPrevFile")||matches("sidCtlNextFile"))changeFile(matches("sidCtlPrevFile")?-1:1);
