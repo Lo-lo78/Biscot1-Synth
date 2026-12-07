@@ -42,3 +42,9 @@ assert 'readSidClip(entry)' in p and 'SidNativeSession>(std::move(traces),rate,1
 assert 'sidPreparedSliceBank.find(' in p and 'sidPreparedSliceBank.put(' in p
 assert 'SidOfflineRender>(t.traces' in (r/'Source/SidWavExport.h').read_text()
 print('OK: autonomous SID slice clipboard, full mix and automation, embedded trace validation, no hosted FX state')
+
+# TEST31.45: both list and grid respect an explicit slice selection, not focus.
+assert ui.count('proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong()')==2
+assert 'if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true))' in ui
+assert 'if(source==&edit&&m==shortcuts::ctrl' in ui
+print('OK: selected slice has clipboard priority in list and grid; native edit and FX remain separate')

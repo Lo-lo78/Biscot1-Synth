@@ -112,7 +112,7 @@ inline const std::array definitions {
     Definition {"sidCtlJumpSliceStart", "SID Player: Go to Slice Start", {',', ctrl}},
     Definition {"sidCtlDeleteSlice", "SID Player: Delete selected slice", {K::backspaceKey, ctrl | alt}},
     Definition {"sidCtlDeleteSliceContent", "SID Player: Delete slice content", {K::backspaceKey, ctrl | alt | shift}},
-    Definition {"sidCtlSliceCopy", "SID Player: Copy song (List) or slice", {'C', ctrl}},
+    Definition {"sidCtlSliceCopy", "SID Player: Copy selected slice or global song", {'C', ctrl}},
     Definition {"sidCtlSliceCut", "SID Player: Cut selected slice", {'X', ctrl}},
     Definition {"sidCtlSlicePaste", "SID Player: Paste song (List) or slice at playhead", {'V', ctrl}},
     Definition {"sidCtlJumpSliceEnd", "SID Player: Go to Slice End and exit loop", {'.', ctrl}},

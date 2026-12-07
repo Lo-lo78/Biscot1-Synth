@@ -1264,7 +1264,7 @@ bool BiscotProcessor::stopSidPlayer(){
    const auto* region=captureRegions.current();const bool inLoop=captureRegions.loop&&region&&captureRegions.scrubAnchor>=region->start&&captureRegions.scrubAnchor<region->end;
    if(inLoop)target=std::clamp<std::int64_t>(target,std::int64_t(std::ceil(region->start*rate-1.e-7)),std::int64_t(std::ceil(region->end*rate-1.e-7))-1);
    cancelLiveCaptureLocked();if(!inLoop){dropPlayerTraceLocked();captureRegions.loop=false;}
-   const int old=captureRegions.selected;const bool manualSlice=captureRegions.sliceScrubCursor>=0;if(inLoop){captureRegions.seek(std::max(region->start,double(target)/rate));if(manualSlice)captureRegions.sliceScrubCursor=double(target)/rate;}else captureRegions.leaveSlice();if(old!=captureRegions.selected)sidRegionsDirty.store(true);
+   const int old=captureRegions.selected;const bool manualSlice=captureRegions.sliceScrubCursor>=0;if(inLoop){captureRegions.seek(std::max(region->start,double(target)/rate));if(manualSlice)captureRegions.sliceScrubCursor=double(target)/rate;}else if(captureRegions.editMode<=0)captureRegions.leaveSlice();if(old!=captureRegions.selected)sidRegionsDirty.store(true);
    sidPauseFrames=0;sidTailStarted=false;sidAdvance.store(false);sidPreparingStart=false;
    sidPlaying.store(false);sidTransportEngaged.store(true);sidTriggerOwns=false;sidCommand.store(2);
    if(inLoop)requestSidSliceSeekLocked(target);else{sidSeekTarget=target;sidDelay.clearDelay();sidSeekWake.notify_one();}anchored=true;
@@ -3871,7 +3871,7 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
    const auto error=selectSidEntry(row,true);if(error.isNotEmpty())return error;
    std::lock_guard<std::mutex> audio(sidMutex);if(captureRegions.regions.empty())return {};
    if(captureRegions.selected<0)captureRegions.selected=direction<0?int(captureRegions.regions.size())-1:0;
-   captureRegions.selectForNavigation(captureRegions.selected);captureRegions.loop=true;captureRegions.editMode=1;captureRegions.scrubAnchor=captureRegions.current()->start;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();
+   captureRegions.selectForNavigation(captureRegions.selected);captureRegions.loop=true;captureRegions.editMode=1;captureRegions.editPinned=true;captureRegions.scrubAnchor=captureRegions.current()->start;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();
    const auto name=tree.getChild(row).getProperty("title",tree.getChild(row).getProperty("file")).toString();
    const int songs=int(tree.getChild(row).getProperty("songs",1));
    return name+(songs>1?", Subsong "+juce::String(int(sidSong.load()))+" of "+juce::String(songs):juce::String())+", "+juce::String(row+1)+" of "+juce::String(tree.getNumChildren())+", "+captureRegionLabel(captureRegions);
@@ -3882,7 +3882,7 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
  const double position=exact?captureRegions.endCursor:(sidCommand.load()==3?sidStartMs.load()/1000.:(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load());
  if(!captureRegions.moveFromPlayhead(position,direction,exact))return {}; // silent boundaries
  captureRegions.scrubAnchor=captureRegions.current()->start;
- captureRegions.loop=true;captureRegions.editMode=1;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();return captureRegionLabel(captureRegions);
+ captureRegions.loop=true;captureRegions.editMode=1;captureRegions.editPinned=true;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();return captureRegionLabel(captureRegions);
 }
 bool BiscotProcessor::captureReady(){std::lock_guard<std::mutex> lock(sidMutex);return captureRegions.pending();}
 juce::String BiscotProcessor::takeCaptureMessage(bool* captured){{std::lock_guard<std::mutex> lock(sidSliceCopyMutex);if(sidSliceCopyMessage.isNotEmpty()){auto message=sidSliceCopyMessage;sidSliceCopyMessage.clear();if(captured)*captured=false;return message;}}std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);auto message=fragmentCaptureMessage;if(captured)*captured=fragmentCaptureSucceeded;fragmentCaptureMessage.clear();fragmentCaptureSucceeded=false;return message;}

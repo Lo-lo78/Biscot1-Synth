@@ -81,6 +81,16 @@ int main(int argc,char** argv)try{
  edit.seek(2.8);if(edit.boundaryRegion(2.8)!=-1||edit.boundaryRegion(3.2)!=1)return 75;
  if(!edit.begin(2.8)||edit.boundaryRegion(3.2)!=-1)return 76;
  edit.draft=-1;edit.selected=0;if(edit.jumpEnd()!=2.4||edit.boundaryRegion(2.4)!=-1)return 77;
+ // TEST31.45: explicit selection is independent of the stopped/pending playhead.
+ {SidCaptureRegions n;if(!n.begin(0.)||!n.finish(1.)||!n.begin(1.)||!n.finish(2.)||!n.begin(4.)||!n.finish(5.))return 151;
+  n.selected=0;n.editMode=1;n.editPinned=true;n.loop=false;
+  if(!n.moveFromPlayhead(0.,1)||n.selected!=1)return 152;
+  if(!n.moveFromPlayhead(0.,1)||n.selected!=2||n.moveFromPlayhead(0.,1))return 153;
+  n.editMode=2;if(!n.moveFromPlayhead(0.,-1)||n.selected!=1||!n.moveFromPlayhead(0.,-1)||n.selected!=0||n.moveFromPlayhead(0.,-1))return 154;
+  n.loop=true;if(!n.moveFromPlayhead(0.,1)||n.selected!=1)return 155;
+  n.leaveSlice();if(!n.moveFromPlayhead(0.,1)||n.selected!=0)return 156;
+  n.editMode=1;if(n.jumpEnd()!=1.||!n.moveFromPlayhead(1.,1,true)||n.selected!=1)return 157;
+ }
  // A single selected region must be reachable relative to the real playhead.
  SidCaptureRegions single;if(!single.begin(2.)||!single.finish(3.))return 23;
  single.loop=false;if(!single.moveFromPlayhead(0.,1)||single.selected!=0||!single.moveFromPlayhead(4.,-1)||single.moveFromPlayhead(4.,1)||single.moveFromPlayhead(0.,-1))return 24;

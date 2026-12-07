@@ -180,6 +180,10 @@ struct SidCaptureRegions {
  // An exact jump-to-end belongs outside the previous interval, even if the
  // next slice begins at that same boundary. It must remain reachable.
  bool moveFromPlayhead(double pos,int direction,bool atExclusiveEnd=false) noexcept {
+  // An explicit editing selection owns Previous/Next even if transport is
+  // stopped, the audition loop is off or its asynchronous seek is pending.
+  // Global and an exclusive End jump still navigate relative to the cursor.
+  if(!atExclusiveEnd&&current()&&(loop||(draft<0&&editMode>0)))return move(direction<0?-1:direction>0?1:0);
   if(direction>0&&(atExclusiveEnd||!loop)){auto it=std::lower_bound(regions.begin(),regions.end(),pos,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&(atExclusiveEnd||it->start==pos)){selectForNavigation(int(it-regions.begin()));return true;}}
   if(loop&&current())return move(direction);
   return moveNearest(pos,direction);
