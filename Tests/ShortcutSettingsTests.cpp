@@ -38,7 +38,18 @@ static int testShortcutSettings()
     check(settings.assigned({K::F5Key,0},sidFxScope)==indexOf("sidCtlFxRowsDown"));
     check(settings.assigned({K::F6Key,0},sidFxScope)==indexOf("sidCtlFxRowsUp"));
     check(settings.assigned({'A',ctrl},sidListScope)==indexOf("sidCtlListAll"));
-    check(settings.assigned({K::deleteKey,ctrl},sidFxScope)==indexOf("sidCtlFxRemove"));
+    check(settings.assigned({K::deleteKey,0},sidFxScope)==indexOf("sidCtlFxRemove"));
+    check(settings.assigned({K::deleteKey,0},sidListScope)==indexOf("sidCtlListDelete"));
+    {
+        juce::XmlElement oldFxDelete("SHORTCUTS");
+        auto* key=oldFxDelete.createNewChildElement("KEY");key->setAttribute("id","sidCtlFxRemove");key->setAttribute("code",K::deleteKey);key->setAttribute("mods",ctrl);
+        const auto oldFile=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-fx-delete-migration",".xml");
+        check(oldFile.replaceWithText(oldFxDelete.toString()));
+        check(Settings::load(oldFile).get("sidCtlFxRemove")==Chord{K::deleteKey,0});
+        oldFxDelete.setAttribute("sidFxDeleteKey",1);check(oldFile.replaceWithText(oldFxDelete.toString()));
+        check(Settings::load(oldFile).get("sidCtlFxRemove")==Chord{K::deleteKey,ctrl});
+        oldFile.deleteFile();
+    }
     check (settings.get("sidCtlPlaylistNew")==Chord{'N',ctrl});
     check(settings.get("sidCtlCompare")==Chord{K::F9Key,0});
     check(settings.assigned({K::F9Key,0},sidGridScope)==indexOf("sidCtlCompare"));

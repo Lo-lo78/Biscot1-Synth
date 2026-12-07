@@ -49,6 +49,16 @@ int main(int argc,char** argv)try{
  scrub.selected=0;scrub.loop=true;scrub.sliceScrubCursor=1.999;
  if(scrub.scrubPosition(1.05)!=1.999||scrub.scrubPosition(1.5)!=1.999)return 67;
  scrub.seek(2.5);if(scrub.sliceScrubCursor>=0||scrub.loop||scrub.scrubPosition(2.5)!=2.5)return 68;
+ // Per-song recall is independent of the marker list and old selected index.
+ std::vector<SidCaptureMarker> recalledMarkers{{1.,2.,false,{}},{3.,4.,false,{}}};
+ SidCaptureRegions firstSong,secondSong;
+ firstSong.restoreMarkers(recalledMarkers,1,-1.);firstSong.editMode=2;firstSong.loop=true;
+ auto savedRecall=firstSong.recall();secondSong.restoreMarkers(recalledMarkers,0,-1.);
+ secondSong.restoreRecall({});if(secondSong.recall().mode!=0||secondSong.loop)return 80;
+ secondSong.restoreRecall(savedRecall);if(secondSong.selected!=1||secondSong.editMode!=2||!secondSong.loop||!secondSong.editPinned)return 81;
+ secondSong.editMode=-1;if(secondSong.recall().selection!=-1)return 82;
+ secondSong.restoreRecall({99,1,true});if(secondSong.loop||secondSong.editMode!=0)return 83;
+ secondSong.regions[1].content=SidSliceContent::ripple;secondSong.restoreRecall(savedRecall);if(secondSong.loop||secondSong.selected!=1)return 84;
  // Single-key boundary edits retain the selected slice, its automation and
  // content mode, even when playback has wrapped away from the scrub cursor.
  SidCaptureRegions edit;

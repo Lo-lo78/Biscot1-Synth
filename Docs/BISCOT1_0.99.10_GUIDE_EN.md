@@ -209,7 +209,7 @@ Alt+F opens the current song FX parameter grid, including locked songs. An empty
 - Ctrl+Up/Down: previous/next slot, including empty slots; cursor and Step are independent per effect.
 - Ctrl+Shift+Up/Down or Ctrl+Page Up/Down: reorder the selected FX.
 - F10 (TEST31.12): find VST3 modules in standard locations and focus Search VST3. Type one or more words from the module name or path (case-insensitive). Tab or Down moves to filtered results; Enter in the search field loads a unique match or focuses multiple results. Select a module with arrows and Enter; if it contains multiple effects, select the type and press Enter. Escape returns from search to the parameter grid. Browse VST3 supports nonstandard locations.
-- Ctrl+B: bypass. Ctrl+Delete: remove selected FX.
+- Ctrl+B: bypass. Delete: remove the current FX slot (never the song).
 - Ctrl+D: Delta Solo on the current insert (input delayed by the VST3 reported latency minus processed output). Ctrl+Shift+D: clear all deltas. Delta follows the insert when reordered, is cleared on bypass, and is not saved or applied to exports. Other FX remain in the chain. Dry history supports up to 262144 samples of latency per insert; if latency changes within a block, that block remains normally processed to avoid an unaligned subtraction. Delta does not change the total reported host latency.
 - Ten-row parameter columns with silent edges; arrows, Home/End, Page Up/Down, Ctrl+Home/End and incremental search. Enter switches Grid/Value. Alt+Up/Down changes value, Alt+Left/Right changes Step, Alt+Shift+Up/Down uses larger steps, Backspace resets, Alt+E edits using the effect's own textual conversion.
 - Space in Grid/Value plays/stops; Ctrl+Space plays/pauses. Escape leaves Edit or returns to the player without stopping playback.
@@ -295,3 +295,6 @@ The existing six raw engine IDs and parameter IDs are unchanged; presets and pla
 
 
 **TEST31.36 – Slice boundary correction.** With an active slice, Ctrl+Q updates Start and Ctrl+W updates End at the manual scrub cursor (or playhead when not scrubbing), without creating another slice. Automation and content edits are preserved. Reversed or overlapping boundaries are rejected. Double presses retain the numeric dialog; outside slices in Global mode Ctrl+Q starts a new region. Ctrl+Period still permits adjacent regions.
+
+
+**TEST31.37 – FX Delete, per-song slice recall and scrub.** In Alt+F, Delete removes only the current VST3 slot; text fields retain native Delete. The former Ctrl+Delete default migrates unless a custom binding conflicts. Each song remembers its active slice, Start/End context and loop; returning seeks to that slice Start. Global remains Global. Recall does not start stopped transport. Scrub retains 200 ms steps and uses up to 512 checkpoints approximately 50 ms apart at normal speed, with less repeated work in the seek worker. Navigation data is persisted only on explicit playlist save.

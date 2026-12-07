@@ -29,6 +29,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(typing&&((chord.mods==0&&!shortcuts::isFunctionKey(chord.code))||(chord.mods==shortcuts::ctrl&&(chord.code=='C'||chord.code=='V'||chord.code=='X'||chord.code=='A'))))return false;
   // FX-scoped assignments have already been dispatched by the FX panel.
   const auto m=chord.mods,k=chord.code;
+  const auto listCommand=shortcutSettings->assigned(chord,shortcuts::sidListScope);
+  if(k==K::deleteKey||listCommand==shortcuts::indexOf("sidCtlListDelete")||listCommand==shortcuts::indexOf("sidCtlListClear"))return !typing;
   if(m==0&&k>=K::F1Key&&k<=K::F8Key)return true;
   // A remapped FX large-value key must not expose the player-area seek chord.
   if(m==shortcuts::alt&&(k==K::pageUpKey||k==K::pageDownKey))return false;
@@ -824,7 +826,7 @@ public:
     if(next>=0&&next!=old)playlist.selectRow(next);else if(changed){refreshMarks();if(old>=0)announceToActiveScreenReader(playlist,currentRowTitle());}
     extendingSelection=false;return true;
    }
-   if(listMatches("sidCtlListDelete")){deleteMarkedRows();return true;}
+   if(listMatches("sidCtlListDelete")){if(!fromFx&&!fxOpen())deleteMarkedRows();return true;}
    if(listMatches("sidCtlListMoveUp")||listMatches("sidCtlListMoveDown")){
     const int direction=listMatches("sidCtlListMoveUp")?-1:1;
     const int from=proc.currentSidEntry();auto preserved=marks;

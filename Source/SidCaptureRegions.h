@@ -56,6 +56,15 @@ struct SidCaptureRegions {
  bool loop=false;
  bool editPinned=false; // explicit Alt+Q/W context survives page changes and playback
  int editMode=0; // -1 explicit Global, 0 automatic, 1 Start, 2 End
+ struct Recall {int selection=-1,mode=0;bool loop=false;};
+ Recall recall()const noexcept {
+  if(!current()||draft>=0||editMode<0||(!loop&&editMode<=0))return {};
+  return {selected,editMode==2?2:1,loop&&current()->content!=SidSliceContent::ripple};
+ }
+ void restoreRecall(Recall memory)noexcept {
+  if(memory.mode<=0||memory.selection<0||memory.selection>=int(regions.size())||draft>=0){editMode=0;editPinned=false;loop=false;return;}
+  selected=memory.selection;editMode=memory.mode==2?2:1;editPinned=true;loop=memory.loop&&current()->content!=SidSliceContent::ripple;
+ }
  void clear(){regions.clear();selected=-1;draft=-1;scrubAnchor=-1;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;}
  SidCaptureRegion* current() noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  const SidCaptureRegion* current()const noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}

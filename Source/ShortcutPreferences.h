@@ -165,7 +165,7 @@ inline const std::array definitions {
     Definition {"sidCtlFxClearDelta", "Player FX: Clear all Delta Solo", {'D', ctrl | shift}},
     Definition {"sidCtlFxCopy", "Player FX: Copy current slot", {'C', ctrl}},
     Definition {"sidCtlFxPaste", "Player FX: Paste into current slot", {'V', ctrl}},
-    Definition {"sidCtlFxRemove", "Player FX: Remove FX", {K::deleteKey, ctrl}},
+    Definition {"sidCtlFxRemove", "Player FX: Remove FX", {K::deleteKey, 0}},
     Definition {"sidCtlFxNumeric", "Player FX: Edit numeric value", {'E', alt}},
     Definition {"sidCtlFxLargeUp", "Player FX: Increase value (large)", {K::pageUpKey, alt}},
     Definition {"sidCtlFxLargeDown", "Player FX: Decrease value (large)", {K::pageDownKey, alt}},
@@ -360,6 +360,14 @@ public:
                 const std::string_view id=definitions[size_t(row)].id;
                 if((id=="sidCtlSeekStepDown"&&chord==Chord{K::pageDownKey,alt})||(id=="sidCtlSeekStepUp"&&chord==Chord{K::pageUpKey,alt}))chord=definitions[size_t(row)].original;
             }
+            if(!xml->hasAttribute("sidFxDeleteKey")&&definitions[size_t(row)].id==std::string_view("sidCtlFxRemove")&&chord==Chord{K::deleteKey,ctrl}){
+                // Migrate the old factory binding only; preserve other custom keys.
+                chord=definitions[size_t(row)].original;
+                for(auto* other=xml->getFirstChildElement();other;other=other->getNextElement()){
+                    const int idx=indexOf(other->getStringAttribute("id").toRawUTF8());
+                    if(idx>=0&&idx!=row&&scopesOverlap(commandScope(size_t(idx)),sidFxScope)&&other->getIntAttribute("code")==K::deleteKey&&other->getIntAttribute("mods")==0){chord=Chord{K::deleteKey,ctrl};break;}
+                }
+            }
             if(!xml->hasAttribute("sidFxKeys")){
                 const std::string_view id=definitions[size_t(row)].id;
                 if(id=="sidCtlPlayerFx"&&chord==Chord{'V',alt})chord=definitions[size_t(row)].original;
@@ -432,6 +440,7 @@ public:
         xml.setAttribute("sidTrackKeys",1);
         xml.setAttribute("sidSliceKeys",1);
         xml.setAttribute("sidFxKeys",1);
+        xml.setAttribute("sidFxDeleteKey",1);
         for (size_t i = 0; i < values.size(); ++i)
         {
             auto* child = xml.createNewChildElement ("KEY");

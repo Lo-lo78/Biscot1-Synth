@@ -107,7 +107,9 @@ public:
   if(source){for(auto* c:controls())if(source==c||c->isParentOf(source)){source=c;break;}}
   if(m==alt&&(k=='C'||k==K::F4Key)){if(onHostClose)onHostClose();return true;}
   if(m==0&&k==K::escapeKey){if(source==&edit){updateValue();grid.grabKeyboardFocus();}else if(source==&pluginSearch||source==&plugins||source==&types){grid.grabKeyboardFocus();}else if(onClose)onClose();return true;}
-  const int assigned=fxShortcut?fxShortcut(c):-1;
+  // Delete in a text box is native text editing, never a topology edit.
+  if(m==0&&k==K::deleteKey&&(source==&edit||source==&pluginSearch))return false;
+  const int assigned=fxShortcut?fxShortcut(c):shortcuts::Settings{}.assigned(c,shortcuts::sidFxScope);
   const auto matches=[&](const char* id){return assigned==shortcuts::indexOf(id);};
   if(assigned>=0){
    for(int i=0;i<4;++i)if(matches(i==0?"sidCtlFxSlot1":i==1?"sidCtlFxSlot2":i==2?"sidCtlFxSlot3":"sidCtlFxSlot4")){slot=i;refresh();grid.grabKeyboardFocus();return true;}
@@ -119,7 +121,7 @@ public:
    if(matches("sidCtlFxDelta")){toggleDelta();return true;}
    if(matches("sidCtlFxClearDelta")){clearDelta();return true;}
    if(matches("sidCtlFxCopy")||matches("sidCtlFxPaste")){if(source==&edit||source==&pluginSearch)return false;const bool paste=matches("sidCtlFxPaste");const auto message=paste?(onPasteSlot?onPasteSlot(slot):juce::String("No copied FX")):(onCopySlot?onCopySlot(slot):juce::String("No FX"));if(paste)refresh(false);speak(message);return true;}
-   if(matches("sidCtlFxRemove")){removeFx();return true;}
+   if(matches("sidCtlFxRemove")){if(source==&edit||source==&pluginSearch)return false;if(fx.occupied(slot))removeFx();return true;}
    if(matches("sidCtlFxNumeric")){if(valid()){edit.grabKeyboardFocus();edit.selectAll();}return true;}
    if(matches("sidCtlFxLargeUp")||matches("sidCtlFxLargeDown")){if(source==&grid||source==&value)adjust(matches("sidCtlFxLargeUp")?1:-1,40);return true;}
    if(source==&grid||source==&value){
@@ -131,6 +133,8 @@ public:
    }
    if(matches("sidCtlFxReset")&&source!=&edit&&source!=&pluginSearch){if(valid())setValue(fx.info(slot,selected).initial);return true;}
   }
+  // A free Delete chord in FX must never reach playlist operations.
+  if(k==K::deleteKey&&source!=&edit&&source!=&pluginSearch)return true;
   if(onPlayerKey&&(m!=0||k!=K::spaceKey||source==&grid||source==&value)&&onPlayerKey(key,source==&edit||source==&pluginSearch))return true;
   if(source==&pluginSearch&&k!=K::tabKey){if(m==0&&k==K::downKey){focusResults(false);return true;}if(m==0&&k==K::returnKey){focusResults(true);return true;}return false;}
   if(m==0&&k==K::returnKey){if(source==&plugins){descriptions.clear();loadFx();return true;}if(source==&types){loadFx();return true;}if(source==&edit){manual();return true;}if(source==&grid){if(valid())value.grabKeyboardFocus();else scan();return true;}if(source==&value){grid.grabKeyboardFocus();return true;}if(auto* b=dynamic_cast<juce::Button*>(source);b&&b->hasKeyboardFocus(true)){b->triggerClick();return true;}}

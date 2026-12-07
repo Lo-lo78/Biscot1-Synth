@@ -360,7 +360,7 @@ private:
  std::int64_t sidPauseFrames=0; // guarded by sidMutex
  std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
  void stripLegacySidMapping();
- bool storeSidRegions();
+ bool storeSidRegions(bool rememberSelection=true);
  bool flushCompletedSidRegions();
  void restoreSidRegionsLocked(juce::ValueTree);
  void applySidEntryLock(juce::ValueTree);

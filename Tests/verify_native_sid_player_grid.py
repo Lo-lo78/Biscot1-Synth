@@ -521,3 +521,13 @@ assert 'if(r.start!=target->start||r.end!=target->end)return "Slice changed. Not
 assert 'if(current()&&(loop||(editPinned&&editMode>0)))return selected;' in boundary_regions
 assert 'if(!manualScrub)captureRegions.sliceScrubCursor=-1;' in boundary_processor
 print('OK TEST31.36: captured target and manual cursor, in-place slice boundary edits')
+
+# TEST31.37: FX Delete is isolated and slice recall is stored with each song.
+fxpanel=Path('Source/SidPlayerFxPanel.h').read_text(encoding='utf-8')
+assert '"sidCtlFxRemove", "Player FX: Remove FX", {K::deleteKey, 0}' in shortcuts
+assert 'if(!fromFx&&!fxOpen())deleteMarkedRows()' in s
+assert 'if(k==K::deleteKey&&source!=&edit&&source!=&pluginSearch)return true;' in fxpanel
+assert 'captureRegions.restoreRecall(' in p and 'recallSlice' in p and 'recallMode' in p and 'recallLoop' in p
+assert 'const auto recall=captureRegions.recall()' in p
+assert 'intervalSeconds=.05' in Path('Source/SidTraceScrubCache.h').read_text(encoding='utf-8')
+print('OK TEST31.37: isolated FX Delete, per-song slice recall and denser scrub cache')
