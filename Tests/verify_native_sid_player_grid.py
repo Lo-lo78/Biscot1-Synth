@@ -439,7 +439,19 @@ assert "device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+
 print("OK TEST29: operator event pan grid and live wiring")
 
 # TEST31.3: manual scrub stop does not reset to song start, while real Off does.
-assert 'report(proc.stopSidPlayer()?"Stopped at scrub position":"Stopped")' in s
+assert 'if(proc.sidTransportPlaying()){proc.stopSidPlayer();}' in s
+# TEST31.38: transport and scrub no longer announce successful operations.
+play=s[s.index(' void playStop(){'):s.index(' void playPause(){')]
+assert 'report("Play")' not in play and 'Stopped at scrub position' not in play
+assert 'Paused. Position' not in toggle and 'report(wasPlaying?' not in toggle
+assert 'proc.pauseSidPlayer();' in toggle
+scrub=key_handler[key_handler.index('else if(matches("sidCtlSliceBack")||matches("sidCtlSliceForward"))'):]
+scrub=scrub[:scrub.index('   return true;')]
+assert 'proc.seekSidSlice(' in scrub and 'proc.seekNativeSid(' in scrub and 'syncSliceMode()' in scrub
+assert 'report(' not in scrub and 'announceToActiveScreenReader' not in scrub
+assert 'playButton' not in s and '&lengthMode,nullptr,&lengthButton' in s
+assert 'return target?target:&lengthButton;' in s
+assert 'add(listenExportButton,"Play exported audio")' in s
 assert 'matches("sidCtlDeleteSlice")' in s and 'sameBoundarySong(entry,song)?safe->proc.deleteSidSlice(target)' in s
 assert 'captureRegions.scrubAnchor=double(target)/rate' in p and 'captureRegions.scrubReturnFrame(rate,minimum,maximum)' in p
 assert 'if(anchored)setSidValue(sidTriggerIndex,.5f);else{setSidValue(sidTriggerIndex,0);stopNativeSid();}' in p
