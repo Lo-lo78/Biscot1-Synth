@@ -1118,7 +1118,7 @@ void BiscotProcessor::requestSidSliceSeekLocked(std::int64_t target){
 int BiscotProcessor::seekSidSlice(int deltaMs){
  if(songTransportBlocksSid())return -1;
  std::lock_guard<std::mutex> lock(sidMutex);
- if(!sidSession||!sidActive.load()||sidComparingOriginal()||sidEntryLocked()||captureRegions.draft>=0||sidCommand.load()==3)return -1;
+ if(!sidSession||!sidActive.load()||sidComparingOriginal()||sidEntryLocked()||sidCommand.load()==3)return -1;
  const double rate=sidHostRate.load();
  double position=captureRegions.endCursor>=0&&!sidTransportPlaying()?captureRegions.endCursor:(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/rate;
  // A fractional-frame Start may have rounded down in the existing Start seek.
@@ -1140,7 +1140,7 @@ int BiscotProcessor::seekSidSlice(int deltaMs){
  const bool wasLoop=captureRegions.loop;const int old=captureRegions.selected;
  cancelLiveCaptureLocked();captureRegions.seek(std::max(r.start,double(target)/rate));captureRegions.loop=true;
  if(old!=captureRegions.selected||!wasLoop)sidRegionsDirty.store(true);
- captureRegions.scrubAnchor=double(target)/rate;captureRegions.sliceScrubCursor=double(target)/rate;
+ captureRegions.scrubAnchor=double(target)/rate;captureRegions.sliceScrubCursor=entering&&deltaMs>0&&captureRegions.draft>=0?r.start:double(target)/rate;
  requestSidSliceSeekLocked(target);
  return int(std::llround(target*1000./rate));
 }
@@ -3639,10 +3639,9 @@ juce::String BiscotProcessor::jumpSidSliceBoundary(bool end){
  if(songTransportBlocksSid())return "Song Tracker active";
  std::unique_lock<std::mutex> lock(sidMutex);
  if(!sidSession||!sidActive.load())return "Open a SID first";
- if(captureRegions.draft>=0)return "Finish pending slice first";
  if(!captureRegions.current())return "No capture regions";
  const int number=captureRegions.selected+1;
- if(!end){const double start=captureRegions.current()->start;captureRegions.scrubAnchor=start;captureRegions.sliceScrubCursor=-1;captureRegions.editMode=1;seekCaptureStartLocked();return "Slice "+juce::String(number)+" Start "+juce::String(start,3)+" seconds";}
+ if(!end){const double start=captureRegions.current()->start;captureRegions.scrubAnchor=start;captureRegions.sliceScrubCursor=captureRegions.draft>=0?start:-1.;captureRegions.editMode=1;seekCaptureStartLocked();return "Slice "+juce::String(number)+" Start "+juce::String(start,3)+" seconds";}
  const double position=captureRegions.jumpEnd();
  // Freeze the transport at the exclusive End. The exact marker is retained
  // independently of sample-frame rounding and of the seek worker's warm-up.
@@ -3733,7 +3732,7 @@ juce::String BiscotProcessor::pasteSidSlice(){
 juce::String BiscotProcessor::toggleFragmentLoop(){
  std::lock_guard<std::mutex> lock(sidMutex);if(!captureRegions.current())return "Set Capture Start and End first";
  if(captureRegions.current()->content==SidSliceContent::ripple)return "Ripple delete. No loop";
- captureRegions.sliceScrubCursor=-1;captureRegions.loop=!captureRegions.loop;if(!captureRegions.loop&&playerTrace){const auto target=std::llround(captureRegions.current()->end*sidHostRate.load());dropPlayerTraceLocked();if(sidStopped||std::abs(sidRendered-target)>1.){sidSeekTarget=target;sidSeekWake.notify_one();}}if(captureRegions.loop){captureRegions.draft=-1;sidRegionsDirty.store(true);cancelLiveCaptureLocked();const auto* r=captureRegions.current();const double pos=sidSeekTarget>=0?double(sidSeekTarget.load())/sidHostRate.load():sidRendered/sidHostRate.load();if(r->trace||pos<r->start||pos>=r->end)seekCaptureStartLocked();}return captureRegionLabel(captureRegions);
+ captureRegions.sliceScrubCursor=-1;captureRegions.loop=!captureRegions.loop;if(!captureRegions.loop&&playerTrace){const auto target=std::llround(captureRegions.current()->end*sidHostRate.load());dropPlayerTraceLocked();if(sidStopped||std::abs(sidRendered-target)>1.){sidSeekTarget=target;sidSeekWake.notify_one();}}if(captureRegions.loop){sidRegionsDirty.store(true);cancelLiveCaptureLocked();const auto* r=captureRegions.current();const double pos=sidSeekTarget>=0?double(sidSeekTarget.load())/sidHostRate.load():sidRendered/sidHostRate.load();if(r->trace||pos<r->start||pos>=r->end)seekCaptureStartLocked();}return captureRegionLabel(captureRegions);
 }
 juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
  if(direction==0)return {};
@@ -3746,7 +3745,7 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
    const auto error=selectSidEntry(row,true);if(error.isNotEmpty())return error;
    std::lock_guard<std::mutex> audio(sidMutex);if(captureRegions.regions.empty())return {};
    if(captureRegions.selected<0)captureRegions.selected=direction<0?int(captureRegions.regions.size())-1:0;
-   captureRegions.loop=true;captureRegions.editMode=1;captureRegions.draft=-1;captureRegions.scrubAnchor=captureRegions.current()->start;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();
+   captureRegions.selectForNavigation(captureRegions.selected);captureRegions.loop=true;captureRegions.editMode=1;captureRegions.scrubAnchor=captureRegions.current()->start;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();
    const auto name=tree.getChild(row).getProperty("title",tree.getChild(row).getProperty("file")).toString();
    const int songs=int(tree.getChild(row).getProperty("songs",1));
    return name+(songs>1?", Subsong "+juce::String(int(sidSong.load()))+" of "+juce::String(songs):juce::String())+", "+juce::String(row+1)+" of "+juce::String(tree.getNumChildren())+", "+captureRegionLabel(captureRegions);

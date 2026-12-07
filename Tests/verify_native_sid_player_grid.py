@@ -543,3 +543,14 @@ assert 'captureRegions.restoreRecall(' in p and 'recallSlice' in p and 'recallMo
 assert 'const auto recall=captureRegions.recall()' in p
 assert 'intervalSeconds=.05' in Path('Source/SidTraceScrubCache.h').read_text(encoding='utf-8')
 print('OK TEST31.37: isolated FX Delete, per-song slice recall and denser scrub cache')
+
+# TEST31.40: navigation must retain an unfinished Start and pin the next Start.
+nav = boundary_regions[boundary_regions.index('void selectForNavigation('):boundary_regions.index('void seek(double pos)')]
+assert 'draft=-1' not in nav
+assert 'sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.' in nav
+assert 'selectForNavigation(next)' in nav and 'selectForNavigation(i)' in nav
+assert 'selectForNavigation(int(it-regions.begin()))' in nav
+assert '(loop||draft>=0)&&r&&sliceScrubCursor' in nav
+assert 'if(captureRegions.draft>=0)*target={-2,captureRegions.draft' in boundary_processor
+assert 'if(!captureRegions.finish(seconds))' in boundary_processor
+print('OK TEST31.40: pending Start survives navigation to adjacent slice')

@@ -139,7 +139,7 @@ struct SidCaptureRegions {
   if(it!=regions.end()&&std::abs(it->start-seconds)<=.0005)return it->start;
   return std::round(seconds*1000.)/1000.;
  }
- double jumpEnd() noexcept {const auto* r=current();if(!r||draft>=0)return -1.;sliceScrubCursor=-1;loop=false;editMode=0;editPinned=false;endCursor=r->end;return endCursor;}
+ double jumpEnd() noexcept {const auto* r=current();if(!r)return -1.;sliceScrubCursor=-1;loop=false;editMode=0;editPinned=false;endCursor=r->end;return endCursor;}
  bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;return true;}
  bool finish(double pos){
   if(draft<0||!std::isfinite(pos)||pos-draft<sidCaptureMinSeconds-1.e-9||pos>sidCaptureMaxSeconds||regions.size()>=65535)return false;
@@ -147,7 +147,12 @@ struct SidCaptureRegions {
   auto it=std::lower_bound(regions.begin(),regions.end(),draft,[](const auto& r,double t){return r.start<t;});
   selected=int(it-regions.begin());regions.insert(it,{draft,pos,false});draft=-1;sliceScrubCursor=-1;loop=true;return true;
  }
- bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selected=next;draft=-1;sliceScrubCursor=-1;endCursor=-1;return true;}
+ // Navigation is not cancellation of an unfinished slice. Pin the exact
+ // destination Start for a pending capture, independently of audio playback.
+ void selectForNavigation(int index) noexcept {
+  selected=index;sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.;endCursor=-1;
+ }
+ bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selectForNavigation(next);return true;}
  // Vertical navigation is relative to the real (or pending seek) playhead,
  // not to a stale selection in a gap. Inside a slice, skip that slice.
  bool moveNearest(double pos,int direction) noexcept {
@@ -156,11 +161,11 @@ struct SidCaptureRegions {
   int i=int(next-regions.begin());
   if(direction<0){--i;if(i>=0&&pos<regions[size_t(i)].end)--i;}
   if(i<0||i>=int(regions.size()))return false;
-  selected=i;draft=-1;sliceScrubCursor=-1;endCursor=-1;return true;
+  selectForNavigation(i);return true;
  }
  // The audition loop can wrap independently of the user's manual cursor.
  double scrubPosition(double playhead) const noexcept {
-  const auto* r=current();return loop&&r&&sliceScrubCursor>=r->start&&sliceScrubCursor<r->end?sliceScrubCursor:playhead;
+  const auto* r=current();return (loop||draft>=0)&&r&&sliceScrubCursor>=r->start&&sliceScrubCursor<r->end?sliceScrubCursor:playhead;
  }
  // When outside, enter the closest playable slice in the requested direction.
  int scrubEntry(double pos,int direction) const noexcept {
@@ -172,7 +177,7 @@ struct SidCaptureRegions {
  // An exact jump-to-end belongs outside the previous interval, even if the
  // next slice begins at that same boundary. It must remain reachable.
  bool moveFromPlayhead(double pos,int direction,bool atExclusiveEnd=false) noexcept {
-  if(direction>0&&(atExclusiveEnd||!loop)){auto it=std::lower_bound(regions.begin(),regions.end(),pos,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&(atExclusiveEnd||it->start==pos)){selected=int(it-regions.begin());draft=-1;sliceScrubCursor=-1;endCursor=-1;return true;}}
+  if(direction>0&&(atExclusiveEnd||!loop)){auto it=std::lower_bound(regions.begin(),regions.end(),pos,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&(atExclusiveEnd||it->start==pos)){selectForNavigation(int(it-regions.begin()));return true;}}
   if(loop&&current())return move(direction);
   return moveNearest(pos,direction);
  }

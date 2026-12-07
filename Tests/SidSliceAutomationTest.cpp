@@ -96,6 +96,27 @@ int main(int argc,char** argv)try{
  if(a.changeBoundary(true,3.01))return 88;
  SidCaptureRegions b;if(!b.begin(3.)||!b.finish(4.)||!b.begin(1.)||!b.finish(b.adjacentEnd(3.)))return 89;
  if(b.regions[0].end!=b.regions[1].start)return 90;}
+ // TEST31.40: pending Start must survive navigation to an existing slice.
+ // Ctrl+Q in a gap, Ctrl+Alt+Right, then Ctrl+W at the destination Start.
+ for(double nextStart:{3.,3.0004}){
+  SidCaptureRegions pending;
+  if(!pending.begin(nextStart)||!pending.finish(4.))return 91;
+  sidPutSliceLane(pending.regions[0].lanes,{4,-100,100,4});
+  if(!pending.begin(1.)||!pending.moveFromPlayhead(1.,1)||pending.draft!=1.)return 92;
+  pending.loop=true;
+  const double end=pending.scrubPosition(3.8); // audible loop already advanced
+  if(end!=nextStart||pending.boundaryRegion(end,true)!=-1)return 93;
+  if(pending.finish(3.9)||pending.draft!=1.||pending.regions.size()!=1)return 94;
+  if(!pending.finish(pending.adjacentEnd(end))||pending.draft>=0||pending.selected!=0||pending.regions.size()!=2)return 95;
+  if(pending.regions[0].start!=1.||pending.regions[0].end!=nextStart||pending.regions[1].start!=nextStart||pending.regions[1].end!=4.||pending.regions[1].lanes.size()!=1||pending.regions[1].lanes[0].curve!=4)return 96;
+ }
+ {SidCaptureRegions pending;
+  if(!pending.begin(1.)||!pending.finish(2.)||!pending.begin(4.)||!pending.finish(5.)||!pending.begin(3.))return 97;
+  if(!pending.moveNearest(3.,1)||pending.draft!=3.||pending.scrubPosition(4.7)!=4.)return 98;
+  pending.loop=true;if(!pending.move(-1)||pending.draft!=3.||!pending.move(1)||pending.draft!=3.)return 99;
+  if(!pending.moveFromPlayhead(4.,1,true)||pending.draft!=3.||pending.scrubPosition(4.9)!=4.)return 100;
+  if(!pending.finish(4.)||pending.regions[1].end!=pending.regions[2].start)return 101;
+ }
  // Deleting a region leaves its neighbours and their automation untouched.
  adjacent.scrubAnchor=.251;adjacent.selected=0;
  if(adjacent.erase(0,.1,.251)||!adjacent.erase(0,.125,.251)||adjacent.regions.size()!=1||adjacent.regions[0].start!=.251||adjacent.loop||adjacent.editMode!=-1||adjacent.scrubAnchor!=.251)return 21;
