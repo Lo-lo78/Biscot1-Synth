@@ -28,7 +28,26 @@ assert len(common)>10
 compare=proc.split('juce::String BiscotProcessor::toggleSidCompare()',1)[1].split('void BiscotProcessor::setSidGridEditing',1)[0]
 assert 'captureSidMix(false)' in compare
 assert 'previousKey==nextKey' in compare and '!pitchAutomation' in compare
-assert compare.index('applySidRenderControls(&mix)')<compare.index('++sidCheckpointGeneration')<compare.index('sidSeekWake.notify_one()')
+# TEST31.41: switching audition must preserve both compatible checkpoint banks.
+# The live path applies controls without seeking; changed source keys seek at
+# the current position, without globally invalidating the song generation.
+assert 'sidCheckpointGeneration' not in compare
+assert compare.index('const auto previousKey=sidCheckpointKey()')<compare.index('sidOriginalAudition.store(original)')<compare.index('const auto nextKey=sidCheckpointKey()')
+live=compare.split('if(canReuse&&',1)[1].split('sidDelay.clearDelay();',1)[0]
+assert 'previousKey==nextKey' in live and 'previousSpeed==sidValue(sidSpeedIndex)' in live
+assert 'applySidRenderControls(&mix)' in live and 'sidSeekWake.notify_one()' not in live
+assert live.index('applySidRenderControls(&mix)')<live.index('return original?')
+assert compare.index('applySidRenderControls(&mix)')<compare.index('sidSeekTarget=target;sidSeekWake.notify_one()')
+assert 'if(idle)prepareSidStartLocked()' in compare
+seek=proc.split('void BiscotProcessor::sidSeekLoop()',1)[1]
+select=seek.split('auto selectCache=',1)[1].split('Cache::Point building',1)[0]
+assert 'if(activeCacheKey==key)return;' in select
+assert 'activeCacheKey.generation==key.generation&&activeCacheKey.rate==key.rate' in select
+for token in ['std::swap(sidCheckpoints,alternateCheckpoints)', 'std::swap(sidHistory,alternateHistory)', 'std::swap(historyStride,alternateStride)', 'alternateCheckpoints.reset({})', 'alternateHistory.reset({},0.)', 'sidCheckpoints.reset(key)']:
+    assert token in select, token
+assert 'selectCache(key)' in seek.split('serviceSidSeek();',1)[0]
+cache=(root/'Source/SidSeekCache.h').read_text()
+assert 'if(key==next)return;' in cache and 'if(key==next&&spacing==stride)return;' in cache
 print('Shared FX shortcuts, focus restoration, oscillator clipboard and live Compare wiring checked; common named catalog parameters:',len(common))
 
 # TEST31.29: whole-rack dry Compare path, contextual FX clipboard, and audio review.
