@@ -54,13 +54,13 @@ class SidRegisterSynth {
  struct NoiseClock {std::uint64_t phase=0;std::uint32_t sid=0x7ffff8,clean=1234567;};
  std::array<NoiseClock,3> noiseClocks{};
  std::array<std::uint64_t,3> noiseIncrements{};
- double noiseCharacter=1.,noisePitchRatio=1.;
+ double noiseCharacter=1.;std::array<double,3> noisePitchRatio{{1.,1.,1.}};
  void advanceNoise(unsigned i,unsigned cycles)noexcept{
   auto& n=noiseClocks[i];constexpr std::uint64_t mask=(UINT64_C(1)<<40)-1;
   const auto start=n.phase,end=start+noiseIncrements[i]*cycles;
   auto cleanEdges=(end>>38)-(start>>38);
   while(cleanEdges--)n.clean=std::uint32_t((std::uint64_t(n.clean)*1103515245ULL+12345ULL)%2147483647ULL);
-  if(noisePitchRatio!=1.){constexpr auto half=UINT64_C(1)<<35;auto edges=((end+half)>>36)-((start+half)>>36);while(edges--)n.sid=((n.sid<<1)|(((n.sid>>22)^(n.sid>>17))&1))&0x7fffff;}
+  if(noisePitchRatio[i]!=1.){constexpr auto half=UINT64_C(1)<<35;auto edges=((end+half)>>36)-((start+half)>>36);while(edges--)n.sid=((n.sid<<1)|(((n.sid>>22)^(n.sid>>17))&1))&0x7fffff;}
   n.phase=end&mask;
  }
 
@@ -102,7 +102,7 @@ class SidRegisterSynth {
  unsigned frequency(unsigned i)const noexcept {auto b=7*i;return regs[b]|(unsigned(regs[b+1])<<8);}
  unsigned pulse(unsigned i)const noexcept {auto b=7*i;return regs[b+2]|((unsigned(regs[b+3])&15)<<8);}
  double effectiveFrequency(unsigned i)const noexcept {return double(scaledFrequency[i])/65536.;}
- void updateFrequency(unsigned i)noexcept{const double base=std::round(frequency(i)*mixer[i].ratio);scaledFrequency[i]=std::uint64_t(std::llround(std::clamp(base/tempoCompensation,0.,16777215.)*65536.));noiseIncrements[i]=std::uint64_t(std::llround(std::min(double(scaledFrequency[i])*noisePitchRatio,double((UINT64_C(1)<<35)-1))));}
+ void updateFrequency(unsigned i)noexcept{const double base=std::round(frequency(i)*mixer[i].ratio);scaledFrequency[i]=std::uint64_t(std::llround(std::clamp(base/tempoCompensation,0.,16777215.)*65536.));noiseIncrements[i]=std::uint64_t(std::llround(std::min(double(scaledFrequency[i])*noisePitchRatio[i],double((UINT64_C(1)<<35)-1))));}
  bool audioModel()const noexcept{return modelOverride==0?model6581:modelOverride==1;}
  unsigned control(unsigned i)const noexcept {return regs[7*i+4];}
  static unsigned noiseDac(std::uint32_t n) noexcept {
@@ -200,7 +200,7 @@ class SidRegisterSynth {
   const double phase=(original?v.rawPhase:v.phase)/16777216., inc=(original?frequency(i):effectiveFrequency(i))*clockHz/(16777216.*sampleRate)*(original?1.:playbackRate);
   const auto src=(i+2)%3;const double srcPhase=(original?voice[src].rawPhase:voice[src].phase)/16777216.;
   const double srcInc=(original?frequency(src):effectiveFrequency(src))*clockHz/(16777216.*sampleRate)*(original?1.:playbackRate);
-  const double sidNoise=noiseDac(original?v.rawNoise:noisePitchRatio==1.?v.noise:noiseClocks[i].sid)/127.5-1.;
+  const double sidNoise=noiseDac(original?v.rawNoise:noisePitchRatio[i]==1.?v.noise:noiseClocks[i].sid)/127.5-1.;
   const double noise=original?sidNoise:noiseCharacter*sidNoise+(1.-noiseCharacter)*(double(noiseClocks[i].clean)/1073741823.5-1.);const double width=std::clamp(pulse(i)/4096.+(original?0.:mixer[i].pw),0.,1.);
   constexpr int map[]{-1,0,1,4,2,5,6,7};
   if(mask==8)return noise;
@@ -300,7 +300,7 @@ public:
   for(unsigned i=0;i<2;++i){const auto& f=filters[i];s.filter[4*i]=f.lp;s.filter[4*i+1]=f.bp;s.filter[4*i+2]=f.hp;s.filter[4*i+3]=f.body;}
   for(unsigned i=0;i<2;++i)s.residFilter[i]=residFilters[i].snapshot();
   for(unsigned i=0;i<14;++i){const auto& o=i<2?outputs[i]:stemOutputs[i-2];s.output[3*i]=o.lowpass;s.output[3*i+1]=o.previousLowpass;s.output[3*i+2]=o.previousHighpass;}
-  s.hasNoiseState=true;for(unsigned i=0;i<3;++i){s.noisePhase[i]=noiseClocks[i].phase;s.shiftedNoise[i]=noisePitchRatio==1.?voice[i].noise:noiseClocks[i].sid;s.cleanNoise[i]=noiseClocks[i].clean;}
+  s.hasNoiseState=true;for(unsigned i=0;i<3;++i){s.noisePhase[i]=noiseClocks[i].phase;s.shiftedNoise[i]=noisePitchRatio[i]==1.?voice[i].noise:noiseClocks[i].sid;s.cleanNoise[i]=noiseClocks[i].clean;}
   return s;
  }
  void restoreSnapshot(const Snapshot& s) noexcept {
@@ -324,17 +324,19 @@ public:
  }
  void prepare(double systemClock,double rate){clockHz=std::max(1.,systemClock);sampleRate=std::max(1.,rate);if(!ready){(void)waveCore();ready=true;}for(auto& f:residFilters)f.prepare();for(auto& o:outputs)o.prepare(sampleRate);for(auto& o:stemOutputs)o.prepare(sampleRate);reset(0);}
  void reset(std::uint8_t volume=0) noexcept {voice={};noiseClocks={};noiseIncrements={};panEvents={};panClock=0;nextPanDirection=1.f;regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& f:residFilters)f.reset();for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
- void setModel(bool m)noexcept{model6581=m;}
+ void setModel(bool m)noexcept{const bool before=audioModel();model6581=m;if(filterEngine==sidBiscotWarm8580&&before!=audioModel())for(auto& f:filters)f.reset();}
  void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{
   if(i<4){mixer[i]={std::clamp(level,0.,i==3?100.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
  }
- void setNoise(double character,double semitones)noexcept{
-  noiseCharacter=std::clamp(character,0.,1.);const auto ratio=std::exp2(std::clamp(semitones,-24.,24.)/12.);if(ratio==noisePitchRatio)return;
-  if(noisePitchRatio==1.)for(unsigned i=0;i<3;++i)noiseClocks[i].sid=voice[i].noise;
-  noisePitchRatio=ratio;for(unsigned i=0;i<3;++i)updateFrequency(i);
+ void setNoise(double character,double p1,double p2,double p3)noexcept{
+  noiseCharacter=std::clamp(character,0.,1.);const double pitches[]{p1,p2,p3};
+  for(unsigned i=0;i<3;++i){const auto ratio=std::exp2(std::clamp(pitches[i],-24.,24.)/12.);if(ratio==noisePitchRatio[i])continue;
+   if(noisePitchRatio[i]==1.)noiseClocks[i].sid=voice[i].noise;
+   noisePitchRatio[i]=ratio;updateFrequency(i);}
  }
+ void setNoise(double character,double semitones)noexcept{setNoise(character,semitones,semitones,semitones);}
  void setEventPan(unsigned i,float amount,float curve,float envAmount,float envCurve)noexcept{if(i<3)panSettings[i]={std::clamp(amount,-100.f,100.f),std::clamp(curve,0.f,100.f),std::clamp(envAmount,-100.f,100.f),std::clamp(envCurve,0.f,100.f)};}
- void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;}
+ void setFilter(double cutoff,double resonance,unsigned mode,unsigned routing,unsigned model,bool bypass)noexcept{const bool before=audioModel();cutoffOffset=cutoff;resonanceOffset=resonance;filterMode=mode;filterRoute=routing;modelOverride=model;filterBypass=bypass;if(filterEngine==sidBiscotWarm8580&&before!=audioModel())for(auto& f:filters)f.reset();}
  void setFilterEngine(unsigned e)noexcept{e=std::min(e,sidBiscotWarm8580);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
  void setFilterIO(double inputDb,double outputDb)noexcept{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}

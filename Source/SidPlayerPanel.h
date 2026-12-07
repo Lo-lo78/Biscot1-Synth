@@ -225,7 +225,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static const SidPlayerParameter& gridParameter(size_t i){return curveRow(i)?curveGridParameter:i==compareGridIndex?compareGridParameter:sidPlayerParameters[i];}
  static size_t gridBase(size_t i){return i==compareGridIndex||curveRow(i)?i:sidBaseParameter(i);}
  static constexpr const char* names[]{"File and transport","Operator 1","Operator 2","Operator 3","Digi","Filter","Effects","Master"};
- static juce::String numericText(size_t i,double value){return gridParameter(i).step<1.f?juce::String(value,i==sidNoiseCharacterIndex?3:i==sidNoisePitchIndex?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
+ static juce::String numericText(size_t i,double value){return gridParameter(i).step<1.f?juce::String(value,i==sidNoiseCharacterIndex?3:sidIsNoisePitch(i)?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
  static juce::String formatted(size_t i,double v){
   if(curveRow(i))return sidSliceCurveNames[std::clamp(int(std::lround(v)),0,sidSliceCurveCount-1)];
   if(i==compareGridIndex)return v<.5?"Original":"Compare";
@@ -238,7 +238,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(i==sidSeekStepIndex)return v<.5?"Backward":v<1.5?"Idle":"Forward";
   if(i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex)return juce::String(v,i==sidFilterInputGainIndex?1:2).replaceCharacter('.',',')+" dB";
   if(i==sidNoiseCharacterIndex)return numericText(i,v);
-  if(i==sidNoisePitchIndex)return numericText(i,v)+" semitones";
+  if(sidIsNoisePitch(i))return numericText(i,v)+" semitones";
   if(gridParameter(i).step<1.f)return numericText(i,v)+" %";
   const int n=juce::roundToInt(v);
   const juce::String id=gridParameter(i).id;
@@ -559,11 +559,15 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(auto* field=dialog->getTextEditor("position")){field->grabKeyboardFocus();field->selectAll();}
  }
  bool sameBoundarySong(const juce::ValueTree& entry,unsigned song){auto rows=proc.sidPlaylistRows();const auto row=proc.currentSidEntry();return entry.isValid()&&juce::isPositiveAndBelow(row,int(rows.size()))&&rows[size_t(row)]==entry&&proc.sidSong.load()==song;}
- void flushBoundary(){if(lastBoundaryKey<0)return;const bool end=lastBoundaryKey!=0;lastBoundaryKey=-1;++boundarySerial;if(!sameBoundarySong(boundaryEntry,boundarySong))return;report(proc.setSidSliceBoundary(end,boundaryAnchor,boundaryAnchor,&boundaryTarget));syncSliceMode();refreshLabels();}
+ void flushBoundary(){lastBoundaryKey=-1;++boundarySerial;}
  void markSlice(bool end,juce::Component* source){
   if(lastBoundaryKey==int(end)&&sameBoundarySong(boundaryEntry,boundarySong)){lastBoundaryKey=-1;++boundarySerial;sliceBoundaryDialog(end,boundaryAnchor,boundaryEntry,boundarySong,source);return;}
   if(lastBoundaryKey>=0)flushBoundary();const double pos=proc.sidSliceMarkPosition(&boundaryTarget,end);auto rows=proc.sidPlaylistRows();const int row=proc.currentSidEntry();if(pos<0||!juce::isPositiveAndBelow(row,int(rows.size()))){report("Open an unlocked SID first");return;}
-  lastBoundaryKey=int(end);boundaryAnchor=pos;boundaryEntry=rows[size_t(row)];boundarySong=proc.sidSong.load();const unsigned serial=++boundarySerial;juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  boundaryAnchor=pos;boundaryEntry=rows[size_t(row)];boundarySong=proc.sidSong.load();
+  const auto message=proc.setSidSliceBoundary(end,pos,pos,&boundaryTarget);
+  report(message); // announce now, before grid refresh or the double-key window
+  if(message.startsWith("Slice Start ")||(message.startsWith("Slice ")&&message.contains(" of "))){boundaryTarget=proc.sidCommittedBoundaryTarget(pos);lastBoundaryKey=int(end);}else lastBoundaryKey=-1;
+  syncSliceMode();refreshLabels();const unsigned serial=++boundarySerial;juce::Component::SafePointer<SidPlayerPanel> safe(this);
   juce::Timer::callAfterDelay(250,[safe,serial]{if(safe&&safe->boundarySerial==serial)safe->flushBoundary();});
  }
  void select(int n){
@@ -1052,9 +1056,9 @@ public:
   // commands stay in their shortcuts and retain their legacy host IDs.
   for(size_t i=sidDelaySendFirst;i<sidEventPanFirst;++i)groups[6].push_back(i);
   for(size_t i=sidFxRoutingFirst;i<sidFxRoutingEnd;++i)groups[6].push_back(i);
-  groups[7].push_back(sidNoiseCharacterIndex);groups[7].push_back(sidNoisePitchIndex);
+  for(unsigned op=0;op<3;++op)groups[op+1].push_back(sidNoisePitchFor(op));
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));const auto offset=std::distance(g.begin(),at)+(at!=g.end()?1:0);for(unsigned f=0;f<4;++f)g.insert(g.begin()+offset+f,sidEventPanIndex(op,f));}
-  groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,sidTempoIndex,sidTempoSyncIndex,sidSourceBpmIndex,sidSeekSecondsIndex};
+  groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,sidTempoIndex,sidTempoSyncIndex,sidSourceBpmIndex,sidSeekSecondsIndex,sidNoiseCharacterIndex};
   for(unsigned c=1;c<3;++c)for(size_t pg=0;pg<groups.size();++pg)for(auto i:groups[pg])extraGroups[c-1][pg].push_back(i==compareGridIndex?i:sidChipParameter(i,c));
   for(unsigned c=0;c<3;++c)for(size_t pg=0;pg<groups.size();++pg){const auto& src=c==0?groups[pg]:extraGroups[c-1][pg];sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst);}
   sliceUi=proc.sidSliceUiSnapshot();sliceMode=sliceUi.mode;sliceNumber=sliceUi.number;

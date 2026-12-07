@@ -9,7 +9,7 @@ inline constexpr const char* sidSliceCurveNames[]{"Square", "Linear", "Ease In",
 inline constexpr int sidSliceCurveCount=7;
 // Transport controls remain song-wide; audio controls on pages 2 through 8
 // may be automated. Enumerated parameters always switch discretely.
-inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&sidPlayerParameters[i].page>=2&&sidIsMixParameter(i);}
+inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&(sidPlayerParameters[i].page>=2||i==sidNoiseCharacterIndex)&&sidIsMixParameter(i);}
 // A selected slice exposes its automation rows even in Global. Only the
 // parameter value (not the curve) is global when no endpoint is selected.
 inline constexpr bool sidSliceCurveRowsVisible(int sliceNumber) noexcept {return sliceNumber>0;}
@@ -33,6 +33,14 @@ inline void sidPutSliceLane(std::vector<SidSliceLane>& lanes,SidSliceLane lane){
  auto it=std::lower_bound(lanes.begin(),lanes.end(),lane.parameter,[](const auto& l,size_t i){return l.parameter<i;});if(it!=lanes.end()&&it->parameter==lane.parameter)*it=lane;else lanes.insert(it,lane);
 }
 inline const SidSliceLane* sidFindSliceLane(const std::vector<SidSliceLane>& lanes,size_t i) noexcept {auto it=std::lower_bound(lanes.begin(),lanes.end(),i,[](const auto& l,size_t j){return l.parameter<j;});return it!=lanes.end()&&it->parameter==i?&*it:nullptr;}
+// A new lane starts from the song value at BOTH endpoints. Editing one
+// endpoint never changes the other, including discrete Mute/Solo.
+inline void sidEditSliceLane(std::vector<SidSliceLane>& lanes,size_t i,float global,float value,int mode,bool curve){
+ SidSliceLane lane{i,global,global,sidSliceDiscrete(i)?0:1};
+ if(const auto* old=sidFindSliceLane(lanes,i))lane=*old;
+ if(curve)lane.curve=int(value);else if(mode==2)lane.end=value;else lane.start=value;
+ sidPutSliceLane(lanes,lane);
+}
 // All intervals are sorted, non-overlapping and half-open [start,end).
 // Called from both the real-time and offline players, without allocations.
 template<class Regions> const typename Regions::value_type* sidAutomationAt(const Regions& regions,double seconds) noexcept {

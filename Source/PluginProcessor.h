@@ -66,6 +66,7 @@ public:
  // REAPER native VST3 extension: toggle the ACTIVE flag, never just lane visibility.
  juce::VST3ClientExtensions* getVST3ClientExtensions() override;
  bool hasReaperEnvelopeApi() const noexcept;
+ bool forwardReaperUndoKey(void* nativeMessage) const;
  int getReaperEnvelopeActive(juce::AudioProcessorParameter*) const;
  bool toggleReaperEnvelopeActive(juce::AudioProcessorParameter*);
  void prepareToPlay(double,int) override;
@@ -233,6 +234,7 @@ public:
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  juce::String markFragment(bool end,double position=-1.);
  double sidSliceMarkPosition(SidSliceDeleteTarget* target=nullptr,bool end=false);
+ SidSliceDeleteTarget sidCommittedBoundaryTarget(double anchor);
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode);

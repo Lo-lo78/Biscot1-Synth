@@ -10,10 +10,10 @@
 using namespace biscot;
 static void check(bool ok,const char* why){if(!ok)throw std::runtime_error(why);}
 // Coherent small-signal measurement, with settling time, independent of state format.
-static double response(unsigned e,double sr,double reg,double res,double hz,bool lp){
+static double response(unsigned e,double sr,double reg,double res,double hz,bool lp,bool model=false){
  SidFilterCore f;const int n=std::max(2048,int(16*sr/hz));double a=0,b=0;
  for(int i=0;i<2*n;++i){const double phase=2*SidFilterCore::pi*hz*i/sr;
-  const double y=f.process(.04*std::sin(phase),reg,res,sr,false,lp,!lp,false,1.,1.,1.,0.,e==sidBiscotWarm8580);
+  const double y=f.process(.04*std::sin(phase),reg,res,sr,model,lp,!lp,false,1.,1.,1.,0.,e==sidBiscotWarm8580);
   if(i>=n){a+=y*std::sin(phase);b+=y*std::cos(phase);}}
  return std::hypot(a,b)/(.02*n);
 }
@@ -41,6 +41,15 @@ int main() try {
   }
  }
  std::cout<<"Biscot 8580: calibrated centres, LP closure, warm low end and rapid modulation at five sample rates OK\n";
+ // 6581 Default reference centres measured using the bundled analog model.
+ for(double sr:{44100.,48000.,96000.,192000.})for(double reg:{0.,128.,256.,512.,1024.,1536.,2047.}){
+  const double target=std::min(SidFilterCore::cutoff6581(reg),sr*.42);
+  const double centre=response(0,sr,reg,15,target,false,true);
+  check(centre>response(0,sr,reg,15,target*.7,false,true),"6581 BP centre below target");
+  if(target*1.25<sr*.48)check(centre>response(0,sr,reg,15,target*1.25,false,true),"6581 BP centre above target");
+  check(response(0,sr,reg,15,target,false,true)==response(sidBiscotWarm8580,sr,reg,15,target,false,true),"Warm selection retains Dirtier topology on 6581");
+ }
+ std::cout<<"Biscot 6581: nonzero minimum and calibrated BP centres at four rates OK\n";
  SidResidFilter a,b;a.prepare();b.prepare();
  std::mt19937 rng(249);
  for(bool model:{false,true}){

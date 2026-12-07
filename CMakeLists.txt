@@ -28,7 +28,7 @@ target_link_libraries(Biscot1 PRIVATE juce::juce_audio_utils juce::juce_recommen
 
 # NVDA/UI Automation notifications, as in the user-provided LB-303 reference.
 if(WIN32)
-  target_link_libraries(Biscot1 PRIVATE Uiautomationcore OleAut32)
+  target_link_libraries(Biscot1 PRIVATE Uiautomationcore OleAut32 Comctl32)
 endif()
 
 # Standalone DSP parity regression against numerical JSFX v2.38 reference.

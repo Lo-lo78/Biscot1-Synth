@@ -3,7 +3,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 read=lambda name:(r/'Source'/name).read_text(encoding='utf-8')
 params=read('SidPlayerParameters.h'); panel=read('SidPlayerPanel.h'); proc=read('PluginProcessor.cpp'); rack=read('SidPlayerFx.h'); synth=read('SidRegisterSynth.h'); native=read('SidNativeSession.h'); trace=read('SidTrace.h'); export=read('SidWavExport.h'); offline=read('SidOfflineRender.h')
-assert 'SidPlayerParameter,234' in params
+assert 'SidPlayerParameter,242' in params
 for slot in range(1,5):
     assert f'"sidFx{slot}Mode", "FX {slot} Send Mode", 7,0,1,1,0' in params
     for source in ('Op1','Op2','Op3','Digi','Filter'):

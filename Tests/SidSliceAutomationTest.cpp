@@ -6,6 +6,16 @@
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // Independent endpoint creation and edits, including discrete controls.
+ for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidSliceEligible(i)){
+  const auto& d=sidPlayerParameters[i];std::vector<SidSliceLane> lanes;
+  sidEditSliceLane(lanes,i,d.min,d.max,1,false);
+  if(lanes.size()!=1||lanes[0].start!=d.max||lanes[0].end!=d.min)return 90;
+  sidEditSliceLane(lanes,i,d.min,d.min,1,false);
+  if(lanes[0].start!=d.min||lanes[0].end!=d.min)return 91;
+  sidEditSliceLane(lanes,i,d.min,d.max,2,false);
+  if(lanes[0].start!=d.min||lanes[0].end!=d.max)return 92;
+ }
  // Global values and slice curves are independent; curves remain visible
  // with a selected slice even outside explicit Start/End editing.
  for(int mode:{-1,0,1,2}){

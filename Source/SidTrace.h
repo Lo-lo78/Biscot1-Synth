@@ -82,6 +82,7 @@ public:
  void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);chip.setPlaybackRate(speed,tempo);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
+ void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
  void setEventPan(unsigned i,float a,float c,float e,float ec){chip.setEventPan(i,a,c,e,ec);}
  void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){chip.setFilter(c,r,m,route,model,bypass);}
  void setFilterEngine(unsigned e){chip.setFilterEngine(e);}

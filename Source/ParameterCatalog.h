@@ -304,7 +304,7 @@ inline constexpr std::array<ParameterDef,311> catalog {{
   {292, "Digi Loop", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
   {293, "Digi Loop Start", 0.0f, 100.0f, 0.1f, 0.0f, ""},
   {294, "Digi Loop End", 0.0f, 100.0f, 0.1f, 100.0f, ""},
-  {295, "Filter Engine", 0.0f, 6.0f, 1.0f, 0.0f, sidFilterEngineChoices},
+  {295, "Filter Engine", 0.0f, 6.0f, 1.0f, 6.0f, sidFilterEngineChoices},
   {296, "Op1 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
   {297, "Op2 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},
   {298, "Op3 Auto Ping Pong Pan", -100.0f, 100.0f, 1.0f, 0.0f, ""},

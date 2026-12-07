@@ -22,7 +22,7 @@ int main(){
       const double v=waves.render(wave,phase,440./44100.,pwm,0.,model);
       require(std::isfinite(v),"bandlimited wave non-finite");
      }
- // Independent reference samples: unchanged JSFX 6581; retuned 8580
+ // Independent reference samples: retuned 6581 and 8580
  // (7 Hz/register and three prewarped Euler substeps at 44.1 kHz).
  constexpr std::array<double,10> input{.2,-.4,.1,0.,.7,-.25,0.,0.,0.,0.};
  constexpr std::array<double,10> expected8580{
@@ -31,15 +31,16 @@ int main(){
    -0.1521702508951462,-0.1922198095264051,-0.04826395948749057,
    0.05004188577100929};
  constexpr std::array<double,10> expected6581{
-   .2179145736727023,-.2815667132977439,-.10419243041827671,-.06508207689654749,
-   .6894945381684204,.2479336271083588,.13889698098133996,.05491314662484066,
-   -.0021861485494651294,-.03469352236051407};
+   0.456618763334459, -0.85160767282045269, 0.11418187630640111,
+   0.12657004720785411, 1.4855657788446333, -0.49161739288200718,
+   -0.28717633816650623, -0.018750348602129718, 0.044463848083537823,
+   0.019761278885071894,};
  for(bool model : {false,true}){
    SidFilterCore filter;
    const auto& expected=model?expected6581:expected8580;
    for(size_t i=0;i<input.size();++i){
      const double y=filter.process(input[i],1200.,7.5,44100.,model,true,false,false);
-     require(close(y,expected[i],1.e-10),"calibrated 8580 / unchanged 6581 sample parity");
+     require(close(y,expected[i],1.e-10),"calibrated 8580 / calibrated 6581 sample regression");
    }
    filter.reset();
    require(filter.lp==0. && filter.bp==0. && filter.body==0.,"filter reset");
@@ -105,7 +106,7 @@ int main(){
  // Resonance offset and boost use one filter law, preserving legacy at zero.
  for(bool model:{false,true})for(double sr:{44100.,48000.,96000.}){
   SidFilterCore base,boost,player;double dry=0.,wet=0.;
-  for(int i=0;i<8192;++i){const double x=.05*std::sin(i*0.16);
+  for(int i=0;i<8192;++i){const double x=.05*std::sin(i*(model?2.*SidFilterCore::pi*SidFilterCore::cutoff6581(1200.)/sr:.16));
    const double a=base.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,0.);
    const double b=boost.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,1.);
    const double c=player.process(x,1200,15,sr,model,true,false,false,1.,1.,1.,1.);
@@ -113,5 +114,5 @@ int main(){
   }
   require(wet>dry,"extended resonance acts beyond the hardware register maximum");
  }
- std::puts("OK: calibrated 8580 and original 6581 LP parity, independent LP/BP/HP gain, reSID combined PWM table fidelity, table/mip integrity");
+ std::puts("OK: calibrated 8580 and calibrated 6581 LP regression, independent LP/BP/HP gain, reSID combined PWM table fidelity, table/mip integrity");
 }

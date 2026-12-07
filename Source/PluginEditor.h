@@ -35,6 +35,9 @@ public:
  bool keyStateChanged(bool) override;
 private:
  bool hostUndoKeyHeld=false;
+ void* hostUndoPeer=nullptr;
+ void installHostUndoForwarder();
+ void parentHierarchyChanged() override;
  bool dispatchEditorKey(const juce::KeyPress&);
  bool requestHostClose();
  struct HostCloseButton final:juce::TextButton {

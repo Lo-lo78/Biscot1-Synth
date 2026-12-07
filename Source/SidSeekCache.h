@@ -14,7 +14,7 @@ struct SidSeekKey {
  std::uint64_t generation=0;
  double rate=0,tempo=1;
  std::array<double,9> pitch{{1,1,1,1,1,1,1,1,1}};
- double noisePitch=0.;
+ std::array<double,9> noisePitch{};
  bool operator==(const SidSeekKey&)const=default;
 };
 template<class Session> class SidSeekCache {
@@ -25,6 +25,7 @@ private:
  std::array<Point,capacity> points{};
  SidSeekKey key{};
 public:
+ bool matches(const SidSeekKey& next)const noexcept{return key==next;}
  void reset(const SidSeekKey& next){if(key==next)return;for(auto& p:points)p={};key=next;}
  bool hasCheckpointNear(double frame,double tolerance)const noexcept {for(const auto& p:points)if(p.session&&std::abs(p.frame-frame)<=tolerance)return true;return false;}
  double closestFrame(double limit,double after=-1)const noexcept {double best=after;for(const auto& p:points)if(p.session&&p.frame<=limit&&p.frame>best)best=p.frame;return best;}

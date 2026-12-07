@@ -7,8 +7,8 @@ assert 'return finishEditorKey(*this,key,dispatchEditorKey(key));' in editor
 assert 'if(handled)return true;' in header and 'if(isPlainEscape(key))return false;' in header
 assert 'handleUnhandledTab(boundary,key);\n return true;' in header
 assert 'boundary.isParentOf(focused)' in header and 'moveKeyboardFocusToSibling(!modifiers.isShiftDown())' in header
-assert 'if(shortcuts::isHostUndoKey(key))return false;' in editor
-assert editor.index('if(shortcuts::isHostUndoKey(key))return false;',editor.index('bool BiscotEditor::keyPressed(const juce::KeyPress& key){')) < editor.index('return finishEditorKey(*this,key,dispatchEditorKey(key));')
+assert 'if(shortcuts::isHostUndoKey(key)){' in editor and 'reaperUndoSubclass' in editor and 'forwardReaperUndoKey' in editor
+assert editor.index('if(shortcuts::isHostUndoKey(key)){',editor.index('bool BiscotEditor::keyPressed(const juce::KeyPress& key){')) < editor.index('return finishEditorKey(*this,key,dispatchEditorKey(key));')
 assert 'if(shortcuts::isHostUndoKey(key))return false;' in header
 assert 'if(hostUndoDown||release)return false;' in editor
 assert 'return hasKeyboardFocus(true);' in editor

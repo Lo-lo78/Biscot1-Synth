@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,234', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,242', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -378,7 +378,7 @@ assert 'if(seeking)(void)lock.try_lock();else lock.lock();' in lock
 assert 'auto lock=sidLockAudio(sidMutex,sidSeekTarget.load()>=0);' in p
 worker=p.split('void BiscotProcessor::sidSeekLoop(){',1)[1].split('void BiscotProcessor::serviceSidSeek(){',1)[0]
 assert 'std::mutex sleepMutex;' in worker and 'lock(sleepMutex)' in worker
-assert 'sidCheckpoints.reset(key);\n  if(!(buildKey==key))' in worker
+assert 'selectCache(key);\n  if(!(buildKey==key))' in worker and 'std::swap(sidCheckpoints,alternateCheckpoints)' in worker
 assert 'if(building.session&&building.frame>=buildTarget){if(buildingHistory)sidHistory.put(' in worker
 assert '++sidCheckpointGeneration;sidCheckpoints.reset' not in p
 wet=(r/'Source/SidWetRouting.h').read_text(encoding='utf-8')
@@ -417,7 +417,7 @@ compare_sequence=['sidOriginalAudition.store(original);','sidPlayerFx.cutAuditio
 compare_positions=[compare_body.index(token) for token in compare_sequence]
 assert compare_positions==sorted(compare_positions), 'Compare transition order'
 assert 'if(canReuse&&previousKey==nextKey&&previousSpeed==sidValue(sidSpeedIndex)' in p
-assert '++sidCheckpointGeneration;sidDelay.clearDelay();' in p
+assert '++sidCheckpointGeneration' not in compare_body and 'sidDelay.clearDelay();' in compare_body
 assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' in p
 assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
 assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p
@@ -525,7 +525,9 @@ boundary_panel = Path('Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 boundary_processor = Path('Source/PluginProcessor.cpp').read_text(encoding='utf-8')
 boundary_regions = Path('Source/SidCaptureRegions.h').read_text(encoding='utf-8')
 assert 'sidSliceMarkPosition(&boundaryTarget,end)' in boundary_panel
-assert 'setSidSliceBoundary(end,boundaryAnchor,boundaryAnchor,&boundaryTarget)' in boundary_panel
+assert 'setSidSliceBoundary(end,pos,pos,&boundaryTarget)' in boundary_panel
+mark=boundary_panel.split('void markSlice(',1)[1].split('void select(',1)[0]
+assert mark.index('setSidSliceBoundary(end,pos,pos,&boundaryTarget)')<mark.index('report(message)')<mark.index('callAfterDelay(250')
 assert 'const auto target=boundaryTarget;' in boundary_panel
 assert 'captureRegions.scrubPosition(' in boundary_processor
 assert 'target?target->index:captureRegions.boundaryRegion(anchor,end)' in boundary_processor

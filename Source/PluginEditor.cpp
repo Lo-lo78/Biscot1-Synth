@@ -7,12 +7,25 @@
   #define NOMINMAX
  #endif
  #include <Windows.h>
+ #include <CommCtrl.h>
  #include <UIAutomation.h>
  #include <oleauto.h>
 #endif
 
 namespace biscot {
 namespace {
+#if JUCE_WINDOWS
+// Intercept before JUCE's child TextEditor and ComboBox can perform their own Undo.
+// Scoped to this plugin HWND, never installs a global keyboard hook.
+LRESULT CALLBACK reaperUndoSubclass(HWND hwnd,UINT message,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR context){
+ if(message==WM_NCDESTROY){RemoveWindowSubclass(hwnd,reaperUndoSubclass,id);return DefSubclassProc(hwnd,message,wp,lp);}
+ if(message==WM_KEYDOWN&&wp=='Z'&&(GetKeyState(VK_CONTROL)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)&&!(GetKeyState(VK_LWIN)&0x8000)&&!(GetKeyState(VK_RWIN)&0x8000)){
+  MSG key{};key.hwnd=hwnd;key.message=message;key.wParam=wp;key.lParam=lp;key.time=GetMessageTime();GetCursorPos(&key.pt);
+  if(reinterpret_cast<BiscotProcessor*>(context)->forwardReaperUndoKey(&key))return 0;
+ }
+ return DefSubclassProc(hwnd,message,wp,lp);
+}
+#endif
 // Matches LSampler-24 TEST187: only real activation/deactivation actions
 // count; Show/Hide changes just the visibility of an envelope.
 enum class HostEnvelopeCommand { none, show, hide, toggle, activate, deactivate };
@@ -262,7 +275,22 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  // No eager focus handoff: REAPER announces its own FX window once.
  // As soon as the editor receives keyboard focus, initialFocus() selects Grid.
 }
+void BiscotEditor::parentHierarchyChanged(){installHostUndoForwarder();}
+void BiscotEditor::installHostUndoForwarder(){
+#if JUCE_WINDOWS
+ auto* peer=getPeer();auto hwnd=peer?static_cast<HWND>(peer->getNativeHandle()):nullptr;
+ // A peer may not exist during construction; the editor timer retries.
+ if(hwnd==hostUndoPeer||!proc.hasReaperEnvelopeApi())return;
+ const auto id=reinterpret_cast<UINT_PTR>(this);
+ if(hostUndoPeer)RemoveWindowSubclass(static_cast<HWND>(hostUndoPeer),reaperUndoSubclass,id);
+ hostUndoPeer=nullptr;
+ if(hwnd&&GetWindowThreadProcessId(hwnd,nullptr)==GetCurrentThreadId()&&SetWindowSubclass(hwnd,reaperUndoSubclass,id,reinterpret_cast<DWORD_PTR>(&proc)))hostUndoPeer=hwnd;
+#endif
+}
 BiscotEditor::~BiscotEditor(){
+#if JUCE_WINDOWS
+ if(hostUndoPeer)RemoveWindowSubclass(static_cast<HWND>(hostUndoPeer),reaperUndoSubclass,reinterpret_cast<UINT_PTR>(this));
+#endif
  int panel=trackerPanel&&trackerPanel->isVisible()?2:songPanel&&songPanel->isVisible()?3:0;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible())panel=1;
@@ -781,6 +809,7 @@ void BiscotEditor::refreshLabels(bool force){
  if(!edit.hasKeyboardFocus(true)){const auto text=formatValue(currentIndex());if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
 }
 void BiscotEditor::timerCallback(){
+ installHostUndoForwarder();
  pollDigiExport();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  // Give even a direct, almost instantaneous import time to announce Loading
@@ -994,7 +1023,13 @@ void BiscotEditor::initialFocus(){
 }
 void BiscotEditor::focusGained(FocusChangeType){initialFocus();}
 bool BiscotEditor::keyPressed(const juce::KeyPress& key){
- if(shortcuts::isHostUndoKey(key))return false;
+ if(shortcuts::isHostUndoKey(key)){
+#if JUCE_WINDOWS
+  MSG msg{};msg.message=WM_KEYDOWN;msg.wParam='Z';msg.lParam=1|(LPARAM(MapVirtualKeyW('Z',MAPVK_VK_TO_VSC))<<16);msg.time=GetMessageTime();GetCursorPos(&msg.pt);
+  if(proc.forwardReaperUndoKey(&msg))return true;
+#endif
+  return false;
+ }
  // Native child controls and all internal shortcuts get first refusal. Only
  // the final editor boundary consumes the otherwise unused keys.
  return finishEditorKey(*this,key,dispatchEditorKey(key));

@@ -75,6 +75,16 @@ int main(){
   a->setNoise(.25,12.);a->restoreSnapshot(point);b->restoreSnapshot(point);a->clockSilent(30000);b->clock(30000,[](double){});
   const auto sa=a->snapshot(),sb=b->snapshot();check(sa.noisePhase==sb.noisePhase&&sa.shiftedNoise==sb.shiftedNoise&&sa.cleanNoise==sb.cleanNoise,"noise fast clock exact");
  }
+ // Independent pitch of noise for each physical operator, without changing
+ // tonal phase, CPU-visible readback or the other operators' noise clocks.
+ {
+  auto a=std::make_unique<SidRegisterSynth>(),b=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{a.get(),b.get()}){d->prepare(985248.,48000.);for(unsigned i=0;i<3;++i){d->write(7*i,0x68);d->write(7*i+1,0x1d);d->write(7*i+4,0x81);}}
+  b->setNoise(1.,0.,12.,0.);a->clockSilent(30000);b->clockSilent(30000);
+  auto x=a->snapshot(),y=b->snapshot();
+  check(x.noisePhase[0]==y.noisePhase[0]&&x.noisePhase[2]==y.noisePhase[2]&&x.noisePhase[1]!=y.noisePhase[1],"per-operator noise pitch isolation");
+  check(x.voices==y.voices,"noise pitch leaves hardware and tonal state unchanged");
+ }
  // PollyTracker uses OSC3 pulse as a digital sequencer clock. Audio wavetable
  // ringing must never produce intermediate readback values or extra edges.
  for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){
