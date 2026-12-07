@@ -232,7 +232,7 @@ public:
  void stopFragment() noexcept;
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  juce::String markFragment(bool end,double position=-1.);
- double sidSliceMarkPosition(SidSliceDeleteTarget* target=nullptr);
+ double sidSliceMarkPosition(SidSliceDeleteTarget* target=nullptr,bool end=false);
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode);

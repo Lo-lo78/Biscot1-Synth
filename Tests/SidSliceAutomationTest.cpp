@@ -90,6 +90,12 @@ int main(int argc,char** argv)try{
  sidPutSliceLane(adjacent.regions[0].lanes,{4,-100,100,1});
  const double boundary=adjacent.jumpEnd();if(boundary!=.251||adjacent.loop||adjacent.editMode||adjacent.containing(boundary)>=0||adjacent.endCursor!=boundary)return 17;
  if(!adjacent.begin(adjacent.adjacentStart(boundary,boundary))||!adjacent.finish(.5)||adjacent.regions[1].start!=adjacent.regions[0].end||adjacent.containing(boundary)!=1||adjacent.regions[0].lanes.size()!=1)return 18;
+ {SidCaptureRegions a;if(!a.begin(1.)||!a.finish(2.)||!a.begin(3.)||!a.finish(4.))return 85;
+ a.loop=false;a.editPinned=false;if(a.boundaryRegion(3.,true)!=0||a.boundaryRegion(3.,false)!=1)return 86;
+ a.selected=a.boundaryRegion(3.,true);if(!a.changeBoundary(true,3.)||a.regions[0].end!=a.regions[1].start)return 87;
+ if(a.changeBoundary(true,3.01))return 88;
+ SidCaptureRegions b;if(!b.begin(3.)||!b.finish(4.)||!b.begin(1.)||!b.finish(b.adjacentEnd(3.)))return 89;
+ if(b.regions[0].end!=b.regions[1].start)return 90;}
  // Deleting a region leaves its neighbours and their automation untouched.
  adjacent.scrubAnchor=.251;adjacent.selected=0;
  if(adjacent.erase(0,.1,.251)||!adjacent.erase(0,.125,.251)||adjacent.regions.size()!=1||adjacent.regions[0].start!=.251||adjacent.loop||adjacent.editMode!=-1||adjacent.scrubAnchor!=.251)return 21;

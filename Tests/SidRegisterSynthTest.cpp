@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <memory>
+#include <vector>
 using namespace biscot;
 static void check(bool ok,const char* msg){if(!ok){std::cerr<<msg<<'\n';std::exit(1);}}
 // Each register synth owns about 240 KiB of wavetable data. Keep test
@@ -61,6 +62,19 @@ int main(){
  auto& reference=*referenceStorage; auto& pitched=*pitchedStorage;for(auto* d:{&reference,&pitched}){d->prepare(985248,44100);d->write(14,0x68);d->write(15,0x1d);d->write(18,0x21);}
  pitched.setVoice(2,1,false,0,2,4,0.2);for(int i=0;i<100;++i){reference.clock(47,[](double){});pitched.clock(47,[](double){});check(reference.read(27)==pitched.read(27),"OSC3 hardware readback unaffected by remix");}
  check(reference.phase(2)!=pitched.phase(2),"transposition changes audio phase");
+ // Noise-only controls leave tonal and hardware oscillator paths unchanged.
+ for(double rate:{44100.,48000.,96000.}){
+  auto a=std::make_unique<SidRegisterSynth>(),b=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{a.get(),b.get()}){d->prepare(985248.,rate);d->setModel(false);d->setDigiBoost(false);d->write(24,15);d->write(14,0x68);d->write(15,0x1d);d->write(19,0);d->write(20,0xf0);d->write(18,0x21);}
+  b->setNoise(.25,12.);std::vector<double> x,y;
+  a->clock(20000,[&](double v){x.push_back(v);});b->clock(20000,[&](double v){y.push_back(v);});check(x==y&&a->phase(2)==b->phase(2),"noise controls leave tonal output exact");
+  a->write(18,0x81);b->write(18,0x81);x.clear();y.clear();
+  for(int n=0;n<100;++n){a->clock(113,[&](double v){x.push_back(v);});b->clock(113,[&](double v){y.push_back(v);});check(a->read(27)==b->read(27),"noise edits do not affect OSC3");}
+  check(x!=y&&a->phase(2)==b->phase(2),"noise is modified independently");
+  const auto point=b->snapshot();x.clear();y.clear();b->clock(10000,[&](double v){x.push_back(v);});b->restoreSnapshot(point);b->clock(10000,[&](double v){y.push_back(v);});check(x==y,"noise snapshot exact continuation");
+  a->setNoise(.25,12.);a->restoreSnapshot(point);b->restoreSnapshot(point);a->clockSilent(30000);b->clock(30000,[](double){});
+  const auto sa=a->snapshot(),sb=b->snapshot();check(sa.noisePhase==sb.noisePhase&&sa.shiftedNoise==sb.shiftedNoise&&sa.cleanNoise==sb.cleanNoise,"noise fast clock exact");
+ }
  // PollyTracker uses OSC3 pulse as a digital sequencer clock. Audio wavetable
  // ringing must never produce intermediate readback values or extra edges.
  for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){

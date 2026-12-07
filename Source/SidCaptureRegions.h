@@ -107,7 +107,7 @@ struct SidCaptureRegions {
  }
  bool editRange(int index,double oldStart,double oldEnd,double start,double end){
   if(!std::isfinite(start)||!std::isfinite(end))return false;
-  if(start!=oldStart)start=std::round(start*1000.)/1000.;if(end!=oldEnd)end=std::round(end*1000.)/1000.;
+  if(start!=oldStart)start=std::round(start*1000.)/1000.;if(end!=oldEnd)end=adjacentEnd(end);
   if(start<0||end>sidCaptureMaxSeconds||end-start<sidCaptureMinSeconds-1.e-9)return false;
   if(index==-2){if(draft<0||draft!=oldStart||regions.size()>=65535)return false;}
   else if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=oldStart||regions[size_t(index)].end!=oldEnd)return false;
@@ -123,8 +123,9 @@ struct SidCaptureRegions {
  // A loop or explicitly pinned slice owns the boundary edit even while
  // the audible playhead is wrapping or waiting for a seek. A stale selection
  // in Global mode must not intercept the creation of a new slice in a gap.
- int boundaryRegion(double anchor) const noexcept {
+ int boundaryRegion(double anchor,bool end=false) const noexcept {
   if(draft>=0)return -1;
+  if(end){const auto it=std::lower_bound(regions.begin(),regions.end(),anchor-.0005,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&it!=regions.begin()&&std::abs(it->start-anchor)<=.0005&&(!current()||!loop||selected==int(it-regions.begin())||selected==int(it-regions.begin())-1))return int(it-regions.begin())-1;}
   if(current()&&(loop||(editPinned&&editMode>0)))return selected;
   return containing(anchor);
  }
@@ -133,10 +134,15 @@ struct SidCaptureRegions {
   if(seconds==anchor&&containing(anchor)<0){auto it=std::lower_bound(regions.begin(),regions.end(),anchor,[](const auto& r,double t){return r.end<t;});if(it!=regions.end()&&it->end==anchor)return anchor;}
   return std::round(seconds*1000.)/1000.;
  }
+ double adjacentEnd(double seconds) const noexcept {
+  const auto it=std::lower_bound(regions.begin(),regions.end(),seconds-.0005,[](const auto& r,double t){return r.start<t;});
+  if(it!=regions.end()&&std::abs(it->start-seconds)<=.0005)return it->start;
+  return std::round(seconds*1000.)/1000.;
+ }
  double jumpEnd() noexcept {const auto* r=current();if(!r||draft>=0)return -1.;sliceScrubCursor=-1;loop=false;editMode=0;editPinned=false;endCursor=r->end;return endCursor;}
  bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;return true;}
  bool finish(double pos){
-  if(draft<0||!std::isfinite(pos)||pos-draft<sidCaptureMinSeconds||pos>sidCaptureMaxSeconds||regions.size()>=65535)return false;
+  if(draft<0||!std::isfinite(pos)||pos-draft<sidCaptureMinSeconds-1.e-9||pos>sidCaptureMaxSeconds||regions.size()>=65535)return false;
   for(const auto& r:regions)if(draft<r.end&&pos>r.start)return false;
   auto it=std::lower_bound(regions.begin(),regions.end(),draft,[](const auto& r,double t){return r.start<t;});
   selected=int(it-regions.begin());regions.insert(it,{draft,pos,false});draft=-1;sliceScrubCursor=-1;loop=true;return true;
@@ -174,7 +180,7 @@ struct SidCaptureRegions {
  // marked region, that region becomes the current one.
  void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;editPinned=false;}}
  bool hasAutomation()const noexcept{return std::any_of(regions.begin(),regions.end(),[](const auto& r){return !r.lanes.empty();});}
- bool changeBoundary(bool end,double pos){auto* r=current();if(!r||!std::isfinite(pos))return false;pos=std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){sliceScrubCursor=-1;r->start=a;r->end=b;r->saved=false;r->trace.reset();r->previewTraces.clear();r->previewGeneration=0;r->previewRate=0.;}return true;}
+ bool changeBoundary(bool end,double pos){auto* r=current();if(!r||!std::isfinite(pos))return false;pos=end?adjacentEnd(pos):std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){sliceScrubCursor=-1;r->start=a;r->end=b;r->saved=false;r->trace.reset();r->previewTraces.clear();r->previewGeneration=0;r->previewRate=0.;}return true;}
  void markSaved()noexcept{for(auto& r:regions)r.saved=true;}
 };
 }

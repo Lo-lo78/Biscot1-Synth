@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,232', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,234', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -524,11 +524,11 @@ from pathlib import Path
 boundary_panel = Path('Source/SidPlayerPanel.h').read_text(encoding='utf-8')
 boundary_processor = Path('Source/PluginProcessor.cpp').read_text(encoding='utf-8')
 boundary_regions = Path('Source/SidCaptureRegions.h').read_text(encoding='utf-8')
-assert 'sidSliceMarkPosition(&boundaryTarget)' in boundary_panel
+assert 'sidSliceMarkPosition(&boundaryTarget,end)' in boundary_panel
 assert 'setSidSliceBoundary(end,boundaryAnchor,boundaryAnchor,&boundaryTarget)' in boundary_panel
 assert 'const auto target=boundaryTarget;' in boundary_panel
 assert 'captureRegions.scrubPosition(' in boundary_processor
-assert 'target?target->index:captureRegions.boundaryRegion(anchor)' in boundary_processor
+assert 'target?target->index:captureRegions.boundaryRegion(anchor,end)' in boundary_processor
 assert 'if(r.start!=target->start||r.end!=target->end)return "Slice changed. Nothing edited"' in boundary_processor
 assert 'if(current()&&(loop||(editPinned&&editMode>0)))return selected;' in boundary_regions
 assert 'if(!manualScrub)captureRegions.sliceScrubCursor=-1;' in boundary_processor

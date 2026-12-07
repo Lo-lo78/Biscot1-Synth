@@ -14,6 +14,7 @@ struct SidSeekKey {
  std::uint64_t generation=0;
  double rate=0,tempo=1;
  std::array<double,9> pitch{{1,1,1,1,1,1,1,1,1}};
+ double noisePitch=0.;
  bool operator==(const SidSeekKey&)const=default;
 };
 template<class Session> class SidSeekCache {

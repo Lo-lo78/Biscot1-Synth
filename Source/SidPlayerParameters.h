@@ -16,7 +16,7 @@ inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept
  if(snapped-lo<step*.1)return lo;if(hi-snapped<step*.1)return hi;return snapped;
 }
 inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
-inline constexpr std::array<SidPlayerParameter,232> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,234> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -189,12 +189,14 @@ inline constexpr std::array<SidPlayerParameter,232> sidPlayerParameters{{
  {"sidFx4Op2Send", "FX 4 Op2 Send", 7,0,200,1,100},
  {"sidFx4Op3Send", "FX 4 Op3 Send", 7,0,200,1,100},
  {"sidFx4DigiSend", "FX 4 Digi Tune Send", 7,0,200,1,100},
- {"sidFx4FilterSend", "FX 4 Filter Send", 7,0,200,1,100}
+ {"sidFx4FilterSend", "FX 4 Filter Send", 7,0,200,1,100},
+ {"sidNoiseCharacter", "Noise Character", 8,0,1,0.001f,1},
+ {"sidNoisePitch", "Noise Pitch", 8,-24,24,0.1f,0}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;
  if(id.ends_with("_sid2")||id.ends_with("_sid3"))id.remove_suffix(5);
- if(id=="sidTrigger")return nullptr;
+ if(id=="sidTrigger"||id=="sidNoiseCharacter")return nullptr;
  if(id=="sidSongStep"||id=="sidSubsongStep")return "Previous|Idle|Next";
  if(id=="sidSeekStep")return "Backward|Idle|Forward";
  if(id.starts_with("sidFx")&&id.ends_with("Mode"))return "Off (Insert)|Send";
@@ -218,7 +220,9 @@ inline constexpr size_t sidSingleParameterCount=69, sidChipParameterCount=48;
 inline constexpr size_t sidFilterEngineIndex=165;
 inline constexpr size_t sidDelaySendFirst=168, sidEventPanFirst=172, sidEventPanPerChip=12;
 inline constexpr size_t sidFxRoutingFirst=208, sidFxRoutingStride=6, sidFxRoutingSlots=4;
-inline constexpr bool sidIsFxRouting(size_t i){return i>=sidFxRoutingFirst&&i<sidPlayerParameters.size();}
+inline constexpr size_t sidNoiseCharacterIndex=232, sidNoisePitchIndex=233;
+inline constexpr size_t sidFxRoutingEnd=sidFxRoutingFirst+sidFxRoutingStride*sidFxRoutingSlots;
+inline constexpr bool sidIsFxRouting(size_t i){return i>=sidFxRoutingFirst&&i<sidFxRoutingEnd;}
 inline constexpr bool sidIsFxSendLevel(size_t i){return sidIsFxRouting(i)&&(i-sidFxRoutingFirst)%sidFxRoutingStride!=0;}
 inline constexpr size_t sidFxModeIndex(size_t slot){return sidFxRoutingFirst+slot*sidFxRoutingStride;}
 inline constexpr size_t sidFxModeForLevel(size_t i){return sidFxModeIndex((i-sidFxRoutingFirst)/sidFxRoutingStride);}
@@ -233,7 +237,7 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
  for(size_t n=0;n<sidChipBaseParameters.size();++n)if(sidChipBaseParameters[n]==base)return sidSingleParameterCount+(chip-1)*sidChipParameterCount+n;
  return base;
 }
-inline constexpr size_t sidBaseParameter(size_t i){return sidIsFxRouting(i)?i:i>=sidEventPanFirst?sidEventPanFirst+(i-sidEventPanFirst)%sidEventPanPerChip:sidIsFilterEngine(i)?sidFilterEngineIndex:(i<sidSingleParameterCount||i>=sidDelaySendFirst)?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
+inline constexpr size_t sidBaseParameter(size_t i){return (i>=sidFxRoutingFirst)?i:i>=sidEventPanFirst?sidEventPanFirst+(i-sidEventPanFirst)%sidEventPanPerChip:sidIsFilterEngine(i)?sidFilterEngineIndex:(i<sidSingleParameterCount||i>=sidDelaySendFirst)?i:sidChipBaseParameters[(i-sidSingleParameterCount)%sidChipParameterCount];}
 inline constexpr bool sidIsMixParameter(size_t i){return i>=sidSingleParameterCount||(i>0&&(i<sidSongStepIndex||(i>=sidSpeedIndex&&i<=sidTempoIndex)||i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex));}
 inline constexpr bool sidIsSongSetting(size_t i){return i<sidPlayerParameters.size()&&(sidIsMixParameter(i)||i==sidSeekSecondsIndex);}
 inline constexpr float sidAuditionValue(size_t i,float working,bool original) noexcept {return original&&sidIsMixParameter(i)?sidPlayerParameters[i].initial:working;}

@@ -40,7 +40,7 @@ public:
     const auto stopped=[&]{return stop->load()||exit.load();};
     if(stopped())return {};
     auto session=std::make_unique<Session>(bytes,key.rate,song);
-    for(unsigned c=0;c<session->chipCount();++c){session->selectChip(c);for(unsigned i=0;i<3;++i)session->setVoice(i,1.,false,0.,key.pitch[c*3+i]);}session->selectChip(0);
+    for(unsigned c=0;c<session->chipCount();++c){session->selectChip(c);if constexpr(requires {session->setNoise(1.,key.noisePitch);})session->setNoise(1.,key.noisePitch);for(unsigned i=0;i<3;++i)session->setVoice(i,1.,false,0.,key.pitch[c*3+i]);}session->selectChip(0);
     session->setPlaybackRate(1.,key.tempo);
     double frame=0.;auto start=std::chrono::steady_clock::now();
     while(frame<target){
