@@ -10,10 +10,10 @@ inline constexpr int sidSliceCurveCount=7;
 // Transport controls remain song-wide; audio controls on pages 2 through 8
 // may be automated. Enumerated parameters always switch discretely.
 inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&(sidPlayerParameters[i].page>=2||i==sidNoiseCharacterIndex)&&sidIsMixParameter(i);}
-// A selected slice exposes its automation rows even in Global. Only the
-// parameter value (not the curve) is global when no endpoint is selected.
+// Global is read/write song settings only. Both endpoint and curve edits
+// require an explicitly selected local slice.
 inline constexpr bool sidSliceCurveRowsVisible(int sliceNumber) noexcept {return sliceNumber>0;}
-inline constexpr bool sidSliceCanEdit(int sliceNumber,int mode,bool curve) noexcept {return sidSliceCurveRowsVisible(sliceNumber)&&(curve||mode>0);}
+inline constexpr bool sidSliceCanEdit(int sliceNumber,int mode,bool /*curve*/) noexcept {return sidSliceCurveRowsVisible(sliceNumber)&&mode>0;}
 inline constexpr bool sidSliceDiscrete(size_t i) noexcept {return sidSliceEligible(i)&&sidPlayerChoices(sidPlayerParameters[i])!=nullptr;}
 // Use the same row expansion for every page and every physical SID.
 inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size_t curveFirst){
@@ -24,9 +24,14 @@ inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size
 struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=1;};
 inline float sidSliceCurve(double t,int curve) noexcept {
  t=std::clamp(t,0.,1.);
- switch(curve){case 0:return t<.5?0.f:1.f;case 2:return float(t*t);case 3:return float(t*(2.-t));case 4:return float(t*t*(3.-2.*t));case 5:return float(std::expm1(4.*t)/std::expm1(4.));case 6:return float(std::log1p(std::expm1(4.)*t)/4.);default:return float(t);}
+ switch(curve){case 0:return t<1.?0.f:1.f;case 2:return float(t*t);case 3:return float(t*(2.-t));case 4:return float(t*t*(3.-2.*t));case 5:return float(std::expm1(4.*t)/std::expm1(4.));case 6:return float(std::log1p(std::expm1(4.)*t)/4.);default:return float(t);}
 }
-inline float sidSliceLaneValue(const SidSliceLane& lane,double t) noexcept {const auto f=sidSliceCurve(t,sidSliceDiscrete(lane.parameter)?0:lane.curve);return lane.start+(lane.end-lane.start)*f;}
+// Square is a zero-order hold: keep Start until End, including discrete controls.
+inline float sidSliceLaneValue(const SidSliceLane& lane,double t) noexcept {
+ if(t>=1.)return lane.end;
+ if(t<=0.||lane.curve==0||sidSliceDiscrete(lane.parameter))return lane.start;
+ const auto f=sidSliceCurve(t,lane.curve);return lane.start+(lane.end-lane.start)*f;
+}
 inline bool sidValidSliceLane(const SidSliceLane& lane) noexcept {return sidSliceEligible(lane.parameter)&&std::isfinite(lane.start)&&std::isfinite(lane.end)&&lane.curve>=0&&lane.curve<sidSliceCurveCount;}
 inline void sidPutSliceLane(std::vector<SidSliceLane>& lanes,SidSliceLane lane){
  if(!sidValidSliceLane(lane))return;const auto& d=sidPlayerParameters[lane.parameter];lane.start=std::clamp(lane.start,d.min,d.max);lane.end=std::clamp(lane.end,d.min,d.max);if(sidSliceDiscrete(lane.parameter)){lane.start=std::round(lane.start);lane.end=std::round(lane.end);lane.curve=0;}
@@ -53,7 +58,7 @@ template<class Regions> int sidSliceBlock(const Regions& regions,double seconds,
  if(regions.empty()||secondsPerFrame<=0||maxFrames<=0)return maxFrames;
  auto it=std::upper_bound(regions.begin(),regions.end(),seconds,[](double t,const auto& r){return t<r.start;});
  double boundary=it==regions.end()?1.e30:it->start;int cap=maxFrames;
- if(it!=regions.begin()){auto prev=std::prev(it);if(seconds<prev->end){boundary=prev->end;if(!prev->lanes.empty()){cap=std::min(cap,32);for(const auto& lane:prev->lanes)if(lane.curve==0||sidSliceDiscrete(lane.parameter)){const double mid=(prev->start+prev->end)*.5;if(seconds<mid)boundary=std::min(boundary,mid);}}}}
+ if(it!=regions.begin()){auto prev=std::prev(it);if(seconds<prev->end){boundary=prev->end;if(!prev->lanes.empty())cap=std::min(cap,32);}}
  return int(std::clamp(std::ceil((boundary-seconds)/secondsPerFrame-1.e-9),1.,double(cap)));
 }
 }

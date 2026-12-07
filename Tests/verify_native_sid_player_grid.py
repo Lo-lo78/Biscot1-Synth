@@ -465,7 +465,7 @@ print('OK TEST31.3: manual scrub anchor, scoped delete confirmation, playlist di
 # TEST31.6: one all-page slice row builder, pinned Start/End context, prepared loops.
 assert 'sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst)' in s
 assert 'syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page' in s
-assert 'captureRegions.editPinned=true' in p and '!captureRegions.editPinned&&!captureRegions.loop' in p
+assert 'captureRegions.editPinned=true' in p and '!captureRegions.editPinned&&!captureRegions.loop' not in p
 assert 'SidLoopPreparation' in p and 'activatePreparedLoopLocked(position)' in p
 assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p
 assert 'sidCheckpoints.recycleRedundant' in p
@@ -485,12 +485,12 @@ print('OK TEST31.7: slice automation is visible only in local slice mode')
 assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!proc.sidEntryLocked()' in s
 assert 'button&&button->hasKeyboardFocus(true)' in s
 assert 'matches("sidCtlSliceBack")' in s and 'matches("sidCtlSliceForward")' in s
-assert 'captureRegions.loop=false;const int previousSlice' in p
+assert 'captureRegions.leaveSlice();sidRegionsDirty.store(true)' in p
 slice_seek=p[p.index('int BiscotProcessor::seekSidSlice('):p.index('double BiscotProcessor::pauseSidPlayer(')]
 assert 'captureRegions.containing(position)' in slice_seek and 'if(i<0)return -1' in slice_seek
 assert 'captureRegions.scrubEntry(position,deltaMs)' in slice_seek and 'captureRegions.sliceScrubCursor' in slice_seek
 assert 'entering?(deltaMs<0?last:first)' in slice_seek
-assert 'callAfterDelay(250,' in s and 'retainSidSlicePositionLocked(anchor)' in p
+assert 'callAfterDelay(250,' not in s and 'retainSidSlicePositionLocked(anchor)' in p
 assert 'captureRegions.loop=true' in slice_seek and 'requestSidSliceSeekLocked(target)' in slice_seek
 pause=p[p.index('double BiscotProcessor::pauseSidPlayer('):p.index('void BiscotProcessor::serviceSidTraceSeekLocked(')]
 assert 'sidMutex' in pause and 'sidPlaying.store(false)' in pause and 'sidSeekTarget>=0' in pause
@@ -531,7 +531,8 @@ boundary_regions = Path('Source/SidCaptureRegions.h').read_text(encoding='utf-8'
 assert 'sidSliceMarkPosition(&boundaryTarget,end)' in boundary_panel
 assert 'setSidSliceBoundary(end,pos,pos,&boundaryTarget)' in boundary_panel
 mark=boundary_panel.split('void markSlice(',1)[1].split('void select(',1)[0]
-assert mark.index('setSidSliceBoundary(end,pos,pos,&boundaryTarget)')<mark.index('report(message)')<mark.index('callAfterDelay(250')
+assert mark.index('if(boundaryTarget.index>=0){sliceBoundaryDialog')<mark.index('setSidSliceBoundary(end,pos,pos,&boundaryTarget)')<mark.index('report(message)')
+assert 'callAfterDelay' not in mark
 assert 'const auto target=boundaryTarget;' in boundary_panel
 assert 'captureRegions.scrubPosition(' in boundary_processor
 assert 'target?target->index:captureRegions.boundaryRegion(anchor,end)' in boundary_processor

@@ -72,6 +72,7 @@ struct SidCaptureRegions {
   clear();for(const auto& marker:markers){if(regions.size()>=65535)break;
    if(!std::isfinite(marker.start)||!std::isfinite(marker.end)||marker.start<0||marker.end>sidCaptureMaxSeconds||marker.end-marker.start<sidCaptureMinSeconds-1.e-9||(!regions.empty()&&marker.start<regions.back().end))continue;
    regions.push_back({marker.start,marker.end,marker.saved,{},marker.lanes});regions.back().content=marker.content;
+   if(marker.content==SidSliceContent::silence){regions.back().content=SidSliceContent::normal;sidPutSliceLane(regions.back().lanes,{sidMasterVolumeIndex,0.f,0.f,0});}
   }
   selected=std::clamp(selection,-1,int(regions.size())-1);
   if(std::isfinite(unfinished)&&unfinished>=0&&unfinished<sidCaptureMaxSeconds&&containing(unfinished)<0)draft=unfinished;
@@ -103,7 +104,9 @@ struct SidCaptureRegions {
  }
  bool setContent(int index,double start,double end,SidSliceContent mode){
   if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end||mode==SidSliceContent::normal)return false;
-  selected=index;sliceScrubCursor=-1;regions[size_t(index)].content=mode;loop=false;editMode=-1;editPinned=false;endCursor=-1;scrubAnchor=-1;return true;
+  selected=index;sliceScrubCursor=-1;auto& r=regions[size_t(index)];
+  if(mode==SidSliceContent::silence){r.content=SidSliceContent::normal;sidPutSliceLane(r.lanes,{sidMasterVolumeIndex,0.f,0.f,0});editMode=1;editPinned=true;loop=true;}
+  else{r.content=mode;leaveSlice();}endCursor=-1;return true;
  }
  bool editRange(int index,double oldStart,double oldEnd,double start,double end){
   if(!std::isfinite(start)||!std::isfinite(end))return false;
@@ -183,6 +186,7 @@ struct SidCaptureRegions {
  }
  // Normal seeking can leave the loop. If the destination is inside another
  // marked region, that region becomes the current one.
+ void leaveSlice() noexcept {loop=false;editMode=-1;editPinned=false;sliceScrubCursor=-1;endCursor=-1;}
  void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;editPinned=false;}}
  bool hasAutomation()const noexcept{return std::any_of(regions.begin(),regions.end(),[](const auto& r){return !r.lanes.empty();});}
  bool changeBoundary(bool end,double pos){auto* r=current();if(!r||!std::isfinite(pos))return false;pos=end?adjacentEnd(pos):std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){sliceScrubCursor=-1;r->start=a;r->end=b;r->saved=false;r->trace.reset();r->previewTraces.clear();r->previewGeneration=0;r->previewRate=0.;}return true;}

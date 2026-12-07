@@ -42,6 +42,10 @@ inline std::int64_t sidRealtimePauseFrames(std::int64_t ms,double rate) noexcept
  constexpr auto limit=std::numeric_limits<std::int64_t>::max()/2;
  return !std::isfinite(frames)||frames>=static_cast<long double>(limit)?limit:std::llround(frames);
 }
+// Consume only the leading part of a host buffer; Pause does not call this.
+inline int sidConsumeIntroFrames(std::int64_t& remaining,int block) noexcept {
+ const int n=int(std::clamp<std::int64_t>(remaining,0,std::max(0,block)));remaining-=n;return n;
+}
 inline std::int64_t sidLengthFrames(int milliseconds,double sampleRate) noexcept {
  return milliseconds>0?std::int64_t(std::llround(milliseconds*sampleRate/1000.)):-1;
 }

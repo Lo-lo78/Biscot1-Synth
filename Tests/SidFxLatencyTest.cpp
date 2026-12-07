@@ -33,6 +33,11 @@ int main(){
  CHECK(sidPauseFrameCount(12750,48000)==612000);
  CHECK(sidRealtimePauseFrames(12750,48000)==612000);
  bool overflow=false;try{(void)sidPauseFrameCount(INT64_MAX,48000);}catch(const std::overflow_error&){overflow=true;}CHECK(overflow);
+ for(int rate:{44100,48000,96000})for(int ms:{0,1,17,2001})for(int block:{1,17,256,512}){
+  const auto expected=sidPauseFrameCount(ms,rate);auto remaining=sidRealtimePauseFrames(ms,rate);std::int64_t consumed=0;
+  while(remaining>0){const auto n=sidConsumeIntroFrames(remaining,block);CHECK(n>0&&n<=block);consumed+=n;CHECK(consumed+remaining==expected);}
+  CHECK(consumed==expected&&sidConsumeIntroFrames(remaining,block)==0);
+ }
  int tailCases=0;
  for(int rate:{44100,48000,96000})for(int ms:{0,1,2001,12750,60000})for(int latency:{0,127,2048,32768}){
   const std::int64_t start=37,end=1024,pause=sidPauseFrameCount(ms,rate),stop=end+pause;

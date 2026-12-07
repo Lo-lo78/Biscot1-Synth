@@ -16,10 +16,9 @@ int main(int argc,char** argv)try{
   sidEditSliceLane(lanes,i,d.min,d.max,2,false);
   if(lanes[0].start!=d.min||lanes[0].end!=d.max)return 92;
  }
- // Global values and slice curves are independent; curves remain visible
- // with a selected slice even outside explicit Start/End editing.
+ // No local curve or endpoint writes in Global, even with remembered slice.
  for(int mode:{-1,0,1,2}){
-  if(sidSliceCurveRowsVisible(0)||sidSliceCanEdit(0,mode,true)||!sidSliceCurveRowsVisible(1)||!sidSliceCanEdit(1,mode,true)||sidSliceCanEdit(1,mode,false)!=(mode>0))return 43;
+  if(sidSliceCurveRowsVisible(0)||sidSliceCanEdit(0,mode,true)||!sidSliceCurveRowsVisible(1)||sidSliceCanEdit(1,mode,true)!=(mode>0)||sidSliceCanEdit(1,mode,false)!=(mode>0))return 43;
  }
  // Every audio page has an adjacent curve row for each eligible parameter.
  for(unsigned chip=0;chip<3;++chip)for(int page=2;page<=8;++page){std::vector<size_t> base;for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidPlayerParameters[i].page==page&&sidChipParameter(i,chip)==i&&sidSliceEligible(i))base.push_back(i);const auto rows=sidSliceGridRows(base,1000);if(base.empty()||rows.size()!=base.size()*2)return 34;for(size_t i=0;i<base.size();++i)if(rows[2*i]!=base[i]||rows[2*i+1]!=1000+base[i])return 35;}
@@ -31,7 +30,7 @@ int main(int argc,char** argv)try{
   sidPutSliceLane(regions[0].lanes,{digi,0,200,1});sidPutSliceLane(regions[0].lanes,{pan,-100,100,1});sidPutSliceLane(regions[0].lanes,{cut,-80,80,1});sidPutSliceLane(regions[0].lanes,{res,0,100,2});sidPutSliceLane(regions[0].lanes,{bypass,0,1,1});
   SidMixSnapshot global{};for(size_t i=0;i<global.size();++i)global[i]=sidPlayerParameters[i].initial;
   auto mix=global;sidApplySlice(regions,1.25,mix);if(mix[digi]!=50||mix[pan]!=-50||mix[cut]!=-40||mix[res]!=6.25f||mix[bypass]!=0)return 44;
-  mix=global;sidApplySlice(regions,1.75,mix);if(mix[digi]!=150||mix[pan]!=50||mix[cut]!=40||mix[res]!=56.25f||mix[bypass]!=1)return 45;
+  mix=global;sidApplySlice(regions,1.75,mix);if(mix[digi]!=150||mix[pan]!=50||mix[cut]!=40||mix[res]!=56.25f||mix[bypass]!=0)return 45;
   mix=global;sidApplySlice(regions,2.,mix);if(mix!=global)return 46;
  }
  for(double speed:{.25,1.,1.5,2.})for(double rate:{44100.,48000.,96000.}){const double start=2.127*rate,end=3.349*rate;double p=start;int total=0;while(!sidLoopAtEnd(p,end,speed)){int n=sidLoopBlock(p,end,speed,1+total%257);if(n<=0)return 37;total+=n;p+=n*speed;}if(total!=int(std::ceil((end-start)/speed-1.e-7))||sidLoopBlock(p,end,speed,256)!=0)return 38;}
@@ -141,15 +140,28 @@ int main(int argc,char** argv)try{
  const auto at=[&](double t){auto mix=base;sidApplySlice(markers.regions,t,mix);return mix;};
  if(at(.249)!=base||at(.75)!=base||at(.99)!=base||at(1.25)!=base)return 3;
  if(at(.25)[pan]!=-100||at(.375)[pan]!=-50||at(.5)[pan]!=0||at(.625)[pan]!=50||at(.749)[pan]<99)return 4;
- if(at(.49)[master]!=0||at(.5)[master]!=100||at(.49)[mute]!=0||at(.5)[mute]!=1||at(1.1)[pan]!=20||at(.5)[op2]!=0)return 5;
- if(sidSliceBlock(markers.regions,.249,1./1000.,256)!=1||sidSliceBlock(markers.regions,.49,1./1000.,256)!=10||sidSliceBlock(markers.regions,.749,1./1000.,256)!=1)return 6;
+ if(at(.49)[master]!=0||at(.5)[master]!=0||at(.749999)[master]!=0||at(.49)[mute]!=0||at(.5)[mute]!=0||at(.749999)[mute]!=0||at(1.1)[pan]!=20||at(.5)[op2]!=0)return 5;
+ // A Square endpoint is reached only at t=1; the half-open slice then
+ // hands ownership to the next slice or the global mix, not a lingering override.
+ for(unsigned chip=0;chip<3;++chip){
+  for(size_t parameter:{sidChipParameter(1,chip),sidChipParameter(2,chip),sidChipParameter(3,chip)}){
+   const SidSliceLane up{parameter,0,1,0},down{parameter,1,0,0};
+   for(double t:{0.,.25,.5,.75,std::nextafter(1.,0.)})if(sidSliceLaneValue(up,t)!=0||sidSliceLaneValue(down,t)!=1)return 102;
+   if(sidSliceLaneValue(up,1.)!=1||sidSliceLaneValue(down,1.)!=0)return 103;
+  }
+ }
+ std::vector<SidCaptureMarker> contiguous{{1.,2.,false,{{master,0,100,0}}},{2.,3.,false,{{master,30,60,1}}}};
+ auto joined=base;sidApplySlice(contiguous,std::nextafter(2.,0.),joined);if(joined[master]!=0)return 104;
+ joined=base;sidApplySlice(contiguous,2.,joined);if(joined[master]!=30)return 105;
+ joined=base;sidApplySlice(contiguous,3.,joined);if(joined!=base)return 106;
+ if(sidSliceBlock(markers.regions,.249,1./1000.,256)!=1||sidSliceBlock(markers.regions,.49,1./1000.,256)!=32||sidSliceBlock(markers.regions,.749,1./1000.,256)!=1)return 6;
  for(int curve=0;curve<sidSliceCurveCount;++curve){if(sidSliceCurve(0,curve)!=0||std::abs(sidSliceCurve(1,curve)-1)>1.e-6)return 7;float prev=0;for(int n=0;n<100;++n){const float x=sidSliceCurve(n/100.,curve);if(x<prev||x>1)return 8;prev=x;}}
  const auto saved=a.lanes;markers.selected=0;if(!markers.changeBoundary(false,.125)||!markers.changeBoundary(true,.625)||markers.changeBoundary(true,1.1)||markers.regions[0].lanes.size()!=saved.size())return 9;
  if(at(.1)!=base||at(.125)[pan]!=-100||at(.375)[pan]!=0||at(.625)!=base)return 10;
  SidCaptureRegions restored;std::vector<SidCaptureMarker> snapshot;for(const auto& r:markers.regions)snapshot.push_back({r.start,r.end,r.saved,r.lanes});restored.restoreMarkers(snapshot,0,-1);auto mix=base;sidApplySlice(restored.regions,.375,mix);if(mix!=at(.375))return 11;
  // A real SID render: mute the master in the middle, return to global outside.
  std::ifstream in(argv[1],std::ios::binary);std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)),{});if(data.empty())return 12;
- std::vector<SidCaptureMarker> automation{{.2,.4,false,{{master,0,0,1}}},{.5,.7,false,{{master,0,100,1}}}};
+ std::vector<SidCaptureMarker> automation{{.2,.4,false,{{master,0,100,0}}},{.5,.7,false,{{master,0,100,1}}}};
  for(double rate:{44100.,48000.,96000.}){
   base[master]=100;auto render=std::make_unique<SidOfflineRender>(data,rate,0,base,120,false);double source=0,energy[3]{};int total=int(rate*.9);SidOfflineRender::AudioBlock audio{};
   for(int pos=0;pos<total;){const double seconds=source/rate;const int n=sidSliceBlock(automation,seconds,render->playbackRate()/rate,std::min(256,total-pos));auto p=base;sidApplySlice(automation,seconds,p);render->applyMix(p,120);double advanced=0;if(!render->renderBuses(audio,n,&advanced)||advanced<=0)return 13;

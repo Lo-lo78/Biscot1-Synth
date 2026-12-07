@@ -25,3 +25,17 @@ assert 'render->renderTail(audio,n);write(n,true)' in export and 'keptEnd+pause,
 assert 'render->applyMix(t.mix,bpm);fxMix=t.mix' not in export
 assert 'matches("sidCtlPauseRow"))beginPauseEdit' in panel
 print('OK TEST31.20: deferred host focus, synth Escape, exact long pause storage and latency-aligned export tail')
+
+# TEST31.44: fixed Global, explicit recall, immediate boundary dialogs, and leading silence.
+assert 'sidConsumeIntroFrames(sidIntroFrames,main.getNumSamples())' in processor
+assert 'out.getWritePointer(ch)+intro' in processor
+assert 'sidPauseFrameCount(t.introMs,rate)' in export and 'keptEnd-keptStart+pause+intro' in export
+assert 'for(auto& writer:writers)writer.write(l.data(),r.data(),n)' in export
+assert 'dialog->addTextEditor("intro"' in panel and 'setSidIntro' in processor
+assert 'captureRegions.scrubAnchor=position;' in processor
+snapshot=processor.split('BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot()',1)[1].split('bool BiscotProcessor::setSidSliceEditValue',1)[0]
+assert 'captureRegions.containing(' not in snapshot and 'captureRegions.editMode>0' in snapshot
+assert 'captureRegions.leaveSlice();' in processor and 'if(entering){captureRegions.loop=' in processor
+assert 'if(boundaryTarget.index>=0){sliceBoundaryDialog' in panel and 'callAfterDelay(250,' not in panel
+assert 'changed&&hadListFocus' in panel and 'returnFocus!=&safe->playlist' in panel
+print('OK TEST31.44: intro, pause marker, explicit slice context and stable list focus wiring')
