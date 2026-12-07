@@ -2,6 +2,7 @@
 #include "../Source/SidFragment.h"
 #include "../Source/SidLoopPreparation.h"
 #include "../Source/SidTraceScrubCache.h"
+#include "../Source/SidPlaylistClip.h"
 #include <fstream>
 #include <iostream>
 #include <chrono>
@@ -89,5 +90,22 @@ int main(int argc,char** argv) try{
  // Bounded live capture must fail closed instead of reallocating on the audio thread.
  SidTraceRecorder limited(1);limited.clock(*chip,1,discard);limited.write(*chip,24,1);limited.write(*chip,24,2);if(!limited.failed()||limited.finishLive())return 30;
 
+ // Independent playlist fragments: cut the native song, then recut the
+ // captured register source without the original executable.
+ SidMixSnapshot playlistMix{};for(size_t i=0;i<playlistMix.size();++i)playlistMix[i]=sidPlayerParameters[i].initial;
+ const auto initial=captureSidPlaylistClip(source,48000.,0,playlistMix,120.,.125,.375,{});
+ if(!sidPlaylistTraceMatches(initial,.25,1))return 60;
+ for(unsigned count:{1u,2u,3u}){
+  SidTraceSet set(count,initial.front());SidNativeSession session(set,48000.,1);
+  if(!session.isCaptured()||!session.sourceBytes().empty()||session.chipCount()!=count)return 61;
+  std::array<float,256> a{},b{},ar{},br{};double advance=0.;
+  if(!session.render(a.data(),ar.data(),256,1.f,{},&advance)||advance!=256.)return 62;
+  if(!session.restart()||!session.render(b.data(),br.data(),256,1.f)||a!=b||ar!=br)return 63;
+  auto nested=captureSidPlaylistClip(set,48000.,1,playlistMix,120.,.05,.15,{});
+  if(!sidPlaylistTraceMatches(nested,.1,count))return 64;
+  for(const auto& chip:nested){auto bytes=encodeSidTrace(*chip);auto decoded=decodeSidTrace(bytes.data(),bytes.size());if(!decoded||encodeSidTrace(*decoded)!=bytes)return 65;}
+  SidOfflineRender offline(nested,48000.,1,playlistMix,120.,false,1.,true);SidOfflineRender::AudioBlock audio{};if(!offline.renderBuses(audio,256))return 66;
+  std::cout<<count<<" SID playlist source: standalone replay, deterministic restart and recapture OK\n";
+ }
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}

@@ -37,6 +37,7 @@
 #include "SidNativeSession.h"
 #include "SidSeekCache.h"
 #include "SidFragment.h"
+#include "SidPlaylistClip.h"
 #include "SidCaptureRegions.h"
 #include "SidLoopPreparation.h"
 #include "SidTraceScrubCache.h"
@@ -190,7 +191,9 @@ public:
  bool sidComparingOriginal()const noexcept{return sidOriginalAudition.load();}
  void setSidGridEditing(bool editing) noexcept;
  bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
- int sidPlaybackEndMs()const noexcept{return sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
+ int sidPlaybackEndMs()const noexcept{const double seconds=sidCapturedSeconds.load();return seconds>0?(sidGridIsEditing()?std::max(1,int(std::llround(seconds*1000.))):sidDurationMs.load()):sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
+ bool sidIsCapturedItem()const noexcept{return sidCapturedSeconds.load()>0.;}
+ std::int64_t sidPlaybackEndFrames(double rate)const noexcept{const int ms=sidPlaybackEndMs();const double seconds=sidCapturedSeconds.load();if(seconds>0.&&(ms<0||ms==int(std::llround(seconds*1000.))))return std::max<std::int64_t>(1,std::llround(seconds*rate));return sidLengthFrames(ms,rate);}
  juce::String saveSidPlaylist(const juce::File&);
  juce::String saveSidPlaylistSet(const juce::File&);
  juce::String openSidPlaylistSet(const juce::File&);
@@ -259,6 +262,7 @@ public:
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1},sidStartMs{0};
+ std::atomic<double> sidCapturedSeconds{-1.};
  std::atomic<double> sidCurrentBpm{120.};
  std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
@@ -331,7 +335,14 @@ private:
  void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
- SidSliceClipboard sidSliceClipboard; // per instance, RAM only, guarded by sidMutex
+ SidPreparedSliceBank sidPreparedSliceBank; // bounded RAM cache, guarded by sidMutex
+ // Clipboard stores a self-contained synthetic source, separate from the synth fragment bank.
+ std::mutex sidSliceCopyMutex;
+ std::shared_ptr<const SidPlaylistClip> sidCopiedSlice;
+ juce::String sidCopiedSliceTitle,sidSliceCopyMessage;
+ std::thread sidSliceCopyWorker;
+ std::atomic<bool> sidSliceCopyBusy{false},sidSliceCopyExit{false};
+ bool sidClipboardIsSlice=false; // message thread, sidLibraryMutex
  std::atomic<bool> sidRegionsDirty{false};
  void seekCaptureStartLocked(bool prepareTraceFirst=true);
  void cancelLiveCaptureLocked();
@@ -415,6 +426,7 @@ private:
  juce::ValueTree sidPlaylistSongClipboard; // independent snapshot, per instance
  juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
+ juce::String installSidSession(std::unique_ptr<SidNativeSession>,const juce::String&,const std::string&,int,double,double,bool);
  std::unique_ptr<SidNativeSession> sidSession;
  bool sidWasActive=false;
  std::array<std::atomic<float>*,sidPlayerParameters.size()> sidParams{};

@@ -284,3 +284,6 @@ target_compile_features(SidPlayerSessionTest PRIVATE cxx_std_20)
 
 add_executable(SidEventPanTest Tests/SidEventPanTest.cpp)
 target_compile_features(SidEventPanTest PRIVATE cxx_std_20)
+
+add_executable(SidPlayerGridLayoutTest Tests/SidPlayerGridLayoutTest.cpp)
+target_compile_features(SidPlayerGridLayoutTest PRIVATE cxx_std_20)

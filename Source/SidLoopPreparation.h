@@ -27,7 +27,7 @@ class SidLoopPreparation {
   for(unsigned c=0;c<s.chipCount();++c){s.selectChip(c);const auto v=[&](size_t i){return mix[sidChipParameter(i,c)];};
    const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
    for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);s.setVoice(i,v(j)/100.,v(j+1)>0||(solo&&v(j+2)==0),v(j+3)/100.,std::exp2((v(j+4)*12.+v(j+5)+v(j+6)/100.)/12.),unsigned(v(j+7)),v(j+8)/100.);const auto k=sidEventPanIndex(i);s.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));}
-   s.setVoice(3,v(28)/100.,v(29)>0||(solo&&v(30)==0),v(31)/100.);s.setDigiBoost(v(32)>0);s.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));
+   s.setVoice(3,sidPlayerDigiLevel(v(28),unsigned(v(sidFilterEngineIndex))),v(29)>0||(solo&&v(30)==0),v(31)/100.);s.setDigiBoost(v(32)>0);s.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));
    s.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);s.setFilterEngine(unsigned(v(sidFilterEngineIndex)));s.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);s.setFilterIO(v(sidFilterInputGainIndex),v(sidFilterOutputGainIndex));
    s.setDelaySends(v(sidDelaySendFirst)/100.,v(sidDelaySendFirst+1)/100.,v(sidDelaySendFirst+2)/100.,v(sidDelaySendFirst+3)/100.);
    SidBusRouting routes{};for(size_t i=0;i<routes.size();++i)routes[i]=unsigned(std::clamp(int(v(sidOutputFirst+i)),0,6));s.setOutputRouting(routes,true);
@@ -37,7 +37,7 @@ class SidLoopPreparation {
   s.setPlaybackRate(1.,rates.tempo);
  }
 public:
- SidLoopPreparation(const std::vector<std::uint8_t>& data,unsigned song,SidLoopKey k,const SidMixSnapshot& mix,double bpm,std::unique_ptr<SidNativeSession> seed={},double seedFrame=0.):engine(std::move(seed)),key(k){
+ template<class Data> SidLoopPreparation(const Data& data,unsigned song,SidLoopKey k,const SidMixSnapshot& mix,double bpm,std::unique_ptr<SidNativeSession> seed={},double seedFrame=0.):engine(std::move(seed)),key(k){
   if(!key)throw std::invalid_argument("Invalid loop interval");
   if(engine){position=seedFrame+engine->discardPendingAudio();if(position<0||position>key.start*key.rate){engine.reset();position=0.;}}
   if(!engine)engine=std::make_unique<SidNativeSession>(data,key.rate,song);

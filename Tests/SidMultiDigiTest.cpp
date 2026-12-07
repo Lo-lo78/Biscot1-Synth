@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
+#include "../Source/SidPlaylistClip.h"
 #include "../Source/SidLoopPreparation.h"
 #include "../Source/SidEmbeddedDigi.h"
 #include <iostream>
@@ -73,6 +74,19 @@ int main(int argc,char** argv)try{
   fragment.mix[sidChipParameter(2,chips-1)]=1;voice.updateControls(fragment);for(int n=0;n<100;++n)if(voice.render(audio,256)!=256)return 28;
   if(energy(audio[2*chips].data(),256)>1e-5)return 29;if(chips>1&&energy(audio[2].data(),256)<.001)return 30;
   if(!voice.rewindCaptured(fragment)||voice.render(audio,256)!=256)return 31;
+  const auto autonomous=captureSidPlaylistClip(data,44100.,1,mix,120.,.15,.45,{});
+  if(!sidPlaylistTraceMatches(autonomous,.3,chips))return 45;
+  for(unsigned c=0;c<chips;++c)if(autonomous[c]->initial.registers[1]!=0x15+0x0b*c)return 46;
+  SidPreparedSliceBank bank;bank.put("fixture",1,44100.,.15,.45,mix,autonomous);if(bank.find("fixture",1,44100.,.15,.45,mix)!=autonomous)return 47;
+  auto changed=mix;changed[1]=400;if(!bank.find("fixture",1,44100.,.15,.45,changed).empty())return 48;
+  SidNativeSession captured(autonomous,44100.,1);if(!captured.isCaptured()||captured.chipCount()!=chips||!captured.sourceBytes().empty())return 49;
+  for(unsigned c=0;c<chips;++c){captured.selectChip(c);captured.setOutputRouting({c+1,c+1,c+1,c+1,c+1});captured.setVoice(3,0.,true);}
+  if(!captured.render(audio[0].data(),audio[1].data(),256,1.,stems))return 50;
+  for(unsigned c=0;c<chips;++c)if(energy(audio[2*(c+1)].data(),256)<.001)return 51;
+  MultiSidTraceSession::ScrubPoint point;captured.capturedSession()->captureScrubPoint(point);
+  if(!captured.render(audio[0].data(),audio[1].data(),256,1.,stems))return 52;const auto expected=audio;
+  captured.restoreCapturedPoint(point);if(!captured.render(audio[0].data(),audio[1].data(),256,1.,stems)||audio!=expected)return 53;
+  std::cout<<chips<<" SID: actual independent playlist capture, chip state, RAM cache and scrub OK\n";
   std::cout<<chips<<" SID: native, offline and fragment independent buses, mute isolation, rewind and seek OK\n";
  }
  // THCM's 0x11 -> 0x09 -> frequency -> 0x01 -> 0x11 -> 0x09 sequence.

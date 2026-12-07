@@ -63,7 +63,7 @@ inline std::vector<SidTracePtr> captureSidTraces(const SidFragmentBytes& source,
  engine->setTraceRecorder(nullptr);return recorder.result();
 }
 // One execution of the C64; one independent recorder per installed chip.
-inline std::vector<SidTraceSet> captureMultiSidTraces(const SidFragmentBytes& source,double rate,unsigned song,const SidMixSnapshot& mix,double bpm,const std::vector<std::pair<double,double>>& ranges,std::function<bool()> cancelled={}){
+template<class Data> inline std::vector<SidTraceSet> captureMultiSidTraces(const Data& source,double rate,unsigned song,const SidMixSnapshot& mix,double bpm,const std::vector<std::pair<double,double>>& ranges,std::function<bool()> cancelled={}){
  if(ranges.empty())return {};
  auto engine=std::make_unique<SidOfflineRender>(source,rate,song,mix,bpm);
  std::vector<std::unique_ptr<SidTraceRecorder>> recorders;

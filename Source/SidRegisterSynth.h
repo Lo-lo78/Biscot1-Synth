@@ -326,7 +326,7 @@ public:
  void reset(std::uint8_t volume=0) noexcept {voice={};noiseClocks={};noiseIncrements={};panEvents={};panClock=0;nextPanDirection=1.f;regs={};scaledFrequency={};regs[24]=volume&15;for(auto& f:filters)f.reset();for(auto& f:residFilters)f.reset();for(auto& o:outputs)o.reset();for(auto& o:stemOutputs)o.reset();digiSum=0.;digiCycles=0;samplePhase=0;bus=0;busAge=0;}
  void setModel(bool m)noexcept{const bool before=audioModel();model6581=m;if(filterEngine==sidBiscotWarm8580&&before!=audioModel())for(auto& f:filters)f.reset();}
  void setVoice(unsigned i,double level,bool mute,double pan=0.,double ratio=1.,unsigned waveform=0,double pw=0.)noexcept{
-  if(i<4){mixer[i]={std::clamp(level,0.,i==3?100.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
+  if(i<4){mixer[i]={std::clamp(level,0.,i==3?2000.:4.),std::clamp(pan,-1.,1.),std::clamp(ratio,.0625,16.),std::clamp(pw,-1.,1.),mute,std::min(waveform,15u)};if(i<3)updateFrequency(i);}
  }
  void setNoise(double character,double p1,double p2,double p3)noexcept{
   noiseCharacter=std::clamp(character,0.,1.);const double pitches[]{p1,p2,p3};

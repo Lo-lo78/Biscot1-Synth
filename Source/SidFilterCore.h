@@ -12,15 +12,15 @@ struct SidFilterCore {
     void reset() noexcept {lp=bp=hp=body=0;}
     static constexpr double pi=3.1415926535897932384626433832795;
     static double cutoff8580(double reg) noexcept {return 7.*std::max(.5,clamp(reg,0.,2047.));}
-    // BP centre measurements of the bundled reSIDfp 6581 Default model
-    // (PAL clock 985248 Hz, 96 kHz, resonance 15, one routed voice).
-    // Interpolate in register space, retaining the nonzero floor of the 6581.
+    // Darker 6581 calibration: BP centres measured from bundled reSIDfp
+    // Dark (curve .75), PAL 985248 Hz, 96 kHz, resonance 15, one voice.
+    // The analog chips vary, so this is a darker reference, not an exact R4 identity.
+    // Keep a finite low cutoff, the native integrators and all Dirtier voicing.
     static double cutoff6581(double reg) noexcept {
-        constexpr double hz[]={232.258,232.258,232.258,232.258,468.75,703.125,1031.25,1476.56,1921.88,2625.,3562.5,4429.69,5296.88,6304.69,7523.44,8203.12,8578.12,10242.2,11671.9,13312.5,14554.7,15890.6,17343.8,18140.6,18937.5};
+        constexpr double hz[]={222.232,222.232,222.232,222.232,823.862,1391.47,2679.16,4524.99,5880.67,7642.52,9932.22,11322.7,12907.9,14715.1,14715.1,16775.1,16775.1};
         const double x=clamp(reg,0.,2047.);
-        const unsigned i=x<1024.?unsigned(x/64.):16+std::min(7u,unsigned((x-1024.)/128.));
-        const double lo=i<16?i*64.:1024.+(i-16)*128.;
-        return hz[i]+(hz[i+1]-hz[i])*(x-lo)/(i<16?64.:i==23?127.:128.);
+        const unsigned i=std::min(15u,unsigned(x/128.));
+        return hz[i]+(hz[i+1]-hz[i])*(x-i*128.)/(i==15?127.:128.);
     }
     // Two integrators, pure LP/BP/HP taps, no parallel BP leak into LP.
     // BP polarity follows the native Biscot integrators. A gentle pre-filter

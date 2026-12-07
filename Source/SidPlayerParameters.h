@@ -18,9 +18,9 @@ inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept
 inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
 inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
- SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,200,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
- SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,200,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
- SidPlayerParameter{"sidV3Gain","Op3 Volume",4,0,200,1,100}, {"sidV3Mute","Op3 Mute",4,0,1,1,0}, {"sidV3Solo","Op3 Solo",4,0,1,1,0}, {"sidV3Pan","Op3 Pan",4,-100,100,1,0}, {"sidV3Oct","Op3 Octave",4,-3,3,1,0}, {"sidV3Pitch","Op3 Transpose",4,-12,12,1,0}, {"sidV3Fine","Op3 Fine Tune",4,-100,100,1,0}, {"sidV3Wave","Op3 Waveform",4,0,15,1,0}, {"sidV3PW","Op3 Pulse Width Offset",4,-100,100,1,0},
+ SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,400,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
+ SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,400,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
+ SidPlayerParameter{"sidV3Gain","Op3 Volume",4,0,400,1,100}, {"sidV3Mute","Op3 Mute",4,0,1,1,0}, {"sidV3Solo","Op3 Solo",4,0,1,1,0}, {"sidV3Pan","Op3 Pan",4,-100,100,1,0}, {"sidV3Oct","Op3 Octave",4,-3,3,1,0}, {"sidV3Pitch","Op3 Transpose",4,-12,12,1,0}, {"sidV3Fine","Op3 Fine Tune",4,-100,100,1,0}, {"sidV3Wave","Op3 Waveform",4,0,15,1,0}, {"sidV3PW","Op3 Pulse Width Offset",4,-100,100,1,0},
  SidPlayerParameter{"sidDigiGain","Digi Volume",5,0,10000,1,100}, {"sidDigiMute","Digi Mute",5,0,1,1,0}, {"sidDigiSolo","Digi Solo",5,0,1,1,0}, {"sidDigiPan","Digi Pan",5,-100,100,1,0}, {"sidDigiBoost","8580 Digi Boost",5,0,1,1,1},
  SidPlayerParameter{"sidCutoff","SID Cutoff Offset",6,-100,100,0.01f,0}, {"sidResonance","SID Resonance Offset",6,-100,100,1,0}, {"sidFilterMode","SID Filter Mode",6,0,8,1,0}, {"sidFilterRoute","SID Filter Routing",6,0,8,1,0}, {"sidModel","SID Model",6,0,2,1,0}, {"sidBypass","SID Filter Bypass",6,0,1,1,0},
  SidPlayerParameter{"sidDelayTime","SID Delay Time (ms)",7,10,2000,1,350}, {"sidDelayFeedback","SID Delay Feedback",7,0,95,1,30}, {"sidDelayMix","SID Delay Mix",7,0,100,1,0}, {"sidDelaySync","SID Delay Sync",7,0,1,1,0}, {"sidDelayDivision","SID Delay Division",7,0,5,1,2}, {"sidDelayPingPong","SID Delay Ping Pong",7,0,1,1,0},
@@ -30,7 +30,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Varispeed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}, {"sidTempo","SID Tempo",1,-75,100,1,0}, {"sidSeekSpeed","Seek Speed",1,1,64,1,32}, {"sidSeekSeconds","Seek Step",1,1,60,1,5},
  {"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0}, {"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0},
  {"sidPlaylistMidiChannel","Legacy SID Playlist MIDI Channel (unused)",1,1,16,1,6}, {"sidPlaylistMidiExclusive","Legacy SID Player MIDI Exclusive (unused)",1,0,1,1,0},
- {"sidV1Gain_sid2", "SID 2 Op1 Volume", 2,0,200,1,100},
+ {"sidV1Gain_sid2", "SID 2 Op1 Volume", 2,0,400,1,100},
  {"sidV1Mute_sid2", "SID 2 Op1 Mute", 2,0,1,1,0},
  {"sidV1Solo_sid2", "SID 2 Op1 Solo", 2,0,1,1,0},
  {"sidV1Pan_sid2", "SID 2 Op1 Pan", 2,-100,100,1,0},
@@ -39,7 +39,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidV1Fine_sid2", "SID 2 Op1 Fine Tune", 2,-100,100,1,0},
  {"sidV1Wave_sid2", "SID 2 Op1 Waveform", 2,0,15,1,0},
  {"sidV1PW_sid2", "SID 2 Op1 Pulse Width Offset", 2,-100,100,1,0},
- {"sidV2Gain_sid2", "SID 2 Op2 Volume", 3,0,200,1,100},
+ {"sidV2Gain_sid2", "SID 2 Op2 Volume", 3,0,400,1,100},
  {"sidV2Mute_sid2", "SID 2 Op2 Mute", 3,0,1,1,0},
  {"sidV2Solo_sid2", "SID 2 Op2 Solo", 3,0,1,1,0},
  {"sidV2Pan_sid2", "SID 2 Op2 Pan", 3,-100,100,1,0},
@@ -48,7 +48,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidV2Fine_sid2", "SID 2 Op2 Fine Tune", 3,-100,100,1,0},
  {"sidV2Wave_sid2", "SID 2 Op2 Waveform", 3,0,15,1,0},
  {"sidV2PW_sid2", "SID 2 Op2 Pulse Width Offset", 3,-100,100,1,0},
- {"sidV3Gain_sid2", "SID 2 Op3 Volume", 4,0,200,1,100},
+ {"sidV3Gain_sid2", "SID 2 Op3 Volume", 4,0,400,1,100},
  {"sidV3Mute_sid2", "SID 2 Op3 Mute", 4,0,1,1,0},
  {"sidV3Solo_sid2", "SID 2 Op3 Solo", 4,0,1,1,0},
  {"sidV3Pan_sid2", "SID 2 Op3 Pan", 4,-100,100,1,0},
@@ -78,7 +78,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidDigiOutput_sid2", "SID 2 Digi Output", 5,0,6,1,0},
  {"sidFilterInputGain_sid2", "SID 2 Filter Input", 6,-24,24,0.1f,0},
  {"sidFilterOutputGain_sid2", "SID 2 Filter Output", 6,-24,24,0.01f,0},
- {"sidV1Gain_sid3", "SID 3 Op1 Volume", 2,0,200,1,100},
+ {"sidV1Gain_sid3", "SID 3 Op1 Volume", 2,0,400,1,100},
  {"sidV1Mute_sid3", "SID 3 Op1 Mute", 2,0,1,1,0},
  {"sidV1Solo_sid3", "SID 3 Op1 Solo", 2,0,1,1,0},
  {"sidV1Pan_sid3", "SID 3 Op1 Pan", 2,-100,100,1,0},
@@ -87,7 +87,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidV1Fine_sid3", "SID 3 Op1 Fine Tune", 2,-100,100,1,0},
  {"sidV1Wave_sid3", "SID 3 Op1 Waveform", 2,0,15,1,0},
  {"sidV1PW_sid3", "SID 3 Op1 Pulse Width Offset", 2,-100,100,1,0},
- {"sidV2Gain_sid3", "SID 3 Op2 Volume", 3,0,200,1,100},
+ {"sidV2Gain_sid3", "SID 3 Op2 Volume", 3,0,400,1,100},
  {"sidV2Mute_sid3", "SID 3 Op2 Mute", 3,0,1,1,0},
  {"sidV2Solo_sid3", "SID 3 Op2 Solo", 3,0,1,1,0},
  {"sidV2Pan_sid3", "SID 3 Op2 Pan", 3,-100,100,1,0},
@@ -96,7 +96,7 @@ inline constexpr std::array<SidPlayerParameter,242> sidPlayerParameters{{
  {"sidV2Fine_sid3", "SID 3 Op2 Fine Tune", 3,-100,100,1,0},
  {"sidV2Wave_sid3", "SID 3 Op2 Waveform", 3,0,15,1,0},
  {"sidV2PW_sid3", "SID 3 Op2 Pulse Width Offset", 3,-100,100,1,0},
- {"sidV3Gain_sid3", "SID 3 Op3 Volume", 4,0,200,1,100},
+ {"sidV3Gain_sid3", "SID 3 Op3 Volume", 4,0,400,1,100},
  {"sidV3Mute_sid3", "SID 3 Op3 Mute", 4,0,1,1,0},
  {"sidV3Solo_sid3", "SID 3 Op3 Solo", 4,0,1,1,0},
  {"sidV3Pan_sid3", "SID 3 Op3 Pan", 4,-100,100,1,0},
@@ -226,6 +226,11 @@ inline constexpr size_t sidFilterInputGainIndex=65, sidFilterOutputGainIndex=66;
 inline constexpr size_t sidPlaylistMidiChannelIndex=67, sidPlaylistMidiExclusiveIndex=68;
 inline constexpr size_t sidSingleParameterCount=69, sidChipParameterCount=48;
 inline constexpr size_t sidFilterEngineIndex=165;
+// Playlist calibration: 100 on Biscot equals the previous 2000. reSIDfp
+// remains at unity. Keep raw parameter IDs and units for song/slice storage.
+inline constexpr double sidPlayerDigiLevel(double percent,unsigned engine) noexcept {
+ return std::clamp(percent,0.,10000.)/100.*(sidUsesResidFilter(engine)?1.:20.);
+}
 inline constexpr size_t sidDelaySendFirst=168, sidEventPanFirst=172, sidEventPanPerChip=12;
 inline constexpr size_t sidFxRoutingFirst=208, sidFxRoutingStride=6, sidFxRoutingSlots=4;
 inline constexpr size_t sidNoiseCharacterIndex=232, sidNoisePitchIndex=233;

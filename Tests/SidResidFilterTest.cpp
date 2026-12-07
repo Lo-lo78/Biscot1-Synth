@@ -41,7 +41,10 @@ int main() try {
   }
  }
  std::cout<<"Biscot 8580: calibrated centres, LP closure, warm low end and rapid modulation at five sample rates OK\n";
- // 6581 Default reference centres measured using the bundled analog model.
+ // Darker reference centres measured using the bundled analog model.
+ check(SidFilterCore::cutoff6581(0)>150.&&SidFilterCore::cutoff6581(0)<300.,"6581 retains a nonzero floor");
+ check(SidFilterCore::cutoff6581(512)<1000.&&SidFilterCore::cutoff6581(1024)<6500.,"6581 darker midrange");
+ check(SidFilterCore::cutoff6581(2047)>15000.&&SidFilterCore::cutoff6581(2047)<18000.,"6581 full open reference");
  for(double sr:{44100.,48000.,96000.,192000.})for(double reg:{0.,128.,256.,512.,1024.,1536.,2047.}){
   const double target=std::min(SidFilterCore::cutoff6581(reg),sr*.42);
   const double centre=response(0,sr,reg,15,target,false,true);

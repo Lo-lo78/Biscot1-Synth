@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidPlayerGridLayout.h"
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "PluginProcessor.h"
 #include "ScreenReaderAnnouncer.h"
@@ -457,6 +458,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  const auto& entries() const {return (sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber))?sliceGroups[size_t(chip)][size_t(page-1)]:chip==0?groups[size_t(page-1)]:extraGroups[size_t(chip-1)][size_t(page-1)];}
  void selectChip(int next){if(next<0||next>=int(availableChips())||(next==chip&&grid.hasKeyboardFocus(true)))return;if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}chip=next;proc.sidPlayerUi.chip=chip;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,"SID "+juce::String(chip+1)+". "+labelFor(selected));}
  void syncChip(){if(chip>=int(availableChips())){chip=0;proc.sidPlayerUi.chip=0;search.reset();populate();}else updateHeading();}
+ SidPlayerGridLayout gridLayout()const{return SidPlayerGridLayout(entries(),page,rowsPerColumn,curveFirst);}
  size_t index()const{return entries()[size_t(selected)];}
  juce::RangedAudioParameter* parameter()const{return index()==compareGridIndex||curveRow(index())||(sliceMode&&sidSliceEligible(index()))?nullptr:proc.state.getParameter(gridParameter(index()).id);}
  juce::String gridName(size_t i)const{if(curveRow(i))return juce::String(gridParameter(gridBase(curveParameter(i))).name)+" Automation Curve";return juce::String(gridParameter(gridBase(i)).name);}
@@ -575,13 +577,12 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   grid.setSelectedId(n+1,juce::dontSendNotification);selectedFromGrid();announceToActiveScreenReader(grid,labelFor(selected));
  }
  void moveGrid(int row,int col){
-  const int c=selected/rowsPerColumn+col,total=int(entries().size());if(c<0||c*rowsPerColumn>=total)return;
-  select(std::clamp(selected+row+col*rowsPerColumn,c*rowsPerColumn,std::min(total-1,(c+1)*rowsPerColumn-1)));
+  select(gridLayout().move(selected,row,col));
  }
  void selectPage(int n){
   if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}
   if(n<1||n>8||n==page)return; // no wrap or speech at section edges
-  syncSliceMode();page=n;proc.sidPlayerUi.page=page;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,juce::String(names[page-1])+(keyboardTheme()?", Keyboard. ":". ")+(n>=2&&sliceNumber>0&&!sliceMode?juce::String("Global. Slice ")+juce::String(sliceNumber)+" automation available. ":juce::String())+labelFor(selected));
+  syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,juce::String(names[page-1])+(keyboardTheme()?", Keyboard. ":". ")+(n>=2&&sliceNumber>0&&!sliceMode?juce::String("Global. Slice ")+juce::String(sliceNumber)+" automation available. ":juce::String())+labelFor(selected));
  }
  double stepAmount()const{const auto& d=gridParameter(index());return index()==sidTriggerIndex?.5:((curveRow(index())||index()==compareGridIndex||sidPlayerChoices(d))?1.:double(d.step)*steps[size_t(stepIndex)]);}
  void setValue(double n,bool speak=true,bool explicitRequest=false){
@@ -843,7 +844,7 @@ public:
    }
    // The existing configurable Ctrl+C/V commands are contextual: song in List, slice in Grid.
    if(listMatches("sidCtlSliceCopy")){report(proc.copySidPlaylistSong());return true;}
-   if(listMatches("sidCtlSlicePaste")){const auto error=proc.pasteSidPlaylistSong();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Song pasted. ")+currentRowTitle():error);return true;}
+   if(listMatches("sidCtlSlicePaste")){const auto error=proc.pasteSidPlaylistSong();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Pasted. ")+currentRowTitle():error);return true;}
   }else marks.endRange();
   const bool param=source==&grid||source==&value||source==&edit;
   const int scope=param?shortcuts::sidGridScope:shortcuts::sidPlayerAreaScope;
@@ -880,7 +881,7 @@ public:
    return true;
   }
   // Bare Page keys navigate the parameter grid, never the song seek step.
-  if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey)){if(source!=&edit){const int start=selected/rowsPerColumn*rowsPerColumn,end=std::min(start+rowsPerColumn-1,int(entries().size())-1);select(std::clamp(selected+(code==K::pageUpKey?-5:5),start,end));}return true;}
+  if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey)){if(source!=&edit){const auto [start,end]=gridLayout().bounds(selected);select(std::clamp(selected+(code==K::pageUpKey?-5:5),start,end));}return true;}
   if(!fromFx&&source!=&edit&&source!=&info&&fxPanel&&fxPanel->sharedAuditionCommand(assigned))return true;
   const bool seekStepCommand=matches("sidCtlSeekStepDown")||matches("sidCtlSeekStepUp")||matches("sidCtlSeekLargeDown")||matches("sidCtlSeekLargeUp");
   if(seekStepCommand&&!param&&source!=&info){changeSeekSetting(sidSeekSecondsIndex,matches("sidCtlSeekStepUp")?1:matches("sidCtlSeekStepDown")?-1:matches("sidCtlSeekLargeUp")?5:-5);return true;}
@@ -946,7 +947,7 @@ public:
    else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")||matches("sidCtlSliceGlobal")){const int mode=matches("sidCtlSliceStart")?1:matches("sidCtlSliceEnd")?2:0;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(mode&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();report(message);}
    else if(matches("sidCtlDeleteSlice"))deleteSliceDialog(source);
    else if(matches("sidCtlDeleteSliceContent"))deleteSliceContentDialog(source);
-   else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){report(matches("sidCtlSlicePaste")?proc.pasteSidSlice():proc.copySidSlice(matches("sidCtlSliceCut")));syncSliceMode();refreshLabels();}
+   else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){if(matches("sidCtlSlicePaste")){const auto error=proc.pasteSidSlice();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Slice pasted. ")+currentRowTitle():error);}else report(proc.copySidSlice(matches("sidCtlSliceCut")));syncSliceMode();refreshLabels();}
    else if(matches("sidCtlRewind")){report(proc.rewindSidSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlJumpSliceStart")||matches("sidCtlJumpSliceEnd")){report(proc.jumpSidSliceBoundary(matches("sidCtlJumpSliceEnd")));syncSliceMode();refreshLabels();}
    else if(matches("sidCtlCaptureLoop"))report(proc.toggleFragmentLoop());
@@ -1026,7 +1027,7 @@ public:
     if(code==K::backspaceKey){if(!shortcutSettings)setValue(gridParameter(index()).initial,true,true);return true;}
     if(code==K::returnKey){if(source==&grid)value.grabKeyboardFocus();else grid.grabKeyboardFocus();return true;}
     if(source==&value){if(code==K::upKey||code==K::downKey){adjust(code==K::upKey?1:-1);return true;}if(code==K::leftKey||code==K::rightKey){changeStep(code==K::rightKey?1:-1);return true;}if(code==K::pageUpKey||code==K::pageDownKey){adjust(code==K::pageUpKey?1:-1,40);return true;}if(code==K::homeKey||code==K::endKey){adjustLimit(code==K::homeKey);return true;}}
-    else{if(code==K::upKey){moveGrid(-1,0);return true;}if(code==K::downKey){moveGrid(1,0);return true;}if(code==K::leftKey){moveGrid(0,-1);return true;}if(code==K::rightKey){moveGrid(0,1);return true;}const int start=selected/rowsPerColumn*rowsPerColumn,end=std::min(start+rowsPerColumn-1,int(entries().size())-1);if(code==K::homeKey||code==K::endKey){select(code==K::homeKey?start:end);return true;}if(code==K::pageUpKey||code==K::pageDownKey){select(std::clamp(selected+(code==K::pageUpKey?-5:5),start,end));return true;}}
+    else{if(code==K::upKey){moveGrid(-1,0);return true;}if(code==K::downKey){moveGrid(1,0);return true;}if(code==K::leftKey){moveGrid(0,-1);return true;}if(code==K::rightKey){moveGrid(0,1);return true;}const auto [start,end]=gridLayout().bounds(selected);if(code==K::homeKey||code==K::endKey){select(code==K::homeKey?start:end);return true;}if(code==K::pageUpKey||code==K::pageDownKey){select(std::clamp(selected+(code==K::pageUpKey?-5:5),start,end));return true;}}
    }
    if(!ctrl&&!alt&&(code>='A'&&code<='Z')){auto found=search.next(wchar_t(code),selected,int(entries().size()),shift?-1:1,juce::Time::getMillisecondCounter(),[this](int n){return std::wstring(gridName(entries()[size_t(n)]).toWideCharPointer());});if(found>=0)select(found);return true;}else search.reset();
   }
@@ -1093,7 +1094,7 @@ public:
   if(fxOpen())closePlayerFx();
   auto* target=focusSlot(proc.sidPlayerUi.focus);if(!target)target=&openButton;
   returningFromDialog=true;lastAreaFocus=nullptr;themeKeyDown=false;loadThemes();if(!gridFocus)gridFocus=&grid;if(!playerFocus)playerFocus=&openButton;durationDialog=false;resized();proc.enterSidMode();proc.refreshSidLengths();setVisible(true);syncPlaylist();syncSongs();populate();
-  status.setText(proc.sidActive.load()?file.getFileName()+(proc.sidSongs.load()>1?". Subsong "+juce::String(proc.sidSong.load())+" of "+juce::String(proc.sidSongs.load()):juce::String())+". "+durationText():"Open a SID file",juce::dontSendNotification);
+  status.setText(proc.sidActive.load()?(proc.sidIsCapturedItem()?currentRowTitle():file.getFileName())+(proc.sidSongs.load()>1?". Subsong "+juce::String(proc.sidSong.load())+" of "+juce::String(proc.sidSongs.load()):juce::String())+". "+durationText():"Open a SID file",juce::dontSendNotification);
   if(!target->isEnabled()||!target->isVisible())target=&playlist;
   // Do not grab the first visible button while the host is still creating its peer.
   lastFocus=target;if(target==&playlist)updateCurrentRowAccessibility(true);
@@ -1113,10 +1114,10 @@ public:
  }
  void paint(juce::Graphics& g)override{
   if(fxOpen()||proc.sidEntryLocked())return;
-  const int columns=(int(entries().size())+rowsPerColumn-1)/rowsPerColumn;if(columns<=0||drawingArea.isEmpty())return;const int gap=8,w=(drawingArea.getWidth()-(columns-1)*gap)/columns,h=juce::jmax(24,juce::jmin(40,drawingArea.getHeight()/rowsPerColumn-4));
-  for(int i=0;i<int(entries().size());++i){auto r=juce::Rectangle<int>(drawingArea.getX()+(i/rowsPerColumn)*(w+gap),drawingArea.getY()+(i%rowsPerColumn)*(h+4),w,h);g.setColour(juce::Colour(i==selected?0xff365d82:0xff222b38));g.fillRoundedRectangle(r.toFloat(),4.f);g.setColour(juce::Colour(0xffe5edf6));g.setFont(juce::Font(13.f));g.drawFittedText(labelFor(i),r.reduced(6,2),juce::Justification::centredLeft,1);}
+  const auto layout=gridLayout();const int columns=layout.columns();if(columns<=0||drawingArea.isEmpty())return;const int gap=8,w=std::max(1,(drawingArea.getWidth()-(columns-1)*gap)/columns),h=juce::jmax(8,juce::jmin(40,drawingArea.getHeight()/std::max(1,layout.maxRows())-4));
+  for(int i=0;i<int(entries().size());++i){auto r=juce::Rectangle<int>(drawingArea.getX()+layout.column(i)*(w+gap),drawingArea.getY()+(i-layout.bounds(i).first)*(h+4),w,h);g.setColour(juce::Colour(i==selected?0xff365d82:0xff222b38));g.fillRoundedRectangle(r.toFloat(),4.f);g.setColour(juce::Colour(0xffe5edf6));g.setFont(juce::Font(13.f));g.drawFittedText(labelFor(i),r.reduced(6,2),juce::Justification::centredLeft,1);}
  }
- void mouseDown(const juce::MouseEvent& e)override{if(proc.sidEntryLocked())return;const int columns=(int(entries().size())+rowsPerColumn-1)/rowsPerColumn;if(columns<=0||!drawingArea.contains(e.getPosition()))return;const int gap=8,w=(drawingArea.getWidth()-(columns-1)*gap)/columns,h=juce::jmax(24,juce::jmin(40,drawingArea.getHeight()/rowsPerColumn-4));const int col=(e.x-drawingArea.getX())/(w+gap),row=(e.y-drawingArea.getY())/(h+4),n=col*rowsPerColumn+row;if(row<rowsPerColumn&&n<int(entries().size())){select(n);grid.grabKeyboardFocus();}}
+ void mouseDown(const juce::MouseEvent& e)override{if(proc.sidEntryLocked())return;const auto layout=gridLayout();const int columns=layout.columns();if(columns<=0||!drawingArea.contains(e.getPosition()))return;const int gap=8,w=std::max(1,(drawingArea.getWidth()-(columns-1)*gap)/columns),h=juce::jmax(8,juce::jmin(40,drawingArea.getHeight()/std::max(1,layout.maxRows())-4));const int col=(e.x-drawingArea.getX())/(w+gap),row=(e.y-drawingArea.getY())/(h+4),n=layout.at(col,row);if(n>=0){select(n);grid.grabKeyboardFocus();}}
 };
 }
 #endif

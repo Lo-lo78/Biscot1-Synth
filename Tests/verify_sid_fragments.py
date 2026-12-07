@@ -72,7 +72,7 @@ print('OK: sampler mapping and capture focus wiring')
 # TEST10: additional chip traces remain synchronized and persist, with conditional chip grids.
 assert 'captureMultiSidTraces(source,rate,' in p and 'f->extraTraces.assign' in p
 assert 'traceSID' in p and 't->cycles!=f->trace->cycles' in p
-assert 'class MultiSidTraceSession' in read('Source/SidOfflineRender.h')
+assert 'class MultiSidTraceSession' in read('Source/SidMultiTraceSession.h')
 assert 'std::make_unique<SidTraceRender>(clip.traces()' in clip
 assert 'i>=proc.fragmentChipCount()' in ui and 'effectiveFragmentId' in ui
 print('OK: multi-SID fragment capture, per-chip selection and preset persistence')

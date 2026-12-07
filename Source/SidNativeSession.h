@@ -4,6 +4,7 @@
 // One Biscot DSP device for every SID address in the original C64 program.
 #include "SidRegisterSynth.h"
 #include "SidTrace.h"
+#include "SidMultiTraceSession.h"
 #include "SidDigiSampler.h"
 #include <sidplayfp/sidplayfp.h>
 #include <sidplayfp/SidTune.h>
@@ -91,6 +92,9 @@ class SidNativeSession {
  unsigned selected=1,total=1,chips=1,controlChip=0;
  NativeSidDevice* activeDevice()const noexcept{return builder.devices[controlChip];}
  bool hasRendered=false;
+ SidTraceSet traceSource;
+ std::unique_ptr<MultiSidTraceSession> captured;
+ bool capturedNeedsReset=false;
 public:
  SidNativeSession(std::vector<std::uint8_t> data,double sr,unsigned song=0):bytes(std::move(data)),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),rate(sr){
   if(!tune.getStatus())throw std::runtime_error(tune.statusString());
@@ -103,18 +107,29 @@ public:
   if(!player.config(cfg)||!player.load(&tune))throw std::runtime_error(player.error());
   if(player.installedSIDs()!=chips)throw std::runtime_error("Unexpected SID count");
  }
- std::string md5(){char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
- void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed,tempo);}
+ // A captured playlist item needs no SID executable or C64 scheduling.
+ SidNativeSession(SidTraceSet traces,double sr,unsigned=1):tune(static_cast<const char*>(nullptr)),rate(sr),traceSource(std::move(traces)){
+  if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
+  captured=std::make_unique<MultiSidTraceSession>(traceSource,rate,1);chips=captured->chipCount();capturedNeedsReset=true;
+ }
+ bool isCaptured()const noexcept{return bool(captured);}
+ MultiSidTraceSession* capturedSession()noexcept{return captured.get();}
+ void restoreCapturedPoint(const MultiSidTraceSession::ScrubPoint& point)noexcept{if(captured){captured->restoreScrubPoint(point);capturedNeedsReset=false;}}
+ const SidTraceSet& sourceTraces()const noexcept{return traceSource;}
+ void resetCapturedIfNeeded()noexcept{if(capturedNeedsReset){captured->resetTrace();capturedNeedsReset=false;}}
+ std::string md5(){if(captured)return {};char hash[SidTune::MD5_LENGTH+1]{};const auto* h=tune.createMD5New(hash);return h?std::string(h):std::string();}
+ void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);if(captured){captured->setPlaybackRate(speed,tempo);return;}for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed,tempo);}
  // Legacy accelerated audio sampling remains for Digi capture and diagnostics.
- void setScanRate(double r){speed=std::clamp(r,1.,64.);for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed);}
+ void setScanRate(double r){speed=std::clamp(r,1.,64.);if(captured){captured->setPlaybackRate(speed);return;}for(unsigned c=0;c<chips;++c)builder.devices[c]->setPlaybackRate(speed);}
  // Discard any final queued scan samples, accounting for the cycles already
  // executed. No accelerated sample can leak into normal playback.
- double discardPendingAudio() noexcept {const double advanced=(writePos-readPos)*pendingSpeed;readPos=writePos=0;return advanced;}
+ double discardPendingAudio() noexcept {if(captured)return capturedNeedsReset?0.:captured->discardPendingAudio();const double advanced=(writePos-readPos)*pendingSpeed;readPos=writePos=0;return advanced;}
  // Execute the real C64 event scheduler at full CPU speed, without audio.
  // player.play() takes an event budget, not an audio-frame count. Measure the
  // actual elapsed SID clock cycles, including intervals with no register writes.
  bool scanSilent(double sourceFrames,double& advanced) noexcept {
   advanced=0.;if(sourceFrames<=0)return true;
+  if(captured){resetCapturedIfNeeded();return captured->render(nullptr,nullptr,int(std::clamp(std::floor(sourceFrames),1.,256.)),1.f,{},&advanced);}
   if(readPos!=writePos)return false; // caller must account for pending frames first
   const auto clock=builder.device->systemClock();
   const auto budget=unsigned(std::clamp(std::floor(sourceFrames*clock/rate),1.,20000.));
@@ -124,40 +139,41 @@ public:
   advanced=double(cycles)*rate/clock;return result>=0;
  }
  const std::vector<std::uint8_t>& sourceBytes()const noexcept{return bytes;}
- const SidTuneInfo& info()const{return *tune.getInfo();}
+ const SidTuneInfo& info()const{if(captured)throw std::logic_error("Captured SID has no executable header");return *tune.getInfo();}
  unsigned headerVersion()const noexcept{return bytes.size()>=6?(unsigned(bytes[4])<<8)|bytes[5]:0;}
  unsigned headerFlags()const noexcept{return headerVersion()>=2&&bytes.size()>=120?(unsigned(bytes[118])<<8)|bytes[119]:0;}
- double systemClock()const{return builder.device->systemClock();}
- void setDigiCapture(SidDigiCapture* c,unsigned index=0){if(index<chips)builder.devices[index]->setDigiCapture(c);}
- void setThcmCapture(unsigned index,unsigned voice,SidDigiCapture* c){if(index<chips)builder.devices[index]->setThcmCapture(voice,c);}
- void setChipTraceRecorder(unsigned index,SidTraceRecorder* t){if(index<chips)builder.devices[index]->setTraceRecorder(t);}
- void setTraceRecorder(SidTraceRecorder* t){if(t&&chips!=1)throw std::runtime_error("Multi-SID register capture is not supported yet");builder.device->setTraceRecorder(t);}
+ double systemClock()const{return captured?captured->systemClock():builder.device->systemClock();}
+ void setDigiCapture(SidDigiCapture* c,unsigned index=0){if(!captured&&index<chips)builder.devices[index]->setDigiCapture(c);}
+ void setThcmCapture(unsigned index,unsigned voice,SidDigiCapture* c){if(!captured&&index<chips)builder.devices[index]->setThcmCapture(voice,c);}
+ void setChipTraceRecorder(unsigned index,SidTraceRecorder* t){if(captured){captured->setChipTraceRecorder(index,t);return;}if(index<chips)builder.devices[index]->setTraceRecorder(t);}
+ void setTraceRecorder(SidTraceRecorder* t){if(t&&chips!=1)throw std::runtime_error("Multi-SID register capture is not supported yet");setChipTraceRecorder(0,t);}
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  unsigned chipCount()const noexcept{return chips;}
- void selectChip(unsigned c)noexcept{controlChip=std::min(c,chips-1);}
- void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
- void setNoise(double character,double pitch){activeDevice()->setNoise(character,pitch);}
- void setNoise(double character,double p1,double p2,double p3){activeDevice()->setNoise(character,p1,p2,p3);}
- void setEventPan(unsigned i,float a,float c,float e,float ec){activeDevice()->setEventPan(i,a,c,e,ec);}
- void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){activeDevice()->setFilter(c,r,m,route,model,bypass);}
- void setFilterEngine(unsigned e){activeDevice()->setFilterEngine(e);}
- void setFilterIO(double input,double output){activeDevice()->setFilterIO(input,output);}
- void setFilterGains(double lp,double bp,double hp){activeDevice()->setFilterGains(lp,bp,hp);}
- void setDelaySends(double a,double b,double c,double d=0.){activeDevice()->setDelaySends(a,b,c,d);}
- void setDigiBoost(bool on){activeDevice()->setDigiBoost(on);}
- bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(!activeDevice()->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
+ void selectChip(unsigned c)noexcept{controlChip=std::min(c,chips-1);if(captured)captured->selectChip(controlChip);}
+ void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){if(captured)captured->setVoice(i,gain,mute,pan,ratio,wave,pw);else activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
+ void setNoise(double character,double pitch){if(captured)captured->setNoise(character,pitch);else activeDevice()->setNoise(character,pitch);}
+ void setNoise(double character,double p1,double p2,double p3){if(captured)captured->setNoise(character,p1,p2,p3);else activeDevice()->setNoise(character,p1,p2,p3);}
+ void setEventPan(unsigned i,float a,float c,float e,float ec){if(captured)captured->setEventPan(i,a,c,e,ec);else activeDevice()->setEventPan(i,a,c,e,ec);}
+ void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){if(captured)captured->setFilter(c,r,m,route,model,bypass);else activeDevice()->setFilter(c,r,m,route,model,bypass);}
+ void setFilterEngine(unsigned e){if(captured)captured->setFilterEngine(e);else activeDevice()->setFilterEngine(e);}
+ void setFilterIO(double input,double output){if(captured)captured->setFilterIO(input,output);else activeDevice()->setFilterIO(input,output);}
+ void setFilterGains(double lp,double bp,double hp){if(captured)captured->setFilterGains(lp,bp,hp);else activeDevice()->setFilterGains(lp,bp,hp);}
+ void setDelaySends(double a,double b,double c,double d=0.){if(captured)captured->setDelaySends(a,b,c,d);else activeDevice()->setDelaySends(a,b,c,d);}
+ void setDigiBoost(bool on){if(captured)captured->setDigiBoost(on);else activeDevice()->setDigiBoost(on);}
+ bool setOutputRouting(SidBusRouting routes,bool preservePending=false){if(captured)return captured->setOutputRouting(routes,preservePending);if(!activeDevice()->setOutputRouting(routes))return false;if(!preservePending)readPos=writePos=0;return true;}
  // A live rate change must account for already generated frames at the old rate.
  std::uint64_t framesUntil(double sourceFrames)const noexcept {
-  if(sourceFrames<=0)return 0;
+  if(captured)return captured->framesUntil(sourceFrames);if(sourceFrames<=0)return 0;
   const auto queued=writePos-readPos;
   const double queuedSource=queued*pendingSpeed;
   if(sourceFrames<=queuedSource)return std::uint64_t(std::llround(sourceFrames/pendingSpeed));
   return queued+std::uint64_t(std::llround((sourceFrames-queuedSource)/speed));
  }
- bool restart() noexcept {readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
+ bool restart() noexcept {if(captured){capturedNeedsReset=true;return true;}readPos=writePos=0;if(!hasRendered)return true;try{const bool ok=player.reset();if(ok)hasRendered=false;return ok;}catch(...){return false;}}
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,sidFxTapChannels>& taps={}) noexcept {
+  if(captured){resetCapturedIfNeeded();return captured->render(l,r,n,gain,stems,advanced,send,taps);}
   if(advanced)*advanced=0.;
   if(n>0)hasRendered=true;
   for(int i=0;i<n;++i){

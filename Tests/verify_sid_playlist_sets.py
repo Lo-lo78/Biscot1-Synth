@@ -28,3 +28,17 @@ assert 'preserved.swapRows(from,from+direction);syncPlaylist()' in ui
 assert '"sidCtlListMoveUp", "SID Player List: Move current song up", {K::upKey, alt}' in keys
 assert '"sidCtlListMoveDown", "SID Player List: Move current song down", {K::downKey, alt}' in keys
 print('OK: list-only song reorder, silent boundaries, live row and marks retained')
+
+# TEST31.43: copying a completed slice must embed a register source, not a
+# reference to the original tune or just the lanes. Both playlist types use
+# the same decoder, and the hosted FX chain is deliberately excluded.
+clipcopy=body('copySidSlice','pasteSidSlice'); clippaste=body('pasteSidSlice','toggleFragmentLoop')
+assert 'r->previewTraces' in clipcopy and 'captureSidPlaylistClip(' in clipcopy and 'clip->lanes=r->lanes' in clipcopy
+assert 'SIDTraceSource' in clippaste and 'encodeSidTrace(*t)' in clippaste and '.sidclip' in clippaste
+assert 'clip->mix[i]' in clippaste and 'lane.curve' in clippaste and 'lane.start' in clippaste and 'lane.end' in clippaste
+assert 'fxState' not in clippaste and 'sidClipboardIsSlice)return pasteSidSlice()' in paste
+assert 'sidPlaylistSongClipboard.removeProperty("fxState"' in copy
+assert 'readSidClip(entry)' in p and 'SidNativeSession>(std::move(traces),rate,1)' in p
+assert 'sidPreparedSliceBank.find(' in p and 'sidPreparedSliceBank.put(' in p
+assert 'SidOfflineRender>(t.traces' in (r/'Source/SidWavExport.h').read_text()
+print('OK: autonomous SID slice clipboard, full mix and automation, embedded trace validation, no hosted FX state')

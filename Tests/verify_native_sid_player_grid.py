@@ -460,7 +460,7 @@ print('OK TEST31.3: manual scrub anchor, scoped delete confirmation, playlist di
 
 # TEST31.6: one all-page slice row builder, pinned Start/End context, prepared loops.
 assert 'sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst)' in s
-assert 'syncSliceMode();page=n;proc.sidPlayerUi.page=page' in s
+assert 'syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page' in s
 assert 'captureRegions.editPinned=true' in p and '!captureRegions.editPinned&&!captureRegions.loop' in p
 assert 'SidLoopPreparation' in p and 'activatePreparedLoopLocked(position)' in p
 assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p

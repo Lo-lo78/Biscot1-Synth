@@ -1,4 +1,5 @@
 #include "../Source/SidRegisterSynth.h"
+#include "../Source/SidPlayerParameters.h"
 #include <iostream>
 #include <cstdlib>
 #include <cmath>
@@ -43,6 +44,9 @@ int main(){
  check(quiet[0]>0.00001&&boosted[0]>quiet[0]*150,"8580 volume DAC boost");
  const auto gain400=digiEnergy(false,false,0,4.),gain10000=digiEnergy(false,false,0,100.);
  check(gain10000[0]>gain400[0]*100,"digi gain above 400 percent");
+ check(digiEnergy(false,false,0,sidPlayerDigiLevel(100,0))==digiEnergy(false,false,0,20.),"Biscot player Digi 100 equals old 2000");
+ check(digiEnergy(false,false,0,sidPlayerDigiLevel(100,6))==digiEnergy(false,false,0,20.),"Biscot Warm player Digi 100 equals old 2000");
+ check(digiEnergy(false,false,0,sidPlayerDigiLevel(100,1))==quiet,"reSIDfp Digi unchanged");
  check(left[0]>left[1]*100&&left[0]>0.01,"digi pan");check(silent[0]<boosted[0]*0.001,"independent digi mute");
  // The fourth send is isolated, follows Digi pan/mute and cannot change the dry signal.
  auto sendTest=[](double amount,bool mute){auto d=std::make_unique<SidRegisterSynth>();d->prepare(985248.,44100.);d->setModel(false);d->setDigiBoost(true);d->setVoice(3,1.,mute,-1.);d->setDelaySends(0.,0.,0.,amount);std::array<double,3> e{};for(int i=0;i<300;++i){d->write(24,i%2?15:0);d->clockFrame(120,[&](const SidAudioFrame& x){e[0]+=x[0]*x[0];e[1]+=x[14]*x[14];e[2]+=x[15]*x[15];});}return e;};

@@ -67,13 +67,16 @@ inline SidTracePtr decodeSidTrace(const std::uint8_t* data,size_t n){
 }
 // Register sequencer: no CPU emulation, no access to the original SID file.
 class SidTraceSession {
- SidTracePtr trace;SidRegisterSynth chip;std::uint64_t cycle=0;size_t next=0;double speed=1.,pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;
+ SidTracePtr trace;SidRegisterSynth chip;SidTraceRecorder* recorder=nullptr;std::uint64_t cycle=0;size_t next=0;double speed=1.,pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;
 public:
  struct LoopPoint {SidRegisterSynth::Snapshot state;std::uint64_t cycle=0;size_t next=0;double pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;};
  private:
  LoopPoint loopPoint{};
 public:
  SidTraceSession(SidTracePtr t,double rate,unsigned):trace(std::move(t)){if(!trace)throw std::invalid_argument("Missing trace");chip.prepare(trace->initial.clock,rate);}
+ double systemClock()const noexcept{return trace->initial.clock;}
+ void setTraceRecorder(SidTraceRecorder* r)noexcept{recorder=r;}
+ double discardPendingAudio()noexcept{const double n=(write-read)*pendingSpeed;read=write=0;return n;}
  void resetTrace()noexcept{cycle=0;next=0;read=write=0;chip.restoreSnapshot(trace->initial);}
  LoopPoint capturePoint()const noexcept{return {chip.snapshot(),cycle,next,pendingSpeed,pending,read,write};}
  void restorePoint(const LoopPoint& p)noexcept{chip.restoreSnapshot(p.state);cycle=p.cycle;next=p.next;pendingSpeed=p.pendingSpeed;pending=p.pending;read=p.read;write=p.write;}
@@ -94,7 +97,7 @@ public:
  std::uint64_t framesUntil(double frames)const noexcept{if(frames<=0)return 0;const auto queued=write-read;const double q=queued*pendingSpeed;if(frames<=q)return std::uint64_t(std::llround(frames/pendingSpeed));return queued+std::uint64_t(std::llround((frames-q)/speed));}
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,sidFxTapChannels>& taps={})noexcept{
   if(advanced)*advanced=0.;for(int i=0;i<n;++i){if(read==write){read=write=0;pendingSpeed=speed;
-   while(!write){while(next<trace->events.size()&&trace->events[next].cycle<=cycle){auto e=trace->events[next++];chip.write(e.address,e.value);}unsigned count=chip.cyclesUntilFrame();if(next<trace->events.size())count=unsigned(std::min<std::uint64_t>(count,trace->events[next].cycle-cycle));chip.clockFrame(count,[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;});cycle+=count;}}
+   while(!write){while(next<trace->events.size()&&trace->events[next].cycle<=cycle){auto e=trace->events[next++];if(recorder)recorder->write(chip,e.address,e.value);chip.write(e.address,e.value);}unsigned count=chip.cyclesUntilFrame();if(next<trace->events.size())count=unsigned(std::min<std::uint64_t>(count,trace->events[next].cycle-cycle));auto emit=[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;};if(recorder)recorder->clock(chip,count,emit);else chip.clockFrame(count,emit);cycle+=count;}}
    const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=float(frame[14+c])*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=float(frame[sidFxTapFirst+c])*gain;
   }return true;
  }
