@@ -406,7 +406,11 @@ assert 'sidLoadedRow.load()!=row' in p and 'sidLoadedRow.store(index);captureSid
 assert 'entry.setProperty("lengthMode",int(mode),nullptr)' in p and 'const auto mode=sidRowMode(e,tree)' in p
 assert 'tree.removeProperty("sidSeekSeconds",nullptr)' in p
 assert 'sidPlaybackEndMs()' in h and 'sidEditingEnd(sidDurationMs.load(),sidGridIsEditing())' in h
-assert 'const int length=sidPlaybackEndMs()' in p and 'if(sidGridIsEditing()){setNativeSidPlaying(true);return;}' in p
+# Captured clips use an exact frame boundary rather than a rounded ms duration.
+assert 'const auto limit=sidPlaybackEndFrames(sidHostRate.load());' in p
+assert 'const auto limit=sidPlaybackEndFrames(rate);' in p
+assert 'if(sidGridIsEditing()){setNativeSidPlaying(true);return;}' in p
+assert 'const int ms=sidPlaybackEndMs();' in h and 'std::llround(seconds*rate)' in h and 'return sidLengthFrames(ms,rate);' in h
 assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
 assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={sidTriggerIndex,compareGridIndex' in s
 assert 'sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal())' in h
