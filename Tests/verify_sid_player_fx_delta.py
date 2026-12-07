@@ -7,7 +7,7 @@ panel=(root/'Source/SidPlayerFxPanel.h').read_text()
 cpp=(root/'Tests/ShortcutSettingsTests.cpp').read_text()
 shortcuts=(root/'Source/ShortcutPreferences.h').read_text()
 ids=re.findall(r'Definition\s*\{\s*"([^"]+)"',shortcuts)
-assert len(ids)==len(set(ids))==176
+assert len(ids)==len(set(ids))==177
 assert f'definitions.size() == {len(ids)}' in cpp
 retired={'sidCtlScanDown','sidCtlScanUp','sidCtlMap','sidCtlTrim'}
 groups=[0,0,0]

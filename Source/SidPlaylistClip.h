@@ -70,4 +70,26 @@ SidTraceSet captureSidPlaylistClip(const Data& source,double rate,unsigned song,
  if(!sidPlaylistTraceMatches(result,end-start,engine->chipCount()))throw std::runtime_error("Invalid or oversized captured slice");
  return result;
 }
+inline std::vector<SidSliceLane> sidMixFullLanes(const SidMixSnapshot& base,const std::vector<SidSliceLane>& automation,bool copyFx=false){
+ std::vector<SidSliceLane> out;
+ for(size_t i=0;i<base.size();++i)if(sidSliceEligible(i)&&(copyFx||!sidIsFxRouting(i)))sidPutSliceLane(out,{i,base[i],base[i],0});
+ for(const auto& lane:automation)if(copyFx||!sidIsFxRouting(lane.parameter))sidPutSliceLane(out,lane);
+ return out;
+}
+// Move a range to a new timeline, retaining the curve domain when a cut
+// bisects an eased ramp. Gaps of a native song get the original base mix.
+inline void sidMixAppendMarkers(std::vector<SidCaptureMarker>& dst,const std::vector<SidCaptureMarker>& src,double from,double to,double dest,const SidMixSnapshot* base=nullptr,bool copyFx=false){
+ if(to<=from)return;double cursor=from;
+ const auto add=[&](double a,double b,const SidCaptureMarker* marker){
+  if(b-a<sidCaptureMinSeconds-1.e-9)return;
+  SidCaptureMarker m{dest+(a-from),dest+(b-from),false,{},marker?marker->content:SidSliceContent::normal};
+  if(marker)for(auto lane:marker->lanes){const double span=marker->end-marker->start;lane=sidCropSliceLane(lane,std::clamp((a-marker->start)/span,0.,1.),std::clamp((b-marker->start)/span,0.,1.));if(copyFx||!sidIsFxRouting(lane.parameter))sidPutSliceLane(m.lanes,lane);}
+  if(base)m.lanes=sidMixFullLanes(*base,m.lanes,copyFx);
+  if(!dst.empty()&&std::abs(m.start-dst.back().end)<1.e-8)m.start=dst.back().end;
+  dst.push_back(std::move(m));
+ };
+ for(const auto& m:src){const double a=std::max(from,m.start),b=std::min(to,m.end);if(b<=a)continue;if(base&&a>cursor)add(cursor,a,nullptr);add(a,b,&m);cursor=b;}
+ if(base&&to>cursor)add(cursor,to,nullptr);
+}
+
 }

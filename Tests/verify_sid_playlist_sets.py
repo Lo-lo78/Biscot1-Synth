@@ -34,8 +34,8 @@ print('OK: list-only song reorder, silent boundaries, live row and marks retaine
 # the same decoder, and the hosted FX chain is deliberately excluded.
 clipcopy=body('copySidSlice','pasteSidSlice'); clippaste=body('pasteSidSlice','toggleFragmentLoop')
 assert 'r->previewTraces' in clipcopy and 'captureSidPlaylistClip(' in clipcopy and 'clip->lanes=r->lanes' in clipcopy
-assert 'SIDTraceSource' in clippaste and 'encodeSidTrace(*t)' in clippaste and '.sidclip' in clippaste
-assert 'clip->mix[i]' in clippaste and 'lane.curve' in clippaste and 'lane.start' in clippaste and 'lane.end' in clippaste
+assert 'writeSidMix(sequence)' in clippaste and 'encodeSidTrace(*t)' in p and '.sidclip' in clippaste and 'SIDMixSource' in p
+assert 'sidMixFullLanes(clip->mix,clip->lanes)' in clippaste and 'lane.curve' in clippaste and 'lane.start' in clippaste and 'lane.end' in clippaste
 assert 'fxState' not in clippaste and 'sidClipboardIsSlice)return pasteSidSlice()' in paste
 assert 'sidPlaylistSongClipboard.removeProperty("fxState"' in copy
 assert 'readSidClip(entry)' in p and 'SidNativeSession>(std::move(traces),rate,1)' in p
@@ -48,3 +48,12 @@ assert ui.count('proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):pro
 assert 'if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true))' in ui
 assert 'if(source==&edit&&m==shortcuts::ctrl' in ui
 print('OK: selected slice has clipboard priority in list and grid; native edit and FX remain separate')
+
+assert 'sidSliceMarkPosition()' in clippaste and 'std::clamp(int(std::llround(at*1000.)),from,to)' in clippaste
+assert 'sequence.push_back({clip->traces,ms})' in clippaste and 'sequence.insert(sequence.end(),after.begin(),after.end())' in clippaste
+assert 'captureRegions.endCursor=(at+ms)/1000.' in clippaste
+assert 'existingMix?old.createCopy()' in clippaste and 'hasTarget?oldRow+1' in clippaste
+assert 'readSidMix(e)' in p and 't.sequence' in p and 'SidOfflineRender>(t.sequence' in (r/'Source/SidWavExport.h').read_text()
+assert 'sidMixAppendMarkers' in clippaste and 'curveFrom' in clippaste and 'curveTo' in clippaste
+assert 'Only Mix items can be renamed' in p and '"Mix - "+text' in p and 'matches("sidCtlMixRename")' in ui
+print('OK: Mix cursor insertion, embedded segments, independent row and rename, offline export wiring')

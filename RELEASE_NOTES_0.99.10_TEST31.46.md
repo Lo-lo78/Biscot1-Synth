@@ -1,0 +1,11 @@
+# Biscot1 Synth 0.99.10 TEST31.46
+
+- Player activation focuses the actual playlist list, regardless of the previous area.
+- Pasting a copied synthetic SID slice inserts at the destination cursor. An empty playlist creates a Mix row; an ordinary finite SID creates a separate derived Mix and retains the original row; an existing Mix is edited in place. The cursor moves to the end of the inserted fragment.
+- Mix rows contain an embedded, versioned sequence of independent SID register traces. Each segment has its own initial state, clock and physical 1/2/3 SID configuration. Playback prepares all child engines on load and crosses boundaries in the render block, without re-running the original C64 program at the boundary.
+- Existing automation is shifted and cropped with its original curve domain. The copied fragment retains its automatable audio controls; the hosted Alt+F VST3 chain and source FX routing are not copied. The Mix owns its own FX chain. Transport speed/tempo remain common to the row.
+- Alt+R renames only unlocked Mix rows, retaining the `Mix - ` prefix.
+- Playback, direct seek to segment boundaries, playlist persistence and offline export are wired to the same sequence.
+- Limits: 128 fragments, 32 MiB of encoded register traces, one hour of source timeline. Positions are stored in milliseconds. Creating a Mix from a full ordinary SID requires a finite End and captures the prefix/suffix before insertion; this can take time. Destinations with ripple-deleted regions are currently rejected. Copying a selected interval across several Mix fragments and Alt+S capture directly from a Mix are not implemented. The source remains synthetic, not PCM. Playback across boundaries was tested at normal speed; no claim of click-free discontinuities, Windows/NVDA host performance or host-wide gapless playback.
+
+Validation: 94 Python source checks; expanded SidTraceTest compiled and passed on Linux against the existing native SID libraries. Exact 1/2/3 SID concatenation with PAL/NTSC clocks, seek, checkpoint rewind at 44.1/48/96 kHz, and all seven automation curve cropping checks passed. Full Windows JUCE/VST3 compilation and UI/playlist round-trip in the host remain to be tested.

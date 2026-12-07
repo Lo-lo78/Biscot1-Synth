@@ -255,6 +255,7 @@ public:
  juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
  juce::String copySidSlice(bool cut);
  juce::String pasteSidSlice();
+ juce::String renameSidMix(int row,const juce::String& name);
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
  bool captureReady();

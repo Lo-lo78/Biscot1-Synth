@@ -93,6 +93,7 @@ class SidNativeSession {
  NativeSidDevice* activeDevice()const noexcept{return builder.devices[controlChip];}
  bool hasRendered=false;
  SidTraceSet traceSource;
+ SidMixTraceSequence mixSource;
  std::unique_ptr<MultiSidTraceSession> captured;
  bool capturedNeedsReset=false;
 public:
@@ -112,6 +113,12 @@ public:
   if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
   captured=std::make_unique<MultiSidTraceSession>(traceSource,rate,1);chips=captured->chipCount();capturedNeedsReset=true;
  }
+ SidNativeSession(const SidMixTraceSequence& sequence,double sr,unsigned=1):tune(static_cast<const char*>(nullptr)),rate(sr),mixSource(sequence){
+  if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");captured=std::make_unique<MultiSidTraceSession>(sequence,rate,1);chips=captured->chipCount();capturedNeedsReset=true;
+ }
+ double seekMixBoundary(double target)noexcept{if(!isMix())return 0.;capturedNeedsReset=false;return captured->seekMixBoundary(target);}
+ const SidMixTraceSequence& sourceMix()const noexcept{return mixSource;}
+ bool isMix()const noexcept{return captured&&captured->isMix();}
  bool isCaptured()const noexcept{return bool(captured);}
  MultiSidTraceSession* capturedSession()noexcept{return captured.get();}
  void restoreCapturedPoint(const MultiSidTraceSession::ScrubPoint& point)noexcept{if(captured){captured->restoreScrubPoint(point);capturedNeedsReset=false;}}

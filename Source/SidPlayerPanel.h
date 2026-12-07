@@ -273,6 +273,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   lengthMode.setSelectedId(int(proc.sidGridIsEditing()?SidLengthMode::infinite:proc.sidComparingOriginal()?SidLengthMode::database:proc.sidLengthMode())+1,juce::dontSendNotification);refreshInfo(info.hasKeyboardFocus(true));syncChip();syncSliceMode();
  }
  static juce::String pauseText(std::int64_t ms){return juce::String(juce::int64(ms/1000))+"."+juce::String(int(ms%1000)).paddedLeft('0',3);}
+ void beginMixRename(juce::Component* source){
+  const auto rows=proc.sidPlaylistRows();const int row=proc.currentSidEntry();if(row<0||row>=int(rows.size())){report("No Mix selected");return;}const auto entry=rows[size_t(row)];if(!entry.getChildWithName("SIDMixSource").isValid()){report("Only Mix items can be renamed");return;}if(bool(entry.getProperty("locked",false))){report("SID locked");return;}
+  auto* dialog=new KeyboardAlertWindow({}, {},juce::MessageBoxIconType::NoIcon,this);auto name=entry.getProperty("title").toString();if(name.startsWith("Mix - "))name=name.substring(6);dialog->addTextEditor("name",name,"Mix name");dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,entry](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto rows=safe->proc.sidPlaylistRows();const auto it=std::find(rows.begin(),rows.end(),entry);safe->dialogResult=it==rows.end()?juce::String("Selection changed"):safe->proc.renameSidMix(int(it-rows.begin()),dialog->getTextEditorContents("name"));safe->syncPlaylist();if(safe->dialogResult.isEmpty())safe->dialogResult=safe->currentRowTitle();}safe->restoreFocus();}),true);if(auto* f=dialog->getTextEditor("name")){f->grabKeyboardFocus();f->selectAll();}
+ }
  void beginPauseEdit(juce::Component* source){
   if(durationDialog)return;dialogResult.clear();const int row=proc.currentSidEntry();auto rows=proc.sidPlaylistRows();if(!juce::isPositiveAndBelow(row,int(rows.size()))){report("No SID selected");return;}
   const auto entry=rows[size_t(row)];conciseDialogResult=true;auto* dialog=new KeyboardAlertWindow({}, {},juce::MessageBoxIconType::NoIcon,this);
@@ -856,6 +861,7 @@ public:
   }
   
   const auto matches=[&](const char* id){return assigned>=0&&assigned==shortcuts::indexOf(id);};
+  if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&matches("sidCtlMixRename")){beginMixRename(source);return true;}
   if(!chooser&&!exportNameDialog&&matches("sidCtlPlayerFx")){if(source==&edit&&!commitEdit(false))return true;openPlayerFx(source);return true;}
   if(source==&edit&&m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))return false;
   if(source==&info){
@@ -1089,15 +1095,14 @@ public:
   if(!hostClosing&&hostRestorePending)restoreAfterHostFocus();
  }
  void activate(){
-  const bool reopenFx=proc.sidPlayerUi.fxOpen;hostClosing=false;hostFocusKnown=false;hostRestorePending=true;
+  hostClosing=false;hostFocusKnown=false;hostRestorePending=true;
   if(fxOpen())closePlayerFx();
-  auto* target=focusSlot(proc.sidPlayerUi.focus);if(!target)target=&openButton;
+  auto* target=static_cast<juce::Component*>(&playlist);proc.sidPlayerUi.fxOpen=false;rememberFocus(target);
   returningFromDialog=true;lastAreaFocus=nullptr;themeKeyDown=false;loadThemes();if(!gridFocus)gridFocus=&grid;if(!playerFocus)playerFocus=&openButton;durationDialog=false;resized();proc.enterSidMode();proc.refreshSidLengths();setVisible(true);syncPlaylist();syncSongs();populate();
   status.setText(proc.sidActive.load()?(proc.sidIsCapturedItem()?currentRowTitle():file.getFileName())+(proc.sidSongs.load()>1?". Subsong "+juce::String(proc.sidSong.load())+" of "+juce::String(proc.sidSongs.load()):juce::String())+". "+durationText():"Open a SID file",juce::dontSendNotification);
   if(!target->isEnabled()||!target->isVisible())target=&playlist;
   // Do not grab the first visible button while the host is still creating its peer.
   lastFocus=target;if(target==&playlist)updateCurrentRowAccessibility(true);
-  if(reopenFx)openPlayerFx(target,true);
   serviceHostFocus();
  }
  void refresh(){serviceHostFocus();if(!isShowing())return;if(fxOpen()){if(themeKeyDown&&shortcutSettings){const auto key=shortcutSettings->get("sidCtlTheme");if(key==shortcuts::disabledChord||!juce::KeyPress::isKeyCurrentlyDown(key.code))themeKeyDown=false;}fxPanel->refreshSong();pollExport();if(playlistRevision!=proc.sidPlaylistRevision.load()){proc.setSidGridEditing(!proc.sidEntryLocked());syncPlaylist();syncSongs();}bool captured=false;if(const auto message=proc.takeCaptureMessage(&captured);message.isNotEmpty()){report(message);if(captured&&onCaptureCompleted){closePlayerFx();onCaptureCompleted();}}return;}if(!chooser&&!durationDialog&&!exportNameDialog&&!returningFromDialog){if(auto* c=canonicalFocus(juce::Component::getCurrentlyFocusedComponent())){const bool editing=gridArea(c)&&!proc.sidEntryLocked();if(editing!=proc.sidGridIsEditing()){proc.setSidGridEditing(editing);syncSongs();}}}if(!juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown())marks.endRange();if(themeKeyDown&&shortcutSettings){const auto key=shortcutSettings->get("sidCtlTheme");if(key==shortcuts::disabledChord||!juce::KeyPress::isKeyCurrentlyDown(key.code))themeKeyDown=false;}pollExport();bool captured=false;if(const auto message=proc.takeCaptureMessage(&captured);message.isNotEmpty()){report(message);if(captured&&onCaptureCompleted){onCaptureCompleted();return;}}if(playlistRevision!=proc.sidPlaylistRevision.load()){syncPlaylist();syncSongs();}syncSliceMode();autoState=proc.getReaperEnvelopeActive(parameter());refreshLabels();}

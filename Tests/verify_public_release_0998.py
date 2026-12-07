@@ -14,7 +14,7 @@ def command_ids(source):
 base_ids=command_ids(without_player(prefs))
 ids=command_ids(prefs)
 assert len(base_ids)==len(set(base_ids))==49, base_ids
-assert len(ids)==len(set(ids))==176 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
+assert len(ids)==len(set(ids))==177 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs

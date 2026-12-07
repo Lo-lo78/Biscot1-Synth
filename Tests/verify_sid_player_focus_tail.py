@@ -11,7 +11,7 @@ assert 'lastFocus=target;' in activate and 'serviceHostFocus();' in activate
 assert 'hostRestorePending=true' in activate and 'hostFocusKnown=false' in activate
 assert 'hostFocusKnown&&!hostRestorePending&&!hostClosing' in panel
 assert 'recordControlFocus(this)' in panel and 'hostClosing=true;hostRestorePending=true' in panel
-assert 'if(reopenFx)openPlayerFx(target,true)' in activate
+assert 'proc.sidPlayerUi.fxOpen=false' in activate and 'rememberFocus(target)' in activate
 assert 'fxPanel->restoreUiFocus()' in panel and 'fxSlot=0,fxFocus=0' in h
 assert 'int& slot;int& focusMemory' in fx and 'trackFocus=false' in fx
 assert 'fxPanel->activate()' not in panel.split('void restoreAfterHostFocus(){',1)[1].split('void serviceHostFocus()',1)[0]

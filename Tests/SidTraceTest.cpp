@@ -107,5 +107,22 @@ int main(int argc,char** argv) try{
   SidOfflineRender offline(nested,48000.,1,playlistMix,120.,false,1.,true);SidOfflineRender::AudioBlock audio{};if(!offline.renderBuses(audio,256))return 66;
   std::cout<<count<<" SID playlist source: standalone replay, deterministic restart and recapture OK\n";
  }
+ // Independent child engines, different clocks and 1/2/3 SID counts.
+ auto makeTrace=[](double clock,int ms,unsigned note){auto chip=std::make_unique<SidRegisterSynth>();chip->prepare(clock,48000.);chip->write(0,uint8_t(note));chip->write(1,32);chip->write(5,0);chip->write(6,0xf0);chip->write(24,15);chip->write(4,0x21);auto t=std::make_shared<SidTrace>();t->initial=chip->snapshot();t->cycles=uint64_t(std::llround(clock*ms/1000.));return SidTracePtr(t);};
+ auto p1=makeTrace(985248.,80,40),p2=makeTrace(1022727.,90,91),p3=makeTrace(985248.,60,121);
+ SidMixTraceSequence sequence{{{p1},80},{{p2,p2},90},{{p3,p3,p3},60}};
+ for(double sr:{44100.,48000.,96000.}){
+  MultiSidTraceSession mixed(sequence,sr,1);if(mixed.chipCount()!=3||!mixed.isMix())return 67;
+  std::vector<float> actual(size_t(std::llround(.23*sr))),reference(actual.size());size_t cursor=0;
+  for(const auto& part:sequence){MultiSidTraceSession child(part.traces,sr,1);child.resetTrace();const size_t end=cursor+size_t(std::llround(part.milliseconds*sr/1000.));for(;cursor<end;){int n=int(std::min<size_t>(137,end-cursor));if(!child.render(reference.data()+cursor,nullptr,n,1.f))return 68;cursor+=n;}}
+  mixed.resetTrace();for(size_t i=0;i<actual.size();){int n=int(std::min<size_t>(251,actual.size()-i));double step=0.;if(!mixed.render(actual.data()+i,nullptr,n,1.f,{},&step)||step!=n)return 69;i+=n;}
+  if(actual!=reference)return 70;
+  const auto boundary=std::llround(.08*sr);if(mixed.seekMixBoundary(double(boundary)+17.)!=boundary)return 71;std::array<float,256>a{},b{};if(!mixed.render(a.data(),nullptr,256,1.f)||!std::equal(a.begin(),a.end(),reference.begin()+boundary))return 72;
+  mixed.seekMixBoundary(double(boundary)-1.);size_t pos=0;while(pos<size_t(boundary)-100){int n=int(std::min<size_t>(256,size_t(boundary)-100-pos));if(!mixed.render(nullptr,nullptr,n,1.f))return 73;pos+=n;}MultiSidTraceSession::ScrubPoint point;mixed.captureScrubPoint(point);if(!mixed.render(a.data(),nullptr,256,1.f))return 74;mixed.restoreScrubPoint(point);if(!mixed.render(b.data(),nullptr,256,1.f)||a!=b)return 75;
+  std::cout<<sr<<" Hz: 1/2/3 SID Mix, PAL/NTSC, exact concatenation, boundary seek and rewind OK\n";
+ }
+ for(int curve=0;curve<sidSliceCurveCount;++curve){SidSliceLane lane{sidMasterVolumeIndex,12,120,curve};auto part=sidCropSliceLane(lane,.23,.81);for(int i=0;i<=100;++i){double t=i/100.;if(std::abs(sidSliceLaneValue(part,t)-sidSliceLaneValue(lane,.23+.58*t))>.001)return 76;}}
+ std::vector<SidCaptureMarker> markers;std::vector<SidCaptureMarker> oldMarkers{{0.,.23,false,{{sidMasterVolumeIndex,12,120,4}}}};sidMixAppendMarkers(markers,oldMarkers,0.,.08,0.,&playlistMix);sidMixAppendMarkers(markers,oldMarkers,.08,.23,.17,&playlistMix);if(markers.size()!=2||std::abs(markers[1].start-.17)>1.e-9||std::abs(markers[1].end-.32)>1.e-9)return 77;
+ std::cout<<"Mix insertion automation and curve cropping OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}

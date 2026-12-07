@@ -62,7 +62,7 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['if(!target)target=&openButton','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['auto* target=static_cast<juce::Component*>(&playlist)','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token

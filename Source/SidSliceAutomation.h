@@ -21,7 +21,7 @@ inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size
  for(auto i:base){rows.push_back(i);if(sidSliceEligible(i))rows.push_back(curveFirst+i);}
  return rows;
 }
-struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=1;};
+struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=1;double curveFrom=0.,curveTo=1.;};
 inline float sidSliceCurve(double t,int curve) noexcept {
  t=std::clamp(t,0.,1.);
  switch(curve){case 0:return t<1.?0.f:1.f;case 2:return float(t*t);case 3:return float(t*(2.-t));case 4:return float(t*t*(3.-2.*t));case 5:return float(std::expm1(4.*t)/std::expm1(4.));case 6:return float(std::log1p(std::expm1(4.)*t)/4.);default:return float(t);}
@@ -30,9 +30,9 @@ inline float sidSliceCurve(double t,int curve) noexcept {
 inline float sidSliceLaneValue(const SidSliceLane& lane,double t) noexcept {
  if(t>=1.)return lane.end;
  if(t<=0.||lane.curve==0||sidSliceDiscrete(lane.parameter))return lane.start;
- const auto f=sidSliceCurve(t,lane.curve);return lane.start+(lane.end-lane.start)*f;
+ const auto a=sidSliceCurve(lane.curveFrom,lane.curve),b=sidSliceCurve(lane.curveTo,lane.curve);const auto f=b>a?(sidSliceCurve(lane.curveFrom+(lane.curveTo-lane.curveFrom)*t,lane.curve)-a)/(b-a):float(t);return lane.start+(lane.end-lane.start)*f;
 }
-inline bool sidValidSliceLane(const SidSliceLane& lane) noexcept {return sidSliceEligible(lane.parameter)&&std::isfinite(lane.start)&&std::isfinite(lane.end)&&lane.curve>=0&&lane.curve<sidSliceCurveCount;}
+inline bool sidValidSliceLane(const SidSliceLane& lane) noexcept {return sidSliceEligible(lane.parameter)&&std::isfinite(lane.start)&&std::isfinite(lane.end)&&lane.curve>=0&&lane.curve<sidSliceCurveCount&&std::isfinite(lane.curveFrom)&&std::isfinite(lane.curveTo)&&lane.curveFrom>=0.&&lane.curveTo<=1.&&lane.curveTo>lane.curveFrom;}
 inline void sidPutSliceLane(std::vector<SidSliceLane>& lanes,SidSliceLane lane){
  if(!sidValidSliceLane(lane))return;const auto& d=sidPlayerParameters[lane.parameter];lane.start=std::clamp(lane.start,d.min,d.max);lane.end=std::clamp(lane.end,d.min,d.max);if(sidSliceDiscrete(lane.parameter)){lane.start=std::round(lane.start);lane.end=std::round(lane.end);lane.curve=0;}
  auto it=std::lower_bound(lanes.begin(),lanes.end(),lane.parameter,[](const auto& l,size_t i){return l.parameter<i;});if(it!=lanes.end()&&it->parameter==lane.parameter)*it=lane;else lanes.insert(it,lane);
@@ -43,8 +43,12 @@ inline const SidSliceLane* sidFindSliceLane(const std::vector<SidSliceLane>& lan
 inline void sidEditSliceLane(std::vector<SidSliceLane>& lanes,size_t i,float global,float value,int mode,bool curve){
  SidSliceLane lane{i,global,global,sidSliceDiscrete(i)?0:1};
  if(const auto* old=sidFindSliceLane(lanes,i))lane=*old;
- if(curve)lane.curve=int(value);else if(mode==2)lane.end=value;else lane.start=value;
+ if(curve){lane.curve=int(value);lane.curveFrom=0.;lane.curveTo=1.;}else if(mode==2)lane.end=value;else lane.start=value;
  sidPutSliceLane(lanes,lane);
+}
+inline SidSliceLane sidCropSliceLane(const SidSliceLane& lane,double from,double to) noexcept {
+ auto out=lane;out.start=sidSliceLaneValue(lane,from);out.end=sidSliceLaneValue(lane,to);
+ out.curveFrom=lane.curveFrom+(lane.curveTo-lane.curveFrom)*from;out.curveTo=lane.curveFrom+(lane.curveTo-lane.curveFrom)*to;return out;
 }
 // All intervals are sorted, non-overlapping and half-open [start,end).
 // Called from both the real-time and offline players, without allocations.

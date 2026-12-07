@@ -5,39 +5,68 @@
 namespace biscot {
 // Render synchronized register sequencers into the same buses before the common master/delay.
 using SidTraceSet=std::vector<SidTracePtr>;
+// Each segment has its own chip state, clock and physical chip count.
+struct SidMixTraceSegment { SidTraceSet traces; int milliseconds=0; };
+using SidMixTraceSequence=std::vector<SidMixTraceSegment>;
+inline double sidMixTraceSeconds(const SidMixTraceSequence& s) noexcept {double ms=0.;for(const auto& part:s)ms+=part.milliseconds;return ms/1000.;}
 class MultiSidTraceSession {
  std::vector<std::unique_ptr<SidTraceSession>> chips;
  unsigned selected=0;
+ std::vector<std::unique_ptr<MultiSidTraceSession>> parts;
+ std::vector<double> ends;
+ size_t part=0;double position=0.,speed=1.;unsigned maxChips=0;
+ bool needsReset=false;
+ template<class F> void eachSelected(F&& f){if(parts.empty()){f(current());return;}for(auto& p:parts)if(selected<p->chipCount()){p->selectChip(selected);p->eachSelected(f);}}
+ MultiSidTraceSession& active() noexcept{return *parts[part];}
  SidTraceSession& current() noexcept{return *chips[selected];}
 public:
  MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>3)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
  MultiSidTraceSession(SidTracePtr t,double rate,unsigned song):MultiSidTraceSession(SidTraceSet{std::move(t)},rate,song){}
- unsigned chipCount()const noexcept{return unsigned(chips.size());}
+ MultiSidTraceSession(const SidMixTraceSequence& sequence,double rate,unsigned song){
+  if(sequence.empty()||sequence.size()>1024)throw std::invalid_argument("Invalid Mix sequence");
+  double ms=0.;for(const auto& segment:sequence){if(segment.milliseconds<=0)throw std::invalid_argument("Invalid Mix duration");auto p=std::make_unique<MultiSidTraceSession>(segment.traces,rate,song);maxChips=std::max(maxChips,p->chipCount());parts.push_back(std::move(p));ms+=segment.milliseconds;ends.push_back(std::ceil(ms*rate/1000.-1.e-9));}
+  needsReset=true;
+ }
+ double mixBoundaryBefore(double target)const noexcept {if(parts.empty())return 0.;if(target>=ends.back())return ends.back();auto i=std::upper_bound(ends.begin(),ends.end(),target);return i==ends.begin()?0.:*std::prev(i);}
+ double seekMixBoundary(double target)noexcept {if(parts.empty())return 0.;position=mixBoundaryBefore(target);part=std::min(size_t(std::upper_bound(ends.begin(),ends.end(),position)-ends.begin()),parts.size()-1);needsReset=true;return position;}
+ bool isMix()const noexcept{return !parts.empty();}
+ unsigned chipCount()const noexcept{return parts.empty()?unsigned(chips.size()):maxChips;}
  void selectChip(unsigned c)noexcept{selected=std::min(c,chipCount()-1);}
- double systemClock()const noexcept{return chips.front()->systemClock();}
- void setChipTraceRecorder(unsigned c,SidTraceRecorder* r){if(c<chips.size())chips[c]->setTraceRecorder(r);}
- double discardPendingAudio()noexcept{double n=0.;for(size_t i=0;i<chips.size();++i){auto d=chips[i]->discardPendingAudio();if(i==0)n=d;}return n;}
- void resetTrace()noexcept{for(auto& c:chips)c->resetTrace();}
- using ScrubPoint=std::array<SidTraceSession::LoopPoint,3>;
- void captureScrubPoint(ScrubPoint& point)const noexcept{for(size_t i=0;i<chips.size();++i)point[i]=chips[i]->capturePoint();}
- void restoreScrubPoint(const ScrubPoint& point)noexcept{for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
+ double systemClock()const noexcept{return parts.empty()?chips.front()->systemClock():parts[part]->systemClock();}
+ void setChipTraceRecorder(unsigned c,SidTraceRecorder* r){if(parts.empty()&&c<chips.size())chips[c]->setTraceRecorder(r);}
+ double discardPendingAudio()noexcept{if(!parts.empty())return 0.;double n=0.;for(size_t i=0;i<chips.size();++i){auto d=chips[i]->discardPendingAudio();if(i==0)n=d;}return n;}
+ void resetTrace()noexcept{if(!parts.empty()){part=0;position=0.;needsReset=true;return;}for(auto& c:chips)c->resetTrace();}
+ struct ScrubPoint {std::array<SidTraceSession::LoopPoint,3> states{};size_t part=0;double position=0.;bool needsReset=false;SidTraceSession::LoopPoint& operator[](size_t i){return states[i];}const SidTraceSession::LoopPoint& operator[](size_t i)const{return states[i];}};
+ void captureScrubPoint(ScrubPoint& point)const noexcept{if(!parts.empty()){parts[part]->captureScrubPoint(point);point.part=part;point.position=position;point.needsReset=needsReset;return;}for(size_t i=0;i<chips.size();++i)point[i]=chips[i]->capturePoint();}
+ void restoreScrubPoint(const ScrubPoint& point)noexcept{if(!parts.empty()){part=std::min(point.part,parts.size()-1);position=point.position;needsReset=point.needsReset;parts[part]->restoreScrubPoint(point);return;}for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
- void setPlaybackRate(double r,double t=1.){for(auto& c:chips)c->setPlaybackRate(r,t);}
- void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){current().setVoice(i,gain,mute,pan,ratio,wave,pw);}
- void setNoise(double character,double pitch){current().setNoise(character,pitch);}
- void setNoise(double character,double p1,double p2,double p3){current().setNoise(character,p1,p2,p3);}
- void setEventPan(unsigned i,float a,float c,float e,float ec){current().setEventPan(i,a,c,e,ec);}
- void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){current().setFilter(c,r,m,route,model,bypass);}
- void setFilterEngine(unsigned e){current().setFilterEngine(e);}
- void setFilterIO(double i,double o){current().setFilterIO(i,o);}
- void setFilterGains(double l,double b,double h){current().setFilterGains(l,b,h);}
- void setDelaySends(double a,double b,double c,double d=0.){current().setDelaySends(a,b,c,d);}
- void setDigiBoost(bool on){current().setDigiBoost(on);}
- bool setOutputRouting(SidBusRouting r,bool preserve=false){return current().setOutputRouting(r,preserve);}
- std::uint64_t framesUntil(double f)const noexcept{return chips.front()->framesUntil(f);}
+ void setPlaybackRate(double r,double t=1.){speed=std::clamp(r,.0625,4.);for(auto& c:chips)c->setPlaybackRate(r,t);for(auto& p:parts)p->setPlaybackRate(r,t);}
+ void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){eachSelected([&](auto& chip){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);});}
+ void setNoise(double character,double pitch){eachSelected([&](auto& chip){chip.setNoise(character,pitch);});}
+ void setNoise(double character,double p1,double p2,double p3){eachSelected([&](auto& chip){chip.setNoise(character,p1,p2,p3);});}
+ void setEventPan(unsigned i,float a,float c,float e,float ec){eachSelected([&](auto& chip){chip.setEventPan(i,a,c,e,ec);});}
+ void setFilter(double c,double r,unsigned m,unsigned route,unsigned model,bool bypass){eachSelected([&](auto& chip){chip.setFilter(c,r,m,route,model,bypass);});}
+ void setFilterEngine(unsigned e){eachSelected([&](auto& chip){chip.setFilterEngine(e);});}
+ void setFilterIO(double i,double o){eachSelected([&](auto& chip){chip.setFilterIO(i,o);});}
+ void setFilterGains(double l,double b,double h){eachSelected([&](auto& chip){chip.setFilterGains(l,b,h);});}
+ void setDelaySends(double a,double b,double c,double d=0.){eachSelected([&](auto& chip){chip.setDelaySends(a,b,c,d);});}
+ void setDigiBoost(bool on){eachSelected([&](auto& chip){chip.setDigiBoost(on);});}
+ bool setOutputRouting(SidBusRouting r,bool preserve=false){bool changed=false;eachSelected([&](auto& chip){changed=chip.setOutputRouting(r,preserve)||changed;});return changed;}
+ std::uint64_t framesUntil(double f)const noexcept{return parts.empty()?chips.front()->framesUntil(f):std::uint64_t(std::max(0.,std::round(f/speed)));}
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,10>& taps={})noexcept{
   if(n<0||n>256)return false;
+  if(!parts.empty()){
+   if(advanced)*advanced=0.;
+   for(int offset=0;offset<n;){
+    while(part+1<parts.size()&&position>=ends[part]-1.e-7){++part;needsReset=true;}
+    if(needsReset){active().resetTrace();needsReset=false;}
+    const int count=part+1==parts.size()?n-offset:int(std::clamp(std::ceil((ends[part]-position)/speed-1.e-9),1.,double(n-offset)));
+    auto sub=[offset](auto ptrs){for(auto& p:ptrs)if(p)p+=offset;return ptrs;};double step=0.;
+    if(!active().render(l?l+offset:nullptr,r?r+offset:nullptr,count,gain,sub(stems),&step,sub(send),sub(taps)))return false;
+    position+=step;if(advanced)*advanced+=step;offset+=count;
+   }return true;
+  }
   if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced,send,taps);
   // Seek renders still advance all chip DSP, but need no stem summing.
   const auto empty=[](const auto& a){return std::none_of(a.begin(),a.end(),[](auto* p){return p!=nullptr;});};
