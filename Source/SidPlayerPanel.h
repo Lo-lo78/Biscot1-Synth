@@ -1000,7 +1000,15 @@ public:
   if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&matches("sidCtlJumpPosition")){if(source==&edit&&!commitEdit(false))return true;beginJumpPosition(source);return true;}
   if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&matches("sidCtlMixRename")){beginMixRename(source);return true;}
   if(!chooser&&!exportNameDialog&&matches("sidCtlPlayerFx")){if(source==&edit&&!commitEdit(false))return true;openPlayerFx(source);return true;}
-  if(source==&edit&&((m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))||(m==(shortcuts::ctrl|shortcuts::shift)&&(code=='C'||code=='V'))))return false;
+  // The settings clipboard is a player command even in the numeric Edit
+  // control. Handle it before native text editing can consume Ctrl+Shift+C/V.
+  const auto settingsMatch=[&](const char* id){return shortcutSettings?shortcutSettings->matches(id,chord):shortcuts::Settings{}.matches(id,chord);};
+  if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&(settingsMatch("sidCtlSliceSettingsCopy")||settingsMatch("sidCtlSliceSettingsPaste"))){
+   if(source==&edit&&!commitEdit(false))return true;
+   const auto message=settingsMatch("sidCtlSliceSettingsCopy")?proc.copySidSliceSettings():proc.pasteSidSliceSettings();
+   syncSliceMode();refreshLabels();report(message);return true;
+  }
+  if(source==&edit&&m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))return false;
   if(source==&info){
    const int caret=info.getCaretPosition(),end=info.getTotalNumChars();
    if(!alt&&!shift&&info.getHighlightedRegion().isEmpty()){
@@ -1093,7 +1101,6 @@ public:
    else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")||matches("sidCtlSliceGlobal")){const int mode=matches("sidCtlSliceStart")?1:matches("sidCtlSliceEnd")?2:0;if(mode==0&&!gridOpen)return true;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(gridOpen&&mode&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();report(message);}
    else if(matches("sidCtlDeleteSlice"))deleteSliceDialog(source);
    else if(matches("sidCtlDeleteSliceContent"))deleteSliceContentDialog(source);
-   else if(matches("sidCtlSliceSettingsCopy")||matches("sidCtlSliceSettingsPaste")){if(fromFx||fxOpen())return true;report(matches("sidCtlSliceSettingsCopy")?proc.copySidSliceSettings():proc.pasteSidSliceSettings());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){if(matches("sidCtlSlicePaste")){const auto error=proc.pasteSidSlice();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Slice pasted. ")+currentRowTitle():error);}else if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true));else report(proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlRewind")){report(proc.rewindSidSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlJumpSliceStart")||matches("sidCtlJumpSliceEnd")){report(proc.jumpSidSliceBoundary(matches("sidCtlJumpSliceEnd")));syncSliceMode();refreshLabels();}

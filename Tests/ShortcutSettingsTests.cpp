@@ -215,6 +215,21 @@ static int testShortcutSettings()
         check(settings.assigned({'C',ctrl|shift},scope)==indexOf("sidCtlSliceSettingsCopy"));
         check(settings.assigned({'V',ctrl|shift},scope)==indexOf("sidCtlSliceSettingsPaste"));
     }
+    for(const auto chord:{Chord{'C',ctrl|shift},Chord{'V',ctrl|shift}}){
+        const int ascii=chord.code-'A'+1;
+        check(fromKey(K(ascii,juce::ModifierKeys(ctrl|shift),ascii))==chord);
+        check(fromKey(K(0,juce::ModifierKeys(ctrl|shift),ascii))==chord);
+        check(fromKey(K(chord.code,juce::ModifierKeys(ctrl|shift),ascii))==chord);
+        check(fromKey(K(ascii,juce::ModifierKeys(ctrl|alt|shift),ascii)).code==ascii);
+    }
+    {
+        juce::XmlElement old("SHORTCUTS");old.setAttribute("sidMarkerKeys",1);old.setAttribute("sidWorkspaceKeys",1);
+        auto* k=old.createNewChildElement("KEY");k->setAttribute("id","sidCtlPlay");k->setAttribute("code",K::spaceKey);k->setAttribute("mods",0);
+        const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-slice-settings-migration",".xml");
+        check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);
+        check(migrated.get("sidCtlSliceSettingsCopy")==Chord{'C',ctrl|shift});
+        check(migrated.get("sidCtlSliceSettingsPaste")==Chord{'V',ctrl|shift});f.deleteFile();
+    }
     check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
     check(settings.get("sidCtlPlaylistSetOpen")==Chord{'O',ctrl|alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope}){

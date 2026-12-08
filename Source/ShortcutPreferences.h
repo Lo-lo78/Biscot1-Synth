@@ -247,6 +247,12 @@ inline Chord fromKey (const K& key)
     if(code==0xcc||key.getTextCharacter()==0xec)code=0xec;
     if(key.getTextCharacter()==0x27)code=0x27;
     int mods = key.getModifiers().getRawFlags() & modifierMask;
+    // Native Windows windows may report the clipboard control character as
+    // the key code. Normalize only the two exact settings-clipboard chords.
+    if(mods==(ctrl|shift)){
+        if(code==3||(code==0&&key.getTextCharacter()==3))code='C';
+        if(code==22||(code==0&&key.getTextCharacter()==22))code='V';
+    }
     if (!(code >= K::F1Key && code <= K::F12Key) && code >= 'a' && code <= 'z') code -= 'a' - 'A';
     return {code, mods};
 }

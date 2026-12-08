@@ -34,3 +34,12 @@ assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
 assert '&playlist,&info,&openButton,&loadPlaylistButton,&loadPlaylistSetButton,&savePlaylistButton,&exportButton,&listenExportButton' in panel
 assert 'gridOpen=false' in panel and 'if(gridOpen){closeGrid();return;}' in panel
 assert 'SIDPlayer/MultiPlaylists' in app
+
+# TEST31.55.1: both windows dispatch the settings clipboard ahead of text editing.
+key_handler = panel[panel.index('bool handleKey(const juce::KeyPress& k,'): ]
+assert key_handler.index('settingsMatch("sidCtlSliceSettingsCopy")') < key_handler.index("if(source==&edit&&m==shortcuts::ctrl&&(code=='C'")
+assert 'proc.copySidSliceSettings():proc.pasteSidSliceSettings()' in key_handler
+assert "if(code==3||(code==0&&key.getTextCharacter()==3))code='C';" in read('Source/ShortcutPreferences.h')
+assert "if(code==22||(code==0&&key.getTextCharacter()==22))code='V';" in read('Source/ShortcutPreferences.h')
+assert 'settingsPasteStart(position,rate)' in processor and 'Pending Start replaced.' in processor
+assert 'Invalid slice destination' not in processor

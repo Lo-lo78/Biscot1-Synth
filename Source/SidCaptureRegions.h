@@ -90,10 +90,24 @@ struct SidCaptureRegions {
  bool copySelected(SidSliceClipboard& destination) const {
   const auto* r=current();if(!r||draft>=0)return false;destination={r->end-r->start,r->lanes};return true;
  }
- enum class PasteResult {ok,empty,invalid,overlap};
+ enum class PasteResult {ok,empty,invalid,overlap,noMixSlice,shortRemainder,capacity};
+ // The transport can report a frame immediately to either side of an exact
+ // marker. Keep that boundary instead of rounding it into another slice.
+ double settingsPasteStart(double position,double rate)const noexcept {
+  if(!std::isfinite(position)||position<0.||!(rate>0.)||!std::isfinite(rate))return -1.;
+  const double tolerance=1./rate+1.e-9;
+  double nearest=position, distance=tolerance;
+  for(const auto& r:regions)for(double boundary:{r.start,r.end}){
+   const double d=std::abs(position-boundary);if(d<=distance){nearest=boundary;distance=d;}
+  }
+  return distance<tolerance?nearest:std::round(position*1000.)/1000.;
+ }
  PasteResult paste(const SidSliceClipboard& clip,double start){
   if(clip.duration<sidCaptureMinSeconds-1.e-9||!std::isfinite(clip.duration))return PasteResult::empty;
-  if(draft>=0||!std::isfinite(start)||start<0||regions.size()>=65535)return PasteResult::invalid;
+  if(!std::isfinite(start)||start<0)return PasteResult::invalid;
+  if(regions.size()>=65535)return PasteResult::capacity;
+  // An explicit successful paste supersedes an unfinished Start. Validation
+  // never alters it, so a failed paste cannot destroy a pending capture.
   double end=start+clip.duration;
   // Snap only floating-point roundoff, never real overlaps or gaps.
   for(const auto& r:regions){if(std::abs(start-r.end)<1.e-9)start=r.end;if(std::abs(end-r.start)<1.e-9)end=r.start;}
@@ -106,19 +120,20 @@ struct SidCaptureRegions {
  // A physical source boundary is always a marker boundary; never merge it.
  PasteResult pasteMixSettings(const SidSliceClipboard& clip,double start){
   if(!std::isfinite(clip.duration)||clip.duration<sidCaptureMinSeconds-1.e-9)return PasteResult::empty;
-  if(draft>=0||!std::isfinite(start)||start<0)return PasteResult::invalid;
+  if(!std::isfinite(start)||start<0)return PasteResult::invalid;
   for(const auto& r:regions)if(std::abs(start-r.start)<1.e-9){start=r.start;break;}
-  const int index=containing(start);if(index<0)return PasteResult::invalid;
+  const int index=containing(start);if(index<0)return PasteResult::noMixSlice;
   const auto& original=regions[size_t(index)];double end=start+clip.duration;
   if(std::abs(end-original.end)<1.e-9)end=original.end;
   if(end>original.end||original.content!=SidSliceContent::normal)return PasteResult::overlap;
   const bool left=start>original.start,right=end<original.end;
-  if((left&&start-original.start<sidCaptureMinSeconds-1.e-9)||(right&&original.end-end<sidCaptureMinSeconds-1.e-9)||regions.size()+size_t(left)+size_t(right)>65535)return PasteResult::invalid;
+  if((left&&start-original.start<sidCaptureMinSeconds-1.e-9)||(right&&original.end-end<sidCaptureMinSeconds-1.e-9))return PasteResult::shortRemainder;
+  if(regions.size()+size_t(left)+size_t(right)>65535)return PasteResult::capacity;
   auto cropped=[&](double a,double b){SidCaptureRegion r{a,b,false,{}, {}};r.content=original.content;for(const auto& lane:original.lanes)sidPutSliceLane(r.lanes,sidCropSliceLane(lane,(a-original.start)/(original.end-original.start),(b-original.start)/(original.end-original.start)));return r;};
   std::vector<SidCaptureRegion> replacement;if(left)replacement.push_back(cropped(original.start,start));
   replacement.push_back({start,end,false,{},clip.lanes});if(right)replacement.push_back(cropped(end,original.end));
   auto next=regions;auto at=next.erase(next.begin()+index);next.insert(at,replacement.begin(),replacement.end());regions.swap(next);
-  selected=index+int(left);sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;editPinned=true;return PasteResult::ok;
+  selected=index+int(left);draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;editPinned=true;return PasteResult::ok;
  }
  bool setContent(int index,double start,double end,SidSliceContent mode){
   if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end||mode==SidSliceContent::normal)return false;

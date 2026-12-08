@@ -25,6 +25,26 @@ int main(){
  SidCaptureRegions dest;check(dest.paste(settings,10.)==SidCaptureRegions::PasteResult::ok);
  check(dest.current()->start==10.&&dest.current()->end==12.&&!dest.current()->trace&&dest.current()->lanes.size()==2);
  check(dest.paste(settings,11.)==SidCaptureRegions::PasteResult::overlap&&dest.regions.size()==1);
+ // An unfinished Start in the target song must not block a settings paste.
+ SidCaptureRegions unfinished;check(unfinished.begin(1.)&&unfinished.finish(2.)&&unfinished.begin(10.));
+ check(unfinished.paste(settings,1.5)==SidCaptureRegions::PasteResult::overlap&&unfinished.draft==10.&&unfinished.regions.size()==1);
+ check(unfinished.paste(settings,10.)==SidCaptureRegions::PasteResult::ok&&unfinished.draft<0&&unfinished.current()->start==10.&&unfinished.current()->end==12.);
+ // Sample rounding at a non-millisecond exclusive End must not create
+ // an artificial overlap with the previous interval or a micro-gap.
+ for(double rate:{44100.,48000.,96000.}){
+  const double boundary=3.1234;
+  SidCaptureRegions adjacent;adjacent.restoreMarkers({{1.,boundary,false,{}}},0,-1.);
+  const double frame=std::round(boundary*rate)/rate;
+  check(adjacent.settingsPasteStart(frame,rate)==boundary);
+  check(adjacent.settingsPasteStart(28.125,rate)==28.125);
+  check(adjacent.paste(settings,adjacent.settingsPasteStart(frame,rate))==SidCaptureRegions::PasteResult::ok);
+  check(adjacent.current()->start==boundary&&adjacent.current()->end==boundary+settings.duration);
+  SidCaptureRegions mixed;mixed.restoreMarkers({{0.,boundary,false,{}},{boundary,8.,false,{}}},0,-1.);
+  check(mixed.pasteMixSettings(settings,mixed.settingsPasteStart(frame,rate))==SidCaptureRegions::PasteResult::ok);
+  check(mixed.current()->start==boundary&&mixed.regions.back().end==8.);
+  check(mixed.pasteMixSettings(settings,8.)==SidCaptureRegions::PasteResult::noMixSlice);
+  check(mixed.pasteMixSettings(settings,0.0005)==SidCaptureRegions::PasteResult::shortRemainder);
+ }
  // Repeated navigation while the audio cursor is still at zero or stale.
  SidCaptureRegions nav;check(nav.begin(0.)&&nav.finish(1.)&&nav.begin(1.)&&nav.finish(2.)&&nav.begin(4.)&&nav.finish(5.));
  nav.leaveSlice();check(nav.navigate(0.,1)&&nav.selected==0);check(nav.navigate(0.,1,true)&&nav.selected==1);check(nav.navigate(0.,1)&&nav.selected==2);check(!nav.navigate(0.,1));

@@ -4109,17 +4109,24 @@ juce::String BiscotProcessor::pasteSidSliceSettings(){
  if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
  if(fragmentCaptureBusy.load())return "SID capture in progress";
  if(sidSettingsClipboard.duration<sidCaptureMinSeconds-1.e-9)return "Slice settings clipboard empty";
- const double position=sidCursorSecondsLocked();const double rate=sidHostRate.load();const auto limit=sidPlaybackEndFrames(rate);
- if(position<0.||rate<=0.)return "No destination cursor";
- const double start=std::round(position*1000.)/1000.;
- if(limit>=0&&start+sidSettingsClipboard.duration>double(limit)/rate+.000001)return "Slice exceeds song End";
+ const double rate=sidHostRate.load();const auto limit=sidPlaybackEndFrames(rate);
+ const double position=captureRegions.scrubPosition(sidCursorSecondsLocked());
+ const double start=captureRegions.settingsPasteStart(position,rate);
+ if(start<0.)return "No destination cursor";
+ if(start+sidSettingsClipboard.duration>sidCaptureMaxSeconds+1.e-9)return "Slice exceeds maximum position (3600 seconds)";
+ if(limit>=0&&start+sidSettingsClipboard.duration>double(limit)/rate+1./rate+1.e-9)return "Slice exceeds song End";
+ const bool pendingStart=captureRegions.draft>=0;
  const bool mix=sidSession->isMix();
  const auto result=mix?captureRegions.pasteMixSettings(sidSettingsClipboard,start):captureRegions.paste(sidSettingsClipboard,start);
  if(result==SidCaptureRegions::PasteResult::overlap)return mix?juce::String("Settings must fit inside one Mix slice"):juce::String("Slice overlaps an existing slice");
- if(result!=SidCaptureRegions::PasteResult::ok)return "Invalid slice destination";
+ if(result==SidCaptureRegions::PasteResult::noMixSlice)return "No Mix material at destination. Move inside a Mix slice";
+ if(result==SidCaptureRegions::PasteResult::shortRemainder)return "Paste would leave a Mix slice shorter than one millisecond";
+ if(result==SidCaptureRegions::PasteResult::capacity)return "Slice limit reached";
+ if(result==SidCaptureRegions::PasteResult::empty)return "Slice settings clipboard empty";
+ if(result!=SidCaptureRegions::PasteResult::ok)return "Invalid slice range at "+juce::String(start,3)+" seconds";
  captureRegions.editPinned=true;captureRegions.scrubAnchor=captureRegions.current()->start;
  sidTraceScrubCache->clear();cancelLiveCaptureLocked();sidRegionsDirty.store(true);seekCaptureStartLocked(false);
- return "Slice settings pasted. "+captureRegionLabel(captureRegions);
+ return juce::String(pendingStart?"Pending Start replaced. Slice settings pasted. ":"Slice settings pasted. ")+captureRegionLabel(captureRegions);
 }
 juce::String BiscotProcessor::copySidSlice(bool cut){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
