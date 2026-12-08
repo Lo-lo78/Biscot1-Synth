@@ -93,10 +93,25 @@ static int testShortcutSettings()
     check(settings.assigned({K::leftKey,0},sidPlayerAreaScope)==indexOf("sidCtlPlayerBack"));
     check(settings.assigned({'K',ctrl|alt},sidGridScope)==indexOf("sidCtlTheme"));
     check(settings.assigned({'K',ctrl|alt},sidPlayerAreaScope)==indexOf("sidCtlTheme"));
-    {Settings scoped;check(scoped.change(indexOf("sidCtlVolumeUp"),{'J',ctrl}).isEmpty());
-     check(scoped.change(indexOf("sidCtlPrevFile"),{'J',ctrl}).isEmpty());
-     check(scoped.change(indexOf("sidCtlOpen"),{'J',ctrl}).isNotEmpty());
-     check(scoped.change(indexOf("sidCtlVolumeUp"),{K::upKey,ctrl}).isEmpty());}
+    {
+        Settings scoped;
+        const Chord jump{'J',ctrl};
+        const Chord freeChord{'U',ctrl};
+        const auto jumpIndex=indexOf("sidCtlJumpPosition");
+        // Ctrl+J belongs to precise position seeking since TEST31.47.
+        for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})
+            check(scoped.assigned(jump,scope)==jumpIndex);
+        for(const auto* id:{"sidCtlVolumeUp","sidCtlPrevFile","sidCtlOpen"})
+            check(scoped.change(indexOf(id),jump).isNotEmpty());
+        // A genuinely free chord may be shared across disjoint scopes only.
+        check(scoped.change(indexOf("sidCtlVolumeUp"),freeChord).isEmpty());
+        check(scoped.change(indexOf("sidCtlPrevFile"),freeChord).isEmpty());
+        check(scoped.assigned(freeChord,sidPlayerAreaScope)==indexOf("sidCtlVolumeUp"));
+        check(scoped.assigned(freeChord,sidGridScope)==indexOf("sidCtlPrevFile"));
+        check(scoped.change(indexOf("sidCtlOpen"),freeChord).isNotEmpty());
+        check(scoped.change(indexOf("sidCtlVolumeUp"),{K::upKey,ctrl}).isEmpty());
+        check(scoped.assigned(jump,sidGridScope)==jumpIndex);
+    }
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
