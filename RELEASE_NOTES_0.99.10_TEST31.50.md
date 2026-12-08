@@ -1,0 +1,4 @@
+# TEST31.50
+- First-slice transport: manual transport commands take precedence over coincident host edges; exact Mix boundaries including frame zero can start directly, and Play at the exclusive End restarts instead of rendering a zero-length block. The first native slice can play while its synthetic loop is prepared.
+- Remember the source cursor independently for every SID or Mix row. Escape/re-enter retains the cursor and focuses the playlist. Explicit playlist/project saves include the cursor; cursor-only movement is not a musical dirty edit and never writes a playlist automatically. Automatic progression still starts the next song at its beginning. Existing rewind commands remain unchanged.
+- No DSP or export-range changes. Regression checks cover cursor time/rate conversion, boundaries, and manual/host transport precedence.

@@ -178,7 +178,7 @@ public:
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
- juce::String selectSidEntry(int,bool keepTransport=false);
+ juce::String selectSidEntry(int,bool keepTransport=false,bool recallPosition=true);
  juce::String removeSidEntry(int);
  juce::String removeSidEntries(std::vector<int>);
  std::vector<juce::ValueTree> sidPlaylistRows() const;
@@ -386,6 +386,7 @@ private:
  std::int64_t sidPauseFrames=0; // guarded by sidMutex
  std::atomic<int> sidLoadedRow{-1}; // published after session and mix recall
  void stripLegacySidMapping();
+ double sidCursorSecondsLocked() const noexcept;
  bool storeSidRegions(bool rememberSelection=true);
  bool flushCompletedSidRegions();
  void restoreSidRegionsLocked(juce::ValueTree);

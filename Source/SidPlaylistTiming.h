@@ -18,6 +18,20 @@ inline constexpr bool sidValidTrim(int start,int end,int modeEnd) noexcept {
 }
 inline constexpr int sidTrackDuration(int start,int end) noexcept {return end>0?std::max(0,end-std::max(0,start)):-1;}
 
+// Transport recall uses source seconds, not host samples, so a saved cursor
+// survives changes of host sample rate. The exclusive End is a valid edit
+// position, but is never a playable source frame.
+inline std::int64_t sidRecallFrame(double seconds,double rate,int startMs,std::int64_t endFrame) noexcept {
+ if(!std::isfinite(rate)||rate<=0.||rate>192000.||!std::isfinite(seconds)||seconds<0.)return -1;
+ const auto maximum=endFrame>=0?endFrame:std::int64_t(rate*24*60*60);
+ const auto minimum=std::min(maximum,std::int64_t(std::llround(std::max(0,startMs)*rate/1000.)));
+ const auto bounded=std::clamp(seconds,0.,double(maximum)/rate);
+ return std::clamp<std::int64_t>(std::llround(bounded*rate),minimum,maximum);
+}
+inline bool sidAtPlaybackEnd(double frame,std::int64_t endFrame) noexcept {
+ return endFrame>=0&&frame>=double(endFrame)-1.e-7;
+}
+
 // Decimal seconds, exact to milliseconds. Reject overflow or excess precision.
 inline std::optional<std::int64_t> sidParsePauseMilliseconds(std::string_view text) noexcept {
  constexpr auto max=std::numeric_limits<std::int64_t>::max();

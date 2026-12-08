@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFxLatency.h"
 #include "../Source/SidPlaylistTiming.h"
+#include "../Source/SidHostTransport.h"
 #include "../Source/SidFxPlaylistMemory.h"
 #include <array>
 #include <stdexcept>
@@ -19,6 +20,27 @@ int main(){
   for(int p=0;p<latency+2*block;p+=block){const int n=gate.consume(block);CHECK(n>=0&&n<=block);CHECK(n==std::clamp(latency-p,0,block));muted+=n;}
   CHECK(muted==latency);CHECK(gate.consume(block)==0);gate.reset(latency);CHECK(gate.consume(block)==std::min(block,latency));
  }
+ // Cursor recall is in source seconds, not samples; zero is a valid Start
+ // and an exclusive End is a valid cursor but not a playable frame.
+ for(double rate:{44100.,48000.,96000.}){
+  const auto end=std::int64_t(std::llround(32.*rate));
+  CHECK(sidRecallFrame(0.,rate,0,end)==0);
+  CHECK(sidRecallFrame(28.125,rate,0,end)==std::llround(28.125*rate));
+  CHECK(sidRecallFrame(1.,rate,2000,end)==std::llround(2.*rate));
+  CHECK(sidRecallFrame(99.,rate,0,end)==end);
+  CHECK(sidRecallFrame(32.,rate,0,end)==end);
+  CHECK(sidRecallFrame(-1.,rate,0,end)==-1);
+  CHECK(sidRecallFrame(std::numeric_limits<double>::quiet_NaN(),rate,0,end)==-1);
+  CHECK(!sidAtPlaybackEnd(0.,end)&&!sidAtPlaybackEnd(double(end-1),end));
+  CHECK(sidAtPlaybackEnd(double(end),end)&&!sidAtPlaybackEnd(double(end),-1));
+ }
+ // Manual Space/Pause/Stop must not also execute a conflicting host edge.
+ for(int trigger=0;trigger<3;++trigger)for(int previous=0;previous<3;++previous)
+  for(bool host:{false,true})for(bool wasHost:{false,true})for(bool owned:{false,true})
+   CHECK(sidHostAction(trigger,previous,host,wasHost,owned,true)==SidHostAction::none);
+ CHECK(sidHostAction(2,0,true,true,false)==SidHostAction::play);
+ CHECK(sidHostAction(0,2,true,true,true)==SidHostAction::stop);
+ std::cout<<"Cursor recall, first-frame/End distinction and manual transport precedence OK\n";
  // Exact decimal pause parsing and long tails, independent of trim and latency.
  CHECK(sidParsePauseMilliseconds("0.000")==0);
  CHECK(sidParsePauseMilliseconds("0.001")==1);

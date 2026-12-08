@@ -561,3 +561,18 @@ assert '(loop||draft>=0)&&r&&sliceScrubCursor' in nav
 assert 'if(captureRegions.draft>=0)*target={-2,captureRegions.draft' in boundary_processor
 assert 'if(!captureRegions.finish(seconds))' in boundary_processor
 print('OK TEST31.40: pending Start survives navigation to adjacent slice')
+
+# TEST31.50: explicit transport commands and per-row cursor recall.
+assert 'entry.setProperty("resumeSeconds",cursor,nullptr)' in p
+assert 'row.removeProperty("resumeSeconds",nullptr)' in p
+assert 'if(rememberSelection)cursor=sidCursorSecondsLocked()' in p
+assert 'recallPosition?sidRecallFrame(double(entry.getProperty("resumeSeconds",-1.))' in p
+assert 'selectSidEntry(i,false,false)' in p
+leave=p[p.index('void BiscotProcessor::leaveSidMode()'):p.index('void BiscotProcessor::detachSidPanel()')]
+assert 'const double position=sidCursorSecondsLocked()' in leave and 'captureRegions.scrubAnchor=position' in leave
+start=p[p.index('const auto startPlayback='):p.index('// A loaded but stopped SID must not block')]
+assert 'sidAtPlaybackEnd(position,limit)' in start and 'seekMixExactBoundaryLocked(double(pending))' in start
+assert 'captureRegions.scrubAnchor=loop?region->start:sidStartMs.load()/1000.' in start
+assert 'sidTriggerOwns,command!=0)' in start and start.count('startPlayback();')==2
+assert 'prepareTraceFirst&&r->start>0.' in p
+print('OK: TEST31.50 first-slice startup and remembered source cursor wiring')

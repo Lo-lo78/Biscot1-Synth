@@ -351,3 +351,5 @@ The click follows the host-reported BPM during independent player playback, with
 
 
 TEST31.49: in a Mix, Delete Slice and Ripple Delete remove the synthetic traces and automation, closing the timeline. Deleting the last slice removes the Mix row. Silence keeps its duration; old ripple-only regions are compacted on the next deletion. Monitoring metronome volume now reaches 1000%, default 100%; high settings may clip the output.
+
+TEST31.50: the player remembers a source cursor in seconds for each song or Mix, including across playlist tabs. Escape closes the player without resetting the cursor; reopening focuses the list, and Space plays from the remembered position. Explicit playlist and REAPER project saves include the position; cursor-only movement does not mark the playlist as edited. Automatic progression starts the next song at its beginning. Play at the exclusive final boundary restarts playback; the first Mix slice at frame zero is handled like later boundaries.

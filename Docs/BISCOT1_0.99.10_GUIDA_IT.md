@@ -351,3 +351,5 @@ Il click segue il tempo ricevuto dall'host anche durante la riproduzione indipen
 
 
 TEST31.49: nel Mix, Delete Slice e Ripple Delete rimuovono i tracciati sintetici e le automazioni dello slice, ricompattando la timeline. Eliminando l’ultimo slice si elimina la riga Mix. Silence mantiene la durata; eventuali vecchie regioni Ripple Delete vengono rimosse alla prossima cancellazione. Il metronomo ora raggiunge 1000%, default 100%; valori elevati possono saturare l’uscita.
+
+TEST31.50: il player ricorda il cursore in secondi per ogni brano o Mix, anche passando da una playlist all’altra. Esc chiude il player senza azzerare il minutaggio; riaprendo, il focus torna all’elenco e Spazio riprende dalla posizione memorizzata. La posizione è inclusa nei salvataggi espliciti della playlist e del progetto REAPER; lo spostamento del solo cursore non rende la playlist modificata. L'avanzamento automatico al brano successivo parte invece dall'inizio. Play al confine finale esclusivo riavvia l'ascolto, mentre lo zero del primo slice è trattato come gli altri confini del Mix.

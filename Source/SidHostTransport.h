@@ -10,7 +10,8 @@ inline constexpr bool songHasTransportPriority(bool songActive,bool songRequeste
 enum class SidHostAction { none, stop, pause, play };
 inline constexpr SidHostAction sidHostAction(int trigger, int previous,
                                             bool hostPlaying, bool hostWasPlaying,
-                                            bool owned) noexcept {
+                                            bool owned, bool manualCommand=false) noexcept {
+    if (manualCommand) return SidHostAction::none;
     if (!hostPlaying)
         return hostWasPlaying && owned ? SidHostAction::stop : SidHostAction::none;
     if (trigger == previous && (hostWasPlaying || trigger == 0))
