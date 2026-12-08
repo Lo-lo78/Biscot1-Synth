@@ -92,4 +92,27 @@ inline void sidMixAppendMarkers(std::vector<SidCaptureMarker>& dst,const std::ve
  if(base&&to>cursor)add(cursor,to,nullptr);
 }
 
+// A Mix is a covered timeline, with an independent slice on either side
+// of every physical trace boundary. Preserve existing editable subdivisions.
+inline std::vector<SidCaptureMarker> sidMixCoverMarkers(const SidMixTraceSequence& sequence,const std::vector<SidCaptureMarker>& source,const SidMixSnapshot& base){
+ std::vector<SidCaptureMarker> result;int ms=0;
+ for(const auto& part:sequence){
+  const double start=ms/1000.;ms+=part.milliseconds;const double end=ms/1000.;
+  const size_t first=result.size();sidMixAppendMarkers(result,source,start,end,start,&base,true);
+  if(result.size()==first)result.push_back({start,end,false,sidMixFullLanes(base,{},false)});
+  result[first].start=start;result.back().end=end;
+  for(size_t i=first+1;i<result.size();++i)result[i].start=result[i-1].end;
+  for(size_t i=first;i<result.size();++i){auto& marker=result[i];const SidCaptureMarker* original=nullptr;
+   for(const auto& old:source)if(old.start<=marker.start+1.e-9&&old.end>=marker.end-1.e-9){original=&old;if(std::abs(old.start-marker.start)<1.e-9&&std::abs(old.end-marker.end)<1.e-9)marker.saved=old.saved;break;}
+   // Hosted routing belongs to the Mix unless explicitly automated here.
+   marker.lanes.erase(std::remove_if(marker.lanes.begin(),marker.lanes.end(),[original](const auto& l){return sidIsFxRouting(l.parameter)&&(!original||!sidFindSliceLane(original->lanes,l.parameter));}),marker.lanes.end());
+  }
+ }
+ return result;
+}
+struct SidMixPartRange {size_t index=0;double start=0.,end=0.;};
+inline SidMixPartRange sidMixPartAt(const SidMixTraceSequence& sequence,double seconds) noexcept {
+ int ms=0;for(size_t i=0;i<sequence.size();++i){const double a=ms/1000.;ms+=sequence[i].milliseconds;const double b=ms/1000.;if(seconds<b||i+1==sequence.size())return {i,a,b};}return {};
+}
+
 }

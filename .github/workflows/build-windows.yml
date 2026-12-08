@@ -300,6 +300,8 @@ jobs:
         run: .\build\Release\SidPlaylistExportTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test SID player operator focus, FX columns and Digi calibration
         run: .\build\Release\SidPlayerGridLayoutTest.exe
+      - name: Test monitor-only host-tempo metronome
+        run: .\build\Release\SidMonitorMetronomeTest.exe
       - name: Test SID slice curves, boundaries and real audio restoration
         shell: pwsh
         run: .\build\Release\SidSliceAutomationTest.exe Experiments/SidPlayer/TestTone.sid

@@ -190,6 +190,12 @@ struct SidCaptureRegions {
  }
  // Normal seeking can leave the loop. If the destination is inside another
  // marked region, that region becomes the current one.
+ // Free Mix transport, but never a global parameter editing context.
+ void selectMixPosition(double pos)noexcept{
+  leaveSlice();if(regions.empty())return;
+  const int index=containing(pos);selected=index>=0?index:(pos>=regions.back().end?int(regions.size())-1:0);
+  editMode=1;editPinned=true;
+ }
  void leaveSlice() noexcept {loop=false;editMode=-1;editPinned=false;sliceScrubCursor=-1;endCursor=-1;}
  void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;editPinned=false;}}
  bool hasAutomation()const noexcept{return std::any_of(regions.begin(),regions.end(),[](const auto& r){return !r.lanes.empty();});}

@@ -28,8 +28,9 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 177);
+    check (definitions.size() == 179);
     check (indexOf ("sidCtlExtractDigi") < 0);
+    for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope,sidFxScope})check(settings.assigned({'M',ctrl|shift},scope)==indexOf("sidCtlMetronome"));
     check (indexOf ("sidCtlAutosave") < 0);
     check (settings.get("sidCtlPlayerFx")==Chord{'F',alt});
     check(settings.get("sidCtlFade")==Chord{'I',ctrl});
@@ -163,8 +164,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 177 definitions minus four retired commands = 173 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==122);
+    // 179 definitions minus four retired commands = 175 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==124);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));

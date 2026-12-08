@@ -45,6 +45,7 @@
 #include "SidPlaylistTiming.h"
 #include "SidExportPlan.h"
 #include "SidPlayerFx.h"
+#include "SidMonitorMetronome.h"
 #include <functional>
 #include "SidPersonalLengths.h"
 #include <mutex>
@@ -155,6 +156,11 @@ public:
  static juce::String id(int slider){return "s"+juce::String(slider).paddedLeft('0',3);}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  SidPlayerFx sidPlayerFx;
+ // Runtime monitor state, deliberately excluded from playlists and presets.
+ std::atomic<bool> sidMetronomeEnabled{false};
+ std::atomic<double> sidMetronomeBpm{0.};
+ std::atomic<std::uint64_t> sidMetronomeSettings{SidMetronomeSettings{}.pack()};
+ SidMonitorMetronome sidMetronome;
  std::optional<SidPlayerFx::Saved> sidFxClipboard;
  juce::File sidLastAudioExport;
  juce::String editSidFxTopology(const std::function<juce::String()>& action);
@@ -242,7 +248,7 @@ public:
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode);
- struct SidSliceUiSnapshot {int mode=0,number=0;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
+ struct SidSliceUiSnapshot {int mode=0,number=0;unsigned chips=0;bool mix=false;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
  SidSliceUiSnapshot sidSliceUiSnapshot();
  bool setSidSliceEditValue(size_t i,float value,bool curve);
  bool clearSidSliceLane(size_t i,bool curve=false);
@@ -272,7 +278,10 @@ public:
  bool sidTransportBlocksSong() const noexcept {return sidTransportEngaged.load() || sidCommand.load()==1 || sidCommand.load()==2;}
  void setNativeSidPlaying(bool playing) noexcept {if(songTransportBlocksSid())return;sidAdvance.store(false);sidCommand.store(playing?1:2);}
  bool sidTransportPlaying() const noexcept {const int cmd=sidCommand.load();return cmd==1||(cmd==0&&sidPlaying.load());}
- int seekNativeSid(int deltaMs,bool rememberScrub=true);
+ int seekNativeSid(int deltaMs,bool rememberScrub=true,bool absolute=false);
+ juce::String jumpNativeSid(double seconds);
+ double sidTransportPosition();
+ bool seekMixExactBoundaryLocked(double frame) noexcept;
  int seekSidSlice(int deltaMs);
  double pauseSidPlayer(); // freezes at the actual or pending source position
  bool stopSidPlayer(); // true when returning to the manual scrub point

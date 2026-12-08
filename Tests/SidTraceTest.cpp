@@ -123,6 +123,17 @@ int main(int argc,char** argv) try{
  }
  for(int curve=0;curve<sidSliceCurveCount;++curve){SidSliceLane lane{sidMasterVolumeIndex,12,120,curve};auto part=sidCropSliceLane(lane,.23,.81);for(int i=0;i<=100;++i){double t=i/100.;if(std::abs(sidSliceLaneValue(part,t)-sidSliceLaneValue(lane,.23+.58*t))>.001)return 76;}}
  std::vector<SidCaptureMarker> markers;std::vector<SidCaptureMarker> oldMarkers{{0.,.23,false,{{sidMasterVolumeIndex,12,120,4}}}};sidMixAppendMarkers(markers,oldMarkers,0.,.08,0.,&playlistMix);sidMixAppendMarkers(markers,oldMarkers,.08,.23,.17,&playlistMix);if(markers.size()!=2||std::abs(markers[1].start-.17)>1.e-9||std::abs(markers[1].end-.32)>1.e-9)return 77;
+ // Legacy Mix rows with a single spanning automation or a gap are
+ // normalized to a contiguous slice timeline without changing their curve.
+ const auto covered=sidMixCoverMarkers(sequence,oldMarkers,playlistMix);
+ if(covered.size()!=3||covered[0].start!=0.||covered[0].end!=.08||covered[1].start!=.08||covered[1].end!=.17||covered[2].start!=.17||covered[2].end!=.23)return 78;
+ for(double at:{.0,.04,.08,.12,.17,.22}){auto a=playlistMix,b=playlistMix;sidApplySlice(oldMarkers,at,a);sidApplySlice(covered,at,b);if(std::abs(a[sidMasterVolumeIndex]-b[sidMasterVolumeIndex])>.001)return 79;}
+ const auto filled=sidMixCoverMarkers(sequence,{},playlistMix);if(filled.size()!=3)return 80;
+ for(const auto& r:filled)for(const auto& lane:r.lanes)if(sidIsFxRouting(lane.parameter))return 81;
+ SidCaptureRegions edit;edit.restoreMarkers(filled,-1,-1.);edit.selectMixPosition(.08);if(edit.selected!=1||edit.editMode!=1||edit.loop)return 82;edit.selectMixPosition(.23);if(edit.selected!=2||edit.editMode!=1||edit.loop)return 83;
+ if(sidMixPartAt(sequence,.08).index!=1||sidMixPartAt(sequence,.17).index!=2)return 84;
+ if(sidSliceBlock(filled,.01,1./48000.,256)!=256)return 85;
+ std::cout<<"Mix slice coverage, chip boundaries, local edit selection and static automation blocks OK\n";
  std::cout<<"Mix insertion automation and curve cropping OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}

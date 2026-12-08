@@ -62,7 +62,7 @@ template<class Regions> int sidSliceBlock(const Regions& regions,double seconds,
  if(regions.empty()||secondsPerFrame<=0||maxFrames<=0)return maxFrames;
  auto it=std::upper_bound(regions.begin(),regions.end(),seconds,[](double t,const auto& r){return t<r.start;});
  double boundary=it==regions.end()?1.e30:it->start;int cap=maxFrames;
- if(it!=regions.begin()){auto prev=std::prev(it);if(seconds<prev->end){boundary=prev->end;if(!prev->lanes.empty())cap=std::min(cap,32);}}
+ if(it!=regions.begin()){auto prev=std::prev(it);if(seconds<prev->end){boundary=prev->end;if(std::any_of(prev->lanes.begin(),prev->lanes.end(),[](const auto& l){return l.start!=l.end&&l.curve!=0&&!sidSliceDiscrete(l.parameter);}))cap=std::min(cap,32);}}
  return int(std::clamp(std::ceil((boundary-seconds)/secondsPerFrame-1.e-9),1.,double(cap)));
 }
 }

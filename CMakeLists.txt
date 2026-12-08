@@ -287,3 +287,5 @@ target_compile_features(SidEventPanTest PRIVATE cxx_std_20)
 
 add_executable(SidPlayerGridLayoutTest Tests/SidPlayerGridLayoutTest.cpp)
 target_compile_features(SidPlayerGridLayoutTest PRIVATE cxx_std_20)
+add_executable(SidMonitorMetronomeTest Tests/SidMonitorMetronomeTest.cpp)
+target_compile_features(SidMonitorMetronomeTest PRIVATE cxx_std_20)
