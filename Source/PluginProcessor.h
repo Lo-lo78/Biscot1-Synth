@@ -213,9 +213,9 @@ public:
  juce::String saveSidPlaylistSet(const juce::File&);
  juce::String openSidPlaylistSet(const juce::File&);
 #if defined(BISCOT_PORTABLE_PLAYER)
- juce::ValueTree snapshotSidWorkspace();
+ juce::ValueTree snapshotSidWorkspace(bool forSession=false);
  static bool sameSidWorkspaceEdits(const juce::ValueTree&,const juce::ValueTree&);
- juce::String restoreSidWorkspace(const juce::ValueTree&);
+ juce::String restoreSidWorkspace(const juce::ValueTree&,bool fromSession=false);
 #endif
  juce::String copySidPlaylistSong();
  juce::String pasteSidPlaylistSong();

@@ -67,10 +67,10 @@ class PlayerContent final : public juce::Component, private juce::Timer {
   const auto path=sessionFile();if(!path.existsAsFile())return {};
   if(path.getSize()>256LL*1024*1024)return "Last session is too large";
   auto xml=juce::XmlDocument::parse(path);if(!xml)return "Cannot read last player session";
-  return processor.restoreSidWorkspace(juce::ValueTree::fromXml(*xml));
+  return processor.restoreSidWorkspace(juce::ValueTree::fromXml(*xml),true);
  }
  bool saveSession(){
-  auto workspace=processor.snapshotSidWorkspace();auto xml=workspace.createXml();if(!xml)return false;
+  auto workspace=processor.snapshotSidWorkspace(true);auto xml=workspace.createXml();if(!xml)return false;
   auto text=xml->toString();if(text.getNumBytesAsUTF8()>256LL*1024*1024)return false;
   return sessionFile().getParentDirectory().createDirectory().wasOk()&&sessionFile().replaceWithText(text);
  }
@@ -142,7 +142,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST31.55.1";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST31.55.4";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

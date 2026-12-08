@@ -52,3 +52,17 @@ assert 'if(syncMarkerBank()&&!preserveSliceSelection&&!gridOpen' in panel
 assert 'proc.copySidSelection()' in key_handler
 assert 'if(mods==ctrl||mods==(ctrl|shift))' in read('Source/ShortcutPreferences.h')
 assert 'Slice settings: select a completed slice first' in processor
+
+# TEST31.55.4: explicit Open must read disk before resolving a cached tab.
+reader=processor.split('static juce::ValueTree readSidPlaylistFile(',1)[1].split('static void detachSidPlaylistSetFile',1)[0]
+assert 'juce::XmlDocument::parse(path)' in reader and 'validSidPlaylistLinks(tree)' in reader
+opening=processor.split('BiscotProcessor::openSidPlaylist(const juce::File& path)',1)[1].split('BiscotProcessor::appendSidFiles',1)[0]
+assert opening.index('readSidPlaylistFile(path,error)')<opening.index('for(int i=0;i<sidPlaylistTabCount();++i)')
+assert 'return switchSidPlaylistTab(i);' not in opening
+assert 'detachSidPlaylistSetFile(previous)' in opening and ' (previous copy)' in opening
+assert 'tabs.addChild(tree,index,nullptr)' in opening and 'if(!replacedActive)parkSidPlaylist()' in opening
+assert 'if(fromSession&&clean)' in processor and 'sessionDiskClean' in processor
+assert 'processor.snapshotSidWorkspace(true)' in app and 'processor.restoreSidWorkspace(juce::ValueTree::fromXml(*xml),true)' in app
+assert 'processor.restoreSidWorkspace(*target)' in app
+assert 'Slices: "+juce::String(int(captureRegions.regions.size()))' in processor
+print('OK explicit shared playlist disk reload, non-destructive divergent copy and startup-only clean refresh')

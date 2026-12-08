@@ -80,6 +80,21 @@ int main(){
  nav.leaveSlice();check(nav.navigate(0.,1)&&nav.selected==0);check(nav.navigate(0.,1,true)&&nav.selected==1);check(nav.navigate(0.,1)&&nav.selected==2);check(!nav.navigate(0.,1));
  check(nav.navigate(0.,-1)&&nav.selected==1);check(nav.navigate(0.,-1)&&nav.selected==0);check(!nav.navigate(0.,-1));
  nav.leaveSlice();check(nav.navigate(3.,1)&&nav.selected==2);nav.leaveSlice();check(nav.navigate(3.,-1)&&nav.selected==1);
+ // Large restored playlist: many densely automated slices and adjacent
+ // boundaries, independent of host sample rate and the current playhead.
+ std::vector<SidCaptureMarker> playlistMarkers;
+ for(int i=0;i<30;++i){SidCaptureMarker marker{double(i)*2.,double(i)*2.+(i%2?2.:.25),false,{}};
+  for(size_t k=0;k<sidPlayerParameters.size();++k)if(sidSliceEligible(k))sidPutSliceLane(marker.lanes,{k,sidPlayerParameters[k].initial,sidPlayerParameters[k].initial,0});
+  playlistMarkers.push_back(std::move(marker));}
+ for(double rate:{44100.,48000.,96000.}){
+  SidCaptureRegions loaded;loaded.restoreMarkers(playlistMarkers,28,-1.);loaded.restoreRecall({-1,0,false});loaded.leaveSlice();
+  check(loaded.regions.size()==30);
+  for(size_t i=0;i<playlistMarkers.size();++i){check(loaded.regions[i].start==playlistMarkers[i].start&&loaded.regions[i].end==playlistMarkers[i].end&&loaded.regions[i].lanes.size()==playlistMarkers[i].lanes.size());}
+  for(int i=0;i<30;++i)check(loaded.navigate(0./rate,1)&&loaded.selected==i);
+  check(!loaded.navigate(0.,1));
+  for(int i=28;i>=0;--i)check(loaded.navigate(0.,-1)&&loaded.selected==i);
+  check(!loaded.navigate(0.,-1));
+ }
  // A Mix edit preserves the original timeline length and both outside ramps.
  SidCaptureRegions mix;mix.restoreMarkers({{0.,8.,false,{{4,-100,100,4}}},{8.,10.,false,{{4,30,30,0}}}},0,-1);
  const auto prior=mix.regions[0].lanes[0];check(mix.pasteMixSettings(settings,3.)==SidCaptureRegions::PasteResult::ok);

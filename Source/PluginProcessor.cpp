@@ -466,7 +466,7 @@ juce::String BiscotProcessor::nativeSidInformation(bool includeMetadata){
  std::unique_lock<std::recursive_mutex> libraryLock(sidLibraryMutex);
  std::unique_lock<std::mutex> lock(sidMutex);
  if(!sidSession||!sidActive.load())return "No SID loaded";
- if(sidSession->isCaptured())return "Captured SID fragment\nChips: "+juce::String(int(sidSession->chipCount()))+"\nLength: "+sidTime(int(std::llround(sidCapturedSeconds.load()*1000.)))+"\nIndependent register trace; no original SID file required";
+ if(sidSession->isCaptured())return "Captured SID fragment\nSlices: "+juce::String(int(captureRegions.regions.size()))+"\nChips: "+juce::String(int(sidSession->chipCount()))+"\nLength: "+sidTime(int(std::llround(sidCapturedSeconds.load()*1000.)))+"\nIndependent register trace; no original SID file required";
  const auto& info=sidSession->info();
  auto path=state.state.getProperty("nativeSidPath").toString();
  juce::String text="File: "+juce::File(path).getFileName()+"\nPath: "+path;
@@ -480,6 +480,7 @@ juce::String BiscotProcessor::nativeSidInformation(bool includeMetadata){
  text+="\nSubsong: "+juce::String(info.currentSong())+" / "+juce::String(info.songs())+"\nDefault subsong: "+juce::String(info.startSong());
  const auto trim=sidTrim();if(trim[0]>=0)text+="\nStart: "+sidTime(trim[0]);if(trim[1]>0)text+="\nEnd: "+sidTime(trim[1]);
  text+="\nLength: "+(sidDurationMs.load()>0?sidTime(std::max(0,sidDurationMs.load()-sidStartMs.load())):sidLengthMode()==SidLengthMode::infinite?juce::String("Infinite"):juce::String("Length unknown"));
+ text+="\nSlices: "+juce::String(int(captureRegions.regions.size()));
  text+="\nAudition: "+juce::String(sidComparingOriginal()?"Original":"Compare");
  text+="\nClock: "+juce::String(info.clockSpeed()==SidTuneInfo::CLOCK_PAL?"PAL":info.clockSpeed()==SidTuneInfo::CLOCK_NTSC?"NTSC":info.clockSpeed()==SidTuneInfo::CLOCK_ANY?"PAL / NTSC":"Unknown");
  text+="\nSID chips: "+juce::String(info.sidChips());
@@ -868,6 +869,13 @@ static bool validSidPlaylistLinks(const juce::ValueTree& tree){
  if(!tree.hasType("SIDPlaylist"))return false;
  for(int i=0;i<tree.getNumChildren();++i){auto n=tree.getChild(i);auto name=n.getProperty("file").toString();if(!sidValidLink(n))return false;}return true;
 }
+// Both the VST3 and portable player use the same validated disk reader.
+static juce::ValueTree readSidPlaylistFile(const juce::File& path,juce::String& error){
+ if(path.getSize()>64*1024*1024){error="Playlist too large";return {};}
+ auto xml=juce::XmlDocument::parse(path);if(!xml||!xml->hasTagName("SIDPlaylist")){error="Invalid playlist";return {};}
+ auto tree=juce::ValueTree::fromXml(*xml);if(!validSidPlaylistLinks(tree)){error="Invalid SID link";return {};}
+ error.clear();return tree;
+}
 static void detachSidPlaylistSetFile(juce::ValueTree tree){
  auto name=tree.getProperty("libraryFile").toString();if(name.isNotEmpty())tree.setProperty("bundleTitle",name.upToLastOccurrenceOf(".biscot-sidplaylist",false,true),nullptr);
  else if(!tree.hasProperty("bundleTitle"))tree.setProperty("bundleTitle","Untitled",nullptr);
@@ -911,11 +919,18 @@ juce::String BiscotProcessor::saveSidPlaylistSet(const juce::File& target){
 #if defined(BISCOT_PORTABLE_PLAYER)
 // Private session/undo snapshots retain named-file associations. Unlike a
 // Multi Playlist export they never overwrite or detach a user playlist.
-juce::ValueTree BiscotProcessor::snapshotSidWorkspace(){
+juce::ValueTree BiscotProcessor::snapshotSidWorkspace(bool forSession){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();
  juce::ValueTree workspace("SIDWorkspace");workspace.setProperty("version",1,nullptr);workspace.setProperty("active",sidPlaylistTabIndex(),nullptr);
  for(int i=0;i<sidPlaylistTabCount();++i){auto tree=sidPlaylistTabTree(i);auto copy=tree.isValid()?tree.createCopy():juce::ValueTree("SIDPlaylist");
-  const auto stored=copy.getProperty("libraryPath").toString();if(juce::File::isAbsolutePath(stored)){const juce::File path(stored);if(path.isAChildOf(sidPlaylistFolder()))copy.setProperty("libraryPath",path.getRelativePathFrom(sidPlaylistFolder()),nullptr);else copy.removeProperty("libraryPath",nullptr);}
+  const auto stored=copy.getProperty("libraryPath").toString();if(juce::File::isAbsolutePath(stored)){const juce::File path(stored);if(path.isAChildOf(sidPlaylistFolder())){
+   if(forSession){const auto comparison=sidPlaylistComparison(tree);bool clean=false;bool known=false;
+    for(const auto& item:sidSavedPlaylists)if(item.first==tree){known=true;clean=item.second.isEquivalentTo(comparison);break;}
+    if(!known){juce::String error;const auto disk=readSidPlaylistFile(path,error);clean=disk.isValid()&&sidPlaylistComparison(disk).isEquivalentTo(comparison);}
+    copy.setProperty("sessionDiskClean",clean,nullptr);
+   }
+   copy.setProperty("libraryPath",path.getRelativePathFrom(sidPlaylistFolder()),nullptr);
+  }else copy.removeProperty("libraryPath",nullptr);}
   copy.removeProperty("autosave",nullptr);workspace.addChild(copy,-1,nullptr);
  }return workspace;
 }
@@ -924,7 +939,7 @@ bool BiscotProcessor::sameSidWorkspaceEdits(const juce::ValueTree& a,const juce:
  for(int i=0;i<a.getNumChildren();++i)if(!sidPlaylistComparison(a.getChild(i)).isEquivalentTo(sidPlaylistComparison(b.getChild(i))))return false;
  return true;
 }
-juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspace){
+juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspace,bool fromSession){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
  const int count=workspace.getNumChildren(),active=int(workspace.getProperty("active",0));
  if(!workspace.hasType("SIDWorkspace")||int(workspace.getProperty("version",0))!=1||count<1||active<0||active>=count)return "Invalid player session";
@@ -932,8 +947,18 @@ juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspa
  closeNativeSid();auto oldTabs=state.state.getChildWithName("SIDPlaylistTabs");if(oldTabs.isValid())state.state.removeChild(oldTabs,nullptr);sidSavedPlaylists.clear();
  auto tabs=sidTabsTree();tabs.setProperty("active",active,nullptr);juce::ValueTree next;
  for(int i=0;i<count;++i){auto tree=workspace.getChild(i).createCopy();migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);
+  const bool clean=bool(tree.getProperty("sessionDiskClean",false));tree.removeProperty("sessionDiskClean",nullptr);
   const auto relative=tree.getProperty("libraryPath").toString();tree.removeProperty("libraryPath",nullptr);
-  if(relative.isNotEmpty()&&!juce::File::isAbsolutePath(relative)){const auto resolved=sidPlaylistFolder().getChildFile(relative);if(resolved.isAChildOf(sidPlaylistFolder()))tree.setProperty("libraryPath",resolved.getFullPathName(),nullptr);}
+  if(relative.isNotEmpty()&&!juce::File::isAbsolutePath(relative)){const auto resolved=sidPlaylistFolder().getChildFile(relative);if(resolved.isAChildOf(sidPlaylistFolder())){
+   // On startup only, refresh an externally changed file when the previous
+   // session was clean. Undo/redo must always restore the actual snapshot.
+   if(fromSession&&clean){juce::String error;auto disk=readSidPlaylistFile(resolved,error);if(disk.isValid()){
+    const auto baseline=sidPlaylistComparison(disk);
+    if(!baseline.isEquivalentTo(sidPlaylistComparison(tree))){tree=disk;migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);}
+    tree.setProperty("libraryFile",resolved.getFileName(),nullptr);sidSavedPlaylists.emplace_back(tree,sidPlaylistComparison(tree));
+   }}
+   tree.setProperty("libraryPath",resolved.getFullPathName(),nullptr);
+  }}
   if(i==active)next=tree;else tabs.addChild(tree,-1,nullptr);
  }
  state.state.addChild(next,-1,nullptr);state.state.setProperty("sidLengthMode",std::clamp(int(next.getProperty("lengthMode",0)),0,2),nullptr);
@@ -964,19 +989,36 @@ juce::String BiscotProcessor::openSidPlaylist(const juce::File& path){
  if(path.hasFileExtension("biscot-sidset")||path.hasFileExtension("biscot-sidmultiplaylist"))return openSidPlaylistSet(path);
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  storeSidRegions();captureSidMix();
- for(int i=0;i<sidPlaylistTabCount();++i){auto t=sidPlaylistTabTree(i);if(!t.isValid())continue;const auto stored=t.getProperty("libraryPath").toString();if(juce::File::isAbsolutePath(stored)&&juce::File(stored)==path)return switchSidPlaylistTab(i);}
- if(path.getSize()>64*1024*1024)return "Playlist too large";
- auto xml=juce::XmlDocument::parse(path);if(!xml||!xml->hasTagName("SIDPlaylist"))return "Invalid playlist";
- auto tree=juce::ValueTree::fromXml(*xml);for(int i=0;i<tree.getNumChildren();++i){auto n=tree.getChild(i);auto name=n.getProperty("file").toString();if(!sidValidLink(n))return "Invalid SID link";}
+ // An explicit Open is a disk read, not a tab-selection shortcut. In
+ // particular the portable LastSession may hold an older version of this file.
+ juce::String error;auto tree=readSidPlaylistFile(path,error);if(!tree.isValid())return error;
+ auto diskComparison=sidPlaylistComparison(tree);
  for(int i=0;i<tree.getNumChildren();++i){auto markers=tree.getChild(i).getChildWithName("SIDRegions");for(int j=0;j<markers.getNumChildren();++j)markers.getChild(j).setProperty("saved",false,nullptr);}
- migrateSidSongFx(tree);parkSidPlaylist();tree.removeProperty("autosave",nullptr);tree.setProperty("libraryFile",path.getFileName(),nullptr);tree.setProperty("libraryPath",path.getFullPathName(),nullptr);
+ migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);tree.setProperty("libraryFile",path.getFileName(),nullptr);tree.setProperty("libraryPath",path.getFullPathName(),nullptr);
 #if defined(BISCOT_PORTABLE_PLAYER)
  if(!path.isAChildOf(sidPlaylistFolder())){tree.setProperty("bundleTitle",path.getFileNameWithoutExtension(),nullptr);tree.removeProperty("libraryFile",nullptr);tree.removeProperty("libraryPath",nullptr);}
 #endif
+ bool replacedActive=false;
+ for(int i=0;i<sidPlaylistTabCount();++i){auto previous=sidPlaylistTabTree(i);if(!previous.isValid())continue;
+  const auto stored=previous.getProperty("libraryPath").toString();
+  const auto name=previous.getProperty("libraryFile").toString();
+  const auto existing=juce::File::isAbsolutePath(stored)?juce::File(stored):name.isNotEmpty()?sidPlaylistFolder().getChildFile(name):juce::File();
+  if(existing!=path)continue;
+  const auto comparison=sidPlaylistComparison(previous);
+  bool clean=diskComparison.isEquivalentTo(comparison);
+  for(const auto& item:sidSavedPlaylists)if(item.first==previous){clean=clean||item.second.isEquivalentTo(comparison);break;}
+  // When the saved baseline is unknown (e.g. a legacy LastSession) preserve
+  // the divergent copy. It is detached, so Ctrl+S cannot overwrite the new file.
+  sidSavedPlaylists.erase(std::remove_if(sidSavedPlaylists.begin(),sidSavedPlaylists.end(),[&](const auto& item){return item.first==previous;}),sidSavedPlaylists.end());
+  if(!clean){detachSidPlaylistSetFile(previous);previous.setProperty("bundleTitle",path.getFileNameWithoutExtension()+" (previous copy)",nullptr);break;}
+  if(i==sidPlaylistTabIndex()){closeNativeSid();replacedActive=true;break;}
+  auto tabs=sidTabsTree();const auto index=tabs.indexOf(previous);if(index>=0){tabs.removeChild(previous,nullptr);tabs.addChild(tree,index,nullptr);auto result=switchSidPlaylistTab(i);rememberSavedSidPlaylist();return result;}
+ }
+ if(!replacedActive)parkSidPlaylist();
  state.state.addChild(tree,-1,nullptr);state.state.setProperty("sidLengthMode",std::clamp(int(tree.getProperty("lengthMode",0)),0,2),nullptr);
- enterSidMode();refreshSidLengths();sidPlaylistRevision.fetch_add(1);
+ setSidValue(sidTriggerIndex,0.f);enterSidMode();refreshSidLengths();sidPlaylistRevision.fetch_add(1);
  if(tree.getNumChildren()==0){restoreSidFx(tree);rememberSavedSidPlaylist();return {};}
- auto error=selectSidEntry(std::clamp(int(tree.getProperty("selected",0)),0,tree.getNumChildren()-1));rememberSavedSidPlaylist();return error;
+ error=selectSidEntry(std::clamp(int(tree.getProperty("selected",0)),0,tree.getNumChildren()-1));rememberSavedSidPlaylist();return error;
 }
 juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& files){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
