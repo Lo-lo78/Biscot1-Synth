@@ -282,7 +282,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const auto config=SidMetronomeSettings::unpack(proc.sidMetronomeSettings.load());
   const double bpm=proc.sidMetronomeBpm.load();
   auto* dialog=new KeyboardAlertWindow("Metronome",bpm>0.?juce::String("Host BPM: ")+juce::String(bpm,3):juce::String("Host BPM unavailable"),juce::MessageBoxIconType::NoIcon,this);
-  dialog->addTextEditor("volume",juce::String(config.volume),"Volume, percent (0 to 100)");
+  dialog->addTextEditor("volume",juce::String(config.volume),"Volume, percent (0 to 1000)");
   dialog->addTextEditor("beats",juce::String(config.beats),"Beats per bar (1 to 32)");
   dialog->addTextEditor("unit",juce::String(config.unit),"Beat unit (1, 2, 4, 8, 16)");
   dialog->addTextEditor("subdivisions",juce::String(config.subdivisions),"Subdivisions per beat (1 to 8)");
@@ -583,7 +583,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   auto* dialog=new KeyboardAlertWindow("Delete slice","Slice "+juce::String(target.index+1)+" and automation?",juce::MessageBoxIconType::WarningIcon,this);
   dialog->addButton("Delete",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
   durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,target,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1){safe->dialogResult=safe->sameBoundarySong(entry,song)?safe->proc.deleteSidSlice(target):juce::String("Song changed. Slice not deleted");safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,target,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1){safe->dialogResult=safe->sameBoundarySong(entry,song)?safe->proc.deleteSidSlice(target):juce::String("Song changed. Slice not deleted");safe->syncPlaylist();if(safe->playlistRows.empty()||safe->dialogResult.startsWith("Last slice deleted"))safe->rememberFocus(&safe->playlist);safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
  }
  void deleteSliceContentDialog(juce::Component* source){
   if(durationDialog)return;
@@ -596,7 +596,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   auto* choice=dialog->getComboBoxComponent("mode");choice->setSelectedItemIndex(0,juce::dontSendNotification);
   dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
   durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,target,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto mode=dialog->getComboBoxComponent("mode")->getSelectedItemIndex()==1?SidSliceContent::ripple:SidSliceContent::silence;safe->dialogResult=safe->sameBoundarySong(entry,song)?safe->proc.deleteSidSliceContent(target,mode):juce::String("Song changed. Nothing deleted");safe->syncPlaylist();safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,target,entry,song](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto mode=dialog->getComboBoxComponent("mode")->getSelectedItemIndex()==1?SidSliceContent::ripple:SidSliceContent::silence;safe->dialogResult=safe->sameBoundarySong(entry,song)?safe->proc.deleteSidSliceContent(target,mode):juce::String("Song changed. Nothing deleted");safe->syncPlaylist();if(safe->playlistRows.empty()||safe->dialogResult.startsWith("Last slice deleted"))safe->rememberFocus(&safe->playlist);safe->syncSliceMode();safe->refreshLabels();}safe->restoreFocus();}),true);
   choice->grabKeyboardFocus();
  }
  static double parseSliceSeconds(juce::String t){

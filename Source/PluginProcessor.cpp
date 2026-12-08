@@ -3840,11 +3840,43 @@ juce::String BiscotProcessor::editSidSliceRange(SidSliceDeleteTarget target,doub
  const auto key=sidLoopKeyLocked();if(playerTrace&&!(sidActiveLoopKey==key))dropPlayerTraceLocked();
  captureRegions.editPinned=true;sidRegionsDirty.store(true);retainSidSlicePositionLocked(anchor);return "Slice saved";
 }
+juce::String BiscotProcessor::deleteSidMixSlice(SidSliceDeleteTarget target){
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
+ SidMixTraceSequence sequence;std::vector<SidCaptureMarker> markers;SidMixSnapshot base{};double rate=0.,bpm=120.;
+ {std::lock_guard<std::mutex> audio(sidMutex);
+  if(!sidSession||!sidSession->isMix()||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
+  if(fragmentCaptureBusy.load())return "SID capture in progress";
+  if(target.index<0||size_t(target.index)>=captureRegions.regions.size())return "Slice changed. Nothing deleted";
+  const auto& r=captureRegions.regions[size_t(target.index)];if(r.start!=target.start||r.end!=target.end)return "Slice changed. Nothing deleted";
+  sequence=sidSession->sourceMix();for(const auto& m:captureRegions.regions)markers.push_back({m.start,m.end,m.saved,m.lanes,m.content});
+  for(size_t i=0;i<base.size();++i)base[i]=sidWorkingValue(i);rate=sidHostRate.load();bpm=sidCurrentBpm.load();
+ }
+ try{
+  const auto result=sidMixDeleteRange(sequence,markers,base,target.start,target.end,[&](const SidMixTraceSegment& part,int a,int b,const std::vector<SidCaptureMarker>& local){
+   const double end=b==part.milliseconds?double(part.traces.front()->cycles)/part.traces.front()->initial.clock:b/1000.;
+   return captureSidPlaylistClip(part.traces,rate,1,base,bpm,a/1000.,end,local);
+  });
+  storeSidRegions();captureSidMix();auto tree=sidPlaylistTree();const int row=currentSidEntry();auto old=tree.getChild(row);
+  if(!sidIsMix(old)||sidLoadedRow.load()!=row)return "Mix changed. Nothing deleted";
+  if(result.sequence.empty()){auto error=removeSidEntry(row);return error.isNotEmpty()?error:juce::String("Last slice deleted. Empty Mix removed");}
+  const auto source=writeSidMix(result.sequence);if(!source.isValid())return "Mix exceeds storage or fragment limit. Nothing deleted";
+  auto entry=old.createCopy();auto replaceChild=[&](const juce::ValueTree& child){auto previous=entry.getChildWithName(child.getType());if(previous.isValid())entry.removeChild(previous,nullptr);entry.addChild(child,-1,nullptr);};
+  replaceChild(source);entry.setProperty("capturedMs",result.milliseconds,nullptr);entry.removeProperty("trimStart",nullptr);entry.removeProperty("trimEnd",nullptr);
+  juce::ValueTree regions("SIDRegions");regions.setProperty("noisePitchPerOperator",true,nullptr);regions.setProperty("selected",-1,nullptr);regions.setProperty("recallMode",0,nullptr);regions.setProperty("recallLoop",false,nullptr);
+  for(const auto& r:result.markers){juce::ValueTree region("Region");region.setProperty("start",r.start,nullptr);region.setProperty("end",r.end,nullptr);region.setProperty("content",int(r.content),nullptr);for(const auto& lane:r.lanes){juce::ValueTree a("Lane");a.setProperty("id",sidPlayerParameters[lane.parameter].id,nullptr);a.setProperty("start",lane.start,nullptr);a.setProperty("end",lane.end,nullptr);a.setProperty("curve",lane.curve,nullptr);if(lane.curveFrom!=0.||lane.curveTo!=1.){a.setProperty("curveFrom",lane.curveFrom,nullptr);a.setProperty("curveTo",lane.curveTo,nullptr);}region.addChild(a,-1,nullptr);}regions.addChild(region,-1,nullptr);}replaceChild(regions);
+  if(!sidValidLink(entry))return "Invalid Mix. Nothing deleted";
+  sidLoadedRow.store(-1);tree.removeChild(old,nullptr);tree.addChild(entry,row,nullptr);
+  auto error=selectSidEntry(row);if(error.isNotEmpty()){tree.removeChild(entry,nullptr);tree.addChild(old,row,nullptr);selectSidEntry(row);return error;}
+  {std::lock_guard<std::mutex> audio(sidMutex);const double position=std::min(result.cursorMs,result.milliseconds-1)/1000.;captureRegions.selectMixPosition(position);captureRegions.scrubAnchor=position;sidIntroFrames=0;sidPreparingStart=false;sidRegionsDirty.store(true);const auto frame=std::ceil(position*rate-1.e-7);if(!seekMixExactBoundaryLocked(frame)){sidSeekTarget=std::int64_t(frame);sidSeekWake.notify_one();}}
+  sidPlaylistRevision.fetch_add(1);return "Slice deleted. "+juce::String(int(result.markers.size()))+" slices";
+ }catch(const std::exception& e){return "Mix deletion failed: "+juce::String::fromUTF8(e.what());}
+}
 juce::String BiscotProcessor::deleteSidSlice(SidSliceDeleteTarget target){
- std::lock_guard<std::mutex> lock(sidMutex);
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
+ std::unique_lock<std::mutex> lock(sidMutex);
  if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
  if(fragmentCaptureBusy.load())return "SID capture in progress";
- if(sidSession->isMix()){if(!captureRegions.setContent(target.index,target.start,target.end,SidSliceContent::ripple))return "Slice changed. Nothing deleted";sidTraceScrubCache->clear();captureRegions.selectMixPosition(target.end);sidRegionsDirty.store(true);return "Mix slice removed from playback";}
+ if(sidSession->isMix()){lock.unlock();return deleteSidMixSlice(target);}
  const double position=sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered;
  const bool hadTrace=bool(playerTrace);
  if(!captureRegions.erase(target.index,target.start,target.end))return "Slice changed. Nothing deleted";sidTraceScrubCache->clear();
@@ -3857,7 +3889,8 @@ juce::String BiscotProcessor::deleteSidSlice(SidSliceDeleteTarget target){
 }
 juce::String BiscotProcessor::deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
- {std::lock_guard<std::mutex> lock(sidMutex);
+ {std::unique_lock<std::mutex> lock(sidMutex);
+  if(sidSession&&sidSession->isMix()&&mode==SidSliceContent::ripple){lock.unlock();return deleteSidMixSlice(target);}
   if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
   if(fragmentCaptureBusy.load())return "SID capture in progress";
   const double position=sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered;const bool hadTrace=bool(playerTrace);

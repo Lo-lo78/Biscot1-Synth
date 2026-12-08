@@ -7,16 +7,16 @@
 namespace biscot {
 // Monitoring only: no SID register, mix, playlist or offline-render state.
 struct SidMetronomeSettings {
- int beats=4, unit=4, subdivisions=1, volume=25, accent=150, beatHz=1000, accentHz=1600, lengthMs=20;
+ int beats=4, unit=4, subdivisions=1, volume=100, accent=150, beatHz=1000, accentHz=1600, lengthMs=20;
  bool valid() const noexcept {
-  return beats>=1&&beats<=32&&(unit==1||unit==2||unit==4||unit==8||unit==16)&&subdivisions>=1&&subdivisions<=8&&volume>=0&&volume<=100&&accent>=0&&accent<=200&&beatHz>=100&&beatHz<=4000&&accentHz>=100&&accentHz<=4000&&lengthMs>=1&&lengthMs<=100;
+  return beats>=1&&beats<=32&&(unit==1||unit==2||unit==4||unit==8||unit==16)&&subdivisions>=1&&subdivisions<=8&&volume>=0&&volume<=1000&&accent>=0&&accent<=200&&beatHz>=100&&beatHz<=4000&&accentHz>=100&&accentHz<=4000&&lengthMs>=1&&lengthMs<=100;
  }
  // A coherent single atomic snapshot for the audio thread.
  constexpr std::uint64_t pack() const noexcept {
-  return std::uint64_t(beats)|(std::uint64_t(unit)<<6)|(std::uint64_t(subdivisions)<<11)|(std::uint64_t(volume)<<15)|(std::uint64_t(accent)<<22)|(std::uint64_t(beatHz)<<30)|(std::uint64_t(accentHz)<<42)|(std::uint64_t(lengthMs)<<54);
+  return std::uint64_t(beats)|(std::uint64_t(unit)<<6)|(std::uint64_t(subdivisions)<<11)|(std::uint64_t(volume)<<15)|(std::uint64_t(accent)<<25)|(std::uint64_t(beatHz)<<33)|(std::uint64_t(accentHz)<<45)|(std::uint64_t(lengthMs)<<57);
  }
  static constexpr SidMetronomeSettings unpack(std::uint64_t x) noexcept {
-  return {int(x&63),int((x>>6)&31),int((x>>11)&15),int((x>>15)&127),int((x>>22)&255),int((x>>30)&4095),int((x>>42)&4095),int((x>>54)&127)};
+  return {int(x&63),int((x>>6)&31),int((x>>11)&15),int((x>>15)&1023),int((x>>25)&255),int((x>>33)&4095),int((x>>45)&4095),int((x>>57)&127)};
  }
 };
 class SidMonitorMetronome {

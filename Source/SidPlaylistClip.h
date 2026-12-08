@@ -110,6 +110,42 @@ inline std::vector<SidCaptureMarker> sidMixCoverMarkers(const SidMixTraceSequenc
  }
  return result;
 }
+// Physically compact a Mix, including obsolete ripple-only markers from
+// older playlists. The kept trace intervals are independent; whole parts
+// are shared, partial parts are recaptured without the original SID file.
+struct SidMixDeletion {SidMixTraceSequence sequence;std::vector<SidCaptureMarker> markers;int milliseconds=0,cursorMs=0;};
+template<class Crop>
+SidMixDeletion sidMixDeleteRange(const SidMixTraceSequence& sequence,const std::vector<SidCaptureMarker>& source,const SidMixSnapshot& base,double start,double end,Crop crop){
+ SidMixDeletion out;const auto markers=sidMixCoverMarkers(sequence,source,base);
+ const int cutStart=int(std::llround(start*1000.)),cutEnd=int(std::llround(end*1000.));
+ if(cutStart<0||cutEnd<=cutStart)throw std::invalid_argument("Invalid Mix slice");
+ int offset=0;
+ for(const auto& part:sequence){
+  const int finish=offset+part.milliseconds;std::vector<SidCaptureMarker> local;
+  sidMixAppendMarkers(local,markers,offset/1000.,finish/1000.,0.,nullptr,true);
+  int runStart=-1,runEnd=-1;
+  const auto flush=[&]{if(runStart<0)return;
+   if(runStart==0&&runEnd==part.milliseconds)out.sequence.push_back(part);
+   else out.sequence.push_back({crop(part,runStart,runEnd,local),runEnd-runStart});
+   runStart=runEnd=-1;
+  };
+  for(const auto& marker:markers){
+   const int a=std::max(offset,int(std::llround(marker.start*1000.))),b=std::min(finish,int(std::llround(marker.end*1000.)));
+   if(b<=a)continue;
+   const auto keep=[&](int from,int to){if(to<=from)return;
+    if(runEnd!=from-offset){flush();runStart=from-offset;}runEnd=to-offset;
+    auto m=marker;const double span=marker.end-marker.start;
+    if(from!=int(std::llround(marker.start*1000.))||to!=int(std::llround(marker.end*1000.)))for(auto& lane:m.lanes)lane=sidCropSliceLane(lane,std::clamp((from/1000.-marker.start)/span,0.,1.),std::clamp((to/1000.-marker.start)/span,0.,1.));
+    m.start=out.milliseconds/1000.;out.milliseconds+=to-from;m.end=out.milliseconds/1000.;m.saved=false;out.markers.push_back(std::move(m));
+    out.cursorMs+=std::max(0,std::min(to,cutStart)-from);
+   };
+   if(marker.content==SidSliceContent::ripple){flush();continue;}
+   keep(a,std::min(b,cutStart));keep(std::max(a,cutEnd),b);
+  }
+  flush();offset=finish;
+ }
+ return out;
+}
 struct SidMixPartRange {size_t index=0;double start=0.,end=0.;};
 inline SidMixPartRange sidMixPartAt(const SidMixTraceSequence& sequence,double seconds) noexcept {
  int ms=0;for(size_t i=0;i<sequence.size();++i){const double a=ms/1000.;ms+=sequence[i].milliseconds;const double b=ms/1000.;if(seconds<b||i+1==sequence.size())return {i,a,b};}return {};

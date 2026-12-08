@@ -134,6 +134,20 @@ int main(int argc,char** argv) try{
  if(sidMixPartAt(sequence,.08).index!=1||sidMixPartAt(sequence,.17).index!=2)return 84;
  if(sidSliceBlock(filled,.01,1./48000.,256)!=256)return 85;
  std::cout<<"Mix slice coverage, chip boundaries, local edit selection and static automation blocks OK\n";
+ // Removing a Mix slice removes its actual trace and closes the timeline.
+ const auto crop=[&](const SidMixTraceSegment& part,int a,int b,const std::vector<SidCaptureMarker>& local){return captureSidPlaylistClip(part.traces,48000.,1,playlistMix,120.,a/1000.,b==part.milliseconds?double(part.traces.front()->cycles)/part.traces.front()->initial.clock:b/1000.,local);};
+ auto removed=sidMixDeleteRange(sequence,filled,playlistMix,.08,.17,crop);
+ if(removed.sequence.size()!=2||removed.sequence[0].traces.front()!=p1||removed.sequence[1].traces.front()!=p3||removed.milliseconds!=140||removed.cursorMs!=80||removed.markers.size()!=2||removed.markers[1].start!=.08||removed.markers[1].end!=.14)return 86;
+ auto firstRemoved=sidMixDeleteRange(removed.sequence,removed.markers,playlistMix,0.,.08,crop);
+ if(firstRemoved.sequence.size()!=1||firstRemoved.sequence.front().traces.size()!=3||firstRemoved.milliseconds!=60||firstRemoved.markers.front().start!=0.)return 87;
+ auto allRemoved=sidMixDeleteRange(firstRemoved.sequence,firstRemoved.markers,playlistMix,0.,.06,crop);
+ if(!allRemoved.sequence.empty()||!allRemoved.markers.empty()||allRemoved.milliseconds!=0)return 88;
+ auto legacyMarkers=filled;legacyMarkers[0].content=SidSliceContent::ripple;legacyMarkers[2].content=SidSliceContent::ripple;
+ auto legacyRemoved=sidMixDeleteRange(sequence,legacyMarkers,playlistMix,.08,.17,crop);if(!legacyRemoved.sequence.empty()||!legacyRemoved.markers.empty())return 89;
+ auto subdivided=filled;auto split=subdivided.front();subdivided.front().end=.03;split.start=.03;subdivided.insert(subdivided.begin()+1,split);
+ auto partial=sidMixDeleteRange(sequence,subdivided,playlistMix,.03,.08,crop);if(partial.sequence.size()!=3||partial.sequence[0].milliseconds!=30||!sidPlaylistTraceMatches(partial.sequence[0].traces,.03,1)||partial.milliseconds!=180||partial.markers[1].start!=.03)return 90;
+ auto lastRemoved=sidMixDeleteRange(sequence,filled,playlistMix,.17,.23,crop);if(lastRemoved.sequence.size()!=2||lastRemoved.cursorMs!=170||lastRemoved.milliseconds!=170)return 91;
+ std::cout<<"Mix physical deletion: first/middle/last, empty Mix, legacy ripple markers and partial trace OK\n";
  std::cout<<"Mix insertion automation and curve cropping OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 20;}

@@ -258,6 +258,7 @@ public:
  SidSliceDeleteTarget sidSliceRangeTarget(double anchor,bool end);
  juce::String editSidSliceRange(SidSliceDeleteTarget target,double start,double end,double anchor);
  juce::String deleteSidSlice(SidSliceDeleteTarget target);
+ juce::String deleteSidMixSlice(SidSliceDeleteTarget target);
  juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
  juce::String copySidSlice(bool cut);
  juce::String pasteSidSlice();
