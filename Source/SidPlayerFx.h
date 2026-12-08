@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "PlayerPortablePaths.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "SidFxDelta.h"
 #include "SidFxLatency.h"
@@ -46,7 +47,12 @@ private:
   p.setRateAndBufferSizeDetails(rate,block);p.setNonRealtime(offline);return true;
  }
  std::unique_ptr<juce::AudioPluginInstance> instantiate(const Saved& saved,juce::String& error){
-  auto p=formats.createPluginInstance(saved.description,rate,block,error);if(!p)return {};
+  #if defined(BISCOT_PORTABLE_PLAYER)
+  auto descriptor=saved.description;descriptor.fileOrIdentifier=portablePluginPath(descriptor.fileOrIdentifier);auto p=formats.createPluginInstance(descriptor,rate,block,error);
+#else
+  auto p=formats.createPluginInstance(saved.description,rate,block,error);
+#endif
+  if(!p)return {};
   if(!configure(*p,error))return {};
   if(saved.state.getSize())p->setStateInformation(saved.state.getData(),int(saved.state.getSize()));
   if(!configure(*p,error))return {};
@@ -66,9 +72,17 @@ public:
  // The serialized topology and per-song state use stable insert IDs, so a
  // moved insert keeps its settings, while a replaced insert starts afresh.
  static juce::String encode(const Snapshot& copy){juce::XmlElement xml("BiscotSIDPlayerFX");xml.setAttribute("version",3);
-  for(int i=0;i<slots;++i){const auto& s=copy[size_t(i)];if(!s.occupied)continue;auto* e=xml.createNewChildElement("Slot");e->setAttribute("index",i);e->setAttribute("id",s.identity);e->setAttribute("bypass",s.bypass);e->setAttribute("gridRows",s.gridRows);e->setAttribute("gridCursor",s.gridCursor);e->setAttribute("gridStep",s.gridStep);e->setAttribute("state",s.state.toBase64Encoding());if(!s.parameters.empty()){juce::StringArray values;for(float v:s.parameters)values.add(juce::String(double(v),9));e->setAttribute("parameters",values.joinIntoString(" "));}e->addChildElement(s.description.createXml().release());}return xml.toString();}
+  for(int i=0;i<slots;++i){const auto& s=copy[size_t(i)];if(!s.occupied)continue;auto* e=xml.createNewChildElement("Slot");e->setAttribute("index",i);e->setAttribute("id",s.identity);e->setAttribute("bypass",s.bypass);e->setAttribute("gridRows",s.gridRows);e->setAttribute("gridCursor",s.gridCursor);e->setAttribute("gridStep",s.gridStep);e->setAttribute("state",s.state.toBase64Encoding());if(!s.parameters.empty()){juce::StringArray values;for(float v:s.parameters)values.add(juce::String(double(v),9));e->setAttribute("parameters",values.joinIntoString(" "));}
+#if defined(BISCOT_PORTABLE_PLAYER)
+  if(juce::File::isAbsolutePath(s.description.fileOrIdentifier)){const juce::File module(s.description.fileOrIdentifier);if(module.isAChildOf(biscotDataRoot()))e->setAttribute("portableModule",module.getRelativePathFrom(biscotDataRoot()));}
+#endif
+  e->addChildElement(s.description.createXml().release());}return xml.toString();}
  static Snapshot decode(const juce::String& text){Snapshot copy{};if(text.isEmpty())return copy;auto xml=juce::XmlDocument::parse(text);if(!xml||!xml->hasTagName("BiscotSIDPlayerFX"))return copy;
-  for(auto* e:xml->getChildIterator()){const int i=e->getIntAttribute("index",-1);if(!e->hasTagName("Slot")||i<0||i>=slots)continue;auto* d=e->getChildByName("PLUGIN");Saved s;if(!d||!s.description.loadFromXml(*d))continue;s.identity=e->getStringAttribute("id");if(s.identity.isEmpty())continue;s.occupied=true;s.bypass=e->getBoolAttribute("bypass");s.gridRows=std::clamp(e->getIntAttribute("gridRows",10),1,36);s.gridCursor=std::max(0,e->getIntAttribute("gridCursor",0));s.gridStep=std::clamp(e->getIntAttribute("gridStep",0),-10,10);s.state.fromBase64Encoding(e->getStringAttribute("state"));for(const auto& v:juce::StringArray::fromTokens(e->getStringAttribute("parameters")," ",""))if(v.isNotEmpty())s.parameters.push_back(v.getFloatValue());copy[size_t(i)]=std::move(s);}return copy;}
+  for(auto* e:xml->getChildIterator()){const int i=e->getIntAttribute("index",-1);if(!e->hasTagName("Slot")||i<0||i>=slots)continue;auto* d=e->getChildByName("PLUGIN");Saved s;if(!d||!s.description.loadFromXml(*d))continue;
+#if defined(BISCOT_PORTABLE_PLAYER)
+  const auto relative=e->getStringAttribute("portableModule");if(relative.isNotEmpty()&&!juce::File::isAbsolutePath(relative)){const auto local=biscotDataRoot().getChildFile(relative);if(local.isAChildOf(biscotDataRoot())&&local.exists())s.description.fileOrIdentifier=local.getFullPathName();}
+#endif
+  s.identity=e->getStringAttribute("id");if(s.identity.isEmpty())continue;s.occupied=true;s.bypass=e->getBoolAttribute("bypass");s.gridRows=std::clamp(e->getIntAttribute("gridRows",10),1,36);s.gridCursor=std::max(0,e->getIntAttribute("gridCursor",0));s.gridStep=std::clamp(e->getIntAttribute("gridStep",0),-10,10);s.state.fromBase64Encoding(e->getStringAttribute("state"));for(const auto& v:juce::StringArray::fromTokens(e->getStringAttribute("parameters")," ",""))if(v.isNotEmpty())s.parameters.push_back(v.getFloatValue());copy[size_t(i)]=std::move(s);}return copy;}
  static Snapshot withSong(const Snapshot& topology,const Snapshot& song){auto result=sidFxWithSong(topology,song);for(auto& slot:result)if(slot.occupied)for(const auto& old:song)if(old.occupied&&old.identity==slot.identity){slot.parameters=old.parameters;break;}return result;}
  static Snapshot withDefaults(const Snapshot& current,const Snapshot& previous){return withSong(current,previous);}
  std::uint64_t revision()const noexcept{return editRevision.load();}

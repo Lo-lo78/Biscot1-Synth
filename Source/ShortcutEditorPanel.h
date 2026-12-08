@@ -74,7 +74,12 @@ public:
         capturing = false;
         capture.setVisible (false);
         status.setText ("", juce::dontSendNotification);
-        activeGroup = 0; rememberedRows.fill(0); updateHeading();
+#if defined(BISCOT_PORTABLE_PLAYER)
+        activeGroup = 2; instructions.setText("Enter: change. Delete: disable. Alt+S: search.",juce::dontSendNotification);
+#else
+        activeGroup = 0;
+#endif
+        rememberedRows.fill(0); updateHeading();
         list.updateContent();
         list.selectRow (0);
         updateCurrentRowAccessibility();
@@ -139,6 +144,9 @@ private:
     }
     int getNumRows() override { int count=0; for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)==activeGroup)++count;return count; }
     void switchGroup(int group, int target=-1) {
+#if defined(BISCOT_PORTABLE_PLAYER)
+        if(group!=2)return;
+#endif
         if(group<0||group>=groupCount)return;
         if(group==activeGroup&&target<0)return;
         rememberedRows[size_t(activeGroup)]=juce::jmax(0,list.getSelectedRow());
@@ -271,6 +279,9 @@ private:
                 if(found<0)for(int scope:{synthScope,patternScope,songScope,sidScope}){found=pending.assigned(chord,scope);if(found>=0)break;}
                 if(found<0){report("No command assigned to "+name(chord));return true;}
                 const int group=editorGroup(size_t(found));
+#if defined(BISCOT_PORTABLE_PLAYER)
+                if(group!=2){report("No player command assigned to "+name(chord));return true;}
+#endif
                 if(group!=activeGroup)switchGroup(group);
                 const int row=localRow(found);
                 list.selectRow (row);

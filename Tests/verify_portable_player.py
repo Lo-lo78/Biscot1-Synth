@@ -1,0 +1,27 @@
+"""Structural integration regression; Windows runtime testing remains necessary."""
+from pathlib import Path
+root = Path(__file__).resolve().parents[1]
+def read(p): return (root / p).read_text(encoding='utf-8')
+app = read('Source/PortablePlayerMain.cpp')
+cmake = read('CMakeLists.txt')
+workflow = read('.github/workflows/build-windows.yml')
+paths = read('Source/PlayerPortablePaths.h')
+processor = read('Source/PluginProcessor.cpp')
+panel = read('Source/SidPlayerPanel.h')
+assert 'WASAPIDeviceMode::shared)' in app and 'WASAPIDeviceMode::exclusive' not in app
+assert 'devices.initialise(0,2,' in app and 'SidPlayerPanel panel{processor}' in app
+assert 'processor.setPlayHead(nullptr)' in app and 'emptyMidi.clear();processor.processBlock' in app
+assert 'panel.activate()' in app and 'BISCOT_PORTABLE_PLAYER=1' in cmake
+assert 'currentExecutableFile' in paths and 'getRelativePathFrom(biscotDataRoot())' in paths
+assert 'return biscotDataRoot().getChildFile("SIDPlayer")' in processor
+assert 'portableSettings().getChildFile("shortcuts.xml")' in read('Source/ShortcutPreferences.h')
+assert 'dialog->addTextEditor("bpm"' in panel and 'sidMetronomeBpm.store(tempo)' in panel
+assert 'canSelectDirectories' in panel and 'dialog->addButton("Browse",2)' in panel
+assert 'portableVstFolder()' in read('Source/SidPlayerFxPanel.h')
+assert 'portableModule' in read('Source/SidPlayerFx.h')
+assert 'portableFfmpegFile()' in read('Source/SidWavExport.h')
+assert 'getChildFile("Tools")' in paths and 'getChildFile("ffmpeg.exe")' in paths
+assert 'Biscot1-0.99.10-Windows-x64.zip' in workflow
+assert 'Biscot1.Player.0.99.10.Windows.x64.Portable.zip' in workflow
+assert workflow.index('name: Biscot1-0.99.10-Windows-x64') < workflow.index('name: Build portable Player')
+print('OK portable Player source wiring (Windows runtime not tested)')

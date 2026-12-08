@@ -1,0 +1,10 @@
+# Biscot1 0.99.10 TEST31.51 — first portable Player target
+
+- Separate Windows GUI executable in the same repository, sharing the SID engine and the existing SidPlayerPanel. The VST3 retains the original interface, host integration and data directories.
+- WASAPI Shared only, stereo monitoring with all seven logical output pairs summed; Audio Settings chooses the output device. No MIDI input or synth/tracker/capture editor in the executable. Alt+Q/W still edit Player slice endpoints.
+- The portable root is the executable's containing directory. Copy an existing SIDPlayer directory into it to import the internal SID library, playlists and databases. Imported SIDs are copied into SIDPlayer/SID. Preferences, export files and optional FFmpeg executable are local. Opened external playlist files must be saved as a new local playlist. No implicit playlist save.
+- VST3 Folder offers a path field and native Browse folder picker. VST3 inside the portable root uses relative folder paths; hosted module descriptors retain their original format plus a relative-path hint. Old descriptors are resolved by unique bundle name in the configured and default portable roots when applicable. External VST3 licensing/configuration is not controlled by Biscot.
+- Ctrl+Shift+M toggles the monitoring metronome; two presses edit BPM (20–400, default 120), volume and other settings. Player BPM is also used by optional tempo sync and synced delay, without a DAW.
+- Two CI artifacts from the same commit, with the original VST3 package uploaded before building the executable. The portable package creates its directory structure on first launch even if the ZIP omits empty folders.
+- WAV/AIFF export is native. FLAC/MP3/AAC require a portable `Tools/ffmpeg.exe`, not yet bundled in this initial test ZIP. Copy your existing FFmpeg build into that folder; the EXE does not search the system PATH for it.
+- Initial Windows build and runtime testing (WASAPI, NVDA, plugin restore, moving the entire folder to another drive) are still required.

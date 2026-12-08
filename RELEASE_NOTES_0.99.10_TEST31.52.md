@@ -1,0 +1,5 @@
+# Biscot1 0.99.10 TEST31.52
+
+Portable Player only: automatically prepare FFmpeg on first launch if neither a manual `Tools/ffmpeg.exe` nor `Tools/FFmpeg/bin/ffmpeg.exe` is present. Download the Windows Essentials release ZIP and its checksum from Gyan over HTTPS on a worker thread. Verify SHA-256 before extracting fixed file names into a staging directory beside the executable. Install ffmpeg, ffprobe, ffplay, licence and upstream readme (if present) in `Tools/FFmpeg`; record the source and checksum. Clean staging on success or handled failure. Never replace an existing manual installation. Screen reader announcements report setup start/completion; on failure WAV/AIFF remain available and the next launch retries. FLAC/MP3/AAC use the verified local encoder after installation. No PATH, system installer, Documents or AppData used by this bootstrap. No changes to the Synth VST3 encoder lookup or to WASAPI.
+
+Windows build and actual network setup require runtime validation; the source regression is included in CI.

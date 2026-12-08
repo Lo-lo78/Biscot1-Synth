@@ -63,6 +63,9 @@ class SidPlayerFxPanel final: public juce::Component {
  void focusResults(bool loadSingle){if(filteredQuery!=pluginSearch.getText())filterModules();const int count=plugins.getNumItems();if(count==0){speak("No matching VST3 modules");return;}if(loadSingle&&count==1){descriptions.clear();loadFx();return;}plugins.grabKeyboardFocus();speak(juce::String(count)+" VST3 modules. "+plugins.getText()+". Select one and press Enter");}
  void scan(){modules.clear();plugins.clear(juce::dontSendNotification);descriptions.clear();types.clear(juce::dontSendNotification);pluginSearch.setText(juce::String(),false);
   juce::Array<juce::File> roots;
+#if defined(BISCOT_PORTABLE_PLAYER)
+  roots.add(portableVstFolder());roots.add(biscotDataRoot().getChildFile("VST3"));
+#endif
  #if JUCE_WINDOWS
   roots.add(juce::File(juce::SystemStats::getEnvironmentVariable("CommonProgramFiles","C:\\Program Files\\Common Files")).getChildFile("VST3"));
   const auto local=juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA",{});if(local.isNotEmpty())roots.add(juce::File(local).getChildFile("Programs/Common/VST3"));

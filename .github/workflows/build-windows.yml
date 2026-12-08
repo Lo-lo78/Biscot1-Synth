@@ -1,4 +1,4 @@
-name: Build Biscot1 VST3 Windows x64
+name: Build Biscot1 VST3 and Player Windows x64
 on:
   push:
   workflow_dispatch:
@@ -255,6 +255,10 @@ jobs:
       - name: Validate incremental library and preset search / remembered preview
         shell: pwsh
         run: python Tests/verify_test0234_browser_search_preview.py
+      - name: Verify portable Player wiring
+        run: python Tests/verify_portable_player.py
+      - name: Verify portable FFmpeg bootstrap
+        run: python Tests/verify_portable_ffmpeg.py
       - name: Configure
         shell: pwsh
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON
@@ -473,4 +477,26 @@ jobs:
         with:
           name: Biscot1-0.99.10-Windows-x64
           path: Biscot1-0.99.10-Windows-x64.zip
+          if-no-files-found: error
+      - name: Build portable Player
+        shell: pwsh
+        run: cmake --build build --config Release --target Biscot1Player --parallel 4
+      - name: Package portable Player
+        shell: pwsh
+        run: |
+          $exe = "build/Biscot1Player_artefacts/Release/Biscot1-Player.exe"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Player executable not found: $exe" }
+          $root = "portable/Biscot1-Player"
+          foreach ($dir in @("SIDPlayer/SID", "SIDPlayer/Playlists", "Settings", "VST3", "Tools", "Audio Export", "Documentation")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
+          }
+          Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
+          Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
+          Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.10.Windows.x64.Portable.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Biscot1.Player.0.99.10.Windows.x64.Portable
+          path: Biscot1.Player.0.99.10.Windows.x64.Portable.zip
           if-no-files-found: error

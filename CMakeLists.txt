@@ -289,3 +289,17 @@ add_executable(SidPlayerGridLayoutTest Tests/SidPlayerGridLayoutTest.cpp)
 target_compile_features(SidPlayerGridLayoutTest PRIVATE cxx_std_20)
 add_executable(SidMonitorMetronomeTest Tests/SidMonitorMetronomeTest.cpp)
 target_compile_features(SidMonitorMetronomeTest PRIVATE cxx_std_20)
+
+# TEST31.51: the portable player is a separate GUI host, not a second plugin.
+# Build the existing implementation with a separate data-root policy.
+if(WIN32 AND BISCOT_NATIVE_SID_PLAYER)
+  juce_add_gui_app(Biscot1Player PRODUCT_NAME "Biscot1-Player" COMPANY_NAME "Lo-lo" BUNDLE_ID "org.lolo.biscot1player")
+  set_target_properties(Biscot1Player PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  target_sources(Biscot1Player PRIVATE Source/PortablePlayerMain.cpp Source/PortableFfmpegInstaller.h
+    Source/PluginProcessor.cpp Source/ScreenReaderAnnouncer.cpp)
+  target_compile_features(Biscot1Player PRIVATE cxx_std_20)
+  target_compile_definitions(Biscot1Player PRIVATE BISCOT_PORTABLE_PLAYER=1 BISCOT_NATIVE_SID_PLAYER=1
+    JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_WASAPI=1 JUCE_ASIO=0 JUCE_DIRECTSOUND=0)
+  target_link_libraries(Biscot1Player PRIVATE BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags Uiautomationcore OleAut32 Comctl32)
+endif()

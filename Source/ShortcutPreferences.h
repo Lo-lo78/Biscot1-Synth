@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "PlayerPortablePaths.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <string_view>
@@ -329,8 +330,12 @@ public:
     }
     static juce::File file()
     {
+        #if defined(BISCOT_PORTABLE_PLAYER)
+        return portableSettings().getChildFile("shortcuts.xml");
+#else
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
             .getChildFile ("Lo-lo78").getChildFile ("Biscot1 Synth").getChildFile ("shortcuts.xml");
+#endif
     }
     static Settings load (const juce::File& location = file())
     {

@@ -76,9 +76,15 @@ public:
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
  bool isBusesLayoutSupported(const BusesLayout&) const override;
  juce::AudioProcessorEditor* createEditor() override;
+#if defined(BISCOT_PORTABLE_PLAYER)
+ bool hasEditor() const override {return false;}
+ const juce::String getName() const override {return "Biscot1 Player";}
+ bool acceptsMidi() const override {return false;}
+#else
  bool hasEditor() const override {return true;}
  const juce::String getName() const override {return "Biscot1 Synth";}
  bool acceptsMidi() const override {return true;}
+#endif
  bool producesMidi() const override {return false;}
  bool isMidiEffect() const override {return false;}
  // JSFX Release=5s is an exponential time constant (~46 s to -80 dB);

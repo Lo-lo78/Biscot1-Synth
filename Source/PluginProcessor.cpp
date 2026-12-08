@@ -1,3 +1,4 @@
+#include "PlayerPortablePaths.h"
 #include "SynthOutputRouting.h"
 #include "SidHostTransport.h"
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -11,7 +12,9 @@
 #include "SidLfoLace.h"
 #include "PluginProcessor.h"
 #include "SidPlaylistTypeAhead.h"
+#if !defined(BISCOT_PORTABLE_PLAYER)
 #include "PluginEditor.h"
+#endif
 #include "PitchBendRouting.h"
 #include "SidArpReleasePool.h"
 #include <algorithm>
@@ -25,10 +28,12 @@
  #include <Windows.h>
 #endif
 // REAPER VST3 extension, kept identical to the verified LR-608 / LSampler behavior.
+#if !defined(BISCOT_PORTABLE_PLAYER)
 JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE("-Wnon-virtual-dtor")
 #include <pluginterfaces/base/funknown.h>
 #include <pluginterfaces/vst/ivsthostapplication.h>
 JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+#endif
 
 namespace biscot {
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -81,6 +86,7 @@ struct BiscotProcessor::SidMetadataCache {
 };
 #endif
 
+#if !defined(BISCOT_PORTABLE_PLAYER)
 namespace biscot_reaper
 {
 using namespace Steinberg;
@@ -241,6 +247,15 @@ bool BiscotProcessor::toggleReaperEnvelopeActive(juce::AudioProcessorParameter* 
     return reaperHostExtension != nullptr && reaperHostExtension->toggle(*this, p);
 }
 
+#else
+class BiscotReaperHostExtension {};
+juce::VST3ClientExtensions* BiscotProcessor::getVST3ClientExtensions(){return nullptr;}
+bool BiscotProcessor::forwardReaperUndoKey(void*) const{return false;}
+bool BiscotProcessor::hasReaperEnvelopeApi() const noexcept{return false;}
+int BiscotProcessor::getReaperEnvelopeActive(juce::AudioProcessorParameter*) const{return -1;}
+bool BiscotProcessor::toggleReaperEnvelopeActive(juce::AudioProcessorParameter*){return false;}
+#endif
+
 namespace {
 constexpr double pi=3.14159265358979323846;
 float limit(float x,float low,float high){return juce::jlimit(low,high,x);}
@@ -315,7 +330,9 @@ BiscotProcessor::BiscotProcessor():AudioProcessor(BusesProperties().withOutput("
  .withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)
  .withOutput("Output 13/14",juce::AudioChannelSet::stereo(),false)),
  state(*this,nullptr,"BISCOT1",createLayout()){
+#if !defined(BISCOT_PORTABLE_PLAYER)
  reaperHostExtension=std::make_unique<BiscotReaperHostExtension>();
+#endif
  for(const auto& d:catalog)parameters[(size_t)d.index]=state.getRawParameterValue(id(d.index));
  hostSongTriggerParameter=state.getRawParameterValue("trackerSongTrigger");
  hostSongTransportParameter=state.getRawParameterValue("trackerSongTransport");
@@ -357,13 +374,32 @@ bool BiscotProcessor::isBusesLayoutSupported(const BusesLayout& l)const{
  return true;
 }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-juce::File BiscotProcessor::sidRoot(){return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Biscot1-Synth").getChildFile("SIDPlayer");}
+juce::File BiscotProcessor::sidRoot(){
+#if defined(BISCOT_PORTABLE_PLAYER)
+ return biscotDataRoot().getChildFile("SIDPlayer");
+#else
+ return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Biscot1-Synth").getChildFile("SIDPlayer");
+#endif
+}
 juce::File BiscotProcessor::sidBrowseFolder() const{
  auto text=sidRoot().getChildFile("LastSIDFolder.txt").loadFileAsString().trim();
  auto folder=juce::File::isAbsolutePath(text)?juce::File(text):juce::File();
+#if defined(BISCOT_PORTABLE_PLAYER)
+ if(text.isNotEmpty()&&!juce::File::isAbsolutePath(text))folder=biscotDataRoot().getChildFile(text);
+#endif
+ #if defined(BISCOT_PORTABLE_PLAYER)
+ return folder.isDirectory()?folder:sidLibrary();
+#else
  return folder.isDirectory()?folder:juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+#endif
 }
-void BiscotProcessor::rememberSidBrowseFolder(const juce::File& folder){if(folder.isDirectory()&&sidRoot().createDirectory().wasOk())sidRoot().getChildFile("LastSIDFolder.txt").replaceWithText(folder.getFullPathName());}
+void BiscotProcessor::rememberSidBrowseFolder(const juce::File& folder){if(folder.isDirectory()&&sidRoot().createDirectory().wasOk()){
+#if defined(BISCOT_PORTABLE_PLAYER)
+ sidRoot().getChildFile("LastSIDFolder.txt").replaceWithText(folder.isAChildOf(biscotDataRoot())?folder.getRelativePathFrom(biscotDataRoot()):folder.getFullPathName());
+#else
+ sidRoot().getChildFile("LastSIDFolder.txt").replaceWithText(folder.getFullPathName());
+#endif
+ }}
 juce::ValueTree BiscotProcessor::sidPlaylistTree() const{
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);return state.state.getChildWithName("SIDPlaylist");}
 static double sidStoredRippleSeconds(const juce::ValueTree& entry,double start,double end){
@@ -703,7 +739,7 @@ void BiscotProcessor::setSidGridEditing(bool editing) noexcept {
 juce::File BiscotProcessor::currentSidPlaylistFile() const{
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
  auto tree=sidPlaylistTree();if(!tree.isValid())return {};auto path=tree.getProperty("libraryPath").toString();
- if(juce::File::isAbsolutePath(path))return juce::File(path);
+  if(juce::File::isAbsolutePath(path))return juce::File(path);
  auto name=tree.getProperty("libraryFile").toString();
  return name.endsWithIgnoreCase(".biscot-sidplaylist")&&name==juce::File::createLegalFileName(name)?sidPlaylistFolder().getChildFile(name):juce::File();
 }
@@ -792,6 +828,9 @@ juce::String BiscotProcessor::saveSidPlaylist(const juce::File& target){
  storeSidRegions();captureSidMix();stripLegacySidMapping();
  auto tree=sidPlaylistTree();if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
  auto dest=target.withFileExtension(".biscot-sidplaylist");
+#if defined(BISCOT_PORTABLE_PLAYER)
+ if(!dest.isAChildOf(sidPlaylistFolder()))return "Save the playlist inside the portable Playlists folder";
+#endif
  for(int i=0;i<sidPlaylistTabCount();++i)if(i!=sidPlaylistTabIndex()){const auto stored=sidPlaylistTabTree(i).getProperty("libraryPath").toString();if(juce::File::isAbsolutePath(stored)&&juce::File(stored)==dest)return "Playlist already open in another tab";}
 
   if(dest!=target&&dest.existsAsFile())return "Choose the existing playlist with its extension to confirm overwrite";
@@ -872,6 +911,9 @@ juce::String BiscotProcessor::openSidPlaylist(const juce::File& path){
  auto tree=juce::ValueTree::fromXml(*xml);for(int i=0;i<tree.getNumChildren();++i){auto n=tree.getChild(i);auto name=n.getProperty("file").toString();if(!sidValidLink(n))return "Invalid SID link";}
  for(int i=0;i<tree.getNumChildren();++i){auto markers=tree.getChild(i).getChildWithName("SIDRegions");for(int j=0;j<markers.getNumChildren();++j)markers.getChild(j).setProperty("saved",false,nullptr);}
  migrateSidSongFx(tree);parkSidPlaylist();tree.removeProperty("autosave",nullptr);tree.setProperty("libraryFile",path.getFileName(),nullptr);tree.setProperty("libraryPath",path.getFullPathName(),nullptr);
+#if defined(BISCOT_PORTABLE_PLAYER)
+ if(!path.isAChildOf(sidPlaylistFolder())){tree.setProperty("bundleTitle",path.getFileNameWithoutExtension(),nullptr);tree.removeProperty("libraryFile",nullptr);tree.removeProperty("libraryPath",nullptr);}
+#endif
  state.state.addChild(tree,-1,nullptr);state.state.setProperty("sidLengthMode",std::clamp(int(tree.getProperty("lengthMode",0)),0,2),nullptr);
  enterSidMode();refreshSidLengths();sidPlaylistRevision.fetch_add(1);
  if(tree.getNumChildren()==0){restoreSidFx(tree);rememberSavedSidPlaylist();return {};}
@@ -1662,7 +1704,10 @@ void BiscotProcessor::prepareToPlay(double sr,int maxBlock){
  digiSampler.reset();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
- sidMetronome.reset();sidMetronomeBpm.store(0.);
+ sidMetronome.reset();
+#if !defined(BISCOT_PORTABLE_PLAYER)
+ sidMetronomeBpm.store(0.);
+#endif
  captureSidFx();sidPlayerFx.prepare(sr,maxBlock);
  storeSidRegions();stopFragment();sidHostRate.store(sr>0?sr:44100.);sidWasActive=false;sidTransportEngaged.store(false);songTransportLock.store(false);rejectedSongTransport.store(0);rejectedSidTransport.store(0);sidDelay.prepare(sidHostRate.load());
  if(sidPlaylistTree().isValid()||state.state.hasProperty("nativeSidData"))restoreSidPlaylist();
@@ -2827,7 +2872,11 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  bool hostTimelineRunning=false;if(auto* ph=getPlayHead())if(auto pos=ph->getPosition())hostTimelineRunning=pos->getIsPlaying();
  // The click is mixed LAST into Main, outside SID mix, delay, hosted FX and export.
  // It follows host tempo, not the SID playback-rate controls or host transport.
+ #if !defined(BISCOT_PORTABLE_PLAYER)
  if(auto* ph=getPlayHead())if(auto pos=ph->getPosition())if(auto bpm=pos->getBpm())if(std::isfinite(*bpm)&&*bpm>0.)sidMetronomeBpm.store(*bpm);
+#else
+ midi.clear();
+#endif
  bool monitorSidBlock=false;
  const auto mixMonitor=[&]{
   const double bpm=sidMetronomeBpm.load();
@@ -2866,6 +2915,9 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
   if(lock.owns_lock()&&sidSession&&!sidMixSwitching.load()){
    bool hostPlaying=true;double bpm=120.;
    if(auto* ph=getPlayHead())if(auto pos=ph->getPosition()){hostPlaying=pos->getIsPlaying();if(auto tempo=pos->getBpm())bpm=std::max(1.,*tempo);}
+   #if defined(BISCOT_PORTABLE_PLAYER)
+   hostPlaying=false;bpm=std::max(1.,sidMetronomeBpm.load());
+#endif
    sidCurrentBpm.store(bpm);
    const int trigger=std::clamp(int(std::lround(sidValue(0)*2.f)),0,2);
    for(size_t j=0;j<3;++j){const int next=std::clamp(integer(sidValue(sidSongStepIndex+j)),0,2);if(next!=sidNavigationLast[j]&&next!=1)sidNavigationPending[j].store(next-1);sidNavigationLast[j]=next;}
@@ -4316,6 +4368,10 @@ void BiscotProcessor::restoreStateTree(juce::ValueTree tree,bool presetOnly){
   requestSongStop();requestTrackerStop();
  }
 }
+#if defined(BISCOT_PORTABLE_PLAYER)
+juce::AudioProcessorEditor* BiscotProcessor::createEditor(){return nullptr;}
+#else
 juce::AudioProcessorEditor* BiscotProcessor::createEditor(){return new BiscotEditor(*this);}
+#endif
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new biscot::BiscotProcessor();}

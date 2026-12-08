@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "PlayerPortablePaths.h"
 #include "SidOfflineRender.h"
 #include "SidPlaylistTiming.h"
 #include "SidWavWriter.h"
@@ -22,12 +23,17 @@ class SidWavExportJob final:public juce::Thread {
  };
  void check(){if(threadShouldExit())throw std::runtime_error("Export cancelled");}
  bool external()const{return format==SidAudioExportFormat::flac||format==SidAudioExportFormat::mp3||format==SidAudioExportFormat::aac;}
- static juce::String encoder(){auto path=juce::SystemStats::getEnvironmentVariable("BISCOT_FFMPEG",{});if(path.isNotEmpty())return path;
+ static juce::String encoder(){
+#if defined(BISCOT_PORTABLE_PLAYER)
+  auto exe=portableFfmpegFile();if(!exe.existsAsFile())throw std::runtime_error("Portable FFmpeg not ready. Wait for setup or restart the Player to retry. WAV and AIFF are available.");return exe.getFullPathName();
+#else
+  auto path=juce::SystemStats::getEnvironmentVariable("BISCOT_FFMPEG",{});if(path.isNotEmpty())return path;
  #if JUCE_WINDOWS
   auto local=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Biscot1-Synth").getChildFile("Tools").getChildFile("ffmpeg.exe");if(local.existsAsFile())return local.getFullPathName();return "ffmpeg.exe";
  #else
   return "ffmpeg";
  #endif
+#endif
  }
  void process(juce::StringArray args,const juce::File& progressFile={},double base=0.,double span=0.,double seconds=0.){juce::ChildProcess child;if(!child.start(args,0))throw std::runtime_error("FFmpeg unavailable. Install FFmpeg or set BISCOT_FFMPEG to its executable path");while(!child.waitForProcessToFinish(100)){if(threadShouldExit()){child.kill();child.waitForProcessToFinish(1000);throw std::runtime_error("Export cancelled");}
   if(seconds>0&&progressFile.existsAsFile()){const auto status=progressFile.loadFileAsString();const int i=status.lastIndexOf("out_time_us=");if(i>=0){const auto value=status.substring(i+12).upToFirstOccurrenceOf("\n",false,false).trim().getLargeIntValue();const float p=float(base+span*std::clamp(double(value)/(seconds*1000000.),0.,1.));progress.store(std::max(progress.load(),p));}}
@@ -92,7 +98,7 @@ public:
  ~SidWavExportJob()override{signalThreadShouldExit();stopThread(-1);}
  void run()override{try{
   if(tracks.empty())throw std::runtime_error("No tracks to export");if(!sidExportRateValid(int(format),int(std::lround(rate))))throw std::runtime_error("Unsupported export sample rate");if(external())process({encoder(),"-version"});check();
-  const auto root=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Biscot1-Synth").getChildFile("Audio Export").getChildFile(whole?juce::String("Playlist"):tracks.front().source.getFileNameWithoutExtension());
+  const auto root=biscotDataRoot().getChildFile("Audio Export").getChildFile(whole?juce::String("Playlist"):tracks.front().source.getFileNameWithoutExtension());
   if(root.createDirectory().failed())throw std::runtime_error("Cannot create Audio Export folder");
   for(int i=1;i<100000;++i){auto candidate=root.getChildFile(i==1?name:name+" ("+juce::String(i)+")");std::error_code ec;if(std::filesystem::create_directory(nativePath(candidate),ec)){folder=candidate;break;}if(ec&&!candidate.exists())throw std::runtime_error("Cannot create render folder");}
   if(!folder.isDirectory())throw std::runtime_error("No available render folder");renderAll();
