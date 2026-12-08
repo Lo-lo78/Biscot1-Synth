@@ -23,13 +23,24 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  int markerBank=0;juce::ValueTree markerRow;
  bool syncMarkerBank(){const auto row=proc.currentSidEntry();const auto current=juce::isPositiveAndBelow(row,int(playlistRows.size()))?playlistRows[size_t(row)]:juce::ValueTree();if(current==markerRow)return false;markerRow=current;markerBank=0;return true;}
  bool fxOpen()const{return fxPanel&&fxPanel->isVisible();}
+#if defined(BISCOT_PORTABLE_PLAYER)
+ bool isTransportHistoryKey(const juce::KeyPress& key)const{
+  const auto chord=shortcuts::fromKey(key);const auto& settings=shortcutSettings;
+  if(!settings)return false;
+  const auto navigation=[](int command){for(const auto* id:{"sidCtlBack","sidCtlForward","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlSliceBack","sidCtlSliceForward","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlPrevFile","sidCtlNextFile","sidCtlPrevSong","sidCtlNextSong"})if(command==shortcuts::indexOf(id))return true;return false;};
+  bool found=false;
+  for(const auto scope:{shortcuts::sidGridScope,shortcuts::sidPlayerAreaScope,shortcuts::sidListScope}){const int command=settings->assigned(chord,scope);if(command>=0){if(!navigation(command))return false;found=true;}}
+  return found;
+ }
+#endif
+
  // Only commands which make sense on an FX grid are dispatched with the
  // same SID-grid scope. FX navigation owns Ctrl+Up/Down and FX reorder.
  // Commands requiring a visible player control return there first.
  bool sharedFxKey(const juce::KeyPress& key,bool typing){
 #if defined(BISCOT_PORTABLE_PLAYER)
   if(shortcuts::isHostUndoKey(key)){if(onHistoryUndo)onHistoryUndo(key.getModifiers().isShiftDown());return true;}
-  if(onHistoryCheckpoint)onHistoryCheckpoint();
+  if(onHistoryCheckpoint&&!isTransportHistoryKey(key))onHistoryCheckpoint();
 #endif
   const auto chord=shortcuts::fromKey(key);using K=juce::KeyPress;
   if(!shortcutSettings){if(chord==shortcuts::Chord{'M',shortcuts::ctrl|shortcuts::shift}){handleMetronomeShortcut(juce::Component::getCurrentlyFocusedComponent());return true;}if(chord==shortcuts::Chord{'F',shortcuts::alt}){closePlayerFx();return true;}return false;}
@@ -928,7 +939,7 @@ public:
  bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false){
 #if defined(BISCOT_PORTABLE_PLAYER)
   if(shortcuts::isHostUndoKey(k)){if(onHistoryUndo)onHistoryUndo(k.getModifiers().isShiftDown());return true;}
-  if(onHistoryCheckpoint)onHistoryCheckpoint();
+  if(onHistoryCheckpoint&&!isTransportHistoryKey(k))onHistoryCheckpoint();
 #else
   if(shortcuts::isHostUndoKey(k))return false;
 #endif

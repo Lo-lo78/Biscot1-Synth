@@ -46,6 +46,13 @@ inline std::int64_t sidSliceScrubFrame(double start,double end,std::int64_t curr
  if(first>last||current<first||current>last)return -1;
  return std::clamp<std::int64_t>(current+std::llround(deltaMs*rate/1000.),first,last);
 }
+// Keep the editing cursor at the exact right edge, but start the audible
+// audition slightly earlier. A one-frame audition would immediately wrap
+// to Start before the listener could hear the tail.
+inline std::int64_t sidSliceAuditionFrame(std::int64_t first,std::int64_t last,std::int64_t target,int direction,double rate) noexcept {
+ if(direction<0&&target==last&&rate>0.)return std::max<std::int64_t>(first,last-std::llround(rate*.12));
+ return target;
+}
 struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;

@@ -485,13 +485,13 @@ print('OK TEST31.7: slice automation is visible only in local slice mode')
 assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!proc.sidEntryLocked()' in s
 assert 'button&&button->hasKeyboardFocus(true)' in s
 assert 'matches("sidCtlSliceBack")' in s and 'matches("sidCtlSliceForward")' in s
-assert 'captureRegions.leaveSlice();sidRegionsDirty.store(true)' in p
+assert 'captureRegions.leaveSlice();sidRegionsRecallDirty.store(true)' in p
 slice_seek=p[p.index('int BiscotProcessor::seekSidSlice('):p.index('double BiscotProcessor::pauseSidPlayer(')]
 assert 'captureRegions.containing(position)' in slice_seek and 'if(i<0)return -1' in slice_seek
 assert 'captureRegions.scrubEntry(position,deltaMs)' in slice_seek and 'captureRegions.sliceScrubCursor' in slice_seek
 assert 'entering?(deltaMs<0?last:first)' in slice_seek
 assert 'callAfterDelay(250,' not in s and 'retainSidSlicePositionLocked(anchor)' in p
-assert 'captureRegions.loop=true' in slice_seek and 'requestSidSliceSeekLocked(target)' in slice_seek
+assert 'captureRegions.loop=true' in slice_seek and 'requestSidSliceSeekLocked(audition)' in slice_seek
 pause=p[p.index('double BiscotProcessor::pauseSidPlayer('):p.index('void BiscotProcessor::serviceSidTraceSeekLocked(')]
 assert 'sidMutex' in pause and 'sidPlaying.store(false)' in pause and 'sidSeekTarget>=0' in pause
 assert 'serviceSidTraceSeekLocked(wanted)' in p and 'if(inLoop)requestSidSliceSeekLocked(target)' in p
@@ -592,3 +592,14 @@ assert 'entry.setProperty(key,std::round(position*1000.)/1000.,nullptr)' in p
 assert 'if(!gridOpen&&matches("sidCtlSliceGlobal"))return true;' in s
 assert 'sidMarkerKeys' in shortcuts
 print('OK TEST31.54: independent numbered cue markers, recall policy, closed-grid shortcut guard')
+
+# TEST31.56: boundary audition preserves the logical right edge; navigation
+# only marks recall metadata dirty and does not serialize every automation.
+assert 'sidSliceAuditionFrame(first,last,target,deltaMs,rate)' in slice_seek
+assert 'requestSidSliceSeekLocked(audition)' in slice_seek
+assert 'captureRegions.sliceScrubCursor=entering' in slice_seek
+assert 'sidRegionsDirty.store(true)' not in slice_seek
+assert 'sidRegionsRecallDirty.store(true)' in slice_seek
+assert 'indices.find(std::string_view(id.toRawUTF8()))' in p
+assert 'isTransportHistoryKey(k)' in s
+print('OK TEST31.56: directional tail audition and lightweight transport metadata')

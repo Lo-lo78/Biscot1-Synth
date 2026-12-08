@@ -48,6 +48,14 @@ int main(int argc,char** argv)try{
   auto cursor=first;for(int n=0;n<10;++n)cursor=seek(cursor,1);if(cursor!=last)return 62;
   for(int n=0;n<10;++n)cursor=seek(cursor,-1);if(cursor!=first)return 63;
  }
+ // The logical End stays exact; the audible entry includes 120 ms of tail.
+ for(double rate:{44100.,48000.,96000.}){
+  const auto first=std::int64_t(rate),last=std::int64_t(2*rate)-1;
+  const auto audition=sidSliceAuditionFrame(first,last,last,-1,rate);
+  if(last-audition!=std::llround(rate*.12)||sidSliceAuditionFrame(first,last,first,1,rate)!=first||sidSliceAuditionFrame(first,last,last-100,-1,rate)!=last-100)return 201;
+  if(sidSliceAuditionFrame(last-10,last,last,-1,rate)!=last-10)return 202;
+  if(sidLoopBlock(double(audition),double(last+1),1.,int(rate))<int(rate*.12))return 203;
+ }
  // Directional entry across gaps, skipped ripple cuts and a stable cursor
  // even if the audible loop wraps between successive key presses.
  SidCaptureRegions scrub;

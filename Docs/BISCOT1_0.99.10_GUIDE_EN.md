@@ -397,3 +397,10 @@ Ctrl+Q and Ctrl+W resolve a completed selected slice independently of focus and 
 
 ### TEST31.55.4 – Playlist interoperability and explicit reopening
 VST3 and portable Player use the same playlist format and disk reader. Open Playlist (Alt+O) always reads the selected file, even if its tab is already open. An unchanged tab is replaced; a divergent copy whose clean status cannot be established is preserved in a separate tab named `(previous copy)` and detached from the original file, which is not overwritten. The Player's local session still saves every tab and its cursor. On the next startup, only playlists known to have no unsaved local edits may be refreshed from disk; local changes and unclassified legacy sessions are preserved. Undo/Redo restores the actual history snapshot, never an externally changed file. The Info field reports `Slices: N`, the actual number of slices restored by the engine, including Mixes. The original managed SID files and used VST3 effects must be available to both installations; SIDPlayer layout and playlist formats are unchanged.
+
+
+### TEST31.56 – Directional slice scrub and lighter transport
+
+Ctrl+Shift+Left when entering from beyond a slice retains the logical editing cursor on the last playable frame, while the audible seek starts up to 120 ms before End so the tail can be heard before the loop wraps. Ctrl+Shift+Right enters at Start. An exact shared boundary can also be entered backwards. Subsequent presses retain the 200 ms step and silent boundaries.
+
+Transport and slice navigation update recall metadata without rebuilding all automation lanes. Loading uses an immutable parameter-ID lookup; native seeking retains useful recent C64 machines in the rolling cache and avoids redundant warm-up controls. In the portable player, recognized navigation-only commands skip the per-key Undo workspace copy; periodic checkpoints and checkpoints before edits remain active. No playlist format or shortcut changes. Cold seeks still depend on the SID program.

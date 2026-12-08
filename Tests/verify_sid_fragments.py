@@ -7,7 +7,7 @@ for cmd in ('sidCtlCaptureStart','sidCtlCaptureEnd','sidCtlCaptureLoop','sidCtlC
 assert 'sidAdjacentCaptureRow(current,tree.getNumChildren(),direction' in p and 'captureRegions.navigate(position,direction,exact)' in p
 assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
 assert 'region.saved=true' in p and 'if(!region.saved&&region.content==SidSliceContent::normal)' in p
-assert 'captureRegions.leaveSlice();sidRegionsDirty.store(true)' in p
+assert 'captureRegions.leaveSlice();sidRegionsRecallDirty.store(true)' in p
 assert 'editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered)' in p
 assert 'proc.previewFragment(proc.fragmentSelected.load())' in ui
 assert 'sidSeekTarget=std::llround(r->start*sidHostRate.load())' in p

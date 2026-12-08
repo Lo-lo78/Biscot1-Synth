@@ -373,7 +373,7 @@ private:
  std::thread sidSliceCopyWorker;
  std::atomic<bool> sidSliceCopyBusy{false},sidSliceCopyExit{false};
  bool sidClipboardIsSlice=false; // message thread, sidLibraryMutex
- std::atomic<bool> sidRegionsDirty{false};
+ std::atomic<bool> sidRegionsDirty{false},sidRegionsRecallDirty{false};
  void seekCaptureStartLocked(bool prepareTraceFirst=true);
  void cancelLiveCaptureLocked();
  void dropPlayerTraceLocked();

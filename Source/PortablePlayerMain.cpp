@@ -52,7 +52,7 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  std::uint32_t lastHistoryTick=0;
  static juce::File sessionFile(){return portableSettings().getChildFile("LastSession.xml");}
  void checkpointHistory(){
-  if(restoringHistory)return;history.checkpoint(processor.snapshotSidWorkspace(),BiscotProcessor::sameSidWorkspaceEdits);
+  if(restoringHistory)return;lastHistoryTick=juce::Time::getMillisecondCounter();history.checkpoint(processor.snapshotSidWorkspace(),BiscotProcessor::sameSidWorkspaceEdits);
  }
  void undoRedo(bool redo){
   checkpointHistory();const auto* target=history.target(redo);
