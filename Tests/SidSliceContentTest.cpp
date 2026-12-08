@@ -18,6 +18,28 @@ int main(){
  check(legacy.current()->content==SidSliceContent::normal);check(sidFindSliceLane(legacy.current()->lanes,sidMasterVolumeIndex)->end==0.f);
  check(legacy.editRange(0,1.,2.,1.,2.5));sidEditSliceLane(legacy.current()->lanes,sidMasterVolumeIndex,100,100,2,false);
  check(sidFindSliceLane(legacy.current()->lanes,sidMasterVolumeIndex)->end==100.f);
+ // Settings clipboard: a new interval over native material, not a copied trace.
+ SidCaptureRegions source;check(source.begin(0.)&&source.finish(2.));source.editMode=1;
+ sidPutSliceLane(source.current()->lanes,{4,-100,100,4});sidPutSliceLane(source.current()->lanes,{sidMasterVolumeIndex,0,100,0});
+ SidSliceClipboard settings;check(source.copySelected(settings)&&settings.duration==2.);
+ SidCaptureRegions dest;check(dest.paste(settings,10.)==SidCaptureRegions::PasteResult::ok);
+ check(dest.current()->start==10.&&dest.current()->end==12.&&!dest.current()->trace&&dest.current()->lanes.size()==2);
+ check(dest.paste(settings,11.)==SidCaptureRegions::PasteResult::overlap&&dest.regions.size()==1);
+ // Repeated navigation while the audio cursor is still at zero or stale.
+ SidCaptureRegions nav;check(nav.begin(0.)&&nav.finish(1.)&&nav.begin(1.)&&nav.finish(2.)&&nav.begin(4.)&&nav.finish(5.));
+ nav.leaveSlice();check(nav.navigate(0.,1)&&nav.selected==0);check(nav.navigate(0.,1,true)&&nav.selected==1);check(nav.navigate(0.,1)&&nav.selected==2);check(!nav.navigate(0.,1));
+ check(nav.navigate(0.,-1)&&nav.selected==1);check(nav.navigate(0.,-1)&&nav.selected==0);check(!nav.navigate(0.,-1));
+ nav.leaveSlice();check(nav.navigate(3.,1)&&nav.selected==2);nav.leaveSlice();check(nav.navigate(3.,-1)&&nav.selected==1);
+ // A Mix edit preserves the original timeline length and both outside ramps.
+ SidCaptureRegions mix;mix.restoreMarkers({{0.,8.,false,{{4,-100,100,4}}},{8.,10.,false,{{4,30,30,0}}}},0,-1);
+ const auto prior=mix.regions[0].lanes[0];check(mix.pasteMixSettings(settings,3.)==SidCaptureRegions::PasteResult::ok);
+ check(mix.regions.size()==4&&mix.selected==1&&mix.current()->start==3.&&mix.current()->end==5.&&mix.regions.back().end==10.);
+ check(mix.regions[0].end==3.&&mix.regions[2].start==5.&&mix.regions[2].end==8.&&mix.regions[3].start==8.);
+ check(std::abs(sidSliceLaneValue(mix.regions[0].lanes[0],.5)-sidSliceLaneValue(prior,1.5/8.))<1.e-4);
+ check(std::abs(sidSliceLaneValue(mix.regions[2].lanes[0],.5)-sidSliceLaneValue(prior,6.5/8.))<1.e-4);
+ check(mix.pasteMixSettings(settings,7.)==SidCaptureRegions::PasteResult::overlap&&mix.regions.size()==4);
+ check(mix.pasteMixSettings(settings,3.)==SidCaptureRegions::PasteResult::ok&&mix.regions.size()==4);
+ mix.selectMixPosition(8.);check(!mix.loop&&!mix.editPinned);check(mix.navigate(8.,-1,true)&&mix.selected==2);
  int cases=0;
  for(double fps:{100.,44100.,48000.,96000.,192000.,44100./1.5}){
   const auto end=sidContentFrame(7.,fps);auto cuts=sidContentFrameRanges(r.regions,fps,end);

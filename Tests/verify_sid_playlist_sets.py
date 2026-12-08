@@ -46,7 +46,7 @@ print('OK: autonomous SID slice clipboard, full mix and automation, embedded tra
 # TEST31.45: both list and grid respect an explicit slice selection, not focus.
 assert ui.count('proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong()')==2
 assert 'if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true))' in ui
-assert 'if(source==&edit&&m==shortcuts::ctrl' in ui
+assert 'if(source==&edit&&((m==shortcuts::ctrl' in ui and 'm==(shortcuts::ctrl|shortcuts::shift)' in ui
 print('OK: selected slice has clipboard priority in list and grid; native edit and FX remain separate')
 
 assert 'sidSliceMarkPosition()' in clippaste and 'std::clamp(int(std::llround(at*1000.)),from,to)' in clippaste

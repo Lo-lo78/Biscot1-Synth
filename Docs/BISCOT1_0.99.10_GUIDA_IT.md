@@ -379,3 +379,9 @@ Ctrl+1 nome del file; Ctrl+2 autore; Ctrl+3 compagnia/campo Released; Ctrl+4 sub
 ## TEST31.54.1 — Annuncio elenco
 
 Nel VST3 e nel Player portable, NVDA+Freccia Su legge la riga corrente senza ripetere Ctrl+G. La scorciatoia configurata per raggiungere la lista viene annunciata solo entrando con Tab o Shift+Tab, non durante la navigazione o il richiamo con Ctrl+G.
+
+## TEST31.55 — Copia delle impostazioni degli slice e navigazione
+
+Ctrl+C/V mantiene la copia del contenuto sintetico (Mix). Ctrl+Shift+C copia invece la durata e tutti i parametri automatizzabili dello slice selezionato, inclusi i valori statici, Start, End e le curve, in una memoria separata. Ctrl+Shift+V applica una copia alla posizione del cursore del SID o Mix corrente, senza copiare registri SID, audio o stati dei quattro plugin Alt+F. Lo Start coincide con il punto di incollaggio; l'End è spostato della durata copiata. Nei SID normali il nuovo intervallo non può sovrapporsi a uno slice esistente. Nei Mix il nuovo intervallo deve rientrare in un singolo slice di destinazione: questo viene suddiviso se necessario, conservando contenuto, durata totale e automazioni delle porzioni esterne. Non si aggiunge materiale musicale. I parametri di transport comuni al brano restano invariati. Entrambe le scorciatoie sono personalizzabili in Edit Shortcuts.
+
+Ctrl+Freccia Sinistra/Destra aggiorna immediatamente il contesto della griglia dopo lo scrub: Global per i SID normali, slice corrente per i Mix (senza Global). Ctrl+Alt+Freccia Sinistra/Destra seleziona gli slice rispetto al cursore in Global e poi secondo l'indice selezionato, anche a transport fermo o durante una preparazione audio. La navigazione richiede direttamente il seek, lasciando la preparazione del loop al worker; i bordi restano silenziosi. Tutto vale sia nel VST3 sia nel Player portable.

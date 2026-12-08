@@ -102,6 +102,24 @@ struct SidCaptureRegions {
   auto it=std::lower_bound(regions.begin(),regions.end(),start,[](const auto& r,double t){return r.start<t;});
   const int index=int(it-regions.begin());regions.insert(it,{start,std::min(end,sidCaptureMaxSeconds),false,{},clip.lanes});selected=index;draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;return PasteResult::ok;
  }
+ // Overlay the settings on existing Mix material without moving any source audio.
+ // A physical source boundary is always a marker boundary; never merge it.
+ PasteResult pasteMixSettings(const SidSliceClipboard& clip,double start){
+  if(!std::isfinite(clip.duration)||clip.duration<sidCaptureMinSeconds-1.e-9)return PasteResult::empty;
+  if(draft>=0||!std::isfinite(start)||start<0)return PasteResult::invalid;
+  for(const auto& r:regions)if(std::abs(start-r.start)<1.e-9){start=r.start;break;}
+  const int index=containing(start);if(index<0)return PasteResult::invalid;
+  const auto& original=regions[size_t(index)];double end=start+clip.duration;
+  if(std::abs(end-original.end)<1.e-9)end=original.end;
+  if(end>original.end||original.content!=SidSliceContent::normal)return PasteResult::overlap;
+  const bool left=start>original.start,right=end<original.end;
+  if((left&&start-original.start<sidCaptureMinSeconds-1.e-9)||(right&&original.end-end<sidCaptureMinSeconds-1.e-9)||regions.size()+size_t(left)+size_t(right)>65535)return PasteResult::invalid;
+  auto cropped=[&](double a,double b){SidCaptureRegion r{a,b,false,{}, {}};r.content=original.content;for(const auto& lane:original.lanes)sidPutSliceLane(r.lanes,sidCropSliceLane(lane,(a-original.start)/(original.end-original.start),(b-original.start)/(original.end-original.start)));return r;};
+  std::vector<SidCaptureRegion> replacement;if(left)replacement.push_back(cropped(original.start,start));
+  replacement.push_back({start,end,false,{},clip.lanes});if(right)replacement.push_back(cropped(end,original.end));
+  auto next=regions;auto at=next.erase(next.begin()+index);next.insert(at,replacement.begin(),replacement.end());regions.swap(next);
+  selected=index+int(left);sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;editPinned=true;return PasteResult::ok;
+ }
  bool setContent(int index,double start,double end,SidSliceContent mode){
   if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end||mode==SidSliceContent::normal)return false;
   selected=index;sliceScrubCursor=-1;auto& r=regions[size_t(index)];
@@ -155,6 +173,11 @@ struct SidCaptureRegions {
  void selectForNavigation(int index) noexcept {
   selected=index;sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.;endCursor=-1;
  }
+ // Explicit UI navigation must not depend on an asynchronously prepared playhead.
+ bool navigate(double position,int direction,bool exactEnd=false) noexcept {
+  if(!moveFromPlayhead(position,direction,exactEnd))return false;
+  loop=current()->content!=SidSliceContent::ripple;editMode=1;editPinned=true; scrubAnchor=current()->start;return true;
+ }
  bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selectForNavigation(next);return true;}
  // Vertical navigation is relative to the real (or pending seek) playhead,
  // not to a stale selection in a gap. Inside a slice, skip that slice.
@@ -183,7 +206,7 @@ struct SidCaptureRegions {
   // An explicit editing selection owns Previous/Next even if transport is
   // stopped, the audition loop is off or its asynchronous seek is pending.
   // Global and an exclusive End jump still navigate relative to the cursor.
-  if(!atExclusiveEnd&&current()&&(loop||(draft<0&&editMode>0)))return move(direction<0?-1:direction>0?1:0);
+  if((!atExclusiveEnd||editPinned)&&current()&&(loop||(draft<0&&editMode>0)))return move(direction<0?-1:direction>0?1:0);
   if(direction>0&&(atExclusiveEnd||!loop)){auto it=std::lower_bound(regions.begin(),regions.end(),pos,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&(atExclusiveEnd||it->start==pos)){selectForNavigation(int(it-regions.begin()));return true;}}
   if(loop&&current())return move(direction);
   return moveNearest(pos,direction);
@@ -194,7 +217,7 @@ struct SidCaptureRegions {
  void selectMixPosition(double pos)noexcept{
   leaveSlice();if(regions.empty())return;
   const int index=containing(pos);selected=index>=0?index:(pos>=regions.back().end?int(regions.size())-1:0);
-  editMode=1;editPinned=true;
+  editMode=1;editPinned=false;
  }
  void leaveSlice() noexcept {loop=false;editMode=-1;editPinned=false;sliceScrubCursor=-1;endCursor=-1;}
  void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;editPinned=false;}}

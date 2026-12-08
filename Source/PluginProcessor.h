@@ -276,6 +276,8 @@ public:
  juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
  juce::String copySidSlice(bool cut);
  juce::String pasteSidSlice();
+ juce::String copySidSliceSettings();
+ juce::String pasteSidSliceSettings();
  juce::String renameSidMix(int row,const juce::String& name);
  juce::String toggleFragmentLoop();
  juce::String navigateCaptureRegion(int direction,bool nearest=false);
@@ -360,6 +362,7 @@ private:
  void fragmentWorkerLoop();
  void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
+ SidSliceClipboard sidSettingsClipboard; // separate settings-only clipboard, guarded by sidMutex
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
  SidPreparedSliceBank sidPreparedSliceBank; // bounded RAM cache, guarded by sidMutex
  // Clipboard stores a self-contained synthetic source, separate from the synth fragment bank.

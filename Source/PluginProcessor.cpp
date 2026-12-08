@@ -3884,7 +3884,7 @@ void BiscotProcessor::setFragmentValue(int id,double entered){
   requestFragment(i,-1);
 }
 void BiscotProcessor::seekCaptureStartLocked(bool prepareTraceFirst){
- sidIntroFrames=0;
+ sidIntroFrames=0;sidPauseFrames=0;sidTailStarted=false;sidAdvance.store(false);
  captureRegions.endCursor=-1;
  if(const auto* r=captureRegions.current()){
   if(r->content==SidSliceContent::ripple)captureRegions.loop=false;
@@ -3900,7 +3900,7 @@ void BiscotProcessor::seekCaptureStartLocked(bool prepareTraceFirst){
   if(sidSession&&sidSession->isMix()&&seekMixExactBoundaryLocked(std::ceil(r->start*sidHostRate.load()-1.e-7))){sidDelay.clearDelay();return;}
   // The first native frame does not require the entire slice to be captured.
   // Prepare the loop in the background while the first pass can start.
-  if(r->start==0.&&sidRendered==0.&&!sidStopped&&!sidError.load()){sidSeekTarget=-1;sidLoopRequestedKey={};sidDelay.clearDelay();return;}
+  if(r->start==0.&&sidRendered==0.&&sidSeekTarget<0&&!sidStopped&&!sidError.load()){sidSeekTarget=-1;sidLoopRequestedKey={};sidDelay.clearDelay();return;}
   if(prepareTraceFirst&&r->start>0.&&key&&!(sidFailedLoopKey==key))sidLoopRequestedKey=key;
   sidSeekTarget=std::llround(r->start*sidHostRate.load());sidDelay.clearDelay();sidSeekWake.notify_one();
  }
@@ -4093,6 +4093,34 @@ juce::String BiscotProcessor::deleteSidSliceContent(SidSliceDeleteTarget target,
  }
  storeSidRegions();return mode==SidSliceContent::ripple?"Ripple delete":"Silence";
 }
+juce::String BiscotProcessor::copySidSliceSettings(){
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);std::lock_guard<std::mutex> lock(sidMutex);
+ if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
+ SidSliceClipboard clip;if(captureRegions.editMode<=0||!captureRegions.copySelected(clip))return "Select a completed slice first";
+ SidMixSnapshot base{};for(size_t i=0;i<base.size();++i)base[i]=sidWorkingValue(i);
+ // Include unchanged grid values as well as edited endpoints and curve domains.
+ // Hosted VST3 instances/states are not part of this clipboard.
+ clip.lanes=sidMixFullLanes(base,clip.lanes,true);sidSettingsClipboard=std::move(clip);
+ return "Slice settings copied. "+juce::String(sidSettingsClipboard.duration,3)+" seconds";
+}
+juce::String BiscotProcessor::pasteSidSliceSettings(){
+ if(songTransportBlocksSid())return "Song Tracker active";
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);std::lock_guard<std::mutex> lock(sidMutex);
+ if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
+ if(fragmentCaptureBusy.load())return "SID capture in progress";
+ if(sidSettingsClipboard.duration<sidCaptureMinSeconds-1.e-9)return "Slice settings clipboard empty";
+ const double position=sidCursorSecondsLocked();const double rate=sidHostRate.load();const auto limit=sidPlaybackEndFrames(rate);
+ if(position<0.||rate<=0.)return "No destination cursor";
+ const double start=std::round(position*1000.)/1000.;
+ if(limit>=0&&start+sidSettingsClipboard.duration>double(limit)/rate+.000001)return "Slice exceeds song End";
+ const bool mix=sidSession->isMix();
+ const auto result=mix?captureRegions.pasteMixSettings(sidSettingsClipboard,start):captureRegions.paste(sidSettingsClipboard,start);
+ if(result==SidCaptureRegions::PasteResult::overlap)return mix?juce::String("Settings must fit inside one Mix slice"):juce::String("Slice overlaps an existing slice");
+ if(result!=SidCaptureRegions::PasteResult::ok)return "Invalid slice destination";
+ captureRegions.editPinned=true;captureRegions.scrubAnchor=captureRegions.current()->start;
+ sidTraceScrubCache->clear();cancelLiveCaptureLocked();sidRegionsDirty.store(true);seekCaptureStartLocked(false);
+ return "Slice settings pasted. "+captureRegionLabel(captureRegions);
+}
 juce::String BiscotProcessor::copySidSlice(bool cut){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
  if(sidSliceCopyBusy.load())return "Slice capture in progress";
@@ -4213,9 +4241,10 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
  std::lock_guard<std::mutex> lock(sidMutex);if(!sidSession)return {};
  const bool exact=captureRegions.endCursor>=0&&!sidTransportPlaying()&&sidCommand.load()!=3;
  const double position=exact?captureRegions.endCursor:(sidCommand.load()==3?sidStartMs.load()/1000.:(sidSeekTarget>=0?double(sidSeekTarget.load()):sidRendered)/sidHostRate.load());
- if(!captureRegions.moveFromPlayhead(position,direction,exact))return {}; // silent boundaries
- captureRegions.scrubAnchor=captureRegions.current()->start;
- captureRegions.loop=true;captureRegions.editMode=1;captureRegions.editPinned=true;sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked();return captureRegionLabel(captureRegions);
+ if(!captureRegions.navigate(position,direction,exact))return {}; // silent boundaries
+ // Explicit navigation queues a native/captured seek immediately, not a full
+ // loop preparation. The worker may prepare the loop speculatively afterwards.
+ sidRegionsDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked(false);return captureRegionLabel(captureRegions);
 }
 bool BiscotProcessor::captureReady(){std::lock_guard<std::mutex> lock(sidMutex);return sidSession&&sidSession->isMix()?std::any_of(captureRegions.regions.begin(),captureRegions.regions.end(),[](const auto& r){return r.content==SidSliceContent::normal;}):captureRegions.pending();}
 juce::String BiscotProcessor::takeCaptureMessage(bool* captured){{std::lock_guard<std::mutex> lock(sidSliceCopyMutex);if(sidSliceCopyMessage.isNotEmpty()){auto message=sidSliceCopyMessage;sidSliceCopyMessage.clear();if(captured)*captured=false;return message;}}std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);auto message=fragmentCaptureMessage;if(captured)*captured=fragmentCaptureSucceeded;fragmentCaptureMessage.clear();fragmentCaptureSucceeded=false;return message;}

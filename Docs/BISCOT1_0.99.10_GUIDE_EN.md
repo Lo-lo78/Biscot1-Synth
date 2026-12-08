@@ -377,3 +377,9 @@ Ctrl+1 file name; Ctrl+2 author; Ctrl+3 company/Released header; Ctrl+4 subsong;
 ## TEST31.54.1 — Playlist announcement
 
 In both VST3 and portable Player, NVDA+Up reads the current row without repeating Ctrl+G. The configured list-focus shortcut is announced only when entering the list with Tab or Shift+Tab, not during navigation or shortcut recall.
+
+## TEST31.55 — Slice settings clipboard and navigation
+
+Ctrl+C/V retains the synthetic content clipboard (Mix). Ctrl+Shift+C copies the selected slice's duration and all slice-eligible grid settings, including static values, Start/End and curve domains, into a separate clipboard. Ctrl+Shift+V applies a copy at the current song or Mix cursor without copying SID registers, audio or the four Alt+F plug-in states. Start is the paste position; End is offset by the copied duration. Ordinary SID songs reject overlap with an existing slice. In a Mix, the interval must fit within a single existing destination slice, which is subdivided as necessary, preserving source material, total duration and the outside automation segments. Song-wide transport controls are not copied. Both shortcuts are customizable in Edit Shortcuts.
+
+Ctrl+Left/Right immediately refreshes the editing context after seeking: Global for ordinary SID songs, current slice for Mixes (no Global). Ctrl+Alt+Left/Right navigates from the cursor in Global and subsequently from the selected slice index, including while stopped or during audio preparation. Navigation queues the seek directly; loop preparation can follow in the worker. Boundaries remain silent. Both VST3 and portable Player share this behavior.
