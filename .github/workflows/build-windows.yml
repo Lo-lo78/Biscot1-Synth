@@ -487,7 +487,7 @@ jobs:
           $exe = "build/Biscot1Player_artefacts/Release/Biscot1-Player.exe"
           if (-not (Test-Path -LiteralPath $exe)) { throw "Player executable not found: $exe" }
           $root = "portable/Biscot1-Player"
-          foreach ($dir in @("SIDPlayer/SID", "SIDPlayer/Playlists", "Settings", "VST3", "Tools", "Audio Export", "Documentation")) {
+          foreach ($dir in @("SIDPlayer/SID", "SIDPlayer/Playlists", "SIDPlayer/MultiPlaylists", "Settings", "VST3", "Tools", "Audio Export", "Documentation")) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")

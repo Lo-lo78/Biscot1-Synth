@@ -5,6 +5,7 @@
 #include "ShortcutEditorPanel.h"
 #include "PlayerPortablePaths.h"
 #include "PortableFfmpegInstaller.h"
+#include "SidWorkspaceHistory.h"
 
 namespace biscot {
 // No alternate backend can be selected, not even by an old settings file.
@@ -46,6 +47,33 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  shortcuts::EditorPanel shortcutEditor;
  std::function<void()> quitAction;
  bool audioAttached=false;
+ SidWorkspaceHistory<juce::ValueTree> history{24};
+ bool restoringHistory=false;
+ std::uint32_t lastHistoryTick=0;
+ static juce::File sessionFile(){return portableSettings().getChildFile("LastSession.xml");}
+ void checkpointHistory(){
+  if(restoringHistory)return;history.checkpoint(processor.snapshotSidWorkspace(),BiscotProcessor::sameSidWorkspaceEdits);
+ }
+ void undoRedo(bool redo){
+  checkpointHistory();const auto* target=history.target(redo);
+  if(!target){announceToActiveScreenReader(panel,redo?"Nothing to redo":"Nothing to undo");return;}
+  restoringHistory=true;const auto before=history.latest();const auto error=processor.restoreSidWorkspace(*target);
+  if(error.isEmpty())history.applied(redo,processor.snapshotSidWorkspace());
+  else{processor.restoreSidWorkspace(before);history.refresh(processor.snapshotSidWorkspace());}
+  restoringHistory=false;panel.refreshAfterHistory();
+  announceToActiveScreenReader(panel,error.isEmpty()?(redo?"Redo":"Undo"):error);
+ }
+ juce::String loadSession(){
+  const auto path=sessionFile();if(!path.existsAsFile())return {};
+  if(path.getSize()>256LL*1024*1024)return "Last session is too large";
+  auto xml=juce::XmlDocument::parse(path);if(!xml)return "Cannot read last player session";
+  return processor.restoreSidWorkspace(juce::ValueTree::fromXml(*xml));
+ }
+ bool saveSession(){
+  auto workspace=processor.snapshotSidWorkspace();auto xml=workspace.createXml();if(!xml)return false;
+  auto text=xml->toString();if(text.getNumBytesAsUTF8()>256LL*1024*1024)return false;
+  return sessionFile().getParentDirectory().createDirectory().wasOk()&&sessionFile().replaceWithText(text);
+ }
  std::unique_ptr<PortableFfmpegInstaller> ffmpegSetup;
  void savePreferences(){
   const auto dir=portableSettings();if(dir.createDirectory().failed())return;
@@ -68,6 +96,7 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  }
  void timerCallback() override {
   if(panel.isVisible())panel.refresh();
+  const auto now=juce::Time::getMillisecondCounter();if(now-lastHistoryTick>=250){lastHistoryTick=now;checkpointHistory();}
   if(ffmpegSetup && ffmpegSetup->completed.load(std::memory_order_acquire) && !ffmpegSetup->isThreadRunning()){
    const auto error=ffmpegSetup->error;ffmpegSetup.reset();
    if(error.isEmpty() && portableFfmpegFile().existsAsFile())announceToActiveScreenReader(panel,"FFmpeg ready. All audio export formats available.");
@@ -81,12 +110,15 @@ public:
   if(xml)xml->setAttribute("deviceType","Windows Audio");
   auto error=devices.initialise(0,2,xml.get(),true);if(error.isNotEmpty())error=devices.initialise(0,2,nullptr,true);
   devices.addAudioCallback(&audio);audioAttached=true;
+  const auto sessionError=loadSession();history.reset(processor.snapshotSidWorkspace());
+  panel.onHistoryCheckpoint=[this]{checkpointHistory();};panel.onHistoryUndo=[this](bool redo){undoRedo(redo);};
   panel.shortcutSettings=&shortcutsState;panel.onHostClose=[this]{requestQuit();};panel.onAudioSettings=[this]{audioSettings();};
   panel.onShortcutEdit=[this]{panel.setVisible(false);shortcutEditor.open(shortcutsState);};
   shortcutEditor.onSave=[this](const shortcuts::Settings& next){if(!next.save())return false;shortcutsState=next;panel.updateShortcutHints();return true;};
   shortcutEditor.onClose=[this]{shortcutEditor.setVisible(false);panel.activate();};
   addAndMakeVisible(panel);addChildComponent(shortcutEditor);panel.updateShortcutHints();setSize(1100,720);panel.activate();startTimerHz(30);
   if(error.isNotEmpty())juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Audio Settings",error);
+  if(sessionError.isNotEmpty())juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Restore session",sessionError);
  }
  void startFfmpegSetup(){
   if(portableFfmpegFile().existsAsFile()||ffmpegSetup)return;
@@ -97,7 +129,7 @@ public:
  ~PlayerContent() override {stopTimer();if(ffmpegSetup)ffmpegSetup->signalThreadShouldExit();savePreferences();if(audioAttached)devices.removeAudioCallback(&audio);devices.closeAudioDevice();}
  void resized() override {panel.setBounds(getLocalBounds());shortcutEditor.setBounds(getLocalBounds());}
  void requestQuit(){
-  if(processor.sidPlaylistDirty()||processor.sidPlaylistTabCount()>1){juce::Component::SafePointer<PlayerContent> safe(this);juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon,"Close Biscot1 Player","Unsaved playlist changes will be lost. Close without saving?","Close","Cancel",this,juce::ModalCallbackFunction::create([safe](int result){if(safe&&result==1)safe->quitAction();}));return;}
+  if(!saveSession()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Close Biscot1 Player","Cannot save the local session. Free space or check write permissions, then close again.","OK",this);return;}
   quitAction();
  }
 };
@@ -110,10 +142,10 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST31.52";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST31.53";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
-  for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}
+  for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}
   window=std::make_unique<PlayerWindow>();
  }
  void shutdown() override {window.reset();}

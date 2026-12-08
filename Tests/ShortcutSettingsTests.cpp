@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 179);
+    check (definitions.size() == 180);
     check (indexOf ("sidCtlExtractDigi") < 0);
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope,sidFxScope})check(settings.assigned({'M',ctrl|shift},scope)==indexOf("sidCtlMetronome"));
     check (indexOf ("sidCtlAutosave") < 0);
@@ -135,7 +135,7 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSliceStart") == Chord {'Q', alt});
     check (settings.get ("sidCtlSliceEnd") == Chord {'W', alt});
     check (settings.get ("sidCtlSliceGlobal") == Chord {'G', alt});
-    check (settings.get ("sidCtlRewind") == Chord {K::backspaceKey, ctrl});
+    check (settings.get ("sidCtlRewind") == Chord {K::spaceKey, ctrl|alt});
     check (settings.get ("sidCtlSliceClear") == Chord {K::backspaceKey, shift});
     check (settings.get ("sidCtlCaptureLoop") == Chord {'L', ctrl});
     check (settings.get ("sidCtlCapturePrev") == Chord {K::leftKey, ctrl | alt});
@@ -179,8 +179,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 179 definitions minus four retired commands = 175 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==124);
+    // 180 definitions minus four retired commands = 176 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==125);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));
@@ -191,6 +191,17 @@ static int testShortcutSettings()
         check(settings.assigned({'V',ctrl},scope)==indexOf("sidCtlSlicePaste"));
     }
     check(settings.get("sidCtlPlaylistSaveAs")==Chord{'S',ctrl|shift});
+    check(settings.get("sidCtlPlaylistSetOpen")==Chord{'O',ctrl|alt});
+    for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope}){
+        check(settings.assigned({'O',ctrl|alt},scope)==indexOf("sidCtlPlaylistSetOpen"));
+        check(settings.assigned({K::spaceKey,ctrl|alt},scope)==indexOf("sidCtlRewind"));
+        check(settings.assigned({K::backspaceKey,ctrl},scope)!=indexOf("sidCtlRewind"));
+    }
+    {
+        juce::XmlElement old("SHORTCUTS");auto* k=old.createNewChildElement("KEY");k->setAttribute("id","sidCtlRewind");k->setAttribute("code",K::backspaceKey);k->setAttribute("mods",ctrl);
+        const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-rewind-migration",".xml");
+        check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);check(migrated.get("sidCtlRewind")==Chord{K::spaceKey,ctrl|alt});check(migrated.get("sidCtlPlaylistSetOpen")==Chord{'O',ctrl|alt});f.deleteFile();
+    }
     check(settings.get("sidCtlPlaylistSetSave")==Chord{'S',ctrl|alt|shift});
     check(settings.assigned({'S',ctrl|alt|shift},sidGridScope)==indexOf("sidCtlPlaylistSetSave"));
     check(settings.assigned({'S',ctrl|alt|shift},sidListScope)==indexOf("sidCtlPlaylistSetSave"));

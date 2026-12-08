@@ -100,7 +100,7 @@ print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
-for token in ['matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','rememberFocus(source);if(source==&edit)','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);closeGrid()','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
 for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
@@ -153,7 +153,7 @@ assert 'return v<.25?0.:v<.75?.5:1.;' in params
 print('OK: TEST23.2 mutual transport exclusion and consistent Off/Pause/Play order')
 
 # TEST28: UI/processor wiring, not a substitute for host MIDI/NVDA tests.
-for token in ['sidCtlLock','sidCtlPlaylistNew','grid.setVisible(!locked)']:
+for token in ['sidCtlLock','sidCtlPlaylistNew','grid.setVisible(show)']:
     assert token in s, token
 for token in ['copy.removeProperty("autosave",nullptr)','cancelLiveCaptureLocked()','playerTrace->resetTrace()','liveCapture->finishLive()','samplerAuditionPage.load()']:
     assert token in p, token

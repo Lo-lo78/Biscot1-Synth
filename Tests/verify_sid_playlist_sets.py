@@ -9,10 +9,10 @@ assert 'sidPlaylistSongClipboard.createCopy()' in paste and 'tree.addChild(entry
 assert 'sidPlaylistTabCount()' in save and 'sidPlaylistTabTree(i)' in save and 'detachSidPlaylistSetFile(copy)' in save
 assert 'dest.exists()' in save and 'saveSidPlaylist(' not in save and 'rememberSavedSidPlaylist()' not in save
 assert load.index('validSidPlaylistLinks')<load.index('parkSidPlaylist()') and 'offset+active' in load
-assert 'sidPlaylistFolder().getChildFile("Playlist Sets")' in h
+assert 'sidRoot().getChildFile("MultiPlaylists")' in h
 assert 'listMatches("sidCtlSliceCopy")' in ui and 'listMatches("sidCtlSlicePaste")' in ui and 'proc.copySidPlaylistSong()' in ui and 'proc.pasteSidPlaylistSong()' in ui
 assert 'proc.copySidSlice(' in ui and 'proc.pasteSidSlice()' in ui
-assert '*.biscot-sidplaylist;*.biscot-sidset' in ui and 'matches("sidCtlPlaylistSetSave")' in ui
+assert '*.biscot-sidmultiplaylist;*.biscot-sidset' in ui and 'matches("sidCtlPlaylistSetSave")' in ui
 assert '"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {\'S\', ctrl|alt|shift}' in keys
 assert '"sidCtlAutosave"' not in keys
 print('OK: contextual song clipboard, independent set snapshots, validation and tab order')

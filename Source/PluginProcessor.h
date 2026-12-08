@@ -180,7 +180,7 @@ public:
  static juce::File sidRoot();
  static juce::File sidLibrary(){return sidRoot().getChildFile("SID");}
  static juce::File sidPlaylistFolder(){return sidRoot().getChildFile("Playlists");}
- static juce::File sidPlaylistSetFolder(){return sidPlaylistFolder().getChildFile("Playlist Sets");}
+ static juce::File sidPlaylistSetFolder(){return sidRoot().getChildFile("MultiPlaylists");}
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
@@ -209,6 +209,11 @@ public:
  juce::String saveSidPlaylist(const juce::File&);
  juce::String saveSidPlaylistSet(const juce::File&);
  juce::String openSidPlaylistSet(const juce::File&);
+#if defined(BISCOT_PORTABLE_PLAYER)
+ juce::ValueTree snapshotSidWorkspace();
+ static bool sameSidWorkspaceEdits(const juce::ValueTree&,const juce::ValueTree&);
+ juce::String restoreSidWorkspace(const juce::ValueTree&);
+#endif
  juce::String copySidPlaylistSong();
  juce::String pasteSidPlaylistSong();
  bool moveSidPlaylistSong(int direction);

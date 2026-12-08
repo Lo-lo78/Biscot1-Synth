@@ -25,3 +25,12 @@ assert 'Biscot1-0.99.10-Windows-x64.zip' in workflow
 assert 'Biscot1.Player.0.99.10.Windows.x64.Portable.zip' in workflow
 assert workflow.index('name: Biscot1-0.99.10-Windows-x64') < workflow.index('name: Build portable Player')
 print('OK portable Player source wiring (Windows runtime not tested)')
+
+# TEST31.53: portable session and undo/redo; shared UI, not DAW undo interception.
+assert 'LastSession.xml' in app and 'SidWorkspaceHistory<juce::ValueTree> history{24}' in app
+assert 'loadSession();history.reset' in app and 'if(!saveSession())' in app
+assert 'history.applied(redo' in app and 'sameSidWorkspaceEdits' in processor
+assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
+assert '&playlist,&info,&openButton,&loadPlaylistButton,&loadPlaylistSetButton,&savePlaylistButton,&exportButton,&listenExportButton' in panel
+assert 'gridOpen=false' in panel and 'if(gridOpen){closeGrid();return;}' in panel
+assert 'SIDPlayer/MultiPlaylists' in app

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidPlaylistSelection.h"
+#include "../Source/SidWorkspaceHistory.h"
 #include "../Source/SidExportSelection.h"
 #include <iostream>
 using namespace biscot;
@@ -39,5 +40,16 @@ int main(){
  m.swapRows(5,4);if(m.rows()!=std::vector<int>{3,4})return 29;
  m.swapRows(3,4);if(m.rows()!=std::vector<int>{3,4})return 30;
  m.swapRows(-1,0);m.swapRows(11,12);if(m.rows()!=std::vector<int>{3,4})return 31;
+ // History stores musical edits, not the current selection or playhead.
+ struct Snapshot{int music=0,cursor=0;};SidWorkspaceHistory<Snapshot> history(2);
+ const auto same=[](const Snapshot& a,const Snapshot& b){return a.music==b.music;};
+ history.reset({0,0});history.checkpoint({0,28},same);if(history.target(false))return 32;
+ history.checkpoint({1,28},same);history.checkpoint({2,29},same);history.checkpoint({3,30},same);
+ if(!history.target(false)||history.target(false)->music!=2)return 33;
+ auto restore=*history.target(false);history.applied(false,restore);if(history.latest().music!=2||history.target(true)->music!=3)return 34;
+ history.checkpoint({2,42},same);if(!history.target(true))return 35;
+ restore=*history.target(false);history.applied(false,restore);if(history.latest().music!=1||history.target(false))return 36;
+ restore=*history.target(true);history.applied(true,restore);if(history.latest().music!=2||history.latest().cursor!=42)return 37;
+ history.checkpoint({9,42},same);if(history.target(true)||history.target(false)->music!=2)return 38;
  std::cout<<"Playlist mark/range reversal, independent toggles, all/clear, silent boundaries, export selection and sample rate validation OK\n";
 }
