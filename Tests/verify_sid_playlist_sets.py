@@ -10,8 +10,8 @@ assert 'sidPlaylistTabCount()' in save and 'sidPlaylistTabTree(i)' in save and '
 assert 'dest.exists()' in save and 'saveSidPlaylist(' not in save and 'rememberSavedSidPlaylist()' not in save
 assert load.index('validSidPlaylistLinks')<load.index('parkSidPlaylist()') and 'offset+active' in load
 assert 'sidRoot().getChildFile("MultiPlaylists")' in h
-assert 'listMatches("sidCtlSliceCopy")' in ui and 'listMatches("sidCtlSlicePaste")' in ui and 'proc.copySidPlaylistSong()' in ui and 'proc.pasteSidPlaylistSong()' in ui
-assert 'proc.copySidSlice(' in ui and 'proc.pasteSidSlice()' in ui
+assert 'listMatches("sidCtlSliceCopy")' in ui and 'listMatches("sidCtlSlicePaste")' in ui and 'proc.copySidSelection()' in ui and 'proc.pasteSidPlaylistSong()' in ui
+assert 'proc.copySidSlice(true)' in ui and 'proc.pasteSidSlice()' in ui
 assert '*.biscot-sidmultiplaylist;*.biscot-sidset' in ui and 'matches("sidCtlPlaylistSetSave")' in ui
 assert '"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {\'S\', ctrl|alt|shift}' in keys
 assert '"sidCtlAutosave"' not in keys
@@ -44,7 +44,10 @@ assert 'SidOfflineRender>(t.traces' in (r/'Source/SidWavExport.h').read_text()
 print('OK: autonomous SID slice clipboard, full mix and automation, embedded trace validation, no hosted FX state')
 
 # TEST31.45: both list and grid respect an explicit slice selection, not focus.
-assert ui.count('proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong()')==2
+assert ui.count('proc.copySidSelection()')==2
+context_copy=body('copySidSelection','copySidSlice')
+assert 'captureRegions.clipboardRegion()!=nullptr' in context_copy and 'selected?copySidSlice(false):copySidPlaylistSong()' in context_copy
+assert 'captureRegions.clipboardRegion()' in clipcopy and 'cut&&captureRegions.draft>=0' in clipcopy
 assert 'if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true))' in ui
 native_clipboard="if(source==&edit&&m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))return false;"
 assert native_clipboard in ui

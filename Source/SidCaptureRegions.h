@@ -86,9 +86,15 @@ struct SidCaptureRegions {
   if(scrubAnchor<0||!std::isfinite(scrubAnchor)||!(rate>0)||!std::isfinite(rate))return -1;
   return std::clamp<std::int64_t>(std::llround(scrubAnchor*rate),minimum,maximum);
  }
+ // Clipboard selection is an explicit editing context, independent of the
+ // transport and of a separate unfinished Start. Navigation pins the existing
+ // completed interval; merely setting a new Start does not select an old one.
+ const SidCaptureRegion* clipboardRegion() const noexcept {
+  return editMode>0&&(draft<0||editPinned)?current():nullptr;
+ }
  // Copy automation, not the register trace from a different time/song.
  bool copySelected(SidSliceClipboard& destination) const {
-  const auto* r=current();if(!r||draft>=0)return false;destination={r->end-r->start,r->lanes};return true;
+  const auto* r=clipboardRegion();if(!r)return false;destination={r->end-r->start,r->lanes};return true;
  }
  enum class PasteResult {ok,empty,invalid,overlap,noMixSlice,shortRemainder,capacity};
  // The transport can report a frame immediately to either side of an exact
@@ -143,15 +149,23 @@ struct SidCaptureRegions {
  }
  bool editRange(int index,double oldStart,double oldEnd,double start,double end){
   if(!std::isfinite(start)||!std::isfinite(end))return false;
-  if(start!=oldStart)start=std::round(start*1000.)/1000.;if(end!=oldEnd)end=adjacentEnd(end);
+  if(start!=oldStart){
+   // A previous slice can have an exact legacy sub-millisecond End.
+   if(index>0&&index<int(regions.size())&&std::abs(start-regions[size_t(index-1)].end)<=.0005)start=regions[size_t(index-1)].end;
+   else start=std::round(start*1000.)/1000.;
+  }if(end!=oldEnd)end=adjacentEnd(end);
   if(start<0||end>sidCaptureMaxSeconds||end-start<sidCaptureMinSeconds-1.e-9)return false;
   if(index==-2){if(draft<0||draft!=oldStart||regions.size()>=65535)return false;}
-  else if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=oldStart||regions[size_t(index)].end!=oldEnd)return false;
+  else if(index<0||index>=int(regions.size())||regions[size_t(index)].start!=oldStart||regions[size_t(index)].end!=oldEnd)return false;
   if(index>=0&&((index>0&&start<regions[size_t(index-1)].end)||(size_t(index+1)<regions.size()&&end>regions[size_t(index+1)].start)))return false;
   for(int i=0;i<int(regions.size());++i)if(i!=index&&start<regions[size_t(i)].end&&end>regions[size_t(i)].start)return false;
   if(index==-2){draft=start;if(!finish(end)){draft=oldStart;return false;}}
-  else{auto& region=regions[size_t(index)];if(start!=region.start||end!=region.end){region.start=start;region.end=end;region.saved=false;region.trace.reset();region.previewTraces.clear();region.previewGeneration=0;region.previewRate=0.;}selected=index;}
-  sliceScrubCursor=-1;loop=current()->content!=SidSliceContent::ripple;editMode=1;endCursor=-1;return true;
+  else{auto& region=regions[size_t(index)];if(start!=region.start||end!=region.end){region.start=start;region.end=end;region.saved=false;region.trace.reset();region.previewTraces.clear();region.previewGeneration=0;region.previewRate=0.;}selected=index;
+   // Keep an unrelated unfinished Start. If the confirmed resize covers it,
+   // it is no longer a valid new interval; discard only that unfinished marker.
+   if(draft>=start&&draft<end)draft=-1;
+  }
+  sliceScrubCursor=-1;loop=current()->content!=SidSliceContent::ripple;editMode=1;editPinned=true;endCursor=-1;return true;
  }
  bool hasContentEdits() const noexcept {return std::any_of(regions.begin(),regions.end(),[](const auto& r){return r.content!=SidSliceContent::normal;});}
  bool pending()const noexcept{return std::any_of(regions.begin(),regions.end(),[](auto& r){return !r.saved&&r.content==SidSliceContent::normal;});}
@@ -164,6 +178,27 @@ struct SidCaptureRegions {
   if(end){const auto it=std::lower_bound(regions.begin(),regions.end(),anchor-.0005,[](const auto& r,double t){return r.start<t;});if(it!=regions.end()&&it!=regions.begin()&&std::abs(it->start-anchor)<=.0005&&(!current()||!loop||selected==int(it-regions.begin())||selected==int(it-regions.begin())-1))return int(it-regions.begin())-1;}
   if(current()&&(loop||(editPinned&&editMode>0)))return selected;
   return containing(anchor);
+ }
+ // Ctrl+Q/W target selection is separate from the transport's Global state.
+ // A complete explicitly selected slice owns both edges, even during a seek.
+ // An unfinished Start may still be closed exactly at a following Start, the
+ // deliberate adjacent-capture workflow. A stale draft cannot otherwise hide
+ // an existing interval under the playhead or the explicit selection.
+ // -2: pending Start; -1: free position; >=0: completed interval.
+ int markerBoundaryTarget(double anchor,bool end) const noexcept {
+  const int explicitIndex=current()&&(editMode>0||loop)?selected:-1;
+  if(draft>=0&&end){
+   const auto next=std::lower_bound(regions.begin(),regions.end(),anchor-.0005,[](const auto& r,double t){return r.start<t;});
+   if(next!=regions.end()&&std::abs(next->start-anchor)<=.0005&&next->start-draft>=sidCaptureMinSeconds-1.e-9&&
+      std::none_of(regions.begin(),regions.end(),[&](const auto& r){return draft<r.end&&next->start>r.start;}))return -2;
+  }
+  if(explicitIndex>=0)return explicitIndex;
+  const int at=containing(anchor);if(at>=0)return at;
+  if(draft>=0)return -2;
+  // At an exclusive End, Ctrl+Q can start an adjacent new slice; Ctrl+W
+  // can still reopen the preceding completed interval.
+  if(end){const auto previous=std::lower_bound(regions.begin(),regions.end(),anchor,[](const auto& r,double t){return r.end<t;});if(previous!=regions.end()&&std::abs(previous->end-anchor)<=1.e-9)return int(previous-regions.begin());}
+  return -1;
  }
  // End is exclusive. Preserve the exact boundary, including legacy sub-ms markers.
  double adjacentStart(double seconds,double anchor) const noexcept {

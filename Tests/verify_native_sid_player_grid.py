@@ -535,7 +535,7 @@ assert mark.index('if(boundaryTarget.index>=0){sliceBoundaryDialog')<mark.index(
 assert 'callAfterDelay' not in mark
 assert 'const auto target=boundaryTarget;' in boundary_panel
 assert 'captureRegions.scrubPosition(' in boundary_processor
-assert 'target?target->index:captureRegions.boundaryRegion(anchor,end)' in boundary_processor
+assert 'target?target->index:captureRegions.markerBoundaryTarget(anchor,end)' in boundary_processor
 assert 'if(r.start!=target->start||r.end!=target->end)return "Slice changed. Nothing edited"' in boundary_processor
 assert 'if(current()&&(loop||(editPinned&&editMode>0)))return selected;' in boundary_regions
 assert 'if(!manualScrub)captureRegions.sliceScrubCursor=-1;' in boundary_processor
@@ -558,7 +558,11 @@ assert 'sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.' in nav
 assert 'selectForNavigation(next)' in nav and 'selectForNavigation(i)' in nav
 assert 'selectForNavigation(int(it-regions.begin()))' in nav
 assert '(loop||draft>=0)&&r&&sliceScrubCursor' in nav
-assert 'if(captureRegions.draft>=0)*target={-2,captureRegions.draft' in boundary_processor
+assert 'const int i=captureRegions.markerBoundaryTarget(pos,end)' in boundary_processor
+assert 'if(i==-2)*target={-2,captureRegions.draft' in boundary_processor
+assert 'if(explicitIndex>=0)return explicitIndex;' in boundary_regions
+assert 'const int at=containing(anchor);if(at>=0)return at;' in boundary_regions
+assert 'if(draft>=start&&draft<end)draft=-1;' in boundary_regions
 assert 'if(!captureRegions.finish(seconds))' in boundary_processor
 print('OK TEST31.40: pending Start survives navigation to adjacent slice')
 

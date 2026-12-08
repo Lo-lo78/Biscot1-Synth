@@ -34,7 +34,10 @@ assert 'for(auto& writer:writers)writer.write(l.data(),r.data(),n)' in export
 assert 'dialog->addTextEditor("intro"' in panel and 'setSidIntro' in processor
 assert 'captureRegions.scrubAnchor=position;' in processor
 snapshot=processor.split('BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot()',1)[1].split('bool BiscotProcessor::setSidSliceEditValue',1)[0]
-assert 'captureRegions.containing(' not in snapshot and 'captureRegions.editMode>0' in snapshot
+assert 'captureRegions.containing(' not in snapshot and 'captureRegions.clipboardRegion()' in snapshot
+selection=read('SidCaptureRegions.h').split('const SidCaptureRegion* clipboardRegion()',1)[1].split('bool copySelected(',1)[0]
+assert 'editMode>0&&(draft<0||editPinned)?current():nullptr' in selection
+assert 'containing(' not in selection
 assert 'captureRegions.leaveSlice();' in processor and 'if(entering){captureRegions.loop=' in processor
 assert 'if(boundaryTarget.index>=0){sliceBoundaryDialog' in panel and 'callAfterDelay(250,' not in panel
 assert 'changed&&hadListFocus' in panel and 'returnFocus!=&safe->playlist' in panel

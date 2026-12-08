@@ -43,3 +43,12 @@ assert "if(code==3||(code==0&&key.getTextCharacter()==3))code='C';" in read('Sou
 assert "if(code==22||(code==0&&key.getTextCharacter()==22))code='V';" in read('Source/ShortcutPreferences.h')
 assert 'settingsPasteStart(position,rate)' in processor and 'Pending Start replaced.' in processor
 assert 'Invalid slice destination' not in processor
+
+# TEST31.55.2: marker-bank refresh cannot implicitly clear a clipboard selection.
+bank=panel.split('bool syncMarkerBank()',1)[1].split('bool fxOpen()',1)[0]
+assert 'setSidSliceEditMode' not in bank
+assert 'syncPlaylist(true);syncSongs();report(message)' in panel
+assert 'if(syncMarkerBank()&&!preserveSliceSelection&&!gridOpen' in panel
+assert 'proc.copySidSelection()' in key_handler
+assert 'if(mods==ctrl||mods==(ctrl|shift))' in read('Source/ShortcutPreferences.h')
+assert 'Slice settings: select a completed slice first' in processor

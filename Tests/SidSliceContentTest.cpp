@@ -22,6 +22,36 @@ int main(){
  SidCaptureRegions source;check(source.begin(0.)&&source.finish(2.));source.editMode=1;
  sidPutSliceLane(source.current()->lanes,{4,-100,100,4});sidPutSliceLane(source.current()->lanes,{sidMasterVolumeIndex,0,100,0});
  SidSliceClipboard settings;check(source.copySelected(settings)&&settings.duration==2.);
+ // Copy a completed explicitly selected interval even when another Start
+ // is pending, as can happen after restoring a portable session.
+ SidCaptureRegions portable;portable.restoreMarkers({{2.,4.,false,source.current()->lanes}},0,8.);
+ SidSliceClipboard savedClip;check(!portable.copySelected(savedClip)&&!portable.clipboardRegion());
+ check(portable.navigate(0.,1)&&portable.editPinned&&portable.clipboardRegion());
+ check(portable.copySelected(savedClip)&&savedClip.duration==2.&&savedClip.lanes.size()==2);
+ check(portable.clipboardRegion()->start==2.&&portable.clipboardRegion()->end==4.&&portable.draft==8.);
+ portable.leaveSlice();check(!portable.copySelected(savedClip)&&!portable.clipboardRegion()&&portable.draft==8.);
+ // The marker dispatcher must resolve existing slices even in Global, at
+ // a stopped/pending playhead, and with an unrelated unfinished Start.
+ SidCaptureRegions bounds;bounds.restoreMarkers({{2.,4.,false,source.current()->lanes},{6.,8.,false,{}}},0,-1.);
+ bounds.leaveSlice();check(bounds.markerBoundaryTarget(3.,false)==0&&bounds.markerBoundaryTarget(3.,true)==0);
+ check(bounds.markerBoundaryTarget(5.,false)==-1&&bounds.markerBoundaryTarget(5.,true)==-1);
+ check(bounds.markerBoundaryTarget(4.,false)==-1&&bounds.markerBoundaryTarget(4.,true)==0);
+ check(bounds.navigate(0.,1)&&bounds.markerBoundaryTarget(6.5,false)==0&&bounds.markerBoundaryTarget(6.5,true)==0);
+ check(bounds.editRange(0,2.,4.,1.,5.));check(bounds.regions[0].lanes.size()==2&&bounds.regions[0].lanes[0].curve==4);
+ check(bounds.editRange(0,1.,5.,2.5,4.5));check(bounds.current()->start==2.5&&bounds.current()->end==4.5);
+ check(!bounds.editRange(0,2.5,4.5,2.5,6.1)&&bounds.current()->end==4.5);
+ check(bounds.begin(9.)&&bounds.navigate(5.,1));check(bounds.selected==1);
+ check(bounds.markerBoundaryTarget(6.5,false)==1&&bounds.markerBoundaryTarget(6.5,true)==1);
+ check(bounds.editRange(1,6.,8.,5.5,8.5)&&bounds.draft==9.);
+ check(!bounds.editRange(1,5.5,8.5,4.,9.5)&&bounds.draft==9.);
+ check(bounds.editRange(1,5.5,8.5,5.5,9.5)&&bounds.draft<0);
+ // The older adjacent-creation workflow is still exact, even for legacy
+ // boundaries that do not align with the millisecond grid.
+ SidCaptureRegions pending;pending.restoreMarkers({{3.0004,4.,false,{}}},0,-1.);
+ check(pending.begin(1.)&&pending.navigate(1.,1));
+ check(pending.markerBoundaryTarget(3.0004,true)==-2&&pending.markerBoundaryTarget(3.0004,false)==0);
+ check(pending.finish(pending.adjacentEnd(3.0004))&&pending.regions[0].end==pending.regions[1].start);
+ check(pending.editRange(1,3.0004,4.,3.,4.5)&&pending.regions[1].start==3.0004);
  SidCaptureRegions dest;check(dest.paste(settings,10.)==SidCaptureRegions::PasteResult::ok);
  check(dest.current()->start==10.&&dest.current()->end==12.&&!dest.current()->trace&&dest.current()->lanes.size()==2);
  check(dest.paste(settings,11.)==SidCaptureRegions::PasteResult::overlap&&dest.regions.size()==1);

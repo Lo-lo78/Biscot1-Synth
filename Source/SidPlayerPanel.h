@@ -21,7 +21,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  juce::Component::SafePointer<juce::Component> fxReturn;
  bool gridOpen=false;
  int markerBank=0;juce::ValueTree markerRow;
- void syncMarkerBank(){const auto row=proc.currentSidEntry();const auto current=juce::isPositiveAndBelow(row,int(playlistRows.size()))?playlistRows[size_t(row)]:juce::ValueTree();if(current!=markerRow){markerRow=current;markerBank=0;if(!gridOpen&&proc.sidActive.load()){const auto snapshot=proc.sidSliceUiSnapshot();if(!snapshot.mix&&snapshot.mode>0)proc.setSidSliceEditMode(0);}}}
+ bool syncMarkerBank(){const auto row=proc.currentSidEntry();const auto current=juce::isPositiveAndBelow(row,int(playlistRows.size()))?playlistRows[size_t(row)]:juce::ValueTree();if(current==markerRow)return false;markerRow=current;markerBank=0;return true;}
  bool fxOpen()const{return fxPanel&&fxPanel->isVisible();}
  // Only commands which make sense on an FX grid are dispatched with the
  // same SID-grid scope. FX navigation owns Ctrl+Up/Down and FX reorder.
@@ -191,14 +191,17 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const auto error=song==proc.currentSidEntry()?juce::String():proc.selectSidEntry(song,true);syncPlaylist();syncSongs();
   if(error.isNotEmpty())report(error);else if(proc.sidPlaylistSaveFailed.load())report("Playlist could not be saved. "+getNameForRow(row));else announceToActiveScreenReader(playlist,getNameForRow(row));
  }
- void syncPlaylist(){
+ void syncPlaylist(bool preserveSliceSelection=false){
   updatingPlaylist=true;updateTabStrip();auto rows=proc.sidPlaylistRows();
   // ValueTree identity survives edits to the row text (lock, trim, duration).
   // Never apply old marks to a different playlist or to shifted row indices.
   const bool samePrefix=rows.size()>=playlistRows.size()&&std::equal(playlistRows.begin(),playlistRows.end(),rows.begin());
   if(!samePrefix){marks.clear();resetListSearch();}
   const auto oldDisplay=displayRows;
-  playlistRows=std::move(rows);syncMarkerBank();
+  playlistRows=std::move(rows);
+  if(syncMarkerBank()&&!preserveSliceSelection&&!gridOpen&&proc.sidActive.load()){
+   const auto snapshot=proc.sidSliceUiSnapshot();if(!snapshot.mix&&snapshot.mode>0)proc.setSidSliceEditMode(0);
+  }
   juce::StringArray songs,names;auto columns=proc.sidEntryColumns(&songs);playlistColumns.clear();displayRows.clear();int row=-1;
   for(int i=0;i<std::min({songs.size(),int(playlistRows.size()),int(columns.size())});++i){const auto entry=playlistRows[size_t(i)];
    const auto ms=std::max<std::int64_t>(0,juce::int64(entry.getProperty("pauseAfterMs",entry.getProperty("pauseBeforeMs",0))));
@@ -981,7 +984,7 @@ public:
     return true;
    }
    // Explicit slice selection wins over the focused player control.
-   if(listMatches("sidCtlSliceCopy")){report(proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong());return true;}
+   if(listMatches("sidCtlSliceCopy")){report(proc.copySidSelection());return true;}
    if(listMatches("sidCtlSlicePaste")){const auto error=proc.pasteSidPlaylistSong();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Pasted. ")+currentRowTitle():error);return true;}
   }else marks.endRange();
   const bool param=source==&grid||source==&value||source==&edit;
@@ -1101,12 +1104,12 @@ public:
    else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")||matches("sidCtlSliceGlobal")){const int mode=matches("sidCtlSliceStart")?1:matches("sidCtlSliceEnd")?2:0;if(mode==0&&!gridOpen)return true;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(gridOpen&&mode&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();report(message);}
    else if(matches("sidCtlDeleteSlice"))deleteSliceDialog(source);
    else if(matches("sidCtlDeleteSliceContent"))deleteSliceContentDialog(source);
-   else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){if(matches("sidCtlSlicePaste")){const auto error=proc.pasteSidSlice();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Slice pasted. ")+currentRowTitle():error);}else if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true));else report(proc.sidSliceUiSnapshot().number>0?proc.copySidSlice(false):proc.copySidPlaylistSong());syncSliceMode();refreshLabels();}
+   else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){if(matches("sidCtlSlicePaste")){const auto error=proc.pasteSidSlice();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Slice pasted. ")+currentRowTitle():error);}else if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true));else report(proc.copySidSelection());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlRewind")){report(proc.rewindSidSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlJumpSliceStart")||matches("sidCtlJumpSliceEnd")){report(proc.jumpSidSliceBoundary(matches("sidCtlJumpSliceEnd")));syncSliceMode();refreshLabels();}
    else if(matches("sidCtlCaptureLoop"))report(proc.toggleFragmentLoop());
    else if(matches("sidCtlCapturePrev")||matches("sidCtlCaptureNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCapturePrev")?-1:1);if(message.isNotEmpty()){syncSliceMode();refreshLabels();report(message);}}
-   else if(matches("sidCtlCaptureNearestPrev")||matches("sidCtlCaptureNearestNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCaptureNearestPrev")?-1:1,true);if(message.isNotEmpty()){syncPlaylist();syncSongs();report(message);}}
+   else if(matches("sidCtlCaptureNearestPrev")||matches("sidCtlCaptureNearestNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCaptureNearestPrev")?-1:1,true);if(message.isNotEmpty()){syncPlaylist(true);syncSongs();report(message);}}
    else if(matches("sidCtlOpen"))choose();
    else if(matches("sidCtlList")){rememberFocus(&playlist);if(source!=&playlist){lastAreaFocus=nullptr;updateCurrentRowAccessibility(true);playlist.grabKeyboardFocus();announceArea(&playlist);}else announceToActiveScreenReader(playlist,"List. "+currentRowTitle(),true);}
    else if(matches("sidCtlInfo")){refreshInfo();if(source!=&info)lastAreaFocus=nullptr;info.grabKeyboardFocus();announceArea(&info);}

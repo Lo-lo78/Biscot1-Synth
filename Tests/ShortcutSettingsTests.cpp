@@ -215,11 +215,11 @@ static int testShortcutSettings()
         check(settings.assigned({'C',ctrl|shift},scope)==indexOf("sidCtlSliceSettingsCopy"));
         check(settings.assigned({'V',ctrl|shift},scope)==indexOf("sidCtlSliceSettingsPaste"));
     }
-    for(const auto chord:{Chord{'C',ctrl|shift},Chord{'V',ctrl|shift}}){
+    for(const auto chord:{Chord{'C',ctrl},Chord{'V',ctrl},Chord{'X',ctrl},Chord{'C',ctrl|shift},Chord{'V',ctrl|shift}}){
         const int ascii=chord.code-'A'+1;
-        check(fromKey(K(ascii,juce::ModifierKeys(ctrl|shift),ascii))==chord);
-        check(fromKey(K(0,juce::ModifierKeys(ctrl|shift),ascii))==chord);
-        check(fromKey(K(chord.code,juce::ModifierKeys(ctrl|shift),ascii))==chord);
+        check(fromKey(K(ascii,juce::ModifierKeys(chord.mods),ascii))==chord);
+        check(fromKey(K(0,juce::ModifierKeys(chord.mods),ascii))==chord);
+        check(fromKey(K(chord.code,juce::ModifierKeys(chord.mods),ascii))==chord);
         check(fromKey(K(ascii,juce::ModifierKeys(ctrl|alt|shift),ascii)).code==ascii);
     }
     {

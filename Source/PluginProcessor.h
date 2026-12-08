@@ -274,6 +274,7 @@ public:
  juce::String deleteSidSlice(SidSliceDeleteTarget target);
  juce::String deleteSidMixSlice(SidSliceDeleteTarget target);
  juce::String deleteSidSliceContent(SidSliceDeleteTarget target,SidSliceContent mode);
+ juce::String copySidSelection();
  juce::String copySidSlice(bool cut);
  juce::String pasteSidSlice();
  juce::String copySidSliceSettings();
