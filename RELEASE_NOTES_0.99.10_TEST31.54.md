@@ -1,0 +1,11 @@
+# Biscot1 0.99.10 TEST31.54 — Player cue markers and numbered information
+
+Shared by the VST3 and portable player. No DSP changes.
+
+- Ctrl+Alt+P toggles last-position recall for the current song or Mix, off by default. Manual song/tab changes start at the beginning (or explicit trim Start) unless that row opts in. Automatic advancement always starts at the beginning. Explicit project/portable session restoration still recalls the active cursor. Marker positions and the opt-in flag are stored per row in the existing playlist format; cursor movement alone does not dirty the playlist.
+- Bare 1–9, 0 address ten cue markers in the current bank. Empty slots are set at the current source time; occupied slots seek. Shift+digit replaces a slot. Apostrophe = previous bank, ì = next bank, silent boundaries; 100 banks (1,000 markers). Changing song resets the bank to the first ten. Bank positions are absolute source seconds, not slice-relative; they are not relocated on structural Mix edits. Numbers in the Keyboard-theme parameter grid retain their original direct row navigation; use the list or Standard theme for bare marker keys. Numeric text editing remains native.
+- Ctrl+1 file name; Ctrl+2 author; Ctrl+3 company/released header field; Ctrl+4 subsong; Ctrl+5 duration; Ctrl+6/7 nonzero Intro and Tail, in that order (if only one exists it is on 6); Ctrl+8 SIDId tracker/player identification; Ctrl+9 SID chip count/model (current Mix fragment); Ctrl+0 playlist name; Ctrl+apostrophe source position and list row position.
+- Alt+G is inactive when the parameter grid is closed. Ordinary songs return to Global when closing the grid. Mixes retain their local slice model (no Global).
+- 33 additional shortcut IDs (213 total), migration of the old plain 0 playlist announcement, conflict checks and JUCE shortcut regression tests updated. Existing custom bindings take priority over conflicting new defaults.
+
+Local verification: 95 workflow Python checks passed during development; the JUCE-free SidPlayerSessionTest passed with cue bank, cursor recall policy and compact pause field tests. Windows builds and the JUCE shortcut test, NVDA and the physical Italian keyboard still require CI/runtime validation.

@@ -28,7 +28,28 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 180);
+    check (definitions.size() == 213);
+    for(int i=1;i<=10;++i){
+        const int digit='0'+i%10;
+        const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
+        const auto info=i==10?juce::String("sidCtlPlaylistName"):"sidCtlInfo"+juce::String(i);
+        for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope}){
+            check(settings.assigned({digit,0},scope)==indexOf(marker.toRawUTF8()));
+            check(settings.assigned({digit,shift},scope)==indexOf(set.toRawUTF8()));
+            check(settings.assigned({digit,ctrl},scope)==indexOf(info.toRawUTF8()));
+        }
+    }
+    check(settings.get("sidCtlMarkerPrevBank")==Chord{0x27,0});
+    check(settings.get("sidCtlMarkerNextBank")==Chord{0xec,0});
+    check(settings.get("sidCtlPositionInfo")==Chord{0x27,ctrl});
+    check(settings.get("sidCtlRememberPosition")==Chord{'P',ctrl|alt});
+    check(fromKey(K(0xcc,juce::ModifierKeys(0),0xec))==Chord{0xec,0});
+    {
+        juce::XmlElement old("SHORTCUTS");auto* k=old.createNewChildElement("KEY");k->setAttribute("id","sidCtlPlaylistName");k->setAttribute("code",'0');k->setAttribute("mods",0);
+        const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-marker-migration",".xml");
+        check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);check(migrated.get("sidCtlPlaylistName")==Chord{'0',ctrl});check(migrated.get("sidCtlMarker10")==Chord{'0',0});f.deleteFile();
+    }
+
     check (indexOf ("sidCtlExtractDigi") < 0);
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope,sidFxScope})check(settings.assigned({'M',ctrl|shift},scope)==indexOf("sidCtlMetronome"));
     check (indexOf ("sidCtlAutosave") < 0);
@@ -179,8 +200,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 180 definitions minus four retired commands = 176 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==125);
+    // 213 definitions minus four retired commands = 209 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==158);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));

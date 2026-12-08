@@ -6,6 +6,13 @@
 #include <iostream>
 using namespace biscot;
 int main(){
+ // Cue-bank numbering, silent boundaries and per-song opt-in recall.
+ static_assert(sidCueNumber(0,1)==1&&sidCueNumber(0,10)==10&&sidCueNumber(1,1)==11&&sidCueNumber(99,10)==1000);
+ static_assert(sidCueNumber(-1,1)==0&&sidCueNumber(100,1)==0&&sidCueNumber(0,0)==0);
+ static_assert(sidCueNextBank(0,-1)==0&&sidCueNextBank(0,1)==1&&sidCueNextBank(99,1)==99);
+ static_assert(!sidRecallOnSelection(true,false,false)&&sidRecallOnSelection(true,true,false)&&sidRecallOnSelection(true,false,true)&&!sidRecallOnSelection(false,true,true));
+ static_assert(sidPauseInfoKind(6,0,500)==2&&sidPauseInfoKind(7,0,500)==0&&sidPauseInfoKind(6,500,0)==1&&sidPauseInfoKind(7,500,0)==0&&sidPauseInfoKind(6,500,700)==1&&sidPauseInfoKind(7,500,700)==2&&sidPauseInfoKind(6,0,0)==0);
+ if(!sidCuePositionValid(0.)||!sidCuePositionValid(28.125)||sidCuePositionValid(-1.)||sidCuePositionValid(INFINITY)||sidCuePositionValid(NAN))return 20;
  static_assert(sidPlaylistMidiChannelIndex==67&&sidPlaylistMidiExclusiveIndex==68);
  static_assert(!sidIsMixParameter(sidPlaylistMidiChannelIndex)&&!sidIsMixParameter(sidPlaylistMidiExclusiveIndex));
  for(int ch=1;ch<=16;++ch)if(sidSynthAcceptsChannel(0,ch)!=(ch==1)||sidSynthAcceptsChannel(1,ch)!=(ch==1)||sidSynthAcceptsChannel(2,ch)!=(ch<=3))return 1;

@@ -18,6 +18,21 @@ inline constexpr bool sidValidTrim(int start,int end,int modeEnd) noexcept {
 }
 inline constexpr int sidTrackDuration(int start,int end) noexcept {return end>0?std::max(0,end-std::max(0,start)):-1;}
 
+// Cue markers are absolute source positions, independent of slice selection.
+inline constexpr int sidCueBankCount=100, sidCueBankSize=10;
+inline constexpr int sidCueNumber(int bank,int slot) noexcept {
+ return bank>=0&&bank<sidCueBankCount&&slot>=1&&slot<=sidCueBankSize?bank*sidCueBankSize+slot:0;
+}
+inline constexpr int sidCueNextBank(int bank,int direction) noexcept {
+ return std::clamp(bank+(direction>0?1:direction<0?-1:0),0,sidCueBankCount-1);
+}
+inline bool sidCuePositionValid(double seconds) noexcept {return std::isfinite(seconds)&&seconds>=0.&&seconds<=86400.;}
+inline constexpr bool sidRecallOnSelection(bool requested,bool enabled,bool restoreSession) noexcept {return requested&&(enabled||restoreSession);}
+// Intro and Tail compact into the first two available information shortcuts.
+inline constexpr int sidPauseInfoKind(int digit,std::int64_t intro,std::int64_t tail) noexcept {
+ return digit==6?(intro>0?1:tail>0?2:0):digit==7&&intro>0&&tail>0?2:0;
+}
+
 // Transport recall uses source seconds, not host samples, so a saved cursor
 // survives changes of host sample rate. The exclusive End is a valid edit
 // position, but is never a playable source frame.

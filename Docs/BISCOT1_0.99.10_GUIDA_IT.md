@@ -367,3 +367,15 @@ La griglia è inizialmente chiusa in entrambe le versioni. Alt+L la apre; Alt+L 
 Le playlist singole si salvano in SIDPlayer/Playlists con estensione .biscot-sidplaylist. Ctrl+Alt+Shift+S salva tutte le liste aperte in SIDPlayer/MultiPlaylists con estensione .biscot-sidmultiplaylist; Ctrl+Alt+O apre il gruppo, aggiungendo le liste a quelle esistenti. I vecchi .biscot-sidset rimangono leggibili selezionandoli dalla loro cartella. I salvataggi espliciti rimangono separati.
 
 Solo nello standalone, Ctrl+Z e Ctrl+Shift+Z annullano e ripetono le modifiche della sessione (fino a 24 snapshot, in RAM; modifiche rapide possono essere raggruppate). Il ripristino ferma il transport e torna all'elenco. Alla chiusura normale, Settings/LastSession.xml conserva le liste aperte, quella attiva, le righe selezionate, i minutaggi e le modifiche non salvate, senza sovrascrivere le playlist. Al riavvio il player è fermo, con griglia chiusa. La cronologia Undo non viene salvata. Nel VST3 Undo/Redo restano di REAPER e non viene creato questo file di sessione.
+
+## TEST31.54 — Marker, posizione e informazioni
+
+In entrambe le versioni, Ctrl+Alt+P attiva/disattiva la memoria del minutaggio per il brano o Mix corrente (default Off). Cambiando brano o lista, una riga non abilitata parte da zero, oppure dal suo Start esplicito; una abilitata riprende il suo ultimo minutaggio. La riapertura del progetto o della sessione portable mantiene la posizione dell'elemento attivo; l'avanzamento automatico parte sempre dall'inizio. Alt+G è inattivo quando Alt+L ha chiuso la griglia. Un SID normale torna Global chiudendo la griglia; un Mix resta una sequenza di slice, senza Global.
+
+I numeri 1–9 e 0 richiamano i dieci marker del banco corrente: se lo slot è vuoto, memorizzano il minutaggio; se occupato, spostano il transport. Shift+numero imposta o sostituisce il marker. Apostrofo (') passa al banco precedente, ì al successivo, fino a 100 banchi da dieci; bordi silenziosi. Cambiando brano si ritorna al primo banco. I marker sono indipendenti per riga, salvati nella playlist, espressi in secondi assoluti della sorgente; non sono marker degli slice e non si spostano automaticamente con i tagli del Mix. Nel tema Keyboard, nella griglia dei parametri i numeri mantengono la navigazione diretta; nell'elenco sono sempre marker. I campi di editazione mantengono la digitazione nativa.
+
+Ctrl+1 nome del file; Ctrl+2 autore; Ctrl+3 compagnia/campo Released; Ctrl+4 subsong; Ctrl+5 durata; Ctrl+6 Intro o Tail se Intro assente; Ctrl+7 Tail se entrambi esistono; Ctrl+8 tracker identificato da SIDId; Ctrl+9 numero e modelli dei SID (frammento corrente nel Mix); Ctrl+0 nome della playlist; Ctrl+apostrofo minutaggio e posizione della riga. I nuovi comandi sono disponibili in Edit Shortcuts.
+
+## TEST31.54.1 — Annuncio elenco
+
+Nel VST3 e nel Player portable, NVDA+Freccia Su legge la riga corrente senza ripetere Ctrl+G. La scorciatoia configurata per raggiungere la lista viene annunciata solo entrando con Tab o Shift+Tab, non durante la navigazione o il richiamo con Ctrl+G.

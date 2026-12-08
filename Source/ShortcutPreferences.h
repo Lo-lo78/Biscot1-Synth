@@ -183,7 +183,40 @@ inline const std::array definitions {
     Definition {"sidCtlListDelete", "SID Player List: Delete unprotected songs", {K::deleteKey, 0}},
     Definition {"sidCtlListMoveUp", "SID Player List: Move current song up", {K::upKey, alt}},
     Definition {"sidCtlListMoveDown", "SID Player List: Move current song down", {K::downKey, alt}},
-    Definition {"sidCtlPlaylistName", "SID Player: Announce playlist name", {'0', 0}},
+    Definition {"sidCtlPlaylistName", "SID Player: Announce playlist name", {'0', ctrl}},
+    Definition {"sidCtlMarker1", "SID Player: Go to marker 1", {'1', 0}},
+    Definition {"sidCtlMarkerSet1", "SID Player: Set marker 1", {'1', shift}},
+    Definition {"sidCtlMarker2", "SID Player: Go to marker 2", {'2', 0}},
+    Definition {"sidCtlMarkerSet2", "SID Player: Set marker 2", {'2', shift}},
+    Definition {"sidCtlMarker3", "SID Player: Go to marker 3", {'3', 0}},
+    Definition {"sidCtlMarkerSet3", "SID Player: Set marker 3", {'3', shift}},
+    Definition {"sidCtlMarker4", "SID Player: Go to marker 4", {'4', 0}},
+    Definition {"sidCtlMarkerSet4", "SID Player: Set marker 4", {'4', shift}},
+    Definition {"sidCtlMarker5", "SID Player: Go to marker 5", {'5', 0}},
+    Definition {"sidCtlMarkerSet5", "SID Player: Set marker 5", {'5', shift}},
+    Definition {"sidCtlMarker6", "SID Player: Go to marker 6", {'6', 0}},
+    Definition {"sidCtlMarkerSet6", "SID Player: Set marker 6", {'6', shift}},
+    Definition {"sidCtlMarker7", "SID Player: Go to marker 7", {'7', 0}},
+    Definition {"sidCtlMarkerSet7", "SID Player: Set marker 7", {'7', shift}},
+    Definition {"sidCtlMarker8", "SID Player: Go to marker 8", {'8', 0}},
+    Definition {"sidCtlMarkerSet8", "SID Player: Set marker 8", {'8', shift}},
+    Definition {"sidCtlMarker9", "SID Player: Go to marker 9", {'9', 0}},
+    Definition {"sidCtlMarkerSet9", "SID Player: Set marker 9", {'9', shift}},
+    Definition {"sidCtlMarker10", "SID Player: Go to marker 10", {'0', 0}},
+    Definition {"sidCtlMarkerSet10", "SID Player: Set marker 10", {'0', shift}},
+    Definition {"sidCtlInfo1", "SID Player: Announce File name", {'1', ctrl}},
+    Definition {"sidCtlInfo2", "SID Player: Announce Author", {'2', ctrl}},
+    Definition {"sidCtlInfo3", "SID Player: Announce Company", {'3', ctrl}},
+    Definition {"sidCtlInfo4", "SID Player: Announce Subsong", {'4', ctrl}},
+    Definition {"sidCtlInfo5", "SID Player: Announce Duration", {'5', ctrl}},
+    Definition {"sidCtlInfo6", "SID Player: Announce Intro / Tail", {'6', ctrl}},
+    Definition {"sidCtlInfo7", "SID Player: Announce Tail / Intro", {'7', ctrl}},
+    Definition {"sidCtlInfo8", "SID Player: Announce Tracker", {'8', ctrl}},
+    Definition {"sidCtlInfo9", "SID Player: Announce SID model", {'9', ctrl}},
+    Definition {"sidCtlMarkerPrevBank", "SID Player: Previous marker bank", {0x27, 0}},
+    Definition {"sidCtlMarkerNextBank", "SID Player: Next marker bank", {0xec, 0}},
+    Definition {"sidCtlPositionInfo", "SID Player: Announce position", {0x27, ctrl}},
+    Definition {"sidCtlRememberPosition", "SID Player: Remember song position", {'P', ctrl | alt}},
     Definition {"sidCtlFxValueUp", "Player FX: Increase value / previous Keyboard block", {K::upKey, alt}},
     Definition {"sidCtlFxValueDown", "Player FX: Decrease value / next Keyboard block", {K::downKey, alt}},
     Definition {"sidCtlFxFastUp", "Player FX: Increase value (fast)", {K::upKey, alt | shift}},
@@ -208,6 +241,9 @@ inline const std::array definitions {
 inline Chord fromKey (const K& key)
 {
     int code = key.getKeyCode();
+    // JUCE's Windows key code can be uppercase for accented OEM keys.
+    if(code==0xcc||key.getTextCharacter()==0xec)code=0xec;
+    if(key.getTextCharacter()==0x27)code=0x27;
     int mods = key.getModifiers().getRawFlags() & modifierMask;
     if (!(code >= K::F1Key && code <= K::F12Key) && code >= 'a' && code <= 'z') code -= 'a' - 'A';
     return {code, mods};
@@ -245,7 +281,7 @@ inline int commandScope(size_t row) {
     if(id=="sidCtlFxBypass"||id=="sidCtlFxDelta"||id=="sidCtlFxClearDelta")return sidFxSharedScope;
     if(id.startsWith("sidCtlFx"))return sidFxScope;
     if(id.startsWith("sidCtlList")&&id!="sidCtlList")return sidListScope;
-    if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;
+    if(id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;
     if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward"||id=="sidCtlVolumeUp"||id=="sidCtlVolumeDown")return sidPlayerAreaScope;
     if(id.startsWith("sidCtl"))return sidScope;
     if(id.startsWith("trackerPage"))return trackerNavScope;
@@ -365,6 +401,7 @@ public:
             }
 #endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+            if(!xml->hasAttribute("sidMarkerKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlPlaylistName")&&chord==Chord{'0',0})chord=definitions[size_t(row)].original;
             if(!xml->hasAttribute("sidWorkspaceKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlRewind")&&chord==Chord{K::backspaceKey,ctrl}){
                 chord=definitions[size_t(row)].original;
                 for(auto* other=xml->getFirstChildElement();other;other=other->getNextElement()){
@@ -424,6 +461,13 @@ public:
         // New FX clipboard defaults and shared FX controls must not invalidate older custom maps.
         if(!xml->hasAttribute("sidFxSharedKeys"))for(const auto* id:{"sidCtlFxCopy","sidCtlFxPaste","sidCtlFxBypass","sidCtlFxDelta","sidCtlFxClearDelta"}){
             const auto idx=size_t(indexOf(id));for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[idx]!=disabledChord&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}}
+        if(!xml->hasAttribute("sidMarkerKeys"))for(size_t row=0;row<result.values.size();++row){
+            const std::string_view id=definitions[row].id;
+            if(!(id.starts_with("sidCtlMarker")||id=="sidCtlPositionInfo"||id=="sidCtlRememberPosition"||id=="sidCtlPlaylistName"||(id.starts_with("sidCtlInfo")&&id!="sidCtlInfo")))continue;
+            bool explicitKey=false;for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==definitions[row].id)explicitKey=true;
+            if(explicitKey&&id!="sidCtlPlaylistName")continue;
+            for(size_t i=0;i<result.values.size();++i)if(i!=row&&result.values[row]!=disabledChord&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[i]==result.values[row]){result.values[row]=disabledChord;break;}
+        }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
@@ -452,6 +496,7 @@ public:
     {
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("sidWorkspaceKeys",1);
+        xml.setAttribute("sidMarkerKeys",1);
         xml.setAttribute("sidFxSharedKeys",1);
         xml.setAttribute("sidTransportKeys",1);
         xml.setAttribute("sidSeekKeys",1);

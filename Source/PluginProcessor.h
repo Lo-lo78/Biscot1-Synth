@@ -184,7 +184,10 @@ public:
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
- juce::String selectSidEntry(int,bool keepTransport=false,bool recallPosition=true);
+ juce::String selectSidEntry(int,bool keepTransport=false,bool recallPosition=true,bool restoreSession=false);
+ juce::String toggleSidRememberPosition();
+ juce::String sidCueMarker(int number,bool replace);
+ juce::String sidNumberedInfo(int number);
  juce::String removeSidEntry(int);
  juce::String removeSidEntries(std::vector<int>);
  std::vector<juce::ValueTree> sidPlaylistRows() const;

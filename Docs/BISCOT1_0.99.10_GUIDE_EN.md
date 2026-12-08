@@ -365,3 +365,15 @@ The parameter grid starts closed in both products. Alt+L opens it; Alt+L or Esca
 Single playlists use SIDPlayer/Playlists and .biscot-sidplaylist. Ctrl+Alt+Shift+S saves all open lists to SIDPlayer/MultiPlaylists as .biscot-sidmultiplaylist; Ctrl+Alt+O opens a group, adding its lists to the existing workspace. Legacy .biscot-sidset files can still be opened by browsing to their old location.
 
 Standalone only: Ctrl+Z and Ctrl+Shift+Z undo and redo workspace edits (up to 24 in-memory snapshots; rapid edits may be grouped). Restoring history stops playback and focuses the list. On normal exit, Settings/LastSession.xml stores open lists, active list, selected rows, cursor positions and unsaved edits without overwriting named playlists. Startup restores the workspace stopped, with the grid closed. Undo history is not persisted. The VST3 leaves Undo/Redo to REAPER and does not create this session file.
+
+## TEST31.54 — Cue markers, position and information
+
+In both builds, Ctrl+Alt+P toggles last-position recall for the current song or Mix (default Off). Manual song/tab changes start at zero or explicit trim Start unless the row opts in. Reopening the project/portable session still restores the active position; automatic progression always starts at the beginning. Alt+G is inactive with the grid closed. Closing the grid returns an ordinary SID to Global; a Mix remains slice-based.
+
+Digits 1–9 and 0 recall the ten cue slots in the current bank; an empty slot stores the current source position, an occupied slot seeks. Shift+digit replaces a marker. Apostrophe (') selects the previous bank; ì selects the next bank, up to 100 banks of ten, with silent boundaries. A song change resets to the first bank. Markers are per-row playlist data, absolute source seconds; they do not automatically move with structural Mix edits. In the Keyboard-theme parameter grid the digits retain direct parameter navigation; use the list or Standard theme for marker digits. Native numeric text entry is preserved.
+
+Ctrl+1 file name; Ctrl+2 author; Ctrl+3 company/Released header; Ctrl+4 subsong; Ctrl+5 duration; Ctrl+6 Intro, or Tail if no Intro; Ctrl+7 Tail when both exist; Ctrl+8 SIDId tracker; Ctrl+9 chip count and model(s), current Mix fragment; Ctrl+0 playlist name; Ctrl+apostrophe source time and row position. New commands are available in Edit Shortcuts.
+
+## TEST31.54.1 — Playlist announcement
+
+In both VST3 and portable Player, NVDA+Up reads the current row without repeating Ctrl+G. The configured list-focus shortcut is announced only when entering the list with Tab or Shift+Tab, not during navigation or shortcut recall.

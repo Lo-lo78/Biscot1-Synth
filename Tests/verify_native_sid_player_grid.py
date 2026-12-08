@@ -245,7 +245,7 @@ assert 'if(sidGridSame(d,current,next))return;' in s
 assert 'if(sidGridSame(d,raw,gridValue(i)))' in s
 assert key_handler.index(page_guard)<key_handler.index('if(seekStepCommand&&!param&&source!=&info)')
 assert 'if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust' not in key_handler
-assert 'if(id=="sidCtlPlaylistName"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;' in shortcuts
+assert 'if(id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;' in shortcuts
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
 assert key_handler.index(page_guard)<key_handler.index('if(param){')
 assert 'if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;' in key_handler
@@ -426,8 +426,8 @@ assert 'const auto value=sidWorkingValue(i)' in p and 'live?sidWorkingValue(j)' 
 assert 'sidStoreHeaderFields' in p and 'title.dropLastCharacters(4)' in p
 assert 'fields.add(author.isEmpty()' in p and 'fields.add(released.isEmpty()' in p
 assert 'fields.add(title);if(count>1)fields.add' in p and 'fields.add(duration)' in p
-assert 'auto columns=proc.sidEntryColumns(&songs)' in s and "code>='1'&&code<='9'" in s
-assert 'col==fields.size()' in s and 'announceToActiveScreenReader(playlist,fields[col])' in s
+assert 'auto columns=proc.sidEntryColumns(&songs)' in s and 'proc.sidNumberedInfo(i)' in s
+assert 'proc.sidCueMarker(sidCueNumber(markerBank,i),replace)' in s and 'sidCtlPositionInfo' in s
 print('OK TEST24: independent row settings, grid hold, non-destructive Original/Compare and numeric metadata columns')
 
 # TEST25.1: concise row speech and separate numeric metadata.
@@ -504,7 +504,7 @@ assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctr
 new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('juce::String BiscotProcessor::saveSidPlaylist',1)[0]
 assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
 assert 'if(dest.existsAsFile())safe->dialogResult=' in s
-assert 'shortcutSettings->matches("sidCtlPlaylistName",chord)' in s and 'report(tabTitle());' in s
+assert 'numberedMatch("sidCtlPlaylistName")' in s and 'report(tabTitle());' in s
 assert p.count('dest.replaceWithText(xml->toString())')==1
 print('OK TEST31.9: explicit playlist save, new identity, name announcement and legacy autosave removed')
 # TEST31.26: tabs park the active playlist without saving or destroying it.
@@ -576,3 +576,15 @@ assert 'captureRegions.scrubAnchor=loop?region->start:sidStartMs.load()/1000.' i
 assert 'sidTriggerOwns,command!=0)' in start and start.count('startPlayback();')==2
 assert 'prepareTraceFirst&&r->start>0.' in p
 print('OK: TEST31.50 first-slice startup and remembered source cursor wiring')
+
+# TEST31.54: distinct per-row cue markers and opt-in position recall.
+for slot in range(1,11):
+    assert f'"sidCtlMarker{slot}"' in shortcuts and f'"sidCtlMarkerSet{slot}"' in shortcuts
+for digit in range(1,10):
+    assert f'"sidCtlInfo{digit}"' in shortcuts
+assert 'sidCueNumber(markerBank,i)' in s and 'markerRow=current;markerBank=0' in s
+assert 'sidRecallOnSelection(recallPosition,bool(entry.getProperty("rememberPosition",false)),restoreSession)' in p
+assert 'entry.setProperty(key,std::round(position*1000.)/1000.,nullptr)' in p
+assert 'if(!gridOpen&&matches("sidCtlSliceGlobal"))return true;' in s
+assert 'sidMarkerKeys' in shortcuts
+print('OK TEST31.54: independent numbered cue markers, recall policy, closed-grid shortcut guard')
