@@ -272,7 +272,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static constexpr size_t curveFirst=compareGridIndex+1;
  static bool curveRow(size_t i){return i>=curveFirst;}
  static size_t curveParameter(size_t i){return i-curveFirst;}
- static constexpr SidPlayerParameter curveGridParameter{"sliceCurveUI","Curve",0,0,float(sidSliceCurveCount-1),1,1};
+ static constexpr SidPlayerParameter curveGridParameter{"sliceCurveUI","Curve",0,0,float(sidSliceCurveCount-1),1,float(sidSliceDefaultCurve)};
  BiscotProcessor::SidSliceUiSnapshot sliceUi;
  int sliceMode=0,sliceNumber=0;BiscotProcessor::SidSliceDeleteTarget boundaryTarget;juce::ValueTree boundaryEntry;unsigned boundarySong=0;
  std::array<std::array<std::vector<size_t>,8>,3> sliceGroups;
@@ -891,13 +891,14 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   }),true);dialog->focusList();
  }
  void listenExport(){
-  if(chooser)return;const auto folder=proc.sidLastAudioExport;
-  if(!folder.isDirectory()){report("No completed audio export");return;}
-  auto files=folder.findChildFiles(juce::File::findFiles,true,"*.wav;*.aiff;*.aif;*.flac;*.mp3;*.m4a");
-  if(files.isEmpty()){report("No exported audio files");return;}
-  if(files.size()==1){if(!files[0].startAsProcess())report("Cannot open audio player");return;}
-  rememberFocus(&listenExportButton);returningFromDialog=true;chooser=std::make_unique<juce::FileChooser>("Play exported audio",folder,"*.wav;*.aiff;*.aif;*.flac;*.mp3;*.m4a");juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto result=f.getResult();juce::MessageManager::callAsync([safe,result]{if(!safe)return;safe->chooser.reset();safe->lastFocus=&safe->listenExportButton;safe->restoreFocus();if(result.existsAsFile()&&!result.startAsProcess())safe->report("Cannot open audio player");});});
+  if(chooser)return;const auto renderFolder=proc.sidLastAudioExport;
+  if(!renderFolder.isDirectory()){report("No completed audio export");return;}
+  const auto folder=renderFolder.getChildFile("audio");
+  if(!folder.isDirectory()){report("No exported audio files");return;}
+  // Open the real OS file manager, even for one file. No modal picker, no
+  // intercepted selection keys and no per-file launch by the plugin.
+  rememberFocus(&listenExportButton);
+  if(!folder.startAsProcess())report("Cannot open exported audio folder");
  }
  void pollExport(){
   if(!exportJob)return;

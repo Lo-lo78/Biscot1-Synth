@@ -12,4 +12,15 @@ assert 'cloneForExport(track.effects,rate,fxError)' in p and 'std::move(tracks),
 assert 'args.add("48000")' not in e and e.count('args.add(juce::String(int(std::lround(rate))))')==2
 assert 'owner.accept(true)' in p and 'owner.accept(false)' in p and 'owner.back()' in p
 assert 'else if(confirm){rateIndex=row;exitModalState(1);}' in p
-print('OK TEST31.21: unified row, selected/current export, hierarchical navigation and independent rate')
+assert 't.positionPrefix=sidExportPositionPrefix(i,tree.getNumChildren())' in c
+assert 'juce::String(t.positionPrefix.c_str())+title' in e
+assert 'folder.getChildFile("audio")' in e and 'folder.getChildFile("sid")' in e
+assert 'destination.getChildFile(base+suffix' in e and 'sidFolder.getChildFile(base+".sid").replaceWithData(data.getData(),data.getSize())' in e
+assert 'else if(!t.traces.empty())' in e and 'else{juce::MemoryBlock data;' in e
+listen=p.split('void listenExport(){',1)[1].split('void pollExport(){',1)[0]
+assert 'renderFolder.getChildFile("audio")' in listen and 'folder.startAsProcess()' in listen
+assert 'FileChooser' not in listen and 'restoreFocus()' not in listen
+assert 'sidExportStereoFolder(audioFolder,mode)' in e and 'sidExportStemFolder(audioFolder,mode,base)' in e
+assert 'if(stereo&&stereoFolder.createDirectory().failed())' in e and 'if(split&&stemFolder.createDirectory().failed())' in e
+assert 'if(stereo)add(stereoFolder,{})' in e and 'if(split)for(unsigned j=0;j<7;++j)add(stemFolder,' in e
+print('OK TEST31.58: original playlist positions, separate SID/audio folders, mode-specific audio layout, native file manager, selection and independent rate')

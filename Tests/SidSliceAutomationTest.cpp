@@ -10,11 +10,16 @@ int main(int argc,char** argv)try{
  for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidSliceEligible(i)){
   const auto& d=sidPlayerParameters[i];std::vector<SidSliceLane> lanes;
   sidEditSliceLane(lanes,i,d.min,d.max,1,false);
-  if(lanes.size()!=1||lanes[0].start!=d.max||lanes[0].end!=d.min)return 90;
+  if(lanes.size()!=1||lanes[0].start!=d.max||lanes[0].end!=d.min||lanes[0].curve!=sidSliceDefaultCurve)return 90;
   sidEditSliceLane(lanes,i,d.min,d.min,1,false);
   if(lanes[0].start!=d.min||lanes[0].end!=d.min)return 91;
   sidEditSliceLane(lanes,i,d.min,d.max,2,false);
-  if(lanes[0].start!=d.min||lanes[0].end!=d.max)return 92;
+  if(lanes[0].start!=d.min||lanes[0].end!=d.max||lanes[0].curve!=0||sidSliceLaneValue(lanes[0],.5)!=d.min)return 92;
+  if(!sidSliceDiscrete(i)){
+   sidEditSliceLane(lanes,i,d.min,1,1,true);
+   sidEditSliceLane(lanes,i,d.min,d.max,2,false);
+   if(lanes[0].curve!=1||sidSliceLaneValue(lanes[0],.5)!=(d.min+(d.max-d.min)*.5f))return 93;
+  }
  }
  // No local curve or endpoint writes in Global, even with remembered slice.
  for(int mode:{-1,0,1,2}){

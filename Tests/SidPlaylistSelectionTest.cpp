@@ -3,6 +3,7 @@
 #include "../Source/SidWorkspaceHistory.h"
 #include "../Source/SidExportSelection.h"
 #include <iostream>
+#include <filesystem>
 using namespace biscot;
 int main(){
  SidPlaylistSelection m;m.resize(10);int r=4;
@@ -51,5 +52,22 @@ int main(){
  restore=*history.target(false);history.applied(false,restore);if(history.latest().music!=1||history.target(false))return 36;
  restore=*history.target(true);history.applied(true,restore);if(history.latest().music!=2||history.latest().cursor!=42)return 37;
  history.checkpoint({9,42},same);if(history.target(true)||history.target(false)->music!=2)return 38;
- std::cout<<"Playlist mark/range reversal, independent toggles, all/clear, silent boundaries, export selection and sample rate validation OK\n";
+ if(sidExportPositionPrefix(8,12)!="09 - "||sidExportPositionPrefix(0,1)!="01 - ")return 39;
+ if(sidExportPositionPrefix(8,100)!="009 - "||sidExportPositionPrefix(99,100)!="100 - ")return 40;
+ const auto selected=sidExportRows({15,8,2},8,25);
+ if(selected!=std::vector<int>{2,8,15}||sidExportPositionPrefix(selected[0],25)!="03 - "||sidExportPositionPrefix(selected[1],25)!="09 - "||sidExportPositionPrefix(selected[2],25)!="16 - ")return 41;
+ // Exercise the same path helpers used by the JUCE exporter.
+ struct TestPath {std::filesystem::path path;TestPath getChildFile(const std::string& child)const{return {path/child};}};
+ const TestPath audio{"render/audio"};
+ for(auto mode:{SidExportMode::stereo,SidExportMode::multitrack,SidExportMode::both}){
+  const auto stereo=sidExportStereoFolder(audio,mode).path;
+  if(stereo!=(mode==SidExportMode::both?audio.path/"stereo":audio.path))return 42;
+  const auto root=mode==SidExportMode::both?audio.path/"multitrack":audio.path;
+  for(const auto row:selected){const auto name=sidExportPositionPrefix(row,25)+"Same title";
+   if(sidExportStemFolder(audio,mode,name).path!=root/name)return 43;
+  }
+  if(sidExportStemFolder(audio,mode,"03 - Same title").path==sidExportStemFolder(audio,mode,"09 - Same title").path)return 44;
+ }
+ std::cout<<"Mode-specific export layout OK\n";
+ std::cout<<"Playlist mark/range reversal, independent toggles, all/clear, silent boundaries, export selection, original row numbering and sample rate validation OK\n";
 }

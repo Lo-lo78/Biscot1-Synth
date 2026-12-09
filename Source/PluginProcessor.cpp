@@ -11,6 +11,7 @@
 #include "TrackerSongParameters.h"
 #include "SidLfoLace.h"
 #include "PluginProcessor.h"
+#include "SidExportSelection.h"
 #include "SidPlaylistTypeAhead.h"
 #if !defined(BISCOT_PORTABLE_PLAYER)
 #include "PluginEditor.h"
@@ -1100,7 +1101,7 @@ juce::String BiscotProcessor::makeSidExportPlan(const std::vector<int>& rows,std
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);captureSidFx();tracks.clear();const auto tree=sidPlaylistTree();migrateSidSongFx(tree);const int current=currentSidEntry();
  if(!tree.getNumChildren())return "Playlist empty";
  if(rows.empty())return "No songs selected";
- for(int i:rows){if(i<0||i>=tree.getNumChildren())return "Playlist selection changed";auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;auto file=e.getProperty("file").toString();
+ for(int i:rows){if(i<0||i>=tree.getNumChildren())return "Playlist selection changed";auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;t.positionPrefix=sidExportPositionPrefix(i,tree.getNumChildren());auto file=e.getProperty("file").toString();
   if(!sidValidLink(e))return "Invalid SID link at row "+juce::String(i+1);
   if(sidIsMix(e)){t.sequence=readSidMix(e);if(t.sequence.empty())return "Invalid Mix source";}else if(sidIsClip(e))t.traces=readSidClip(e);
   t.source=sidLibrary().getChildFile(file);t.title=e.getProperty("title",file).toString();t.song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
@@ -4034,7 +4035,7 @@ juce::String BiscotProcessor::setSidSliceEditMode(int mode){
  sidRegionsRecallDirty.store(true);return "Slice "+juce::String(captureRegions.selected+1)+(mode==1?" Start":" End");
 }
 BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot(){std::lock_guard<std::mutex> lock(sidMutex);SidSliceUiSnapshot snapshot;
- for(size_t i=0;i<snapshot.values.size();++i){snapshot.values[i]=sidValue(i);snapshot.curves[i]=sidSliceDiscrete(i)?0:1;}
+ for(size_t i=0;i<snapshot.values.size();++i){snapshot.values[i]=sidValue(i);snapshot.curves[i]=sidSliceDefaultCurve;}
  snapshot.mix=sidSession&&sidSession->isMix();if(snapshot.mix){const auto& sequence=sidSession->sourceMix();const auto* region=captureRegions.current();const auto part=sidMixPartAt(sequence,region?region->start:0.);if(!sequence.empty())snapshot.chips=unsigned(sequence[part.index].traces.size());}
  if(sidComparingOriginal()||sidEntryLocked())return snapshot;
 

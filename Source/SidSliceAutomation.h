@@ -7,6 +7,7 @@
 namespace biscot {
 inline constexpr const char* sidSliceCurveNames[]{"Square", "Linear", "Ease In", "Ease Out", "Smooth S", "Exponential", "Logarithmic"};
 inline constexpr int sidSliceCurveCount=7;
+inline constexpr int sidSliceDefaultCurve=0; // Square for newly created lanes
 // Transport controls remain song-wide; audio controls on pages 2 through 8
 // may be automated. Enumerated parameters always switch discretely.
 inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerParameters.size()&&(sidPlayerParameters[i].page>=2||i==sidNoiseCharacterIndex)&&sidIsMixParameter(i);}
@@ -21,7 +22,7 @@ inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size
  for(auto i:base){rows.push_back(i);if(sidSliceEligible(i))rows.push_back(curveFirst+i);}
  return rows;
 }
-struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=1;double curveFrom=0.,curveTo=1.;};
+struct SidSliceLane {size_t parameter=0;float start=0,end=0;int curve=sidSliceDefaultCurve;double curveFrom=0.,curveTo=1.;};
 inline float sidSliceCurve(double t,int curve) noexcept {
  t=std::clamp(t,0.,1.);
  switch(curve){case 0:return t<1.?0.f:1.f;case 2:return float(t*t);case 3:return float(t*(2.-t));case 4:return float(t*t*(3.-2.*t));case 5:return float(std::expm1(4.*t)/std::expm1(4.));case 6:return float(std::log1p(std::expm1(4.)*t)/4.);default:return float(t);}
@@ -41,7 +42,7 @@ inline const SidSliceLane* sidFindSliceLane(const std::vector<SidSliceLane>& lan
 // A new lane starts from the song value at BOTH endpoints. Editing one
 // endpoint never changes the other, including discrete Mute/Solo.
 inline void sidEditSliceLane(std::vector<SidSliceLane>& lanes,size_t i,float global,float value,int mode,bool curve){
- SidSliceLane lane{i,global,global,sidSliceDiscrete(i)?0:1};
+ SidSliceLane lane{i,global,global,sidSliceDefaultCurve};
  if(const auto* old=sidFindSliceLane(lanes,i))lane=*old;
  if(curve){lane.curve=int(value);lane.curveFrom=0.;lane.curveTo=1.;}else if(mode==2)lane.end=value;else lane.start=value;
  sidPutSliceLane(lanes,lane);

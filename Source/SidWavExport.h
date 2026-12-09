@@ -11,7 +11,6 @@
 #include "SidFxLatency.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 namespace biscot {
-enum class SidExportMode { both, stereo, multitrack };
 enum class SidAudioExportFormat { wav=1,aiff,flac,mp3,aac };
 // Owned by the panel; one worker with immutable mix/playlist snapshots, never the live processor.
 class SidWavExportJob final:public juce::Thread {
@@ -50,19 +49,27 @@ class SidWavExportJob final:public juce::Thread {
  void renderAll(){
   int64_t work=0;for(const auto& t:tracks){auto f=frames(t);if(f.end<=f.start)throw std::runtime_error("End must be after Start");const auto pause=sidPauseFrameCount(t.pauseMs,rate);const auto intro=sidPauseFrameCount(t.introMs,rate);if(f.end>INT64_MAX-pause||intro>INT64_MAX-f.end-pause||work>INT64_MAX-f.end-pause-intro)throw std::runtime_error("Playlist export duration overflow");work+=f.end+pause+intro;}
   const bool stereo=mode!=SidExportMode::multitrack,split=mode!=SidExportMode::stereo;
+  const auto audioFolder=folder.getChildFile("audio"),sidFolder=folder.getChildFile("sid");
+  if(audioFolder.createDirectory().failed()||sidFolder.createDirectory().failed())throw std::runtime_error("Cannot create audio or SID export folder");
   int64_t done=0;const double renderSpan=external()?.9:1.;SidOfflineRender::AudioBlock audio{};std::array<float,SidOfflineRender::blockSize> l{},r{};
-  struct EncodedFile {juce::File path;double seconds;};std::vector<EncodedFile> toEncode;juce::StringArray used;
+  struct EncodedFile {juce::File path;double seconds;};std::vector<EncodedFile> toEncode;
   for(size_t track=0;track<tracks.size();++track){
    check();const auto& t=tracks[track];currentTrack.store(int(track+1));const auto f=frames(t);const auto pause=sidPauseFrameCount(t.pauseMs,rate);const auto intro=sidPauseFrameCount(t.introMs,rate);const auto rates=sidPlaybackRates(t.mix[sidSpeedIndex],t.mix[sidTempoIndex],t.mix[sidTempoSyncIndex]>.5f,bpm,t.mix[sidSourceBpmIndex]);
    const auto cuts=sidContentFrameRanges(t.slices,rate/rates.clock,f.end);
    const auto keptStart=f.start-sidRippleFrames(cuts,0,f.start),keptEnd=f.end-sidRippleFrames(cuts,0,f.end);
    const auto total=keptEnd-keptStart+pause+intro;const double fadeStart=t.startMs-1000.*sidRippleSeconds(t.slices,0.,t.startMs/1000.),fadeEnd=t.endMs-1000.*sidRippleSeconds(t.slices,0.,t.endMs/1000.);if(total<=0)throw std::runtime_error("Nothing to export after ripple delete");
-   auto title=juce::File::createLegalFileName(t.title).trim().trimCharactersAtEnd(". ").substring(0,100);if(title.isEmpty())title=t.source.getFileNameWithoutExtension();if(title.isEmpty())title="Track";
-   auto base=title;for(int n=2;used.contains(base,true);++n)base=title+" ("+juce::String(n)+")";used.add(base);
+   auto title=t.title;if(title.endsWithIgnoreCase(".sid"))title=title.dropLastCharacters(4);
+   title=juce::File::createLegalFileName(title).trim().substring(0,100).trimCharactersAtEnd(". ");
+   if(title.isEmpty())title=juce::File::createLegalFileName(t.source.getFileNameWithoutExtension()).substring(0,100).trimCharactersAtEnd(". ");if(title.isEmpty())title="Track";
+   const auto base=juce::String(t.positionPrefix.c_str())+title;
+   const auto stereoFolder=sidExportStereoFolder(audioFolder,mode);
+   const auto stemFolder=sidExportStemFolder(audioFolder,mode,base);
+   if(stereo&&stereoFolder.createDirectory().failed())throw std::runtime_error("Cannot create stereo export folder");
+   if(split&&stemFolder.createDirectory().failed())throw std::runtime_error("Cannot create multitrack song folder");
    std::vector<Writer> writers;
-   const auto add=[&](juce::File dir,juce::String suffix){if(dir.createDirectory().failed())throw std::runtime_error("Cannot create export subfolder");Writer w;w.path=dir.getChildFile(base+suffix+(format==SidAudioExportFormat::aiff?".aiff":".wav"));if(format==SidAudioExportFormat::aiff)w.aiff=std::make_unique<SidAiffWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);else w.wav=std::make_unique<SidWavWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);writers.push_back(std::move(w));};
-   if(stereo)add(folder,{});
-   if(split)for(unsigned j=0;j<7;++j)add(folder.getChildFile(base)," - Output "+juce::String(int(j*2+1))+"-"+juce::String(int(j*2+2)));
+   const auto add=[&](const juce::File& destination,juce::String suffix){Writer w;w.path=destination.getChildFile(base+suffix+(format==SidAudioExportFormat::aiff?".aiff":".wav"));if(format==SidAudioExportFormat::aiff)w.aiff=std::make_unique<SidAiffWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);else w.wav=std::make_unique<SidWavWriter>(nativePath(w.path),unsigned(std::lround(rate)),total);writers.push_back(std::move(w));};
+   if(stereo)add(stereoFolder,{});
+   if(split)for(unsigned j=0;j<7;++j)add(stemFolder," - Output "+juce::String(int(j*2+1))+"-"+juce::String(int(j*2+2)));
    // Intro is literal silence before the latency-cropped musical output, for every bus.
    std::fill(l.begin(),l.end(),0.f);std::fill(r.begin(),r.end(),0.f);
    for(int64_t remaining=intro;remaining>0;){check();const int n=int(std::min<int64_t>(remaining,SidOfflineRender::blockSize));for(auto& writer:writers)writer.write(l.data(),r.data(),n);remaining-=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
@@ -77,7 +84,10 @@ class SidWavExportJob final:public juce::Thread {
     }
     if(split&&stems){if(silence)for(auto& channel:audio)std::fill_n(channel.data(),n,0.f);unsigned k=stereo?1:0;for(unsigned j=0;j<7;++j)writers[k++].write(audio[2*j].data(),audio[2*j+1].data(),n);}processed+=n;
    };
-   std::unique_ptr<SidOfflineRender> render;if(!t.sequence.empty())render=std::make_unique<SidOfflineRender>(t.sequence,rate,t.song,t.mix,bpm,false,1.,true);else if(!t.traces.empty())render=std::make_unique<SidOfflineRender>(t.traces,rate,t.song,t.mix,bpm,false,1.,true);else{juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());const auto* bytes=static_cast<const uint8_t*>(data.getData());
+   std::unique_ptr<SidOfflineRender> render;if(!t.sequence.empty())render=std::make_unique<SidOfflineRender>(t.sequence,rate,t.song,t.mix,bpm,false,1.,true);else if(!t.traces.empty())render=std::make_unique<SidOfflineRender>(t.traces,rate,t.song,t.mix,bpm,false,1.,true);else{juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());// Only genuine imported SID programs have original C64 bytes to copy.
+   // Captured clips and Mix sequences are not executable SID files.
+   if(!sidFolder.getChildFile(base+".sid").replaceWithData(data.getData(),data.getSize()))throw std::runtime_error("Cannot copy original SID: "+t.source.getFileName().toStdString());
+   const auto* bytes=static_cast<const uint8_t*>(data.getData());
    render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false,1.,true); }
    double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));const auto content=sidContentBlock(cuts,pos,n);if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);if(content!=SidSliceContent::ripple)fxMix=mix;render->applyMix(mix,bpm);}double advanced=0.;if(content==SidSliceContent::ripple){if(!render->discardSource(n,&advanced))throw std::runtime_error("SID skip failed");}
     else{const bool silence=content==SidSliceContent::silence||fxMix[sidMasterVolumeIndex]<=0.f;if(!render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence))throw std::runtime_error("SID rendering failed");write(n,pos>=f.start,false,silence);}

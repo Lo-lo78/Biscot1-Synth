@@ -88,7 +88,7 @@ for token in ['sidExportRoutes{1,2,3,4,5}', 'multitrack?sidExportRoutes:original
     assert token in offline,token
 for token in ['askExportName','Enter render name','SidExportMode::both']:
     assert token in s,token
-for token in ['if(stereo)add(folder,{})','folder.getChildFile(base)','render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence)','audio[2*j]','j<7','currentTrack.store']:
+for token in ['if(stereo)add(stereoFolder,{})','destination.getChildFile(base+suffix','render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence)','audio[2*j]','j<7','currentTrack.store']:
     assert token in export,token
 print('OK: TEST14 named stereo and seven routed output exports')
 

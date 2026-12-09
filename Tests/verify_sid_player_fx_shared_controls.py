@@ -86,5 +86,7 @@ assert 'fxPanel->sharedAuditionCommand(assigned)' in player and 'sidFxSharedScop
 assert 'sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber)' in player
 assert player.index('if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey))')<player.index('if(seekStepCommand&&!param&&source!=&info)')
 assert 'if(error.isEmpty())proc.sidLastAudioExport=folder' in player
-assert 'files[0].startAsProcess()' in player and 'result.startAsProcess()' in player
+listen=player.split('void listenExport(){',1)[1].split('void pollExport(){',1)[0]
+assert 'folder.startAsProcess()' in listen and 'getChildFile("audio")' in listen
+assert 'FileChooser' not in listen and 'launchAsync' not in listen and 'files[0]' not in listen
 print('OK TEST31.29: dry audition, FX clipboard, shared commands, local curves, grid page keys, exported audio review')

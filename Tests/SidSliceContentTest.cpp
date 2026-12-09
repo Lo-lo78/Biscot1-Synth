@@ -5,6 +5,22 @@
 using namespace biscot;
 void check(bool v){if(!v)throw std::runtime_error("slice content regression");}
 int main(){
+ // New slice lanes are Square; explicit curves survive all endpoint edits.
+ static_assert(sidSliceDefaultCurve==0);
+ check(SidSliceLane{}.curve==0);
+ for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidSliceEligible(i)){
+  const auto& d=sidPlayerParameters[i];std::vector<SidSliceLane> lanes;
+  sidEditSliceLane(lanes,i,d.min,d.max,2,false);
+  check(lanes.size()==1&&lanes[0].curve==0&&sidSliceLaneValue(lanes[0],.5)==d.min);
+  if(!sidSliceDiscrete(i)){
+   sidEditSliceLane(lanes,i,d.min,1,1,true);
+   sidEditSliceLane(lanes,i,d.min,d.max,2,false);
+   check(lanes[0].curve==1&&sidSliceLaneValue(lanes[0],.5)==d.min+(d.max-d.min)*.5f);
+   sidPutSliceLane(lanes,{i,d.min,d.max,4});
+   sidEditSliceLane(lanes,i,d.min,d.max,1,false);check(lanes[0].curve==4);
+  }
+ }
+
  SidCaptureRegions r;
  check(r.begin(1)&&r.finish(2)&&r.begin(3)&&r.finish(4)&&r.begin(5)&&r.finish(6));
  check(r.setContent(0,1,2,SidSliceContent::silence));check(r.editMode==1&&r.loop&&r.editPinned);check(r.current()->content==SidSliceContent::normal);const auto* mute=sidFindSliceLane(r.current()->lanes,sidMasterVolumeIndex);check(mute&&mute->start==0&&mute->end==0);r.leaveSlice();check(r.selected==0&&!r.loop&&r.editMode<0);check(r.setContent(1,3,4,SidSliceContent::ripple));
