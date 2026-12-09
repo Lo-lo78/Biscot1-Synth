@@ -4114,6 +4114,26 @@ juce::String BiscotProcessor::editSidSliceRange(SidSliceDeleteTarget target,doub
  const auto key=sidLoopKeyLocked();if(playerTrace&&!(sidActiveLoopKey==key))dropPlayerTraceLocked();
  captureRegions.editPinned=true;sidRegionsDirty.store(true);retainSidSlicePositionLocked(anchor);return "Slice saved";
 }
+juce::String BiscotProcessor::splitSidSlice(){
+ if(songTransportBlocksSid())return "Song Tracker active";
+ std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
+ if(currentSidEntry()!=sidLoadedRow.load())return "Select a loaded SID";
+ {
+  std::lock_guard<std::mutex> lock(sidMutex);
+  if(!sidSession||!sidActive.load()||sidEntryLocked()||sidComparingOriginal())return "SID locked, Original or not loaded";
+  if(fragmentCaptureBusy.load())return "SID capture in progress";
+  if(!captureRegions.clipboardRegion())return "Select a completed slice first";
+  const double position=captureRegions.scrubPosition(sidCursorSecondsLocked());
+  if(!captureRegions.splitSelected(position))return "Cannot split. Choose a point inside the slice, at least one millisecond from either boundary";
+  const double at=captureRegions.current()->start;
+  sidTraceScrubCache->clear();cancelLiveCaptureLocked();dropPlayerTraceLocked();
+  sidRegionsDirty.store(true);sidRegionsRecallDirty.store(true);
+  retainSidSlicePositionLocked(at);
+ }
+ storeSidRegions();
+ std::lock_guard<std::mutex> lock(sidMutex);
+ return "Slice split. "+captureRegionLabel(captureRegions);
+}
 juce::String BiscotProcessor::deleteSidMixSlice(SidSliceDeleteTarget target){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
  SidMixTraceSequence sequence;std::vector<SidCaptureMarker> markers;SidMixSnapshot base{};double rate=0.,bpm=120.;

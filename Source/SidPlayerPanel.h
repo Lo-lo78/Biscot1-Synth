@@ -61,6 +61,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(is("sidCtlPlaylistNext")||is("sidCtlPlaylistPrevious")){const int next=proc.sidPlaylistTabIndex()+(is("sidCtlPlaylistNext")?1:-1);if(next<0||next>=proc.sidPlaylistTabCount())return true;}
   const std::string_view commandId=shortcuts::definitions[size_t(assigned)].id;
   if(commandId.starts_with("sidCtlMarker")||commandId.starts_with("sidCtlInfo")&&commandId!="sidCtlInfo"||is("sidCtlPlaylistName")||is("sidCtlPositionInfo")||is("sidCtlRememberPosition"))return handleKey(key,&playlist,true);
+  if(is("sidCtlSplitSlice")&&typing)return false;
   if(is("sidCtlSliceGlobal")&&!gridOpen)return true;
   if(is("sidCtlMetronome")){handleMetronomeShortcut(juce::Component::getCurrentlyFocusedComponent());return true;}
   if(is("sidCtlTheme")){toggleTheme(juce::Component::getCurrentlyFocusedComponent());return true;}
@@ -413,7 +414,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   dialog->addTextEditor("fadeOut",pauseText(slice?local.fade.outMs:std::max<std::int64_t>(0,juce::int64(entry.getProperty("fadeOutMs",0)))),"Fade out");
   dialog->addComboBox("outCurve",curves,"Fade out curve");dialog->getComboBoxComponent("outCurve")->setSelectedItemIndex(std::clamp(slice?local.fade.outCurve:int(entry.getProperty("fadeOutCurve",0)),0,4),juce::dontSendNotification);
   dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,entry,local,slice](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto a=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeIn").trim().replaceCharacter(',','.').toStdString()),b=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeOut").trim().replaceCharacter(',','.').toStdString());auto rows=safe->proc.sidPlaylistRows();auto it=std::find(rows.begin(),rows.end(),entry);if(!a||!b||it==rows.end())safe->dialogResult="Invalid fade or selection changed";else{const SidSongFade fade{*a,*b,dialog->getComboBoxComponent("inCurve")->getSelectedItemIndex(),dialog->getComboBoxComponent("outCurve")->getSelectedItemIndex()};safe->dialogResult=slice?safe->proc.setSidSliceFade(int(it-rows.begin()),local.target,fade):safe->proc.setSidSongFade(int(it-rows.begin()),fade);if(safe->dialogResult.isEmpty())safe->dialogResult=slice?juce::String("Slice ")+juce::String(local.target.index+1)+" fades saved":juce::String("Fades saved");}}safe->restoreFocus();}),true);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,entry,local,slice](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto a=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeIn").trim().replaceCharacter(',','.').toStdString()),b=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeOut").trim().replaceCharacter(',','.').toStdString());auto rows=safe->proc.sidPlaylistRows();auto it=std::find(rows.begin(),rows.end(),entry);if(!a||!b||it==rows.end())safe->dialogResult="Invalid fade or selection changed";else{SidSongFade fade{*a,*b,dialog->getComboBoxComponent("inCurve")->getSelectedItemIndex(),dialog->getComboBoxComponent("outCurve")->getSelectedItemIndex()};if(slice){if(fade.inMs==local.fade.inMs&&fade.inCurve==local.fade.inCurve)fade.inOffsetMs=local.fade.inOffsetMs;if(fade.outMs==local.fade.outMs&&fade.outCurve==local.fade.outCurve)fade.outOffsetMs=local.fade.outOffsetMs;}safe->dialogResult=slice?safe->proc.setSidSliceFade(int(it-rows.begin()),local.target,fade):safe->proc.setSidSongFade(int(it-rows.begin()),fade);if(safe->dialogResult.isEmpty())safe->dialogResult=slice?juce::String("Slice ")+juce::String(local.target.index+1)+" fades saved":juce::String("Fades saved");}}safe->restoreFocus();}),true);
   if(auto* field=dialog->getTextEditor("fadeIn")){field->grabKeyboardFocus();field->selectAll();}
  }
  void beginDurationEdit(juce::Component* source){
@@ -1021,6 +1022,10 @@ public:
   // The settings clipboard is a player command even in the numeric Edit
   // control. Handle it before native text editing can consume Ctrl+Shift+C/V.
   const auto settingsMatch=[&](const char* id){return shortcutSettings?shortcutSettings->matches(id,chord):shortcuts::Settings{}.matches(id,chord);};
+  if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&source!=&info&&settingsMatch("sidCtlSplitSlice")){
+   if(source==&edit&&!commitEdit(false))return true;
+   const auto message=proc.splitSidSlice();syncSliceMode();refreshLabels();report(message);return true;
+  }
   if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&(settingsMatch("sidCtlSliceSettingsCopy")||settingsMatch("sidCtlSliceSettingsPaste"))){
    if(source==&edit&&!commitEdit(false))return true;
    const auto message=settingsMatch("sidCtlSliceSettingsCopy")?proc.copySidSliceSettings():proc.pasteSidSliceSettings();

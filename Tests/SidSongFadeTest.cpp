@@ -33,6 +33,33 @@ int main(){
  // Overlapping in/out fade ramps multiply, as do the local and global envelopes.
  std::vector<SidCaptureMarker> overlap{{0.,1.,false,{},SidSliceContent::normal,{1000,1000,0,0}}};
  if(!near(sidSliceFadeGain(overlap,.5),.25)||!near(sidSliceFadeGain(overlap,.5)*sidSongFadeGain({1000,0,0,0},500.,0.,1000.),.125))return 13;
+ // Shift+A structural split: both automation and overlapping fades keep
+ // the original sound; no source is moved and the right slice is selected.
+ for(int curve=0;curve<sidSliceCurveCount;++curve){
+  SidCaptureRegions split;
+  SidCaptureMarker source{1.,3.,true,{},SidSliceContent::normal,{1600,1800,3,4}};
+  sidPutSliceLane(source.lanes,{4,-80.f,90.f,curve});
+  sidPutSliceLane(source.lanes,{2,0.f,1.f,0});
+  split.restoreMarkers({source,{3.,4.,false,{}}},0,-1.);
+  if(split.splitSelected(2.))return 14; // no explicit selection
+  split.editMode=2;split.editPinned=true;split.loop=true;
+  if(split.splitSelected(1.)||split.splitSelected(3.)||split.splitSelected(1.0001)||split.splitSelected(4.)||split.regions.size()!=2)return 15;
+  split.draft=.5;if(split.splitSelected(2.))return 16;split.draft=-1.;
+  split.sliceScrubCursor=1.723;
+  if(!split.splitSelected(split.scrubPosition(2.9)))return 17;
+  if(split.selected!=1||split.editMode!=1||!split.loop||!split.editPinned||split.scrubAnchor!=1.723||split.sliceScrubCursor!=1.723||split.regions.size()!=3)return 18;
+  const auto& left=split.regions[0];const auto& right=split.regions[1];
+  if(left.start!=1.||left.end!=1.723||right.start!=left.end||right.end!=3.||split.regions[2].start!=3.||left.saved||right.saved)return 19;
+  for(int n=0;n<2000;++n){const double at=1.+n/1000.;const auto* region=sidAutomationAt(split.regions,at);if(!region)return 20;
+   const double t=(at-region->start)/(region->end-region->start);
+   for(const auto& lane:source.lanes){const auto* cropped=sidFindSliceLane(region->lanes,lane.parameter);if(!cropped||std::abs(sidSliceLaneValue(*cropped,t)-sidSliceLaneValue(lane,(at-1.)/2.))>1.e-4f)return 21;}
+   if(!near(sidSliceFadeGain(split.regions,at),sidSongFadeGain(source.fade,at*1000.,1000.,3000.)))return 22;
+  }
+  if(!split.splitSelected(2.1)||split.regions.size()!=4||split.selected!=2)return 23;
+ }
+ {SidCaptureRegions s;s.restoreMarkers({{0.,1.,false,{},SidSliceContent::ripple}},0,-1.);s.editMode=1;
+  if(!s.splitSelected(.5)||s.loop||sidRippleSeconds(s.regions,0.,1.)!=1.)return 24;}
+ std::cout<<"Split: seven automation curves, discrete lane, overlapping fades, cursor, boundaries and ripple passed\n";
  std::cout<<"Slice fade scope, clipboard, source time, overlap and crop OK\n";
  std::cout<<cases<<" fade curve/timing cases passed\n";
 }

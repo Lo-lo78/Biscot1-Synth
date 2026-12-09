@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 #include <memory>
+#include <utility>
 #include "SidSliceAutomation.h"
 #include "SidSliceContent.h"
 #include "SidSongFade.h"
@@ -103,6 +104,27 @@ struct SidCaptureRegions {
  // Copy automation, not the register trace from a different time/song.
  bool copySelected(SidSliceClipboard& destination) const {
   const auto* r=clipboardRegion();if(!r)return false;destination={r->end-r->start,r->lanes,r->fade};return true;
+ }
+ // Split only the selected completed region. Crop the automation and fade
+ // domains so a structural edit does not restart a curve at the new boundary.
+ bool splitSelected(double position){
+  const auto* original=clipboardRegion();
+  if(!original||draft>=0||!std::isfinite(position)||regions.size()>=65535)return false;
+  const double at=std::round(position*1000.)/1000.;
+  const double a=original->start,b=original->end;
+  if(at-a<sidCaptureMinSeconds-1.e-9||b-at<sidCaptureMinSeconds-1.e-9)return false;
+  const auto crop=[&](double start,double end){
+   SidCaptureRegion part{start,end,false,{}, {}};part.content=original->content;
+   part.fade=sidCropSliceFade(original->fade,start-a,b-end);
+   for(const auto& lane:original->lanes)sidPutSliceLane(part.lanes,sidCropSliceLane(lane,(start-a)/(b-a),(end-a)/(b-a)));
+   return part;
+  };
+  auto left=crop(a,at),right=crop(at,b);
+  // Insert before replacing the old region; allocation failure leaves it intact.
+  regions.insert(regions.begin()+selected+1,std::move(right));
+  regions[size_t(selected)]=std::move(left);++selected;
+  editPinned=true;editMode=1;loop=current()->content!=SidSliceContent::ripple;
+  scrubAnchor=at;sliceScrubCursor=loop?at:-1.;endCursor=-1.;return true;
  }
  enum class PasteResult {ok,empty,invalid,overlap,noMixSlice,shortRemainder,capacity};
  // The transport can report a frame immediately to either side of an exact

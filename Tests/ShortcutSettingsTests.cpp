@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 215);
+    check (definitions.size() == 216);
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -200,9 +200,10 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 215 definitions minus four retired commands = 211 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==160);
+    // 216 definitions minus four retired commands = 212 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==161);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
+        check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));
         check(settings.assigned({K::backspaceKey,ctrl|alt},scope)==indexOf("sidCtlDeleteSlice"));
@@ -227,6 +228,7 @@ static int testShortcutSettings()
         auto* k=old.createNewChildElement("KEY");k->setAttribute("id","sidCtlPlay");k->setAttribute("code",K::spaceKey);k->setAttribute("mods",0);
         const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-slice-settings-migration",".xml");
         check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);
+        check(migrated.get("sidCtlSplitSlice")==Chord{'A',shift});
         check(migrated.get("sidCtlSliceSettingsCopy")==Chord{'C',ctrl|shift});
         check(migrated.get("sidCtlSliceSettingsPaste")==Chord{'V',ctrl|shift});f.deleteFile();
     }

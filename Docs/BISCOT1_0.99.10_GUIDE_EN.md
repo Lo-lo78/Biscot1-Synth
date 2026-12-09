@@ -418,3 +418,7 @@ Stereo Mix writes directly into `audio`. Seven Stereo Outputs writes one numbere
 ### TEST31.59 – Stereo-first export and contextual fades
 
 The first export menu level is Stereo Mix (stereo only), Seven Stereo Outputs (multitrack only), then Stereo and Outputs (both). Format and sample-rate submenus are unchanged. Ctrl+I opens the same four fade fields for the selected completed slice, with a numbered title such as Slice 3 Fades. In Global it edits the song fade as before. Slice durations are measured on the slice source clock; the default is 0.000 seconds, Linear. Local and song fades multiply, and are applied to source and sends before delay and hosted FX, keeping effect tails. Original audition bypasses the fades. The slice fade is independent of Master Volume automation and follows slice copy/paste, playlist and workspace storage, and audio export. Structural Mix cropping preserves the existing fade envelope; confirming a new fade dialog reanchors it to the current slice.
+
+### TEST31.60 – Split selected slice
+
+Shift+A divides the selected completed slice at the current manual scrub cursor (or playback position). Both resulting intervals must be at least one millisecond long. The right-hand slice is selected in Start mode and the cursor remains at the split. Existing automation and fades are cropped to retain the original envelope; the audio source and other slices are not moved. The command is configurable in Edit Shortcuts. Save the playlist normally to retain the edit.
