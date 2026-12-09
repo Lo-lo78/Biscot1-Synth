@@ -5,6 +5,7 @@
 #include <string>
 namespace biscot {
 enum class SidExportMode { both, stereo, multitrack };
+inline constexpr SidExportMode sidExportMenuMode(int row) noexcept {return row==0?SidExportMode::stereo:row==1?SidExportMode::multitrack:SidExportMode::both;}
 // Keep stereo-only exports flat, group stems per song, and separate both
 // formats when requested together. Path supports JUCE File and test doubles.
 template<class Path> Path sidExportStereoFolder(const Path& audio,SidExportMode mode){

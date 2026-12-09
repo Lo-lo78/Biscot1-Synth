@@ -413,3 +413,8 @@ Both VST3 and standalone share the same export: original SID copies in `sid`, re
 ### TEST31.58 – Audio export folders and Square slice defaults
 
 Stereo Mix writes directly into `audio`. Seven Stereo Outputs writes one numbered song folder under `audio`, with all seven output files inside. Stereo and Outputs writes mixes into `audio/stereo` and song folders into `audio/multitrack`. Play exported audio still opens the native file manager at `audio`; enter the desired subfolder for combined or multitrack exports. Original playlist numbering and the separate `sid` folder remain. New slice automation lanes default to Square on all eligible parameters, including additional SID chips; explicit existing curves and the legacy Linear fallback for stored lanes without a curve are preserved. Song fades and tracker automation are unchanged.
+
+
+### TEST31.59 – Stereo-first export and contextual fades
+
+The first export menu level is Stereo Mix (stereo only), Seven Stereo Outputs (multitrack only), then Stereo and Outputs (both). Format and sample-rate submenus are unchanged. Ctrl+I opens the same four fade fields for the selected completed slice, with a numbered title such as Slice 3 Fades. In Global it edits the song fade as before. Slice durations are measured on the slice source clock; the default is 0.000 seconds, Linear. Local and song fades multiply, and are applied to source and sends before delay and hosted FX, keeping effect tails. Original audition bypasses the fades. The slice fade is independent of Master Volume automation and follows slice copy/paste, playlist and workspace storage, and audio export. Structural Mix cropping preserves the existing fade envelope; confirming a new fade dialog reanchors it to the current slice.

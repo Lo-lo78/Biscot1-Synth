@@ -153,7 +153,7 @@ inline const std::array definitions {
     Definition {"sidCtlPlayerForward", "SID Player List / Controls: Seek forward", {K::rightKey, 0}},
     Definition {"sidCtlVolumeUp", "SID Player List / Controls: Song volume up", {K::upKey, ctrl}},
     Definition {"sidCtlVolumeDown", "SID Player List / Controls: Song volume down", {K::downKey, ctrl}},
-    Definition {"sidCtlFade", "SID Player: Edit song fades", {'I', ctrl}},
+    Definition {"sidCtlFade", "SID Player: Edit song or selected slice fades", {'I', ctrl}},
     Definition {"sidCtlFxSlot1", "Player FX: Select slot 1", {K::F1Key, 0}},
     Definition {"sidCtlFxSlot2", "Player FX: Select slot 2", {K::F2Key, 0}},
     Definition {"sidCtlFxSlot3", "Player FX: Select slot 3", {K::F3Key, 0}},

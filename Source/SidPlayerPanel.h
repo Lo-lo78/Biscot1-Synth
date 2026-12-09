@@ -403,14 +403,17 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  void beginFadeEdit(juce::Component* source){
   if(durationDialog)return;if(proc.sidEntryLocked()){report("SID locked");return;}dialogResult.clear();const int row=proc.currentSidEntry();auto rows=proc.sidPlaylistRows();if(!juce::isPositiveAndBelow(row,int(rows.size()))){report("No SID selected");return;}
-  const auto entry=rows[size_t(row)];conciseDialogResult=true;auto* dialog=new KeyboardAlertWindow({}, {},juce::MessageBoxIconType::NoIcon,this);
+  const auto entry=rows[size_t(row)];const auto local=proc.sidSliceFadeTarget();const bool slice=local.target.index>=0;
+  if(slice&&proc.sidComparingOriginal()){report("Original. Switch to Compare to edit");return;}
+  const auto title=slice?juce::String("Slice ")+juce::String(local.target.index+1)+" Fades":juce::String("Song Fades");
+  conciseDialogResult=true;auto* dialog=new KeyboardAlertWindow(slice?title:juce::String(),{},juce::MessageBoxIconType::NoIcon,this);if(slice)dialog->setTitle(title);
   juce::StringArray curves;for(auto* name:sidFadeCurves)curves.add(name);
-  dialog->addTextEditor("fadeIn",pauseText(std::max<std::int64_t>(0,juce::int64(entry.getProperty("fadeInMs",0)))),"Fade in");
-  dialog->addComboBox("inCurve",curves,"Fade in curve");dialog->getComboBoxComponent("inCurve")->setSelectedItemIndex(std::clamp(int(entry.getProperty("fadeInCurve",0)),0,4),juce::dontSendNotification);
-  dialog->addTextEditor("fadeOut",pauseText(std::max<std::int64_t>(0,juce::int64(entry.getProperty("fadeOutMs",0)))),"Fade out");
-  dialog->addComboBox("outCurve",curves,"Fade out curve");dialog->getComboBoxComponent("outCurve")->setSelectedItemIndex(std::clamp(int(entry.getProperty("fadeOutCurve",0)),0,4),juce::dontSendNotification);
+  dialog->addTextEditor("fadeIn",pauseText(slice?local.fade.inMs:std::max<std::int64_t>(0,juce::int64(entry.getProperty("fadeInMs",0)))),slice?title+", Fade in":"Fade in");
+  dialog->addComboBox("inCurve",curves,"Fade in curve");dialog->getComboBoxComponent("inCurve")->setSelectedItemIndex(std::clamp(slice?local.fade.inCurve:int(entry.getProperty("fadeInCurve",0)),0,4),juce::dontSendNotification);
+  dialog->addTextEditor("fadeOut",pauseText(slice?local.fade.outMs:std::max<std::int64_t>(0,juce::int64(entry.getProperty("fadeOutMs",0)))),"Fade out");
+  dialog->addComboBox("outCurve",curves,"Fade out curve");dialog->getComboBoxComponent("outCurve")->setSelectedItemIndex(std::clamp(slice?local.fade.outCurve:int(entry.getProperty("fadeOutCurve",0)),0,4),juce::dontSendNotification);
   dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));durationDialog=true;returningFromDialog=true;rememberFocus(source);juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,entry](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto a=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeIn").trim().replaceCharacter(',','.').toStdString()),b=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeOut").trim().replaceCharacter(',','.').toStdString());auto rows=safe->proc.sidPlaylistRows();auto it=std::find(rows.begin(),rows.end(),entry);if(!a||!b||it==rows.end())safe->dialogResult="Invalid fade or selection changed";else{safe->dialogResult=safe->proc.setSidSongFade(int(it-rows.begin()),{*a,*b,dialog->getComboBoxComponent("inCurve")->getSelectedItemIndex(),dialog->getComboBoxComponent("outCurve")->getSelectedItemIndex()});if(safe->dialogResult.isEmpty())safe->dialogResult="Fades saved";}}safe->restoreFocus();}),true);
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,entry,local,slice](int result){if(!safe)return;safe->durationDialog=false;if(result==1){const auto a=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeIn").trim().replaceCharacter(',','.').toStdString()),b=sidParsePauseMilliseconds(dialog->getTextEditorContents("fadeOut").trim().replaceCharacter(',','.').toStdString());auto rows=safe->proc.sidPlaylistRows();auto it=std::find(rows.begin(),rows.end(),entry);if(!a||!b||it==rows.end())safe->dialogResult="Invalid fade or selection changed";else{const SidSongFade fade{*a,*b,dialog->getComboBoxComponent("inCurve")->getSelectedItemIndex(),dialog->getComboBoxComponent("outCurve")->getSelectedItemIndex()};safe->dialogResult=slice?safe->proc.setSidSliceFade(int(it-rows.begin()),local.target,fade):safe->proc.setSidSongFade(int(it-rows.begin()),fade);if(safe->dialogResult.isEmpty())safe->dialogResult=slice?juce::String("Slice ")+juce::String(local.target.index+1)+" fades saved":juce::String("Fades saved");}}safe->restoreFocus();}),true);
   if(auto* field=dialog->getTextEditor("fadeIn")){field->grabKeyboardFocus();field->selectAll();}
  }
  void beginDurationEdit(juce::Component* source){
@@ -834,7 +837,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   void listBoxItemDoubleClicked(int row,const juce::MouseEvent&)override{if(juce::isPositiveAndBelow(row,labels.size())){list.selectRow(row);accept(true);}}
   void showLevel(int next,int row){
    changingLevel=true;level=next;labels.clear();
-   if(level==0){menuTitle="Audio Export, "+juce::String(count)+(count==1?" song":" songs");labels={"Stereo and Outputs, submenu","Stereo Mix, submenu","Seven Stereo Outputs, submenu"};}
+   if(level==0){menuTitle="Audio Export, "+juce::String(count)+(count==1?" song":" songs");labels={"Stereo Mix, submenu","Seven Stereo Outputs, submenu","Stereo and Outputs, submenu"};}
    else if(level==1){menuTitle="Audio Export Format";labels={"WAV, 32 bit float, submenu","AIFF, 24 bit PCM, submenu","FLAC, 24 bit (FFmpeg), submenu","MP3, 320 kbps (FFmpeg), submenu","AAC M4A, 256 kbps (FFmpeg), submenu"};}
    else {menuTitle="Sample Rate";for(int rate:sidExportRates(formatIndex+1))labels.add(juce::String(rate/1000.,rate%1000?1:0)+" kHz");}
    list.setName(menuTitle);list.updateContent();list.selectRow(std::clamp(row,0,labels.size()-1),true,true);changingLevel=false;
@@ -866,7 +869,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    setTitle("Audio Export");list.setModel(this);list.setRowHeight(26);list.setSize(420,26*6+8);list.setWantsKeyboardFocus(true);list.setMultipleSelectionEnabled(false);addCustomComponent(&list);addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));showLevel(0,0);
   }
   ~ExportChoiceDialog()override{list.setModel(nullptr);removeCustomComponent(0);}
-  SidExportMode mode()const{return modeIndex==0?SidExportMode::both:modeIndex==1?SidExportMode::stereo:SidExportMode::multitrack;}
+  SidExportMode mode()const{return sidExportMenuMode(modeIndex);}
   SidAudioExportFormat format()const{return static_cast<SidAudioExportFormat>(formatIndex+1);}
   int rate()const{return sidExportRates(formatIndex+1)[size_t(rateIndex)];}
   void focusList(){list.grabKeyboardFocus();announceInitial();}

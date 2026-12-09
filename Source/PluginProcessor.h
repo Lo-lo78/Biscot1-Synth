@@ -256,6 +256,9 @@ public:
  void previewFragment(int);
  void stopFragment() noexcept;
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
+ struct SidSliceFadeTarget {SidSliceDeleteTarget target{};SidSongFade fade{};};
+ SidSliceFadeTarget sidSliceFadeTarget();
+ juce::String setSidSliceFade(int row,SidSliceDeleteTarget target,const SidSongFade& fade);
  juce::String markFragment(bool end,double position=-1.);
  double sidSliceMarkPosition(SidSliceDeleteTarget* target=nullptr,bool end=false);
  SidSliceDeleteTarget sidCommittedBoundaryTarget(double anchor);

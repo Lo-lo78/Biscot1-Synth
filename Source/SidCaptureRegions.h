@@ -7,6 +7,7 @@
 #include <memory>
 #include "SidSliceAutomation.h"
 #include "SidSliceContent.h"
+#include "SidSongFade.h"
 namespace biscot {
 inline constexpr double sidCaptureMaxSeconds=3600., sidCaptureMinSeconds=.001;
 // Edit in integer milliseconds to keep Grid, Value and the render interval in sync.
@@ -18,7 +19,7 @@ inline bool editSidFragmentBoundary(double& start,double& end,bool editEnd,doubl
  else start=std::clamp(ms,0.,std::max(0.,std::floor(end*1000.-1.+1.e-7)))/1000.;
  return old!=(editEnd?end:start);
 }
-struct SidCaptureMarker {double start,end;bool saved=false;std::vector<SidSliceLane> lanes;SidSliceContent content=SidSliceContent::normal;};
+struct SidCaptureMarker {double start,end;bool saved=false;std::vector<SidSliceLane> lanes;SidSliceContent content=SidSliceContent::normal;SidSongFade fade{};};
 template<class HasMarkers> inline int sidAdjacentCaptureRow(int row,int rows,int direction,HasMarkers has) {
  if(direction==0||row<0||row>=rows)return -1;direction=direction<0?-1:1;
  for(int i=row+direction;i>=0&&i<rows;i+=direction)if(has(i))return i;
@@ -28,10 +29,10 @@ struct SidTrace;
 struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const SidTrace> trace;std::vector<SidSliceLane> lanes;
  // Transient register sources: never serialized with the playlist.
  std::vector<std::shared_ptr<const SidTrace>> previewTraces;std::uint64_t previewGeneration=0;double previewRate=0.;
- SidSliceContent content=SidSliceContent::normal;
+ SidSliceContent content=SidSliceContent::normal;SidSongFade fade{};
 };
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
-struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;};
+struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;SidSongFade fade{};};
 inline constexpr int sidSliceScrubStepMs=200;
 // Preserve the editing cursor, with End represented by the last playable frame.
 inline std::int64_t sidSliceRetainedFrame(double start,double end,double anchor,double rate) noexcept {
@@ -78,7 +79,7 @@ struct SidCaptureRegions {
  void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
   clear();for(const auto& marker:markers){if(regions.size()>=65535)break;
    if(!std::isfinite(marker.start)||!std::isfinite(marker.end)||marker.start<0||marker.end>sidCaptureMaxSeconds||marker.end-marker.start<sidCaptureMinSeconds-1.e-9||(!regions.empty()&&marker.start<regions.back().end))continue;
-   regions.push_back({marker.start,marker.end,marker.saved,{},marker.lanes});regions.back().content=marker.content;
+   regions.push_back({marker.start,marker.end,marker.saved,{},marker.lanes});regions.back().content=marker.content;regions.back().fade=marker.fade;
    if(marker.content==SidSliceContent::silence){regions.back().content=SidSliceContent::normal;sidPutSliceLane(regions.back().lanes,{sidMasterVolumeIndex,0.f,0.f,0});}
   }
   selected=std::clamp(selection,-1,int(regions.size())-1);
@@ -101,7 +102,7 @@ struct SidCaptureRegions {
  }
  // Copy automation, not the register trace from a different time/song.
  bool copySelected(SidSliceClipboard& destination) const {
-  const auto* r=clipboardRegion();if(!r)return false;destination={r->end-r->start,r->lanes};return true;
+  const auto* r=clipboardRegion();if(!r)return false;destination={r->end-r->start,r->lanes,r->fade};return true;
  }
  enum class PasteResult {ok,empty,invalid,overlap,noMixSlice,shortRemainder,capacity};
  // The transport can report a frame immediately to either side of an exact
@@ -127,7 +128,7 @@ struct SidCaptureRegions {
   if(end>sidCaptureMaxSeconds+1.e-9||end-start<sidCaptureMinSeconds-1.e-9)return PasteResult::invalid;
   for(const auto& r:regions)if(start<r.end&&end>r.start)return PasteResult::overlap;
   auto it=std::lower_bound(regions.begin(),regions.end(),start,[](const auto& r,double t){return r.start<t;});
-  const int index=int(it-regions.begin());regions.insert(it,{start,std::min(end,sidCaptureMaxSeconds),false,{},clip.lanes});selected=index;draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;return PasteResult::ok;
+  const int index=int(it-regions.begin());regions.insert(it,{start,std::min(end,sidCaptureMaxSeconds),false,{},clip.lanes});regions[size_t(index)].fade=clip.fade;selected=index;draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;return PasteResult::ok;
  }
  // Overlay the settings on existing Mix material without moving any source audio.
  // A physical source boundary is always a marker boundary; never merge it.
@@ -142,9 +143,9 @@ struct SidCaptureRegions {
   const bool left=start>original.start,right=end<original.end;
   if((left&&start-original.start<sidCaptureMinSeconds-1.e-9)||(right&&original.end-end<sidCaptureMinSeconds-1.e-9))return PasteResult::shortRemainder;
   if(regions.size()+size_t(left)+size_t(right)>65535)return PasteResult::capacity;
-  auto cropped=[&](double a,double b){SidCaptureRegion r{a,b,false,{}, {}};r.content=original.content;for(const auto& lane:original.lanes)sidPutSliceLane(r.lanes,sidCropSliceLane(lane,(a-original.start)/(original.end-original.start),(b-original.start)/(original.end-original.start)));return r;};
+  auto cropped=[&](double a,double b){SidCaptureRegion r{a,b,false,{}, {}};r.content=original.content;r.fade=sidCropSliceFade(original.fade,a-original.start,original.end-b);for(const auto& lane:original.lanes)sidPutSliceLane(r.lanes,sidCropSliceLane(lane,(a-original.start)/(original.end-original.start),(b-original.start)/(original.end-original.start)));return r;};
   std::vector<SidCaptureRegion> replacement;if(left)replacement.push_back(cropped(original.start,start));
-  replacement.push_back({start,end,false,{},clip.lanes});if(right)replacement.push_back(cropped(end,original.end));
+  replacement.push_back({start,end,false,{},clip.lanes});replacement.back().fade=clip.fade;if(right)replacement.push_back(cropped(end,original.end));
   auto next=regions;auto at=next.erase(next.begin()+index);next.insert(at,replacement.begin(),replacement.end());regions.swap(next);
   selected=index+int(left);draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;editPinned=true;return PasteResult::ok;
  }

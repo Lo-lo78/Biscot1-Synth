@@ -10,7 +10,7 @@ struct SidPlaylistClip {
  SidTraceSet traces;
  SidMixSnapshot mix{};
  std::vector<SidSliceLane> lanes;
- SidSliceContent content=SidSliceContent::normal;
+ SidSliceContent content=SidSliceContent::normal;SidSongFade fade{};
  double seconds()const noexcept{return traces.empty()||!traces.front()?0.:double(traces.front()->cycles)/traces.front()->initial.clock;}
 };
 inline bool sidPlaylistTraceValid(const SidTraceSet& traces)noexcept{
@@ -83,6 +83,7 @@ inline void sidMixAppendMarkers(std::vector<SidCaptureMarker>& dst,const std::ve
  const auto add=[&](double a,double b,const SidCaptureMarker* marker){
   if(b-a<sidCaptureMinSeconds-1.e-9)return;
   SidCaptureMarker m{dest+(a-from),dest+(b-from),false,{},marker?marker->content:SidSliceContent::normal};
+  if(marker)m.fade=sidCropSliceFade(marker->fade,a-marker->start,marker->end-b);
   if(marker)for(auto lane:marker->lanes){const double span=marker->end-marker->start;lane=sidCropSliceLane(lane,std::clamp((a-marker->start)/span,0.,1.),std::clamp((b-marker->start)/span,0.,1.));if(copyFx||!sidIsFxRouting(lane.parameter))sidPutSliceLane(m.lanes,lane);}
   if(base)m.lanes=sidMixFullLanes(*base,m.lanes,copyFx);
   if(!dst.empty()&&std::abs(m.start-dst.back().end)<1.e-8)m.start=dst.back().end;

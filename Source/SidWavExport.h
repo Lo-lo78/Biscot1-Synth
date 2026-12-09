@@ -89,8 +89,9 @@ class SidWavExportJob final:public juce::Thread {
    if(!sidFolder.getChildFile(base+".sid").replaceWithData(data.getData(),data.getSize()))throw std::runtime_error("Cannot copy original SID: "+t.source.getFileName().toStdString());
    const auto* bytes=static_cast<const uint8_t*>(data.getData());
    render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false,1.,true); }
+   const auto* sliceFades=sidHasSliceFades(t.slices)?&t.slices:nullptr;
    double sourcePosition=0.;for(int64_t pos=0;pos<f.end;){check();const auto boundary=pos<f.start?f.start:f.end;int n=int(std::min<int64_t>(SidOfflineRender::blockSize,boundary-pos));const auto content=sidContentBlock(cuts,pos,n);if(!t.slices.empty()){const double seconds=sourcePosition/rate;n=sidSliceBlock(t.slices,seconds,render->playbackRate()/rate,n);auto mix=t.mix;sidApplySlice(t.slices,seconds,mix);if(content!=SidSliceContent::ripple)fxMix=mix;render->applyMix(mix,bpm);}double advanced=0.;if(content==SidSliceContent::ripple){if(!render->discardSource(n,&advanced))throw std::runtime_error("SID skip failed");}
-    else{const bool silence=content==SidSliceContent::silence||fxMix[sidMasterVolumeIndex]<=0.f;if(!render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence))throw std::runtime_error("SID rendering failed");write(n,pos>=f.start,false,silence);}
+    else{const bool silence=content==SidSliceContent::silence||fxMix[sidMasterVolumeIndex]<=0.f;if(!render->renderBuses(audio,n,&advanced,&fxTaps,&t.fade,sourcePosition-rate*sidRippleSeconds(t.slices,0.,sourcePosition/rate),fadeStart,fadeEnd,silence,sliceFades,sourcePosition))throw std::runtime_error("SID rendering failed");write(n,pos>=f.start,false,silence);}
     sourcePosition+=advanced;pos+=n;done+=n;progress.store(float(renderSpan*double(done)/work));}
    // Keep the last effective mix and FX send/insert routing through the tail.
    // Stop the SID source, not its delay or hosted effect returns.

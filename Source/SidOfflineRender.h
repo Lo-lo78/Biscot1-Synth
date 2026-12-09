@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidSongFade.h"
+#include "SidCaptureRegions.h"
 #include "SidNativeSession.h"
 #include "SidPlayerParameters.h"
 #include "SidWetRouting.h"
@@ -69,7 +70,7 @@ public:
  void markLoopPoint() noexcept requires requires {session.markLoopPoint();} {session.markLoopPoint();}
  void rewindLoopPoint() noexcept requires requires {session.rewindLoopPoint();} {session.rewindLoopPoint();delay.clearDelay();}
  std::uint64_t framesUntil(double sourceFrames)const noexcept{return session.framesUntil(sourceFrames);}
- bool renderBuses(AudioBlock& audio,int n,double* advanced=nullptr,SidFxTapBlock* fxTaps=nullptr,const SidSongFade* fade=nullptr,double fadePosition=0.,double fadeStart=0.,double fadeEnd=0.,bool silence=false) noexcept {
+ bool renderBuses(AudioBlock& audio,int n,double* advanced=nullptr,SidFxTapBlock* fxTaps=nullptr,const SidSongFade* fade=nullptr,double fadePosition=0.,double fadeStart=0.,double fadeEnd=0.,bool silence=false,const std::vector<SidCaptureMarker>* slices=nullptr,double sliceSourcePosition=0.) noexcept {
   if(n<0||n>blockSize)return false;
   std::array<float*,12> buses{};
   for(size_t j=0;j<buses.size();++j)buses[j]=audio[j+2].data();
@@ -80,7 +81,8 @@ public:
   }else if constexpr(explicitSend){if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs))return false;}else if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced))return false;
   const float master=params[45]/100.f,width=params[46]/100.f;
   for(int i=0;i<n;++i){
-   const float gain=silence?0.f:fade?sidSongFadeGain(*fade,(fadePosition+(advanced?*advanced*i/n:speed*i))*1000./fadeSampleRate,fadeStart,fadeEnd):1.f;
+   const double step=advanced?*advanced*i/n:speed*i;
+   const float gain=silence?0.f:(fade?sidSongFadeGain(*fade,(fadePosition+step)*1000./fadeSampleRate,fadeStart,fadeEnd):1.f)*(slices?sidSliceFadeGain(*slices,(sliceSourcePosition+step)/fadeSampleRate):1.f);
    std::array<float,14> frame{};for(unsigned j=0;j<frame.size();++j)frame[j]=audio[j][i]*gain;
    if(fxTaps)for(auto& tap:*fxTaps)tap[i]*=gain;
    const std::array<float,2> send{sends[0][i]*gain,sends[1][i]*gain};sidProcessWet(frame,delay,multitrack?6:delayOutput,bpm,master,width,explicitSend?&send:nullptr);

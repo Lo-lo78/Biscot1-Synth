@@ -56,6 +56,7 @@ int main(){
  if(sidExportPositionPrefix(8,100)!="009 - "||sidExportPositionPrefix(99,100)!="100 - ")return 40;
  const auto selected=sidExportRows({15,8,2},8,25);
  if(selected!=std::vector<int>{2,8,15}||sidExportPositionPrefix(selected[0],25)!="03 - "||sidExportPositionPrefix(selected[1],25)!="09 - "||sidExportPositionPrefix(selected[2],25)!="16 - ")return 41;
+ static_assert(sidExportMenuMode(0)==SidExportMode::stereo&&sidExportMenuMode(1)==SidExportMode::multitrack&&sidExportMenuMode(2)==SidExportMode::both);
  // Exercise the same path helpers used by the JUCE exporter.
  struct TestPath {std::filesystem::path path;TestPath getChildFile(const std::string& child)const{return {path/child};}};
  const TestPath audio{"render/audio"};

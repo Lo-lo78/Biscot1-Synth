@@ -34,6 +34,21 @@ int main(int argc,char** argv) try {
   auto muted=p;muted[2]=1;muted[38]=1;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
   reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setVoice(0,1.,true);reference->setOutputRouting(biscot::sidExportRoutes);
   for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
+  // Actual audio: the local and global fade envelopes multiply on all
+  // dry buses and FX taps, without changing the source clock.
+  auto fadeMix=p;fadeMix[41]=0;fadeMix[38]=1;
+  auto faded=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fadeMix,120,true);
+  auto unfaded=std::make_unique<biscot::SidOfflineRender>(data,rate,0,fadeMix,120,true);
+  const biscot::SidSongFade global{20,0,0,0};
+  const std::vector<biscot::SidCaptureMarker> slices{{.04,.16,false,{},biscot::SidSliceContent::normal,{20,30,0,4}}};
+  double fadePos=0.,fadeEnergy=0.;
+  for(int n=0;n<100;++n){double a=0.,b=0.;biscot::SidFxTapBlock taps{},rawTaps{};
+   if(!faded->renderBuses(audio,256,&a,&taps,&global,fadePos,0.,1000.,false,&slices,fadePos)||!unfaded->renderBuses(ref,256,&b,&rawTaps)||std::abs(a-b)>1.e-9)return 40;
+   for(int i=0;i<256;++i){const double seconds=(fadePos+a*i/256)/rate;const float gain=biscot::sidSongFadeGain(global,seconds*1000.,0.,1000.)*biscot::sidSliceFadeGain(slices,seconds);
+    for(int c=0;c<14;++c){if(std::abs(audio[c][i]-ref[c][i]*gain)>2.e-6f)return 41;fadeEnergy+=ref[c][i]*ref[c][i];}
+    for(size_t c=0;c<taps.size();++c)if(std::abs(taps[c][i]-rawTaps[c][i]*gain)>2.e-6f)return 42;
+   }fadePos+=a;
+  }if(fadeEnergy<.01)return 43;
   // The actual offline player must apply the same event pan as the native session.
   auto panMix=p;panMix[38]=1;panMix[biscot::sidEventPanIndex(0)]=100;panMix[biscot::sidEventPanIndex(0,1)]=45;
   split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,panMix,120,true);

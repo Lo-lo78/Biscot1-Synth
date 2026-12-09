@@ -24,3 +24,8 @@ assert 'sidExportStereoFolder(audioFolder,mode)' in e and 'sidExportStemFolder(a
 assert 'if(stereo&&stereoFolder.createDirectory().failed())' in e and 'if(split&&stemFolder.createDirectory().failed())' in e
 assert 'if(stereo)add(stereoFolder,{})' in e and 'if(split)for(unsigned j=0;j<7;++j)add(stemFolder,' in e
 print('OK TEST31.58: original playlist positions, separate SID/audio folders, mode-specific audio layout, native file manager, selection and independent rate')
+
+assert 'labels={"Stereo Mix, submenu","Seven Stereo Outputs, submenu","Stereo and Outputs, submenu"}' in p
+assert 'return sidExportMenuMode(modeIndex);' in p
+assert 'const bool stereo=mode!=SidExportMode::multitrack,split=mode!=SidExportMode::stereo;' in e
+print('OK TEST31.59: stereo first, multitrack second, both third; exclusive writer selection')
