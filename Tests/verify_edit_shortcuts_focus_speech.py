@@ -7,7 +7,7 @@ assert 'bool commitEdit(bool announceChange=true);' in h
 setter = s.split('void BiscotEditor::setValue(double x,bool announceChange){',1)[1].split('void BiscotEditor::adjustValue(',1)[0]
 assert 'p->setValueNotifyingHost' in setter
 assert 'refreshLabels(false);' in setter
-assert 'if(announceChange)announce(grid,labelFor(selected));' in setter
+assert 'if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));' in setter
 commit = s.split('bool BiscotEditor::commitEdit(bool announceChange){',1)[1].split('void BiscotEditor::cancelEdit()',1)[0]
 assert 'setValue(n,announceChange);return true;' in commit
 assert "setValue(text.replaceCharacter(',','.').getDoubleValue(),announceChange);return true;" in commit

@@ -250,6 +250,8 @@ public:
  // Per-instance UI memory survives destruction/recreation of the editor.
  struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;std::array<int,5> exportRates{};};
  SidPlayerUiMemory sidPlayerUi;
+ std::atomic<int> sidUserSeekSeconds{5}; // UI transport preference, never a song setting
+ juce::String toggleSidSliceContext();
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
  std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
@@ -273,7 +275,7 @@ public:
  SidSliceDeleteTarget sidCommittedBoundaryTarget(double anchor);
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
- juce::String setSidSliceEditMode(int mode);
+ juce::String setSidSliceEditMode(int mode,bool keepPosition=false);
  struct SidSliceUiSnapshot {int mode=0,number=0;unsigned chips=0;bool mix=false;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
  SidSliceUiSnapshot sidSliceUiSnapshot();
  bool setSidSliceEditValue(size_t i,float value,bool curve);

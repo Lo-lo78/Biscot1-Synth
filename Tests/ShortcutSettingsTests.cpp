@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 216);
+    check (definitions.size() == 217);
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -143,13 +143,13 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.get ("sidCtlScanUp") == disabledChord);
     check (settings.get ("sidCtlScanDown") == disabledChord);
-    check (settings.get ("sidCtlSeekStepUp") == Chord {K::pageUpKey, 0});
-    check (settings.get ("sidCtlSeekStepDown") == Chord {K::pageDownKey, 0});
-    check(settings.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
-    check(settings.get("sidCtlSeekLargeDown")==Chord{K::pageDownKey,alt});
+    check (settings.get ("sidCtlSeekStepUp") == disabledChord);
+    check (settings.get ("sidCtlSeekStepDown") == disabledChord);
+    check(settings.get("sidCtlSeekLargeUp")==disabledChord);
+    check(settings.get("sidCtlSeekLargeDown")==disabledChord);
     for (const int code : {K::pageUpKey,K::pageDownKey}) {
         check(settings.assigned({code,alt},sidGridScope)<0);
-        check(settings.assigned({code,alt},sidPlayerAreaScope)==indexOf(code==K::pageUpKey?"sidCtlSeekLargeUp":"sidCtlSeekLargeDown"));
+        check(settings.assigned({code,alt},sidPlayerAreaScope)<0);
         check(settings.assigned({code,alt},sidFxScope)==indexOf(code==K::pageUpKey?"sidCtlFxLargeUp":"sidCtlFxLargeDown"));
     }
     check (settings.get ("sidCtlReset") == Chord {K::backspaceKey, 0});
@@ -158,6 +158,7 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSliceStart") == Chord {'Q', alt});
     check (settings.get ("sidCtlSliceEnd") == Chord {'W', alt});
     check (settings.get ("sidCtlSliceGlobal") == Chord {'G', alt});
+    check (settings.get ("sidCtlSeekInterval") == Chord {'V', alt});
     check (settings.get ("sidCtlRewind") == Chord {K::spaceKey, ctrl|alt});
     check (settings.get ("sidCtlSliceClear") == Chord {K::backspaceKey, shift});
     check (settings.get ("sidCtlCaptureLoop") == Chord {'L', ctrl});
@@ -182,8 +183,8 @@ static int testShortcutSettings()
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
     check(migrated.get("sidCtlPrevFile")==disabledChord);
     check(migrated.assigned({K::upKey,ctrl},sidGridScope)==indexOf("sidCtlVolumeUp"));
-    check(migrated.get("sidCtlSeekStepUp")==Chord{K::pageUpKey,0});
-    check(migrated.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
+    check(migrated.get("sidCtlSeekStepUp")==disabledChord);
+    check(migrated.get("sidCtlSeekLargeUp")==disabledChord);
     check(migrated.get("sidCtlVarispeedUp")==disabledChord);
     check(migrated.get("sidCtlVarispeedDown")==disabledChord);
     check(migrated.get("sidCtlMap")==disabledChord);check(migrated.get("sidCtlScanUp")==disabledChord);check(migrated.get("sidCtlScanDown")==disabledChord);
@@ -206,7 +207,7 @@ static int testShortcutSettings()
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // 216 definitions minus four retired commands = 212 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==161);
+    check(counts[0]==43&&counts[1]==8&&counts[2]==158);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));

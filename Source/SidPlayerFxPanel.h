@@ -37,10 +37,10 @@ class SidPlayerFxPanel final: public juce::Component {
  void select(int n){if(n<0||n>=fx.count(slot)||n==selected)return;selected=n;fx.cursor(slot,n);updateValue();speak(label(n));}
  juce::String editTopology(const std::function<juce::String()>& action){return onTopologyEdit?onTopologyEdit(action):action();}
  void changeSlot(int dir,bool move){const int next=slot+dir;if(next<0||next>=SidPlayerFx::slots)return;if(move){if(!fx.occupied(slot))return;auto error=editTopology([&]{return fx.move(slot,next);});if(error.isEmpty())slot=next;refresh();if(error.isNotEmpty())speak(error);return;}slot=next;refresh();}
- void setValue(float v){if(!valid())return;auto error=fx.set(slot,selected,v);updateValue();speak(error.isEmpty()?label(selected):error);header.setText(fx.name(slot)+" | Total latency "+juce::String(fx.latency())+" samples",juce::dontSendNotification);}
+ void setValue(float v){if(!valid())return;auto error=fx.set(slot,selected,v);updateValue();speak(error.isEmpty()?fx.info(slot,selected).text:error);header.setText(fx.name(slot)+" | Total latency "+juce::String(fx.latency())+" samples",juce::dontSendNotification);}
  void adjust(int direction,int multiple=1){if(!valid())return;auto p=fx.info(slot,selected);const double step=p.discrete&&p.steps>1&&p.steps<1000000?1./(p.steps-1):.001*std::pow(2.,fx.step(slot));const float next=float(std::clamp(double(p.value)+direction*multiple*step,0.,1.));if(next!=p.value)setValue(next);}
  void changeStep(int dir){const int old=fx.step(slot);fx.step(slot,old+dir);if(old!=fx.step(slot))speak("Step "+juce::String(fx.step(slot)));}
- void manual(){if(!valid())return;auto error=fx.setText(slot,selected,edit.getText());updateValue();grid.grabKeyboardFocus();speak(error.isEmpty()?label(selected):error);}
+ void manual(){if(!valid())return;auto error=fx.setText(slot,selected,edit.getText());updateValue();grid.grabKeyboardFocus();speak(error.isEmpty()?fx.info(slot,selected).text:error);}
  void toggleBypass(){auto error=fx.bypass(slot);refresh();if(error.isNotEmpty())speak(error);}
  void toggleDelta(){const auto message=fx.toggleDelta(slot);refresh(false);speak(message);}
  void clearDelta(){fx.clearDelta();refresh(false);speak("All Delta Solo off");}

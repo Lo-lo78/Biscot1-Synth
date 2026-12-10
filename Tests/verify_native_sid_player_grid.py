@@ -62,7 +62,7 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['auto* target=static_cast<juce::Component*>(&playlist)','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(int(proc.sidValue(sidSeekSecondsIndex)))','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['auto* target=static_cast<juce::Component*>(&playlist)','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(proc.sidUserSeekSeconds.load())','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
@@ -100,8 +100,8 @@ print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
-for token in ['matches("sidCtlSeekStepUp")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);closeGrid()','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
-for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(int(sidValue(sidSeekSecondsIndex)))','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
+for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);closeGrid()','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(sidUserSeekSeconds.load())','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
 shortcuts=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
@@ -243,13 +243,13 @@ assert s.count('explicitRequest||!sidGridSame(d,before,gridValue(i))')==2
 assert 'adjustLimit(code==K::homeKey)' in key_handler
 assert 'if(sidGridSame(d,current,next))return;' in s
 assert 'if(sidGridSame(d,raw,gridValue(i)))' in s
-assert key_handler.index(page_guard)<key_handler.index('if(seekStepCommand&&!param&&source!=&info)')
+assert 'beginSeekInterval(source)' in key_handler
 assert 'if(m==(shortcuts::alt|shortcuts::shift)&&source!=&edit)adjust' not in key_handler
 assert 'if(id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;' in shortcuts
 assert key_handler.index(page_guard)<key_handler.index('if(assigned>=0){')
 assert key_handler.index(page_guard)<key_handler.index('if(param){')
 assert 'if(param&&(matches("sidCtlSlower")||matches("sidCtlFaster")))return true;' in key_handler
-assert 'matches("sidCtlSeekLargeUp")?5:-5' in key_handler
+assert 'seekStepCommand' not in key_handler
 assert key_handler.count('adjust(code==K::pageUpKey?1:-1,40)')==2 # Alt+Page in Grid/Value and fallback plain Page in Value
 assert 'else if(matches("sidCtlPause"))playPause();' in key_handler
 toggle=s[s.index(' void playPause(){'):s.index(' void changeSpeed(')]
@@ -589,7 +589,8 @@ for digit in range(1,10):
 assert 'sidCueNumber(markerBank,i)' in s and 'markerRow=current;markerBank=0' in s
 assert 'sidRecallOnSelection(recallPosition,bool(entry.getProperty("rememberPosition",false)),restoreSession)' in p
 assert 'entry.setProperty(key,std::round(position*1000.)/1000.,nullptr)' in p
-assert 'if(!gridOpen&&matches("sidCtlSliceGlobal"))return true;' in s
+assert 'if(!gridOpen&&matches("sidCtlSliceGlobal"))return true;' not in s
+assert 'proc.toggleSidSliceContext()' in s
 assert 'sidMarkerKeys' in shortcuts
 print('OK TEST31.54: independent numbered cue markers, recall policy, closed-grid shortcut guard')
 
