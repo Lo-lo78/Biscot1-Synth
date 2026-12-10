@@ -1397,6 +1397,7 @@ bool BiscotProcessor::activatePreparedLoopLocked(double nativePosition){
 void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
  auto apply=[&](auto& device,unsigned chip){
     const auto sidValue=[&](size_t i){const auto k=sidChipParameter(i,chip);return mix?(*mix)[k]:this->sidValue(k);};
+    device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
      device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,std::exp2(semitones/12.),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));}

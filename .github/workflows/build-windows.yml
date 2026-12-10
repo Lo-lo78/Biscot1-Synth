@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify SID and Mix read-only protection
         run: python Tests/verify_sid_readonly.py
+      - name: Verify SID v5 stereo layout and dynamic selector
+        run: python Tests/verify_sid_v5_panning_selector.py
       - name: Verify native SID player grid and shortcuts
         run: python Tests/verify_native_sid_player_grid.py
       - name: Verify SID Player VST3 search and playlist FX persistence

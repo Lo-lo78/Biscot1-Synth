@@ -13,6 +13,7 @@ inline double sidMixTraceSeconds(const SidMixTraceSequence& s) noexcept {double 
 class MultiSidTraceSession {
  std::vector<std::unique_ptr<SidTraceSession>> chips;
  unsigned selected=0;
+ std::array<SidChipPosition,sidMaxChips> authorPositions{};std::array<unsigned,sidMaxChips> positionOverrides{};
  std::vector<std::unique_ptr<MultiSidTraceSession>> parts;
  std::vector<double> ends;
  size_t part=0;double position=0.,speed=1.;unsigned maxChips=0;
@@ -21,7 +22,7 @@ class MultiSidTraceSession {
  MultiSidTraceSession& active() noexcept{return *parts[part];}
  SidTraceSession& current() noexcept{return *chips[selected];}
 public:
- MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>sidMaxChips)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
+ MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>sidMaxChips)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");authorPositions[chips.size()]=t->authorPosition;chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
  MultiSidTraceSession(SidTracePtr t,double rate,unsigned song):MultiSidTraceSession(SidTraceSet{std::move(t)},rate,song){}
  MultiSidTraceSession(const SidMixTraceSequence& sequence,double rate,unsigned song){
   if(sequence.empty()||sequence.size()>1024)throw std::invalid_argument("Invalid Mix sequence");
@@ -43,6 +44,7 @@ public:
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
  void setPlaybackRate(double r,double t=1.){speed=std::clamp(r,.0625,4.);for(auto& c:chips)c->setPlaybackRate(r,t);for(auto& p:parts)p->setPlaybackRate(r,t);}
+ void setChipStereoPosition(unsigned choice)noexcept{if(parts.empty())positionOverrides[selected]=choice;else for(auto& p:parts)if(selected<p->chipCount()){p->selectChip(selected);p->setChipStereoPosition(choice);}}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){eachSelected([&](auto& chip){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);});}
  void setNoise(double character,double pitch){eachSelected([&](auto& chip){chip.setNoise(character,pitch);});}
  void setNoise(double character,double p1,double p2,double p3){eachSelected([&](auto& chip){chip.setNoise(character,p1,p2,p3);});}
@@ -68,7 +70,7 @@ public:
     position+=step;if(advanced)*advanced+=step;offset+=count;
    }return true;
   }
-  if(chips.size()==1)return chips.front()->render(l,r,n,gain,stems,advanced,send,taps);
+  if(chips.size()==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0)return chips.front()->render(l,r,n,gain,stems,advanced,send,taps);
   // Seek renders still advance all chip DSP, but need no stem summing.
   const auto empty=[](const auto& a){return std::none_of(a.begin(),a.end(),[](auto* p){return p!=nullptr;});};
   if(!l&&!r&&empty(stems)&&empty(send)&&empty(taps)){
@@ -77,7 +79,15 @@ public:
   }
   for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;for(auto* p:send)if(p)p[i]=0;for(auto* p:taps)if(p)p[i]=0;}
   SidFxTapBlock scratchTaps{};const auto tapPtrs=sidFxTapPointers(scratchTaps);std::array<std::array<float,256>,16> scratch{};const std::array<float*,2> sendPtrs{scratch[14].data(),scratch[15].data()};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
-  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;const float left=sidChipMixGain(unsigned(chips.size()),unsigned(k),false),right=sidChipMixGain(unsigned(chips.size()),unsigned(k),true);for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);for(size_t c=0;c<2;++c)if(send[c])send[c][i]+=scratch[14+c][i]*(c?right:left);for(size_t c=0;c<taps.size();++c)if(taps[c])taps[c][i]+=scratchTaps[c][i]*(c%2?right:left);}}
+  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;
+   const auto matrix=sidStereoMatrix(unsigned(chips.size()),unsigned(k),sidPositionOverride(positionOverrides[k],authorPositions[k]));
+   for(int i=0;i<n;++i){
+    float a=0,b=0;matrix.add(a,b,scratch[0][i],scratch[1][i]);if(l)l[i]+=a;if(r)r[i]+=b;
+    for(size_t c=0;c<12;c+=2){a=b=0;matrix.add(a,b,scratch[c+2][i],scratch[c+3][i]);if(stems[c])stems[c][i]+=a;if(stems[c+1])stems[c+1][i]+=b;}
+    a=b=0;matrix.add(a,b,scratch[14][i],scratch[15][i]);if(send[0])send[0][i]+=a;if(send[1])send[1][i]+=b;
+    for(size_t c=0;c<taps.size();c+=2){a=b=0;matrix.add(a,b,scratchTaps[c][i],scratchTaps[c+1][i]);if(taps[c])taps[c][i]+=a;if(taps[c+1])taps[c+1][i]+=b;}
+   }
+  }
   return true;
  }
 };

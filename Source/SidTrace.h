@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidRegisterSynth.h"
+#include "SidV5Panning.h"
 #include <bit>
 #include <vector>
 #include <memory>
@@ -11,6 +12,7 @@ struct SidTraceEvent {std::uint64_t cycle;std::uint8_t address,value;};
 struct SidTrace {
  SidRegisterSynth::Snapshot initial{};
  std::uint64_t cycles=0;
+ SidChipPosition authorPosition=SidChipPosition::legacy;
  std::vector<SidTraceEvent> events;
  static constexpr size_t maxBytes=32*1024*1024;
 };
@@ -46,21 +48,23 @@ public:
   boundary(chip);
  }
  void write(SidRegisterSynth& chip,unsigned addr,std::uint8_t value){boundary(chip);if(started&&index<regions.size()&&addr<25){if(bytes+10>SidTrace::maxBytes||(live&&regions[index].trace->events.size()>=regions[index].trace->events.capacity())){overflow=true;return;}try{regions[index].trace->events.push_back({position-regions[index].begin,std::uint8_t(addr),value});bytes+=10;}catch(...){overflow=true;}}}
+ void setAuthorPosition(SidChipPosition p)noexcept{for(auto& r:regions)r.trace->authorPosition=p;}
  bool complete()const noexcept{return index==regions.size();}
  bool failed()const noexcept{return overflow;}
  std::vector<SidTracePtr> result()const{if(!complete()||overflow)throw std::runtime_error("Incomplete capture or capture memory limit");std::vector<SidTracePtr> out;for(const auto& r:regions)out.push_back(r.trace);return out;}
 };
 // Versioned little-endian serialization, never raw compiler struct layout.
 inline std::vector<std::uint8_t> encodeSidTrace(const SidTrace& t){
- std::vector<std::uint8_t> out{'B','S','T','7'};out.reserve(700+t.events.size()*10);
+ const bool withPosition=t.authorPosition!=SidChipPosition::legacy;
+ std::vector<std::uint8_t> out{'B','S','T',std::uint8_t(withPosition?'8':'7')};out.reserve(700+t.events.size()*10);
  auto put=[&](std::uint64_t v,unsigned n){for(unsigned i=0;i<n;++i)out.push_back(std::uint8_t(v>>(8*i)));};
  auto real=[&](double v){put(std::bit_cast<std::uint64_t>(v),8);};
- put(t.cycles,8);const auto& s=t.initial;for(auto v:s.voices)put(v,4);for(auto v:s.registers)put(v,1);for(auto v:s.filter)real(v);for(auto v:s.output)real(v);real(s.clock);real(s.rate);real(s.phase);real(s.digi);put(s.digiCount,4);put(s.model,1);for(auto v:s.digiHold)put(v,4);for(auto v:s.digiSample)real(v);for(const auto& f:s.residFilter)for(auto v:f)real(v);for(auto v:s.panAges)put(v,8);for(auto v:s.panDirections)put(v<0,1);put(s.nextPan<0,1);put(s.filterEngine,1);put(s.hasNoiseState,1);for(auto v:s.noisePhase)put(v,8);for(auto v:s.shiftedNoise)put(v,4);for(auto v:s.cleanNoise)put(v,4);put(t.events.size(),4);for(auto e:t.events){put(e.cycle,8);put(e.address,1);put(e.value,1);}return out;
+ put(t.cycles,8);const auto& s=t.initial;for(auto v:s.voices)put(v,4);for(auto v:s.registers)put(v,1);for(auto v:s.filter)real(v);for(auto v:s.output)real(v);real(s.clock);real(s.rate);real(s.phase);real(s.digi);put(s.digiCount,4);put(s.model,1);for(auto v:s.digiHold)put(v,4);for(auto v:s.digiSample)real(v);for(const auto& f:s.residFilter)for(auto v:f)real(v);for(auto v:s.panAges)put(v,8);for(auto v:s.panDirections)put(v<0,1);put(s.nextPan<0,1);put(s.filterEngine,1);put(s.hasNoiseState,1);for(auto v:s.noisePhase)put(v,8);for(auto v:s.shiftedNoise)put(v,4);for(auto v:s.cleanNoise)put(v,4);if(withPosition)put(static_cast<unsigned>(t.authorPosition),1);put(t.events.size(),4);for(auto e:t.events){put(e.cycle,8);put(e.address,1);put(e.value,1);}return out;
 }
 inline SidTracePtr decodeSidTrace(const std::uint8_t* data,size_t n){
- if(!data||n<4||n>SidTrace::maxBytes+1024||data[0]!='B'||data[1]!='S'||data[2]!='T'||(data[3]!='1'&&data[3]!='2'&&data[3]!='3'&&data[3]!='4'&&data[3]!='5'&&data[3]!='6'&&data[3]!='7'))return {};
+ if(!data||n<4||n>SidTrace::maxBytes+1024||data[0]!='B'||data[1]!='S'||data[2]!='T'||(data[3]!='1'&&data[3]!='2'&&data[3]!='3'&&data[3]!='4'&&data[3]!='5'&&data[3]!='6'&&data[3]!='7'&&data[3]!='8'))return {};
  try{size_t pos=4;auto get=[&](unsigned count){if(count>n-pos)throw std::runtime_error("Truncated trace");std::uint64_t v=0;for(unsigned i=0;i<count;++i)v|=std::uint64_t(data[pos++])<<(8*i);return v;};auto real=[&](){auto v=std::bit_cast<double>(get(8));if(!std::isfinite(v))throw std::runtime_error("Bad trace state");return v;};
-  auto t=std::make_shared<SidTrace>();t->cycles=get(8);auto& s=t->initial;for(auto& v:s.voices)v=std::uint32_t(get(4));for(auto& v:s.registers)v=std::uint8_t(get(1));for(auto& v:s.filter)v=real();for(size_t i=0;i<(data[3]=='1'?36u:s.output.size());++i)s.output[i]=real();s.clock=real();s.rate=real();s.phase=real();s.digi=real();s.digiCount=std::uint32_t(get(4));s.model=get(1)!=0;if(data[3]>='3'){for(auto& v:s.digiHold)v=std::uint32_t(get(4));for(auto& v:s.digiSample)v=real();}if(data[3]>='4')for(auto& f:s.residFilter)for(auto& v:f)v=real();if(data[3]>='5'){for(auto& v:s.panAges){v=get(8);if(v>UINT64_C(1000000000000))return {};}for(auto& v:s.panDirections)v=get(1)?-1.f:1.f;s.nextPan=get(1)?-1.f:1.f;}else{for(unsigned i=0;i<3;++i)if(s.voices[i*11+10]){s.panDirections[i]=s.nextPan;s.nextPan=-s.nextPan;}}if(data[3]>='6'){s.filterEngine=unsigned(get(1));if(s.filterEngine>sidBiscotWarm8580)return {};}else{const auto e=s.residFilter[0][0];if(e>=1&&e<=5&&e==std::floor(e))s.filterEngine=unsigned(e);else{const auto other=s.residFilter[1][0];if(other>=1&&other<=5&&other==std::floor(other))s.filterEngine=unsigned(other);}}if(data[3]>='7'){s.hasNoiseState=get(1)!=0;for(auto& v:s.noisePhase)v=get(8);for(auto& v:s.shiftedNoise)v=std::uint32_t(get(4));for(auto& v:s.cleanNoise)v=std::uint32_t(get(4));}const auto count=get(4);
+  auto t=std::make_shared<SidTrace>();t->cycles=get(8);auto& s=t->initial;for(auto& v:s.voices)v=std::uint32_t(get(4));for(auto& v:s.registers)v=std::uint8_t(get(1));for(auto& v:s.filter)v=real();for(size_t i=0;i<(data[3]=='1'?36u:s.output.size());++i)s.output[i]=real();s.clock=real();s.rate=real();s.phase=real();s.digi=real();s.digiCount=std::uint32_t(get(4));s.model=get(1)!=0;if(data[3]>='3'){for(auto& v:s.digiHold)v=std::uint32_t(get(4));for(auto& v:s.digiSample)v=real();}if(data[3]>='4')for(auto& f:s.residFilter)for(auto& v:f)v=real();if(data[3]>='5'){for(auto& v:s.panAges){v=get(8);if(v>UINT64_C(1000000000000))return {};}for(auto& v:s.panDirections)v=get(1)?-1.f:1.f;s.nextPan=get(1)?-1.f:1.f;}else{for(unsigned i=0;i<3;++i)if(s.voices[i*11+10]){s.panDirections[i]=s.nextPan;s.nextPan=-s.nextPan;}}if(data[3]>='6'){s.filterEngine=unsigned(get(1));if(s.filterEngine>sidBiscotWarm8580)return {};}else{const auto e=s.residFilter[0][0];if(e>=1&&e<=5&&e==std::floor(e))s.filterEngine=unsigned(e);else{const auto other=s.residFilter[1][0];if(other>=1&&other<=5&&other==std::floor(other))s.filterEngine=unsigned(other);}}if(data[3]>='7'){s.hasNoiseState=get(1)!=0;for(auto& v:s.noisePhase)v=get(8);for(auto& v:s.shiftedNoise)v=std::uint32_t(get(4));for(auto& v:s.cleanNoise)v=std::uint32_t(get(4));}if(data[3]>='8'){const auto pan=get(1);if(pan>3)return {};t->authorPosition=static_cast<SidChipPosition>(pan);}const auto count=get(4);
   if(s.clock<900000||s.clock>1100000||s.rate<8000||s.rate>192000||s.phase<0||s.phase>=s.clock||!t->cycles||t->cycles>std::uint64_t(s.clock*3600+1)||count!=(n-pos)/10||(n-pos)%10)return {};
   t->events.reserve(size_t(count));std::uint64_t prev=0;for(size_t i=0;i<count;++i){SidTraceEvent e{get(8),std::uint8_t(get(1)),std::uint8_t(get(1))};if(e.cycle<prev||e.cycle>=t->cycles||e.address>=25)return {};prev=e.cycle;t->events.push_back(e);}return t;
  }catch(...){return {};}
@@ -75,7 +79,7 @@ public:
 public:
  SidTraceSession(SidTracePtr t,double rate,unsigned):trace(std::move(t)){if(!trace)throw std::invalid_argument("Missing trace");chip.prepare(trace->initial.clock,rate);}
  double systemClock()const noexcept{return trace->initial.clock;}
- void setTraceRecorder(SidTraceRecorder* r)noexcept{recorder=r;}
+ void setTraceRecorder(SidTraceRecorder* r)noexcept{recorder=r;if(r)r->setAuthorPosition(trace->authorPosition);}
  double discardPendingAudio()noexcept{const double n=(write-read)*pendingSpeed;read=write=0;return n;}
  void resetTrace()noexcept{cycle=0;next=0;read=write=0;chip.restoreSnapshot(trace->initial);}
  LoopPoint capturePoint()const noexcept{return {chip.snapshot(),cycle,next,pendingSpeed,pending,read,write};}

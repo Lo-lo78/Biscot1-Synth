@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <array>
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include "SidChipCapacity.h"
+namespace biscot {
+// SID v5, bits 6-7 = layout, bits 8-9 = mode. Keep this independent
+// of the installed engine capacity: the format can describe up to 15 chips.
+// https://github.com/libsidplayfp/readSID/blob/main/SID_file_format.txt
+inline constexpr unsigned sidFormatMaxChips=15;
+enum class SidChipPosition : uint8_t { legacy=0, left=1, center=2, right=3 };
+using SidV5Positions=std::array<SidChipPosition,sidFormatMaxChips>;
+inline constexpr SidV5Positions sidV5Positions(unsigned count,unsigned flags) noexcept {
+ using P=SidChipPosition;SidV5Positions result{};
+ if(count==0||count>sidFormatMaxChips)return result;
+ const unsigned layout=(flags>>6)&3,mode=(flags>>8)&3;
+ unsigned pos=0;auto add=[&](P p,unsigned n=1){while(n--&&pos<count)result[pos++]=p;};
+ auto alternating=[&](unsigned n,P first=P::left){for(unsigned i=0;i<n;++i)add(i%2?(first==P::left?P::right:P::left):first);};
+ if(count==1||layout==3){add(P::center,count);return result;}
+ const unsigned side=count/3,center=count-2*side;
+ if(mode==0||mode==1){
+  const auto l=mode==1?P::right:P::left,r=mode==1?P::left:P::right;
+  if(layout==0)alternating(count,l);
+  else if(layout==1){for(unsigned i=0;i<count;++i)add(i%3==0?l:i%3==1?P::center:r);}
+  else{if(mode==0)add(P::center,center);alternating(2*side,l);if(mode==1)add(P::center,center);}
+ }else if(mode==2){
+  if(layout==0){if(count==2){add(P::left);add(P::right);}else for(unsigned i=0;i<count;++i)add((i/2)%2?P::right:P::left);}
+  else if(layout==1){auto group=[&](unsigned n){const auto s=(n+1)/3;add(P::left,s);add(P::center,n-2*s);add(P::right,s);};if(count>=10){group(6);group(count-6);}else group(count);}
+  else{add(P::center,center);unsigned rest=side;if(rest==1){add(P::left);add(P::right);rest=0;}else if(rest%2){add(P::left,3);add(P::right,3);rest-=3;}while(rest){add(P::left,2);add(P::right,2);rest-=2;}}
+ }else{
+  if(layout==0){add(P::left,(count+1)/2);add(P::right,count/2);}
+  else if(layout==1){add(P::left,side);add(P::center,center);add(P::right,side);}
+  else{add(P::center,center);add(P::left,side);add(P::right,side);}
+ }
+ return result;
+}
+inline constexpr bool sidIsV5Header(const uint8_t* d,std::size_t n) noexcept{return d&&n>=124&&d[4]==0&&d[5]==5;}
+inline constexpr SidChipPosition sidPositionOverride(unsigned choice,SidChipPosition author) noexcept{return choice>=1&&choice<=3?static_cast<SidChipPosition>(choice):author;}
+// Legacy mix is unchanged. For explicit v5 positions use the same headroom
+// on each side (1/N), preserve stereo modulation on centered chips, and
+// fold the whole stereo pair into the assigned side for left/right chips.
+struct SidStereoMatrix {
+ float ll=1,lr=0,rl=0,rr=1;
+ template<class T> void add(T& l,T& r,T a,T b)const noexcept {l+=a*ll+b*lr;r+=a*rl+b*rr;}
+};
+inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position) noexcept {
+ if(position==SidChipPosition::legacy)return {sidChipMixGain(count,chip,false),0,0,sidChipMixGain(count,chip,true)};
+ const float n=count?1.f/count:1.f;
+ if(position==SidChipPosition::left)return {n*.5f,n*.5f,0,0};
+ if(position==SidChipPosition::right)return {0,0,n*.5f,n*.5f};
+ return {n,0,0,n};
+}
+}

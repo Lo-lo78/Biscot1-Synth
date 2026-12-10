@@ -17,7 +17,7 @@ inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept
  if(snapped-lo<step*.1)return lo;if(hi-snapped<step*.1)return hi;return snapped;
 }
 inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
-inline constexpr std::array<SidPlayerParameter,306> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,310> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,400,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,0,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,400,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,0,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -264,7 +264,11 @@ inline constexpr std::array<SidPlayerParameter,306> sidPlayerParameters{{
  {"sidV3EnvelopePanCurve_sid4", "Op3 Envelope Pan Curve", 4,0,100,1,0},
  {"sidNoisePitch_sid4", "Noise Pitch", 2,-24,24,0.1f,0},
  {"sidNoisePitchOp2_sid4", "Noise Pitch", 3,-24,24,0.1f,0},
- {"sidNoisePitchOp3_sid4", "Noise Pitch", 4,-24,24,0.1f,0}
+ {"sidNoisePitchOp3_sid4", "Noise Pitch", 4,-24,24,0.1f,0},
+ {"sidStereoPosition", "SID Stereo Position", 8,0,3,1,0},
+ {"sidStereoPosition_sid2", "SID Stereo Position", 8,0,3,1,0},
+ {"sidStereoPosition_sid3", "SID Stereo Position", 8,0,3,1,0},
+ {"sidStereoPosition_sid4", "SID Stereo Position", 8,0,3,1,0}
 }};
 inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;
@@ -276,6 +280,7 @@ inline constexpr const char* sidPlayerChoices(const SidPlayerParameter& d) noexc
  if(d.min==0&&d.max==1)return "Off|On";
  if(id.ends_with("Wave"))return "Original SID|Triangle|Saw|Triangle + Saw|Pulse|Triangle + Pulse|Saw + Pulse|Triangle + Saw + Pulse|Noise|Noise + Triangle|Noise + Saw|Noise + Triangle + Saw|Noise + Pulse|Noise + Triangle + Pulse|Noise + Saw + Pulse|All";
  if(id=="sidFilterEngine")return sidFilterEngineChoices;
+ if(id=="sidStereoPosition")return "Original SID|Left|Center|Right";
  if(id=="sidModel")return "Original SID|6581|8580";
  if(id=="sidFilterMode")return "Original SID|None|Low Pass|Band Pass|Low + Band|High Pass|Low + High|Band + High|Low + Band + High";
  if(id=="sidFilterRoute")return "Original SID|None|Op1|Op2|Op1 + Op2|Op3|Op1 + Op3|Op2 + Op3|All operators";
@@ -299,6 +304,7 @@ inline constexpr double sidPlayerDigiLevel(double percent,unsigned engine) noexc
 inline constexpr size_t sidDelaySendFirst=168, sidEventPanFirst=172, sidEventPanPerChip=12;
 inline constexpr size_t sidFxRoutingFirst=208, sidFxRoutingStride=6, sidFxRoutingSlots=4;
 inline constexpr size_t sidNoiseCharacterIndex=232, sidNoisePitchIndex=233;
+inline constexpr size_t sidStereoPositionIndex=306;
 inline constexpr size_t sid4ParameterFirst=242,sid4FilterEngine=290,sid4EventPanFirst=291,sid4NoisePitchFirst=303;
 inline constexpr size_t sidNoisePitchFor(unsigned op,unsigned chip=0){return (chip==3?sid4NoisePitchFirst:sidNoisePitchIndex+3*std::min(chip,2u))+std::min(op,2u);}
 inline constexpr bool sidIsNoisePitch(size_t i){return (i>=sidNoisePitchIndex&&i<sidNoisePitchIndex+9)||(i>=sid4NoisePitchFirst&&i<sid4NoisePitchFirst+3);}
@@ -312,6 +318,7 @@ inline constexpr bool sidIsFilterEngine(size_t i){return (i>=sidFilterEngineInde
 inline constexpr float sidStoredFilterDefault(size_t i,bool legacyLocked){return sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial;}
 inline constexpr std::array<size_t,sidChipParameterCount> sidChipBaseParameters{{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,47,48,49,50,51,52,53,54,65,66}};
 inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
+ if(base==sidStereoPositionIndex)return sidStereoPositionIndex+chip;
  if(chip==0)return base;
  if(chip==3){
   if(base>=sidNoisePitchIndex&&base<sidNoisePitchIndex+3)return sid4NoisePitchFirst+base-sidNoisePitchIndex;
@@ -328,6 +335,7 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
 }
 inline constexpr size_t sidBaseParameter(size_t i){
  if(i>=sidPlayerParameters.size())return i;
+ if(i>=sidStereoPositionIndex)return sidStereoPositionIndex;
  if(i>=sid4NoisePitchFirst)return sidNoisePitchIndex+i-sid4NoisePitchFirst;
  if(i>=sid4EventPanFirst)return sidEventPanFirst+i-sid4EventPanFirst;
  if(i==sid4FilterEngine)return sidFilterEngineIndex;

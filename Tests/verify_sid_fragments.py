@@ -74,5 +74,5 @@ assert 'captureMultiSidTraces(source,rate,' in p and 'f->extraTraces.assign' in 
 assert 'traceSID' in p and 't->cycles!=f->trace->cycles' in p
 assert 'class MultiSidTraceSession' in read('Source/SidMultiTraceSession.h')
 assert 'std::make_unique<SidTraceRender>(clip.traces()' in clip
-assert 'i>=proc.fragmentChipCount()' in ui and 'effectiveFragmentId' in ui
+assert 'unsigned(next)<safe->proc.fragmentChipCount()' in ui and 'effectiveFragmentId' in ui
 print('OK: multi-SID fragment capture, per-chip selection and preset persistence')

@@ -1,4 +1,5 @@
 #pragma once
+#include "SidChipSelector.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "DigiExportJob.h"
@@ -198,6 +199,7 @@ private:
  bool fragmentPage()const noexcept{return group==13;}
  unsigned fragmentChip=0;
  int effectiveFragmentId(int id)const;
+ juce::Component::SafePointer<SidChipSelector> fragmentChipSelector;
  bool handleFragmentChipKey(const juce::KeyPress&,Control);
  static const ParameterDef& editorDef(int);
  std::array<int,mainGroupCount> lastSelected{};

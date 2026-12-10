@@ -423,6 +423,7 @@ void BiscotEditor::createGroups(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(int id=1000;id<=1013;++id)groups[13].push_back(id);
  for(size_t page=1;page<=8;++page)for(size_t i=0;i<sidSingleParameterCount;++i)if(sidIsMixParameter(i)&&sidPlayerParameters[i].page==int(page)){groups[13].push_back(1100+int(i));if(i==37)groups[13].push_back(1100+int(sidFilterEngineIndex));}
+ groups[13].push_back(1100+int(sidStereoPositionIndex));
 #endif
 }
 // The selected catalog ID is already the physical VST3 parameter ID.
@@ -1052,6 +1053,7 @@ bool BiscotEditor::handleGlobalVolumeKey(const juce::KeyPress& key){
  const int current=proc.globalVolume(),next=monitorVolumeClamp(current+(up?1:-1)*monitorVolumeStep);if(next!=current){proc.setGlobalVolume(next);auto* focus=juce::Component::getCurrentlyFocusedComponent();announce(focus&&isParentOf(focus)?*focus:static_cast<juce::Component&>(grid),"Global Volume "+juce::String(next));}return true;
 }
 bool BiscotEditor::dispatchEditorKey(const juce::KeyPress& key){
+ if(fragmentChipSelector&&fragmentChipSelector->isCurrentlyModal())return fragmentChipSelector->dispatchKey(key);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible()){
   if(sidPanel->handleKey(key,juce::Component::getCurrentlyFocusedComponent()))return true;
@@ -1288,11 +1290,18 @@ void BiscotEditor::closeShortcutEditor(){
 bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(!fragmentPage())return false;
- const auto chord=shortcuts::fromKey(k);const char* ids[]={"sidCtlChip1","sidCtlChip2","sidCtlChip3","sidCtlChip4"};
- for(unsigned i=0;i<sidMaxChips;++i)if(chord!=shortcuts::disabledChord&&shortcutSettings.get(ids[i])==chord){
-  if(i>=proc.fragmentChipCount()||!samplerGridAvailable()||(i==fragmentChip&&grid.hasKeyboardFocus(true)))return true;
+ if(fragmentChipSelector&&fragmentChipSelector->isCurrentlyModal())return fragmentChipSelector->dispatchKey(k);
+ const auto chord=shortcuts::fromKey(k);if(shortcutSettings.matches("sidCtlChipSelector",chord)){
+  if(!samplerGridAvailable())return true;
   if(c==Control::edit&&!commitEdit())return true;
-  fragmentChip=i;parameterSearch.reset();sectionLabel.setText(sectionCaption(),juce::dontSendNotification);selectedFromGrid();refreshLabels(true);focus(Control::grid,true);announce(grid,"SID "+juce::String(i+1)+". "+labelFor(selected));return true;
+  const int fragment=proc.fragmentSelected.load();
+  fragmentChipSelector=SidChipSelector::open(*this,int(proc.fragmentChipCount()),int(fragmentChip),[safe=juce::Component::SafePointer<BiscotEditor>(this),fragment](int next){
+   if(!safe)return;safe->fragmentChipSelector=nullptr;
+   if(!safe->fragmentPage()||fragment!=safe->proc.fragmentSelected.load()||!safe->samplerGridAvailable())return;
+   if(next>=0&&unsigned(next)<safe->proc.fragmentChipCount()){
+    safe->fragmentChip=unsigned(next);safe->parameterSearch.reset();safe->sectionLabel.setText(safe->sectionCaption(),juce::dontSendNotification);safe->selectedFromGrid();safe->refreshLabels(true);safe->focus(Control::grid,true);safe->announce(safe->grid,"SID "+juce::String(next+1)+" of "+juce::String(safe->proc.fragmentChipCount())+". "+safe->labelFor(safe->selected));
+   }else safe->focus(Control::grid,true);
+  });return true;
  }
 #endif
  return false;
@@ -1337,6 +1346,7 @@ bool BiscotEditor::requestHostClose(){
  return false;
 }
 bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
+ if(fragmentChipSelector&&fragmentChipSelector->isCurrentlyModal())return fragmentChipSelector->dispatchKey(k);
  if(shortcuts::isHostUndoKey(k))return false;
  if(shortcutEditor.isVisible())return true;
  if(aboutOpen)return handleAboutKey(k);

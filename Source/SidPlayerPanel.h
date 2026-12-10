@@ -10,6 +10,7 @@
 #include "IncrementalParameterSearch.h"
 #include "SidWavExport.h"
 #include "SidPlayerFxPanel.h"
+#include "SidChipSelector.h"
 #include "SidPlaylistSelection.h"
 #include "SidPlaylistTypeAhead.h"
 #include "TrackerLibraryFileNames.h"
@@ -119,6 +120,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   void focusGained(FocusChangeType c) override {owner.refreshInfo();juce::TextEditor::focusGained(c);owner.recordControlFocus(this);owner.announceArea(this);}
  } info{*this};
  bool durationDialog=false;
+ juce::Component::SafePointer<SidChipSelector> chipSelector;
  bool metronomePressPending=false;
  unsigned metronomePressSerial=0;
 
@@ -595,6 +597,20 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  unsigned availableChips()const{return proc.sidActive.load()?std::clamp(sliceUi.mix&&sliceUi.chips?sliceUi.chips:proc.sidChipCount.load(),1u,sidMaxChips):1u;}
  const auto& entries() const {return (sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber))?sliceGroups[size_t(chip)][size_t(page-1)]:chip==0?groups[size_t(page-1)]:extraGroups[size_t(chip-1)][size_t(page-1)];}
  void selectChip(int next){if(next<0||next>=int(availableChips())||(next==chip&&grid.hasKeyboardFocus(true)))return;if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}chip=next;proc.sidPlayerUi.chip=chip;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,"SID "+juce::String(chip+1)+". "+labelFor(selected));}
+ void openChipSelector(juce::Component* source){
+  if(durationDialog||chooser||exportNameDialog||!proc.sidActive.load())return;
+  if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}
+  const auto rows=proc.sidPlaylistRows();const auto row=proc.currentSidEntry();if(!juce::isPositiveAndBelow(row,int(rows.size())))return;
+  const auto entry=rows[size_t(row)];const auto song=proc.sidSong.load();
+  durationDialog=true;returningFromDialog=true;rememberFocus(source);dialogResult.clear();conciseDialogResult=false;
+  chipSelector=SidChipSelector::open(*this,int(availableChips()),chip,[safe=juce::Component::SafePointer<SidPlayerPanel>(this),entry,song](int next){
+   if(!safe)return;safe->durationDialog=false;safe->chipSelector=nullptr;
+   if(next>=0&&safe->sameBoundarySong(entry,song)&&!safe->proc.sidEntryLocked()&&next<int(safe->availableChips())){
+    safe->gridOpen=true;safe->chip=next;safe->proc.sidPlayerUi.chip=next;safe->search.reset();safe->populate();safe->syncPlaylist();safe->resized();safe->rememberFocus(&safe->grid);safe->dialogResult="SID "+juce::String(next+1)+" of "+juce::String(safe->availableChips());
+   }
+   safe->restoreFocus();
+  });
+ }
  void syncChip(){if(chip>=int(availableChips())){chip=0;proc.sidPlayerUi.chip=0;search.reset();populate();}else updateHeading();}
  SidPlayerGridLayout gridLayout()const{return SidPlayerGridLayout(entries(),page,rowsPerColumn,curveFirst);}
  size_t index()const{return entries()[size_t(selected)];}
@@ -1041,9 +1057,10 @@ public:
   hint(openButton,"sidCtlOpen");playlist.setDescription({});hint(lengthMode,"sidCtlLengthMode");hint(lengthButton,"sidCtlLengths");hint(loadPlaylistButton,"sidCtlPlaylistOpen");hint(savePlaylistButton,"sidCtlPlaylistSaveAs");hint(grid,"sidCtlToggle");
   auto buttonHint=[&](Button& b,const char* label,const char* id){const auto k=shortcutSettings->hint(id);b.setButtonText(juce::String(label)+(k.isEmpty()?juce::String():"  "+k));b.setName(label);b.setTitle(label);b.setDescription(k);};
   buttonHint(openButton,"Open SID","sidCtlOpen");buttonHint(lengthButton,"Open Songlengths / STIL","sidCtlLengths");buttonHint(loadPlaylistButton,"Open Playlist","sidCtlPlaylistOpen");buttonHint(loadPlaylistSetButton,"Open Multi Playlist","sidCtlPlaylistSetOpen");buttonHint(savePlaylistButton,"Save Playlist As","sidCtlPlaylistSaveAs");buttonHint(exportButton,exportJob?"Cancel Audio Export":"Export Audio","sidCtlExport");buttonHint(fxButton,"Player FX","sidCtlPlayerFx");info.setTitle("SID Information "+shortcutSettings->hint("sidCtlInfo"));
-  hints.setText("Sections: "+shortcutSettings->hint("sidCtlPagePrevious")+" / "+shortcutSettings->hint("sidCtlPageNext")+" | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlPause")+": Play/Pause",juce::dontSendNotification);
+  hints.setText("SID: "+shortcutSettings->hint("sidCtlChipSelector")+" | Sections: "+shortcutSettings->hint("sidCtlPagePrevious")+" / "+shortcutSettings->hint("sidCtlPageNext")+" | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlPause")+": Play/Pause",juce::dontSendNotification);
  }
  bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false){
+  if(chipSelector&&chipSelector->isCurrentlyModal())return chipSelector->dispatchKey(k);
   const auto volumeChord=shortcuts::fromKey(k);
   if(!chooser&&!durationDialog&&!exportNameDialog&&(!fxOpen()||fromFx)){
    const bool up=shortcutSettings?shortcutSettings->matches("sidCtlVolumeUp",volumeChord):volumeChord==shortcuts::Chord{juce::KeyPress::upKey,shortcuts::ctrl};
@@ -1190,12 +1207,7 @@ public:
   }
   if(assigned>=0){
    if(matches("sidCtlTheme")){if(source==&edit&&!commitEdit(false))return true;toggleTheme(source);return true;}
-   int directChip=-1;
-   if(matches("sidCtlChip1"))directChip=0;
-   if(matches("sidCtlChip2"))directChip=1;
-   if(matches("sidCtlChip3"))directChip=2;
-   if(matches("sidCtlChip4"))directChip=3;
-   if(directChip>=0){if(!gridOpen&&!fromFx)return true;if(directChip>=int(availableChips()))return true;if(source==&edit&&!commitEdit(false))return true;selectChip(directChip);return true;}
+   if(matches("sidCtlChipSelector")){if(source==&edit&&!commitEdit(false))return true;openChipSelector(source);return true;}
    int directPage=0;
    if(matches("sidCtlPage1"))directPage=1;
    if(matches("sidCtlPage2"))directPage=2;
@@ -1364,6 +1376,7 @@ public:
   for(size_t i=sidFxRoutingFirst;i<sidFxRoutingEnd;++i)groups[6].push_back(i);
   for(unsigned op=0;op<3;++op)groups[op+1].push_back(sidNoisePitchFor(op));
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));const auto offset=std::distance(g.begin(),at)+(at!=g.end()?1:0);for(unsigned f=0;f<4;++f)g.insert(g.begin()+offset+f,sidEventPanIndex(op,f));}
+  groups[7].push_back(sidStereoPositionIndex);
   groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,sidTempoIndex,sidTempoSyncIndex,sidSourceBpmIndex,sidNoiseCharacterIndex};
   for(unsigned c=1;c<sidMaxChips;++c)for(size_t pg=0;pg<groups.size();++pg)for(auto i:groups[pg])extraGroups[c-1][pg].push_back(i==compareGridIndex?i:sidChipParameter(i,c));
   for(unsigned c=0;c<sidMaxChips;++c)for(size_t pg=0;pg<groups.size();++pg){const auto& src=c==0?groups[pg]:extraGroups[c-1][pg];sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst);}

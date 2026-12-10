@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,306', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,310', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -328,8 +328,9 @@ print('OK TEST07: full-speed seek, idle Start pre-positioning and focus words')
 
 # TEST09: independent chip banks, shared transport/master, dynamic chip count.
 assert 'sidSingleParameterCount=69, sidChipParameterCount=48' in params
+assert '"sidCtlChipSelector"' in shortcuts and 'matches("sidCtlChipSelector")' in s
 for i in range(1,5):
-    assert f'"sidCtlChip{i}"' in shortcuts and f'matches("sidCtlChip{i}")' in s
+    assert f'"sidCtlChip{i}"' not in shortcuts
 assert 'next>=int(availableChips())' in s and 'sidChipParameter(i,c)' in s
 assert 'sidSession->selectChip(c);apply(*sidSession,c)' in p
 assert 'sidChipCount.store(next->chipCount())' in p

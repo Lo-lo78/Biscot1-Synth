@@ -2,6 +2,7 @@
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidPlayerParameters.h"
 #include "../Source/SidV5Metadata.h"
+#include "../Source/SidV5Panning.h"
 #include <iostream>
 #include <memory>
 #include <cmath>
@@ -23,7 +24,7 @@ int main(){try{
  auto legacy=d;legacy[5]=4;legacy[122]=0x42;legacy[123]=0x44;SidTune old(legacy.data(),uint_least32_t(legacy.size()));if(!old.getStatus()||old.getInfo()->sidChips()!=3)return 7;
  auto explicitStart=fixture(4,4,0x48);SidTune p(explicitStart.data(),uint_least32_t(explicitStart.size()));if(!p.getStatus()||p.getInfo()->sidChipBase(1)!=0xd480||p.getInfo()->sidChipBase(2)!=0xd4a0||p.getInfo()->sidChipBase(3)!=0xd500)return 8;
  const unsigned expected[7][3]={{0xd420,0xd440,0xd460},{0xd440,0xd480,0xd4c0},{0xd480,0xd500,0xd580},{0xd500,0xd600,0xd700},{0xd420,0xd480,0xd4a0},{0xd420,0xd500,0xd520},{0xd500,0xde00,0xdf00}};
- for(unsigned cfg=0;cfg<7;++cfg){auto data=fixture(cfg,4,0,false,expected[cfg][2]);SidTune mapped(data.data(),uint_least32_t(data.size()));if(!mapped.getStatus())return 19;for(unsigned c=0;c<3;++c)if(mapped.getInfo()->sidChipBase(c+1)!=expected[cfg][c])return 20;auto session=std::make_unique<SidNativeSession>(data,44100.);std::array<float,4096> x{};if(!session->render(x.data(),nullptr,4096,1.f))return 21;double energy=0.;for(auto v:x)energy+=std::abs(v);if(energy<.001)return 22;}
+ for(unsigned cfg=0;cfg<7;++cfg){auto data=fixture(cfg,4,0,false,expected[cfg][2]);SidTune mapped(data.data(),uint_least32_t(data.size()));if(!mapped.getStatus())return 19;for(unsigned c=0;c<3;++c)if(mapped.getInfo()->sidChipBase(c+1)!=expected[cfg][c])return 20;auto session=std::make_unique<SidNativeSession>(data,44100.);std::array<float,4096> x{},y{};if(!session->render(x.data(),y.data(),4096,1.f))return 21;double energy=0.;for(size_t i=0;i<x.size();++i)energy+=std::abs(x[i])+std::abs(y[i]);if(energy<.001)return 22;}
  for(auto base:sidChipBaseParameters){auto i=sidChipParameter(base,3);if(i<242||i>=290||sidBaseParameter(i)!=base)return 9;}
  for(unsigned i=0;i<3;++i)if(sidBaseParameter(sidNoisePitchFor(i,3))!=sidNoisePitchFor(i))return 10;
  for(double rate:{44100.,48000.,96000.}){
@@ -34,5 +35,29 @@ int main(){try{
   double energy=0.;for(size_t i=0;i<l.size();++i){energy+=std::abs(l[i])+std::abs(r[i]);if(l[i]!=x[i]||r[i]!=y[i])return 15;}if(energy<.001)return 16;
   if(!b->restoreSeekState(state)||!b->render(x.data(),y.data(),4096,1.f)||l!=x||r!=y)return 17;
  }
- std::cout<<"SID v5: four-chip parsing, fourth-chip audio, repeatable checkpoints, footer validation, legacy v4 and parameter mapping passed\n";return 0;
+ // Spec examples for all 16 combinations at N=4, and larger groups at N=15.
+ const char* expected4[4][4]={{"LRLR","LCRL","CCLR","CCCC"},{"RLRL","RCLR","RLCC","CCCC"},{"LLRR","LCCR","CCLR","CCCC"},{"LLRR","LCCR","CCLR","CCCC"}};
+ const char* expected15[4][4]={{"LRLRLRLRLRLRLRL","LCRLCRLCRLCRLCR","CCCCCLRLRLRLRLR","CCCCCCCCCCCCCCC"},{"RLRLRLRLRLRLRLR","RCLRCLRCLRCLRCL","RLRLRLRLRLCCCCC","CCCCCCCCCCCCCCC"},{"LLRRLLRRLLRRLLR","LLCCRRLLLCCCRRR","CCCCCLLLRRRLLRR","CCCCCCCCCCCCCCC"},{"LLLLLLLLRRRRRRR","LLLLLCCCCCRRRRR","CCCCCLLLLLRRRRR","CCCCCCCCCCCCCCC"}};
+ auto letters=[](unsigned n,unsigned flags){std::string r;auto positions=sidV5Positions(n,flags);for(unsigned i=0;i<n;++i)r+="?LCR"[unsigned(positions[i])];return r;};
+ for(unsigned mode=0;mode<4;++mode)for(unsigned layout=0;layout<4;++layout){const unsigned flags=(mode<<8)|(layout<<6);auto large=std::string(expected15[mode][layout]);large.erase(std::remove(large.begin(),large.end(),' '),large.end());if(letters(4,flags)!=expected4[mode][layout]||letters(15,flags)!=large)return 23;for(unsigned n=1;n<=15;++n){const auto p=sidV5Positions(n,flags);for(unsigned i=0;i<15;++i)if((i<n)==(p[i]==SidChipPosition::legacy))return 24;if(n==1&&p[0]!=SidChipPosition::center)return 25;}}
+ // The original 6581 model has a small idle/DC signal even on unplayed chips.
+ // Subtract a reference with only the target voice muted to measure its placement.
+ auto checkTone=[&](std::vector<uint8_t> data,unsigned chip,SidChipPosition pan,unsigned choice=0){
+  auto live=std::make_unique<SidNativeSession>(data,44100.);auto silent=std::make_unique<SidNativeSession>(data,44100.);
+  live->selectChip(chip);silent->selectChip(chip);live->setChipStereoPosition(choice);silent->setChipStereoPosition(choice);silent->setVoice(0,0.,true);
+  std::array<float,4096> l{},r{},x{},y{};if(!live->render(l.data(),r.data(),4096,1.f)||!silent->render(x.data(),y.data(),4096,1.f))return false;
+  double le=0,re=0;for(size_t i=0;i<l.size();++i){le+=std::abs(l[i]-x[i]);re+=std::abs(r[i]-y[i]);}
+  if(le+re<.001||(pan==SidChipPosition::left&&re>1.e-6)||(pan==SidChipPosition::right&&le>1.e-6)||(pan==SidChipPosition::center&&(le<.001||re<.001))){std::cerr<<"tone placement "<<unsigned(pan)<<" L "<<le<<" R "<<re<<"\n";return false;}return true;
+ };
+ for(unsigned mode=0;mode<4;++mode)for(unsigned layout=0;layout<4;++layout){
+  const unsigned flags=(mode<<8)|(layout<<6);
+  for(unsigned chip=0;chip<4;++chip){auto data=fixture(0,4,0,false,0xd400+0x20*chip);data[118]|=uint8_t(flags>>8);data[119]|=uint8_t(flags);if(!checkTone(data,chip,sidV5Positions(4,flags)[chip]))return 27;}
+ }
+ if(!checkTone(d,3,SidChipPosition::left,1)||!checkTone(d,3,SidChipPosition::center,2)||!checkTone(d,3,SidChipPosition::right,3))return 29;
+ // Capture/reload must retain the author's layout, not the legacy mix.
+ {auto session=std::make_unique<SidNativeSession>(d,44100.);std::vector<std::unique_ptr<SidTraceRecorder>> recorders;for(unsigned c=0;c<4;++c){recorders.push_back(std::make_unique<SidTraceRecorder>(std::vector<std::pair<double,double>>{{.01,.07}},session->systemClock()));session->setChipTraceRecorder(c,recorders.back().get());}for(int i=0;i<16;++i)if(!session->render(nullptr,nullptr,256,1.f))return 30;SidTraceSet traces;for(unsigned c=0;c<4;++c){session->setChipTraceRecorder(c,nullptr);auto t=recorders[c]->result().front();auto bytes=encodeSidTrace(*t);auto decoded=decodeSidTrace(bytes.data(),bytes.size());if(!decoded||decoded->authorPosition!=sidV5Positions(4,0)[c])return 31;traces.push_back(decoded);}
+  MultiSidTraceSession replay(traces,44100.,1);replay.resetTrace();std::array<float,256> l{},r{};double le=0,re=0;for(int i=0;i<6;++i){if(!replay.render(l.data(),r.data(),256,1.f))return 32;for(size_t j=0;j<l.size();++j){le+=std::abs(l[j]);re+=std::abs(r[j]);}}if(re<.001||le>re*.1)return 33;
+ }
+ for(unsigned c=0;c<4;++c){const auto i=sidChipParameter(sidStereoPositionIndex,c);if(i!=306+c||sidBaseParameter(i)!=sidStereoPositionIndex||sidPlayerParameters[i].initial!=0)return 34;}
+ std::cout<<"SID v5: four-chip parsing, fourth-chip audio, repeatable checkpoints, footer validation, legacy v4, parameter mapping, 16 stereo configurations, overrides and trace roundtrip passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 99;}}
