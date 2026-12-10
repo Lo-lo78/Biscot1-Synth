@@ -67,6 +67,27 @@ void SidResidFilter::restore(const State& s) noexcept {
  Integrator& b=p.old?static_cast<Integrator&>(p.bOld):static_cast<Integrator&>(p.bNew);
  a.biscotRestore(int(s[2]),int(s[3]));b.biscotRestore(int(s[4]),int(s[5]));
 }
+// Two channels with identical inputs and histories solve the same circuit.
+// Compare the actual capacitor states, not merely the current pan setting.
+bool SidResidFilter::sameState(const SidResidFilter& other) const noexcept {
+ if(!impl||!other.impl)return false;
+ const auto& a=*impl;const auto& b=*other.impl;
+ if(a.engine!=b.engine)return false;
+ if(!a.engine)return true; // process() initializes both on the next sample.
+ if(a.old!=b.old||a.hp!=b.hp||a.bp!=b.bp||a.lp!=b.lp||a.phase!=b.phase)return false;
+ const auto equal=[](const auto& x,const auto& y){return x.biscotVx()==y.biscotVx()&&x.biscotVc()==y.biscotVc();};
+ return a.old?equal(a.hOld,b.hOld)&&equal(a.bOld,b.bOld):equal(a.hNew,b.hNew)&&equal(a.bNew,b.bNew);
+}
+void SidResidFilter::copyStateFrom(const SidResidFilter& other) noexcept {
+ if(!impl||!other.impl)return;
+ auto& a=*impl;const auto& b=*other.impl;
+ if(!b.engine){a.reset();return;}
+ if(a.engine!=b.engine||a.old!=b.old)a.init(b.old,b.engine);
+ if(b.fc>=0)a.cutoff(b.fc);else a.fc=-1;
+ a.hp=b.hp;a.bp=b.bp;a.lp=b.lp;a.phase=b.phase;
+ const auto copy=[](auto& x,const auto& y){x.biscotRestore(y.biscotVx(),y.biscotVc());};
+ if(b.old){copy(a.hOld,b.hOld);copy(a.bOld,b.bOld);}else{copy(a.hNew,b.hNew);copy(a.bNew,b.bNew);}
+}
 double SidResidFilter::process(double input,double reg,double resonance,double rate,double clock,bool model,unsigned engine,unsigned routed,bool onLP,bool onBP,bool onHP,double lg,double bg,double hg,double ro) noexcept {
  if(!impl||engine<1||engine>5)return input;
  auto& p=*impl;if(p.engine!=engine||p.old!=model)p.init(model,engine);

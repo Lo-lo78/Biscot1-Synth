@@ -463,3 +463,11 @@ Alt+H apre una lista dei soli SID presenti, nel player e nei fragment. Su/Giù s
 ### TEST31.72 — Fino a 15 SID e formato WebSID
 
 Il player supporta fino a 15 chip (45 oscillatori), sia nel formato SID v5 sia nell’estensione sperimentale WebSID 0x004E. Alt+H mostra i soli chip presenti e apre la loro griglia; i parametri e le automazioni sono indipendenti. Le sette uscite stereo restano condivise. Il synth MIDI non cambia. OPL, PRG/D64 e altri formati DAC separati restano da studiare. Il supporto è sperimentale e non garantisce ogni variante non standard.
+
+### TEST31.73 — Ottimizzazione del motore SID su un core
+
+La riproduzione avanza lo stato digitale esattamente tra i confini dei campioni e condivide il calcolo del filtro stereo solo quando ingressi e stati sono identici. Restano 15 SID, 45 oscillatori, gli stessi filtri e la stessa taratura. Non ci sono nuove opzioni, scorciatoie o thread audio. L'ottimizzazione riguarda player, catture e render; il synth MIDI non cambia. Per misurare il risultato in REAPER, ripetere i test a 10 e 15 SID con gli stessi buffer, sample rate e impostazioni.
+
+### TEST31.74 — Taratura del mixer multi-SID
+
+Per i SID v5 e WebSID con disposizione stereo esplicita, il guadagno comune dipende dal numero di chip sul lato più popolato, contando i chip centrali su entrambi i lati. Un brano con 4, 8 o 10 SID equamente distribuiti tra sinistra e destra guadagna circa 6 dB rispetto alla TEST31.73. I vecchi PSID/RSID v1–v4 conservano il missaggio originale. Nessun compressore, limiter o normalizzazione dinamica aggiuntiva. La posizione stereo personalizzata non cambia il guadagno degli altri chip; regolazioni estreme in Compare possono richiedere più margine. Le ottimizzazioni CPU della TEST31.73 sono mantenute.

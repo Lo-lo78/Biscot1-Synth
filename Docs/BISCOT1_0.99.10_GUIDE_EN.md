@@ -461,3 +461,11 @@ Alt+H opens an accessible list of chips actually present in the player or fragme
 ### TEST31.72 — Up to 15 SIDs and legacy WebSID
 
 The player supports up to 15 chips (45 oscillators), in both SID v5 and the experimental WebSID 0x004E extension. Alt+H shows only chips present and opens their grid; parameters and automation are independent. The seven stereo output buses remain shared. Live MIDI synth is unchanged. OPL, PRG/D64 and other standalone DAC formats are future work. Experimental support does not guarantee every nonstandard variant.
+
+### TEST31.73 — Single-core SID DSP optimization
+
+Audible rendering advances digital state exactly between sample boundaries and shares stereo filter work only when input and history are identical. The full 15-chip/45-oscillator capacity, filter equations and mix calibration are retained. No new settings, shortcuts or audio worker threads. Applies to SID player, capture and render; live MIDI synthesis is unchanged. Repeat the 10/15 SID CPU benchmarks with identical host buffer and sample-rate settings.
+
+### TEST31.74 — Multi-SID mixer calibration
+
+For v5 and WebSID explicit stereo layouts, one common gain is derived from the busiest output side, counting centered chips on both sides. Balanced 4/8/10-chip stereo tunes gain about 6 dB versus TEST31.73. Legacy PSID/RSID v1–v4 mixing is unchanged. No added compressor, limiter or dynamic normalization. User stereo overrides do not change other chips' gain; extreme Compare settings may require extra headroom. TEST31.73 CPU optimizations are retained.

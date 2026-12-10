@@ -1,4 +1,4 @@
-# SID compatibility roadmap — December 2026 / TEST31.72
+# SID compatibility roadmap — December 2026 / TEST31.74
 
 Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_file_format.txt (revision dated 2026-10-09 at time of implementation). Check the current revision when returning to this code. SID v5 is an extension of PSID/RSID, not a fourth address appended to v4. It describes up to 15 chips depending on mapping configuration, and optionally FM OPL. The format permits implementations to support a subset.
 
@@ -17,6 +17,18 @@ Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_f
 - Preserve the first 310 parameter IDs; append 11 banks of 65 parameters (1025 total). Alt+H continues to select only the chips present. Existing seven stereo buses are shared by all chips. Live MIDI synth is unchanged.
 - `Tests/SidExtendedMultiTest.cpp` tests all counts 2–15 in both formats, malformed mappings, native rendering, last-chip isolation, reusable snapshots, last-chip slice automation and trace capture/replay at 44.1/48/96 kHz. A user-supplied real 8SID RSID (The Tuneful Eight) produced audio with register writes to all eight chips. It is not redistributed. The Windows build and NVDA workflow, other real tunes, other v5 address patterns at full capacity and worst-case CPU load still require testing.
 - OPL, PRG/D64 and other stand-alone DAC or exotic formats are not implemented here. Existing SID digi playback remains; do not infer universal sample-format compatibility. No multicore optimization in this change.
+
+## TEST31.73 — exact single-core DSP optimization
+
+- Reuse the exact digital-state jump path between sample boundaries during audible rendering. Preserve the old per-cycle floating-point DAC and sample-clock accumulation, register write boundaries, hard sync, envelope counters, noise and reads. Short or unsupported jump intervals retain cycle-by-cycle execution. `clockFrame<false>` is a regression reference, not a new quality option.
+- Share a filter calculation only if BOTH the current left/right inputs and the actual filter histories are identical. Update both capacitor histories so later stereo automation or snapshots remain independent. Otherwise process both channels exactly as before. No change to mixer gains, output routing, clock, rate, filter equations, interpolation or threading.
+- `SidSingleCoreTest` compares all 26 double channels bit for bit and checks snapshots and register reads under changing registers, pan, pitch and fractional speed at three rates, both models and four representative filter engines. `SidExtendedMultiTest` still covers 15 chips and real eight-chip music. Performance measurements on Linux are not a promise of Windows real-time performance. User reports 10 SID around 0.68–0.69c, 15 SID at 1.0c with glitches in REAPER before this change; repeat with the same project and benchmark files. Keep mixer gain correction separate until this comparison is complete.
+
+## TEST31.74 — author stereo mixer calibration
+
+- SID v5 specifies position assignments, not numerical mixer coefficients. WebSID also distinguishes mono and stereo for volume scaling. The former 1/N coefficient counted even chips that could not contribute to a channel. For explicit v5 and WebSID layouts, use a shared fixed gain of `1/max(leftCount+centerCount,rightCount+centerCount)`. Preserve author balance and mono compatibility (all-centered remains 1/N), rather than separately normalizing the channels. Legacy default PSID/RSID v1–v4 and legacy captures retain their exact prior coefficients.
+- The gain is fixed by the author layout. Pan overrides do not change unrelated chips' gain. Extreme user overrides, internal voice gain, resonance and effects can exceed the nominal headroom; do not introduce a limiter or claim guaranteed peak safety. The fold of a chip stereo pair to one side remains the existing arithmetic mean. Apply the same matrix in native and trace rendering to every output pair, send and tap.
+- Keep TEST31.73 optimizations unchanged. Test all 240 layout/count combinations, legacy coefficients, native and captured playback. Reference: readSID SID_file_format.txt (2026-10-09), and WebSID `src/sid.cpp` (volume scaling in `resetAll`). This gain choice is Biscot1's conservative mixer law, not a standardized loudness target.
 
 ## Future maintainer checklist
 

@@ -215,7 +215,7 @@ class SidRegisterSynth {
   else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
  }
- SidAudioFrame synthesize() noexcept {
+ template<bool SharedFilter=true> SidAudioFrame synthesize() noexcept {
   const bool model=audioModel();
   const unsigned routing=filterRoute?filterRoute-1:regs[23]&7;
   const unsigned originalMode=regs[24]>>4,mode=filterMode?filterMode-1:originalMode&7;
@@ -238,10 +238,21 @@ class SidRegisterSynth {
   const auto& d=mixer[3];const double dac=digiCycles?digiSum/digiCycles:volume-1.;
   digiSum=0.;digiCycles=0;
   const double digi=d.mute?0.:dac*(model||digiBoost?.08:.005)*d.gain;
+  const auto routed=filterBypass?0u:unsigned(std::popcount(routing&7u));
+  const auto filter=[&](unsigned c){return (sidUsesResidFilter(filterEngine)?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain;};
+  bool identical=false;
+  if constexpr(SharedFilter){if(wet[0]==wet[1]){
+   if(sidUsesResidFilter(filterEngine))identical=residFilters[0].sameState(residFilters[1]);
+   else identical=filters[0].lp==filters[1].lp&&filters[0].bp==filters[1].bp&&filters[0].hp==filters[1].hp&&filters[0].body==filters[1].body;
+  }}
+  const double leftFiltered=filter(0);
+  double rightFiltered;
+  if(identical){ // Keep BOTH channel histories exact for future pan and snapshots.
+   if(sidUsesResidFilter(filterEngine))residFilters[1].copyStateFrom(residFilters[0]);else filters[1]=filters[0];
+   rightFiltered=leftFiltered;
+  }else rightFiltered=filter(1);
   for(unsigned c=0;c<2;++c){
-   
-   const auto routed=filterBypass?0u:unsigned(std::popcount(routing&7u));
-   const double filtered=(sidUsesResidFilter(filterEngine)?residFilters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,clockHz,model,filterEngine,routed,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset):filters[c].process(wet[c]*filterInputGain,cutoff,resonance,sampleRate,model,mode&1,mode&2,mode&4,filterGains[0],filterGains[1],filterGains[2],resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain;
+   const double filtered=c?rightFiltered:leftFiltered;
    const double p=c==0?1.-std::max(0.,d.pan):1.+std::min(0.,d.pan);
    result[14+c]=routedFrame[14+c]=send[c]*volume/3.+digi*p*delaySends[3];
    for(unsigned i=0;i<3;++i){auto& tap=result[sidFxTapFirst+2*i+c];tap*=volume/3.;routedFrame[sidFxTapFirst+2*i+c]=tap;}
@@ -413,9 +424,20 @@ public:
  void clockSilent(unsigned cycles) noexcept {advanceSilent(cycles);panClock+=cycles;samplePhase=0.;digiSum=0.;digiCycles=0;}
  // Every write occurs between clock() calls, including multiple writes within one sample.
  // Audio is evaluated at sample boundaries; high-rate volume DAC is approximate.
- template<class Emit> void clockFrame(unsigned cycles,Emit&& emit) noexcept {
-  for(unsigned c=0;c<cycles;++c){advanceCycle();++panClock;digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate/playbackRate;
-   while(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x);}
+ template<bool Batch=true,class Emit> void clockFrame(unsigned cycles,Emit&& emit) noexcept {
+  if constexpr(!Batch){ // cycle-by-cycle reference for numerical regression tests
+   for(unsigned c=0;c<cycles;++c){advanceCycle();++panClock;digiSum+=(regs[24]&15)/15.-1.;++digiCycles;samplePhase+=sampleRate/playbackRate;
+    while(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize<false>();emit(x);}
+   }
+  }else{
+   const double step=sampleRate/playbackRate,dac=(regs[24]&15)/15.-1.;
+   while(cycles){
+    // Preserve the exact old floating-point accumulation order for DAC and
+    // sample phase. Only the digital state jumps to the next sample boundary.
+    unsigned n=0;do{++n;samplePhase+=step;digiSum+=dac;}while(n<cycles&&samplePhase<clockHz);
+    advanceSilent(n);panClock+=n;digiCycles+=n;cycles-=n;
+    while(samplePhase>=clockHz){samplePhase-=clockHz;auto x=synthesize();emit(x);}
+   }
   }
  }
  template<class Emit> void clockStereo(unsigned cycles,Emit&& emit) noexcept {clockFrame(cycles,[&](const SidAudioFrame& x){emit(x[0],x[1]);});}

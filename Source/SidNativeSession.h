@@ -215,7 +215,8 @@ public:
     if(chips==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
     else {
      std::array<SidStereoMatrix,sidMaxChips> matrix{};
-     for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]));
+     const float authorGain=sidAuthorMixGain(chips,authorPositions);
+     for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain);
      for(int k=0;k<count;++k){auto& out=pending[k];out.fill(0.f);
       for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);
        for(unsigned j=0;j<sidAudioFrameChannels;j+=2)matrix[c].add(out[j],out[j+1],frame[j],frame[j+1]);}

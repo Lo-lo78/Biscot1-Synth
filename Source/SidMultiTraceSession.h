@@ -79,8 +79,9 @@ public:
   }
   for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;for(auto* p:send)if(p)p[i]=0;for(auto* p:taps)if(p)p[i]=0;}
   SidFxTapBlock scratchTaps{};const auto tapPtrs=sidFxTapPointers(scratchTaps);std::array<std::array<float,256>,16> scratch{};const std::array<float*,2> sendPtrs{scratch[14].data(),scratch[15].data()};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
+  const float authorGain=sidAuthorMixGain(unsigned(chips.size()),authorPositions);
   for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;
-   const auto matrix=sidStereoMatrix(unsigned(chips.size()),unsigned(k),sidPositionOverride(positionOverrides[k],authorPositions[k]));
+   const auto matrix=sidStereoMatrix(unsigned(chips.size()),unsigned(k),sidPositionOverride(positionOverrides[k],authorPositions[k]),authorGain);
    for(int i=0;i<n;++i){
     float a=0,b=0;matrix.add(a,b,scratch[0][i],scratch[1][i]);if(l)l[i]+=a;if(r)r[i]+=b;
     for(size_t c=0;c<12;c+=2){a=b=0;matrix.add(a,b,scratch[c+2][i],scratch[c+3][i]);if(stems[c])stems[c][i]+=a;if(stems[c+1])stems[c+1][i]+=b;}

@@ -243,6 +243,9 @@ target_link_libraries(BiscotResidFilter PUBLIC Threads::Threads)
 target_link_libraries(Biscot1 PRIVATE BiscotResidFilter)
 add_executable(SidResidFilterTest Tests/SidResidFilterTest.cpp)
 target_link_libraries(SidResidFilterTest PRIVATE BiscotResidFilter)
+add_executable(SidSingleCoreTest Tests/SidSingleCoreTest.cpp)
+target_compile_features(SidSingleCoreTest PRIVATE cxx_std_20)
+target_link_libraries(SidSingleCoreTest PRIVATE BiscotResidFilter)
 
 # Bundled C64 execution core, compiled with the same compiler and CRT as the plugin.
 option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)

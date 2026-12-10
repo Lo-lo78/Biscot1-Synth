@@ -46,16 +46,30 @@ inline constexpr SidV5Positions sidWebSidPositions(const uint8_t* d,std::size_t 
  return out;
 }
 inline constexpr SidChipPosition sidPositionOverride(unsigned choice,SidChipPosition author) noexcept{return choice>=1&&choice<=3?static_cast<SidChipPosition>(choice):author;}
-// Legacy mix is unchanged. For explicit v5 positions use the same headroom
-// on each side (1/N), preserve stereo modulation on centered chips, and
-// fold the whole stereo pair into the assigned side for left/right chips.
+// Legacy mix is unchanged. For explicit author layouts, use one common
+// gain based on the busiest output side, not the total number of SIDs.
+// A centered chip contributes to both sides. One common denominator preserves
+// author balance even for odd/asymmetric layouts. The gain is fixed by the
+// author layout, not live pan/mute or audio content: moving one chip must not
+// change the gain of the others. Compare overrides can require extra headroom.
+inline constexpr float sidAuthorMixGain(unsigned count,const SidV5Positions& positions) noexcept {
+ if(count==0||count>sidFormatMaxChips)return 1.f;
+ unsigned left=0,right=0;
+ for(unsigned c=0;c<count;++c){
+  const auto pos=positions[c];
+  if(pos==SidChipPosition::legacy)return 1.f/count;
+  if(pos!=SidChipPosition::right)++left;
+  if(pos!=SidChipPosition::left)++right;
+ }
+ return 1.f/std::max(left,right);
+}
 struct SidStereoMatrix {
  float ll=1,lr=0,rl=0,rr=1;
  template<class T> void add(T& l,T& r,T a,T b)const noexcept {l+=a*ll+b*lr;r+=a*rl+b*rr;}
 };
-inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position) noexcept {
+inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position,float authorGain) noexcept {
  if(position==SidChipPosition::legacy)return {sidChipMixGain(count,chip,false),0,0,sidChipMixGain(count,chip,true)};
- const float n=count?1.f/count:1.f;
+ const float n=authorGain;
  if(position==SidChipPosition::left)return {n*.5f,n*.5f,0,0};
  if(position==SidChipPosition::right)return {0,0,n*.5f,n*.5f};
  return {n,0,0,n};

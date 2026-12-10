@@ -25,6 +25,8 @@ public:
  void reset() noexcept;
  State snapshot() const noexcept;
  void restore(const State&) noexcept;
+ bool sameState(const SidResidFilter&) const noexcept;
+ void copyStateFrom(const SidResidFilter&) noexcept;
  double process(double input,double cutoff,double resonance,double rate,double clock,
                 bool model6581,unsigned engine,unsigned routedVoices,bool lp,bool bp,bool hp,
                 double lpGain=1.,double bpGain=1.,double hpGain=1.,double resonanceOffset=0.) noexcept;
