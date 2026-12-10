@@ -18,6 +18,8 @@ public:
  static constexpr size_t capacity=1536; // worst case ~110 MiB, usually much less by sharing
  bool matches(const SidSeekKey& k)const noexcept{return key==k;}
  void reset(const SidSeekKey& k,double maximum=0.){if(key==k)return;points.clear();key=k;step=k.rate>0?std::max(.2,std::ceil(maximum/k.rate/double(capacity-1)/.2)*.2)*k.rate:0.;}
+ // Caller must verify identical source bytes, subsong and machine controls.
+ void rebindGeneration(std::uint64_t generation) noexcept {key.generation=generation;}
  double stride()const noexcept{return step;}
  size_t size()const noexcept{return points.size();}
  double lastFrame()const noexcept{return points.empty()?-1.:points.back().frame;}

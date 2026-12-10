@@ -959,6 +959,9 @@ public:
   if(source!=&playlist||(m!=0&&m!=shortcuts::shift)||!juce::CharacterFunctions::isLetter(k.getTextCharacter()))resetListSearch();
   if(m==shortcuts::alt&&(code=='C'||code==K::F4Key)){if(onHostClose)onHostClose();return true;}
   if(!chooser&&!exportNameDialog&&!shortcutSettings&&m==shortcuts::alt&&code=='F'){if(source==&edit&&!commitEdit(false))return true;openPlayerFx(source);return true;}
+  // Remember is a lightweight metadata shortcut, independent of the grid.
+  if(source!=&edit&&(!source||!edit.isParentOf(source))&&!chooser&&!exportNameDialog&&
+     (shortcutSettings?shortcutSettings->matches("sidCtlRememberPosition",chord):shortcuts::Settings{}.matches("sidCtlRememberPosition",chord))){report(proc.toggleSidRememberPosition());return true;}
   if(source!=&edit)syncSliceMode();
   
   if(source&&source!=&edit&&edit.isParentOf(source))source=&edit;
@@ -970,7 +973,6 @@ public:
    syncMarkerBank();
    if(numberedMatch("sidCtlPlaylistName")){report(tabTitle());return true;}
    if(numberedMatch("sidCtlPositionInfo")){const auto position=proc.sidTransportPosition();const int row=proc.currentSidEntry();if(position>=0.&&row>=0)report(juce::String(position,3)+" seconds. "+juce::String(row+1)+" of "+juce::String(int(playlistRows.size())));return true;}
-   if(numberedMatch("sidCtlRememberPosition")){report(proc.toggleSidRememberPosition());return true;}
    for(int i=1;i<=9;++i)if(numberedMatch(("sidCtlInfo"+juce::String(i)).toRawUTF8())){const auto message=proc.sidNumberedInfo(i);if(message.isNotEmpty())report(message);return true;}
    if(numberedMatch("sidCtlMarkerPrevBank")||numberedMatch("sidCtlMarkerNextBank")){const int next=sidCueNextBank(markerBank,numberedMatch("sidCtlMarkerNextBank")?1:-1);if(next!=markerBank){markerBank=next;report("Markers "+juce::String(markerBank*10+1)+" to "+juce::String(markerBank*10+10));}return true;}
    for(int i=1;i<=10;++i){const bool replace=numberedMatch(("sidCtlMarkerSet"+juce::String(i)).toRawUTF8());if(replace||(!(gridArea(source)&&keyboardTheme())&&numberedMatch(("sidCtlMarker"+juce::String(i)).toRawUTF8()))){const auto message=proc.sidCueMarker(sidCueNumber(markerBank,i),replace);syncSliceMode();if(message.isNotEmpty())report(message);return true;}}

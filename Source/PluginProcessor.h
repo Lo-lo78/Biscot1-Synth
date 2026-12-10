@@ -434,6 +434,7 @@ private:
  SidSeekHistory<SidNativeSession> sidHistory; // long-range anchors, same worker
  double historyStride=0.; // worker-owned
  SidSeekKey sidCheckpointKey() const noexcept;
+ SidSeekKey sidCheckpointKey(bool original) const noexcept;
  void applySidRenderControls(const SidMixSnapshot* mix=nullptr);
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;

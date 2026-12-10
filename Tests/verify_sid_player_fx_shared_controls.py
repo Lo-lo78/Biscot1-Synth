@@ -26,7 +26,7 @@ common={s for s,v in by_op[1].items() if all(by_op[n].get(s)==v for n in [2,3])}
 assert {'Wave','Level','Pan','Drift'}<=common
 assert len(common)>10
 compare=proc.split('juce::String BiscotProcessor::toggleSidCompare()',1)[1].split('void BiscotProcessor::setSidGridEditing',1)[0]
-assert 'captureSidMix(false)' in compare
+assert 'captureSidMix(' not in compare  # audition is non-destructive; timer persists mix
 assert 'previousKey==nextKey' in compare and '!pitchAutomation' in compare
 # TEST31.41: switching audition must preserve both compatible checkpoint banks.
 # The live path applies controls without seeking; changed source keys seek at
@@ -90,3 +90,16 @@ listen=player.split('void listenExport(){',1)[1].split('void pollExport(){',1)[0
 assert 'folder.startAsProcess()' in listen and 'getChildFile("audio")' in listen
 assert 'FileChooser' not in listen and 'launchAsync' not in listen and 'files[0]' not in listen
 print('OK TEST31.29: dry audition, FX clipboard, shared commands, local curves, grid page keys, exported audio review')
+
+# TEST31.63: reusable audition indexes and metadata-only Remember Position.
+remember=proc.split('juce::String BiscotProcessor::toggleSidRememberPosition()',1)[1].split('juce::String BiscotProcessor::sidCueMarker',1)[0]
+assert 'storeSidRegions(' not in remember and 'sidSeekTarget=' not in remember
+assert 'sidCursorSecondsLocked()' in remember and 'setProperty("resumeSeconds",cursor' in remember
+assert 'sidRegionsRecallDirty.store(true)' in remember
+assert 'sidCheckpointKey(!sidComparingOriginal())' in seek
+assert 'selectIndex(key);archiveLane.cancelIfDifferent(key)' in seek
+assert 'advanceIndex(otherKey,maximum,near,false,playing);selectIndex(key)' in seek
+assert 'saved==wanted&&bytes==source&&song==sourceSong' in seek
+assert 'sidSnapshotIndex.rebindGeneration(key.generation)' in seek
+assert 'sidSeekTarget>=0&&!sidMixSwitching.load()' in seek
+print('TEST31.63: independent audition indexes, source-compatible reuse and lightweight remember wiring checked')

@@ -507,7 +507,16 @@ juce::String BiscotProcessor::nativeSidInformation(bool includeMetadata){
 }
 juce::String BiscotProcessor::toggleSidRememberPosition(){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);auto entry=sidPlaylistTree().getChild(currentSidEntry());if(!entry.isValid()||!sidActive.load())return "No SID selected";
- const bool enabled=!bool(entry.getProperty("rememberPosition",false));entry.setProperty("rememberPosition",enabled,nullptr);storeSidRegions();return enabled?"Remember position On":"Remember position Off";
+ // This shortcut is metadata only. Do not serialize every automation lane,
+ // flush captured traces or touch the playback/seek machine on the key press.
+ const bool enabled=!bool(entry.getProperty("rememberPosition",false));
+ double cursor=-1.;
+ if(enabled){std::lock_guard<std::mutex> audio(sidMutex);cursor=sidCursorSecondsLocked();}
+ entry.setProperty("rememberPosition",enabled,nullptr);
+ if(enabled&&std::isfinite(cursor)&&cursor>=0.)entry.setProperty("resumeSeconds",cursor,nullptr);
+ // The normal timer/explicit save still persists changed regions and recall.
+ sidRegionsRecallDirty.store(true);
+ return enabled?"Remember position On":"Remember position Off";
 }
 juce::String BiscotProcessor::sidCueMarker(int number,bool replace){
  if(number<1||number>sidCueBankCount*sidCueBankSize)return {};std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);auto entry=sidPlaylistTree().getChild(currentSidEntry());if(!entry.isValid()||!sidActive.load())return "No SID selected";
@@ -728,7 +737,7 @@ juce::String BiscotProcessor::toggleSidEntryLocks(std::vector<int> rows){
 juce::String BiscotProcessor::toggleSidCompare(){
  std::lock_guard<std::recursive_mutex> library(sidLibraryMutex);
  if(!sidActive.load()||currentSidEntry()<0)return "No SID selected";
- captureSidMix(false);
+ // Audition changes no working parameters. The normal timer saves the mix.
  std::lock_guard<std::mutex> audio(sidMutex);
  if(!sidSession)return "No SID selected";
  const bool original=!sidComparingOriginal();
@@ -1510,10 +1519,12 @@ void BiscotProcessor::prepareSidStartLocked(){
  sidPreparingStart=true;sidSeekTarget=std::llround(sidStartMs.load()*sidHostRate.load()/1000.);
  if(sidSeekTarget>0)sidSeekWake.notify_one();else{sidPreparingStart=false;sidSeekTarget=-1;}
 }
-SidSeekKey BiscotProcessor::sidCheckpointKey() const noexcept {
+SidSeekKey BiscotProcessor::sidCheckpointKey() const noexcept {return sidCheckpointKey(sidComparingOriginal());}
+SidSeekKey BiscotProcessor::sidCheckpointKey(bool original) const noexcept {
+ const auto value=[&](size_t i){return sidAuditionValue(i,sidWorkingValue(i),original);};
  SidSeekKey key;key.generation=sidCheckpointGeneration;key.rate=sidHostRate.load();
- key.tempo=sidPlaybackRates(sidValue(sidSpeedIndex),sidValue(sidTempoIndex),sidValue(sidTempoSyncIndex)>0,sidCurrentBpm.load(),sidValue(sidSourceBpmIndex)).tempo;
- for(unsigned c=0;c<3;++c)for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);key.noisePitch[c*3+i]=sidValue(sidNoisePitchFor(i,c));key.pitch[c*3+i]=std::exp2((sidValue(sidChipParameter(j+4,c))*12.+sidValue(sidChipParameter(j+5,c))+sidValue(sidChipParameter(j+6,c))/100.)/12.);}
+ key.tempo=sidPlaybackRates(value(sidSpeedIndex),value(sidTempoIndex),value(sidTempoSyncIndex)>0,sidCurrentBpm.load(),value(sidSourceBpmIndex)).tempo;
+ for(unsigned c=0;c<3;++c)for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);key.noisePitch[c*3+i]=value(sidNoisePitchFor(i,c));key.pitch[c*3+i]=std::exp2((value(sidChipParameter(j+4,c))*12.+value(sidChipParameter(j+5,c))+value(sidChipParameter(j+6,c))/100.)/12.);}
  return key;
 }
 void BiscotProcessor::sidSeekLoop(){
@@ -1531,11 +1542,45 @@ void BiscotProcessor::sidSeekLoop(){
  // One scanner, one sequential pass. Its immutable states can be restored
  // indefinitely. No executable machine or audio buffer per archive point.
  std::unique_ptr<SidNativeSession> indexMachine;SidSeekKey indexKey{};double indexPosition=0.;
+ // Keep two independent reusable timelines for the two audition keys.
+ // Switching banks is O(1); no C64 state is reused under a different key.
+ SidSnapshotIndex<SidNativeSession> alternateIndex;
+ std::unique_ptr<SidNativeSession> alternateIndexMachine;
+ SidSeekKey alternateIndexKey{},alternateFailedKey{};double alternateIndexPosition=0.;
+ std::vector<std::uint8_t> indexSource,alternateIndexSource;unsigned indexSong=0,alternateIndexSong=0;
+ // One additional RAM-only bank for the previously visited native SID. This
+ // makes returning to a remembered position cheap without retaining the
+ // whole playlist. Match complete file bytes, subsong and exact seek key.
+ SidSnapshotIndex<SidNativeSession> parkedIndex;std::unique_ptr<SidNativeSession> parkedMachine;
+ SidSeekKey parkedKey{},parkedFailedKey{};double parkedPosition=0.;std::vector<std::uint8_t> parkedSource;unsigned parkedSong=0;
+ auto swapIndex=[&]{using std::swap;swap(sidSnapshotIndex,alternateIndex);swap(indexMachine,alternateIndexMachine);swap(indexKey,alternateIndexKey);swap(indexPosition,alternateIndexPosition);swap(sidSnapshotFailedKey,alternateFailedKey);swap(indexSource,alternateIndexSource);swap(indexSong,alternateIndexSong);};
+ auto swapParked=[&]{using std::swap;swap(sidSnapshotIndex,parkedIndex);swap(indexMachine,parkedMachine);swap(indexKey,parkedKey);swap(indexPosition,parkedPosition);swap(sidSnapshotFailedKey,parkedFailedKey);swap(indexSource,parkedSource);swap(indexSong,parkedSong);};
+ auto selectIndex=[&](const SidSeekKey& key){if(!(indexKey==key)&&alternateIndexKey==key)swapIndex();};
+ auto clearActiveIndex=[&]{indexMachine.reset();sidSnapshotIndex.reset({});indexKey={};indexPosition=0.;sidSnapshotFailedKey={};indexSource.clear();indexSong=0;};
+ auto clearAlternateIndex=[&]{swapIndex();clearActiveIndex();swapIndex();};
+ auto clearIndexes=[&]{clearActiveIndex();clearAlternateIndex();swapParked();clearActiveIndex();swapParked();};
+ // This is called only outside sidMutex: eviction may release many pages.
+ auto adoptIndexSource=[&](const SidSeekKey& key){
+  if(indexKey.generation==key.generation)return;
+  if(indexKey.generation==0&&alternateIndexKey.generation!=0)swapIndex();
+  if(indexKey.generation==key.generation)return;
+  auto compatible=[&](const SidSeekKey& saved,const std::vector<std::uint8_t>& bytes,unsigned song){auto wanted=key;wanted.generation=saved.generation;return saved==wanted&&bytes==source&&song==sourceSong;};
+  // Reopening the exact same SID/subsong can reuse either active audition.
+  if(alternateIndexMachine&&alternateIndex.matches(alternateIndexKey)&&compatible(alternateIndexKey,alternateIndexSource,alternateIndexSong))swapIndex();
+  if(indexMachine&&sidSnapshotIndex.matches(indexKey)&&compatible(indexKey,indexSource,indexSong)){indexKey=key;sidSnapshotIndex.rebindGeneration(key.generation);sidSnapshotFailedKey={};clearAlternateIndex();return;}
+  const bool reuse=parkedMachine&&parkedIndex.matches(parkedKey)&&compatible(parkedKey,parkedSource,parkedSong);
+  if(reuse){swapParked();indexKey=key;sidSnapshotIndex.rebindGeneration(key.generation);sidSnapshotFailedKey={};}
+  else if(indexMachine&&sidSnapshotIndex.matches(indexKey)&&sidSnapshotIndex.size()>0){swapParked();clearActiveIndex();}
+  else clearActiveIndex();
+  clearAlternateIndex();
+ };
  auto advanceIndex=[&](const SidSeekKey& key,double maximum,double goal,bool urgent,bool playing){
+  adoptIndexSource(key);selectIndex(key);
+  if(!(indexKey==key)&&indexKey.generation==key.generation&&indexKey.rate==key.rate)swapIndex();
   if(key==sidSnapshotFailedKey||key.rate<=0.||source.empty())return false;
   try{
    if(!(indexKey==key)||!indexMachine||!sidSnapshotIndex.matches(key)){
-    indexMachine.reset();sidSnapshotIndex.reset(key,maximum);indexKey=key;indexPosition=0.;
+    indexMachine.reset();sidSnapshotIndex.reset(key,maximum);indexKey=key;indexPosition=0.;indexSource=source;indexSong=sourceSong;
     indexMachine=std::make_unique<SidNativeSession>(source,key.rate,sourceSong);
     for(unsigned c=0;c<indexMachine->chipCount();++c){indexMachine->selectChip(c);indexMachine->setNoise(1.,key.noisePitch[c*3],key.noisePitch[c*3+1],key.noisePitch[c*3+2]);for(unsigned i=0;i<3;++i)indexMachine->setVoice(i,1.,false,0.,key.pitch[c*3+i]);}indexMachine->selectChip(0);indexMachine->setPlaybackRate(1.,key.tempo);
     SidNativeSession::SeekState state;if(!indexMachine->saveSeekState(state)||!sidSnapshotIndex.put(0.,std::move(state)))throw std::runtime_error("C64 index initialization");
@@ -1564,19 +1609,19 @@ void BiscotProcessor::sidSeekLoop(){
   if(sidSeekTarget.load()>=0){
    {std::lock_guard<std::mutex> lock(sidMutex);
     if(sidSeekExit.load())return;
-    if(sidSeekTarget>=0){
+    if(sidSeekTarget>=0&&!sidMixSwitching.load()){
      const auto wanted=sidLoopKeyLocked();
      loopSeek=wanted&&sidLoopRequestedKey==wanted&&!(sidFailedLoopKey==wanted)&&sidCommand.load()!=3;
      const bool traceReady=loopSeek&&((playerTrace&&sidActiveLoopKey==wanted)||(sidPreparedLoop&&sidPreparedLoopKey==wanted));
      if(traceReady){serviceSidTraceSeekLocked(wanted);loopSeek=false;}
      if(!loopSeek&&sidSeekTarget>=0&&!traceReady){
-      sidLoopRequestedKey={};const auto key=sidCheckpointKey();archiveLane.cancelIfDifferent(key);selectCache(key);sidHistory.reset(key,historyStride);
+      sidLoopRequestedKey={};const auto key=sidCheckpointKey();selectIndex(key);archiveLane.cancelIfDifferent(key);selectCache(key);sidHistory.reset(key,historyStride);
       if(building.session&&buildKey==key&&building.frame>0.&&building.frame<=sidSeekTarget-key.rate*sidSeekWarmupSeconds&&sidCheckpoints.canPut(building.frame,double(sidSeekTarget.load()))){
        sidCheckpoints.put(std::move(building),double(sidSeekTarget.load()));building={};
       }
       // When a distant destination is not indexed yet, build its path
       // once, outside sidMutex, instead of scanning the same history again.
-      if(sidSession&&sidActive.load()&&!sidSession->isCaptured()&&key.rate>0.&&sidCommand.load()!=3&&key!=sidSnapshotFailedKey){
+      if(sidSession&&sidActive.load()&&!sidMixSwitching.load()&&!sidSession->isCaptured()&&key.rate>0.&&sidCommand.load()!=3&&key!=sidSnapshotFailedKey){
        const double goal=std::max(0.,double(sidSeekTarget.load())-key.rate*sidSeekWarmupSeconds);
        const double indexed=sidSnapshotIndex.matches(key)?sidSnapshotIndex.lastFrame():-1.;
        const double live=sidStopped||sidRendered>goal?0.:sidRendered;
@@ -1591,16 +1636,16 @@ void BiscotProcessor::sidSeekLoop(){
     }
    }
    if(urgentIndex){archiveLane.cancel();if(!advanceIndex(urgentKey,urgentMax,urgentGoal,true,sidPlaying.load()))sidSnapshotFailedKey=urgentKey;continue;}
-   if(!loopSeek){if(sidSeekTarget>=0)std::this_thread::yield();continue;}
+   if(!loopSeek){if(sidSeekTarget>=0){if(sidMixSwitching.load())std::this_thread::sleep_for(std::chrono::milliseconds(1));else std::this_thread::yield();}continue;}
   }
-  SidSeekKey key{};double centre=0.,maximum=0.;int step=5;bool eligible=false,playing=false,closed=false,locked=false;SidLoopKey loopKey{};SidMixSnapshot loopMix{};SidTraceSet cachedTraces;double loopBpm=120.;
+  SidSeekKey key{},otherKey{};double centre=0.,maximum=0.;int step=5;bool eligible=false,playing=false,closed=false,locked=false;SidLoopKey loopKey{};SidMixSnapshot loopMix{};SidTraceSet cachedTraces;double loopBpm=120.;
  std::uint64_t currentGeneration=0;
   {std::unique_lock<std::mutex> lock(sidMutex,std::try_to_lock);
    if(lock.owns_lock()){
     locked=true;closed=!sidSession||!sidActive.load();currentGeneration=sidCheckpointGeneration;
     if(sidPreparedLoop&&(closed||sidPreparedLoopKey.generation!=currentGeneration||sidPreparedLoopKey.rate!=sidHostRate.load())){sidPreparedLoop.reset();sidPreparedLoopKey={};}
-    eligible=!closed&&!sidSession->isMix()&&(sidMode.load()||sidPlaying.load())&&(loopSeek||!isNonRealtime());
-    if(eligible){key=sidCheckpointKey();centre=sidRendered;step=int(sidValue(sidSeekSecondsIndex));playing=sidPlaying.load();const int duration=sidPlaybackEndMs();maximum=duration>0?duration*key.rate/1000.:std::max(240.*key.rate,centre+30.*key.rate);
+    eligible=!closed&&!sidMixSwitching.load()&&!sidSession->isMix()&&(sidMode.load()||sidPlaying.load())&&(loopSeek||!isNonRealtime());
+    if(eligible){key=sidCheckpointKey();otherKey=sidCheckpointKey(!sidComparingOriginal());centre=sidRendered;step=int(sidValue(sidSeekSecondsIndex));playing=sidPlaying.load();const int duration=sidPlaybackEndMs();maximum=duration>0?duration*key.rate/1000.:std::max(240.*key.rate,centre+30.*key.rate);
      // Copy source only on a key change, not for each new checkpoint.
      if(sourceGeneration!=key.generation||(source.empty()&&sourceTraces.empty())){source=sidSession->sourceBytes();sourceTraces=sidSession->sourceTraces();sourceSong=sidSession->song();sourceGeneration=key.generation;}
      const auto wanted=sidLoopKeyLocked();
@@ -1615,9 +1660,11 @@ void BiscotProcessor::sidSeekLoop(){
     }
    } // Audio owns the session on failure; retry without disturbing it.
   }
-  if(closed||(currentGeneration!=0&&indexKey.generation!=0&&indexKey.generation!=currentGeneration)){indexMachine.reset();sidSnapshotIndex.reset({});indexKey={};indexPosition=0.;sidSnapshotFailedKey={};}
+  if(closed)clearIndexes();
   if(closed||(!eligible&&currentGeneration!=0&&buildKey.generation!=currentGeneration)){archiveLane.cancel();building={};sidCheckpoints.reset({});sidHistory.reset({},0.);alternateCheckpoints.reset({});alternateHistory.reset({},0.);activeCacheKey={};alternateStride=0.;buildKey={};source.clear();sourceTraces.clear();sourceGeneration=0;failed=false;historyStride=0.;}
   if(!eligible){if(currentGeneration!=0)archiveLane.cancel();if(locked){loopBuild.reset();loopBuildKey={};}if(loopSeek)std::this_thread::sleep_for(std::chrono::milliseconds(1));else wait(2);continue;}
+  if(sourceTraces.empty())adoptIndexSource(key);
+  selectIndex(key);
   if(loopKey){
    try{
     selectCache(key);
@@ -1659,10 +1706,23 @@ void BiscotProcessor::sidSeekLoop(){
   }
   if(loopSeek){std::this_thread::sleep_for(std::chrono::milliseconds(1));continue;}
   loopBuild.reset();loopBuildKey={};
-  if(!sourceTraces.empty()){archiveLane.cancel();building={};indexMachine.reset();sidSnapshotIndex.reset({});indexKey={};wait(4);continue;}
+  if(!sourceTraces.empty()){archiveLane.cancel();building={};if(indexMachine&&sidSnapshotIndex.size()>0){swapParked();clearActiveIndex();}clearAlternateIndex();wait(4);continue;}
   if(key!=sidSnapshotFailedKey){
    archiveLane.cancel();building={};
-   if(advanceIndex(key,maximum,maximum,false,playing)){wait(indexPosition>=maximum?8:playing?2:1);continue;}
+   // First cover the active cursor. Then cover the other audition near that
+   // cursor before finishing both whole-song indexes. The original and
+   // modified keys may be identical; in that case one bank is sufficient.
+   const double near=std::min(maximum,std::max(2.*key.rate,centre+2.*key.rate));
+   const bool activeNear=sidSnapshotIndex.matches(key)&&sidSnapshotIndex.lastFrame()>=near;
+   const double otherCovered=alternateIndex.matches(otherKey)?alternateIndex.lastFrame():-1.;
+   const bool canWarmOther=!(otherKey==key)&&otherKey!=alternateFailedKey;
+   if(activeNear&&canWarmOther&&otherCovered<near&&sidSeekTarget.load()<0){
+    advanceIndex(otherKey,maximum,near,false,playing);selectIndex(key);wait(playing?2:1);continue;
+   }
+   if(advanceIndex(key,maximum,maximum,false,playing)){
+    if(indexPosition>=maximum&&canWarmOther&&otherCovered<maximum&&sidSeekTarget.load()<0){advanceIndex(otherKey,maximum,maximum,false,playing);selectIndex(key);}
+    wait(indexPosition>=maximum?8:playing?2:1);continue;
+   }
   }
   selectCache(key);
   if(!(buildKey==key)){archiveLane.cancelIfDifferent(key);building={};buildKey=key;failed=false;prefetchCount=0;if(!sidHistory.matches(key)||historyStride<=0.)historyStride=sidHistoryStride(key.rate,maximum);}

@@ -430,3 +430,7 @@ Enter on a playlist row opens Start and End. Both accept the exact value copied 
 ### TEST31.62 – Experimental native SID transport index
 
 Native SID playback now builds a reusable in-memory timeline of C64 machine states. Ordinary seek shortcuts are unchanged. The worker indexes the current tune in one forward pass, typically with a 200 ms interval (larger for long tunes); unchanged RAM pages are shared and snapshots can be restored repeatedly. A first jump outside indexed history can still require scanning. The normal audio warm-up and FX latency remain. Changes to tune, sample rate or machine-affecting seek settings can require rebuilding the index. Captured clips and Mix items retain their existing transport. This is experimental and does not store a rendered WAV or write an index to disk.
+
+### TEST31.63 – Faster Original/Compare and Remember Position
+
+F9 retains independent indexes for Original and Compare whenever pitch, noise pitch or tempo differs. The worker prewarms the inactive configuration, prioritizing the current cursor. Ctrl+Alt+P updates the Remember Position flag and, on enabling, the cursor; normal timer/save handling persists automation rather than serializing it on the keystroke. A third RAM index retains the last visited native SID configuration; reuse requires identical file bytes, subsong and machine configuration. Playlist position recall semantics are unchanged. Cold seeks, changed machine settings and external FX latency can still incur delay. No shortcut or playlist format changes.

@@ -123,6 +123,23 @@ int main(int argc,char** argv) try {
   std::cout<<"Native index: "<<index.size()<<" immutable anchors for 60 s in "<<indexed<<" s; 8 restores + 256 audio frames each in "<<restoreTime<<" s; exact continuation OK\n";
   ++key.generation;index.reset(key,180.*rate);if(index.size()||index.closestFrame(pos)!=-1.)return fail(68,"stale index");
  }
+ // Both audition histories must remain independently reusable, including
+ // after the exact same file/subsong is reloaded under a new generation.
+ {
+  constexpr double rate=44100.;SidSeekKey original{80,rate,1.},modified=original;modified.pitch[0]=1.5;modified.noisePitch[1]=7.;modified.tempo=1.2;
+  using Index=SidSnapshotIndex<SidNativeSession>;Index a,b;const double end=8.*rate;
+  auto configure=[](SidNativeSession& session,const SidSeekKey& k){for(unsigned c=0;c<session.chipCount();++c){session.selectChip(c);session.setNoise(1.,k.noisePitch[c*3],k.noisePitch[c*3+1],k.noisePitch[c*3+2]);for(unsigned v=0;v<3;++v)session.setVoice(v,1.,false,0.,k.pitch[c*3+v]);}session.selectChip(0);session.setPlaybackRate(1.,k.tempo);};
+  auto advance=[](SidNativeSession& session,double& pos,double target){while(pos<target){double step=0.;if(!session.scanSilent(target-pos,step)||step<0.)return false;pos+=step;}return true;};
+  std::array<std::array<float,256>,2> expected{};std::array<double,2> frames{};
+  for(int mode=0;mode<2;++mode){auto& index=mode?b:a;const auto& k=mode?modified:original;index.reset(k,end);auto scanner=std::make_unique<SidNativeSession>(data,rate,1);configure(*scanner,k);double pos=0.;
+   for(int i=0;i<=40;++i){if(!advance(*scanner,pos,i*.2*rate))return fail(80,"audition index scan");SidNativeSession::SeekState state;if(!scanner->saveSeekState(state)||!index.put(pos,std::move(state)))return fail(81,"audition index save");}
+   auto reference=std::make_unique<SidNativeSession>(data,rate,1);configure(*reference,k);double at=0.;for(int i=1;i<=40;++i)if(!advance(*reference,at,i*.2*rate))return fail(82,"audition reference scan");frames[mode]=at;if(!reference->render(expected[mode].data(),nullptr,256,1.f))return fail(83,"audition reference render");
+  }
+  auto target=std::make_unique<SidNativeSession>(data,rate,1);std::array<float,256> actual{};
+  for(int i=0;i<12;++i){const int mode=i%2;const auto& key=mode?modified:original;double at=0.;if(!a.matches(key)||!a.restore(*target,frames[mode],-1.,at)||at!=frames[mode])return fail(84,"audition bank restore");configure(*target,key);if(!target->render(actual.data(),nullptr,256,1.f)||actual!=expected[mode])return fail(85,"audition bank continuation");std::swap(a,b);}
+  Index parked;std::swap(a,parked);original.generation++;parked.rebindGeneration(original.generation);double at=0.;if(!parked.matches(original)||!parked.restore(*target,frames[0],-1.,at))return fail(86,"remembered SID rebind");configure(*target,original);if(!target->render(actual.data(),nullptr,256,1.f)||actual!=expected[0])return fail(87,"remembered SID continuation");
+  std::cout<<"Original/Compare: 12 independent bank switches and remembered-source rebind match reference audio\n";
+ }
  // Real secondary-lane lifecycle and exclusive process-wide lease.
  if(std::thread::hardware_concurrency()>=4){
   std::atomic<bool> playing{false},exit{false};std::atomic<std::int64_t> request{0};
