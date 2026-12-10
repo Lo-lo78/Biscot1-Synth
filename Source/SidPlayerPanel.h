@@ -268,7 +268,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  bool updating=false;
  std::array<int,8> lastSelected{};
  std::array<std::vector<size_t>,8> groups;
- std::array<std::array<std::vector<size_t>,8>,2> extraGroups;
+ std::array<std::array<std::vector<size_t>,8>,sidMaxChips-1> extraGroups;
  std::array<int,9> steps{{1,2,5,10,20,50,100,200,500}};
  IncrementalParameterSearch search;
  juce::Rectangle<int> drawingArea;
@@ -281,7 +281,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static constexpr SidPlayerParameter curveGridParameter{"sliceCurveUI","Curve",0,0,float(sidSliceCurveCount-1),1,float(sidSliceDefaultCurve)};
  BiscotProcessor::SidSliceUiSnapshot sliceUi;
  int sliceMode=0,sliceNumber=0;BiscotProcessor::SidSliceDeleteTarget boundaryTarget;juce::ValueTree boundaryEntry;unsigned boundarySong=0;
- std::array<std::array<std::vector<size_t>,8>,3> sliceGroups;
+ std::array<std::array<std::vector<size_t>,8>,sidMaxChips> sliceGroups;
  static constexpr SidPlayerParameter compareGridParameter{"sidCompareUI","SID Compare",1,0,1,1,1};
  static const SidPlayerParameter& gridParameter(size_t i){return curveRow(i)?curveGridParameter:i==compareGridIndex?compareGridParameter:sidPlayerParameters[i];}
  static size_t gridBase(size_t i){return i==compareGridIndex||curveRow(i)?i:sidBaseParameter(i);}
@@ -592,7 +592,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const auto file=themeFile();const bool saved=file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml.toString());
   search.reset();updateHeading();announceToActiveScreenReader(source?*source:static_cast<juce::Component&>(grid),juce::String(next?"Keyboard":"Standard")+(saved?"":". Could not save theme"));
  }
- unsigned availableChips()const{return proc.sidActive.load()?std::clamp(sliceUi.mix&&sliceUi.chips?sliceUi.chips:proc.sidChipCount.load(),1u,3u):1u;}
+ unsigned availableChips()const{return proc.sidActive.load()?std::clamp(sliceUi.mix&&sliceUi.chips?sliceUi.chips:proc.sidChipCount.load(),1u,sidMaxChips):1u;}
  const auto& entries() const {return (sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber))?sliceGroups[size_t(chip)][size_t(page-1)]:chip==0?groups[size_t(page-1)]:extraGroups[size_t(chip-1)][size_t(page-1)];}
  void selectChip(int next){if(next<0||next>=int(availableChips())||(next==chip&&grid.hasKeyboardFocus(true)))return;if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}chip=next;proc.sidPlayerUi.chip=chip;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,"SID "+juce::String(chip+1)+". "+labelFor(selected));}
  void syncChip(){if(chip>=int(availableChips())){chip=0;proc.sidPlayerUi.chip=0;search.reset();populate();}else updateHeading();}
@@ -1194,6 +1194,7 @@ public:
    if(matches("sidCtlChip1"))directChip=0;
    if(matches("sidCtlChip2"))directChip=1;
    if(matches("sidCtlChip3"))directChip=2;
+   if(matches("sidCtlChip4"))directChip=3;
    if(directChip>=0){if(!gridOpen&&!fromFx)return true;if(directChip>=int(availableChips()))return true;if(source==&edit&&!commitEdit(false))return true;selectChip(directChip);return true;}
    int directPage=0;
    if(matches("sidCtlPage1"))directPage=1;
@@ -1364,8 +1365,8 @@ public:
   for(unsigned op=0;op<3;++op)groups[op+1].push_back(sidNoisePitchFor(op));
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));const auto offset=std::distance(g.begin(),at)+(at!=g.end()?1:0);for(unsigned f=0;f<4;++f)g.insert(g.begin()+offset+f,sidEventPanIndex(op,f));}
   groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,sidTempoIndex,sidTempoSyncIndex,sidSourceBpmIndex,sidNoiseCharacterIndex};
-  for(unsigned c=1;c<3;++c)for(size_t pg=0;pg<groups.size();++pg)for(auto i:groups[pg])extraGroups[c-1][pg].push_back(i==compareGridIndex?i:sidChipParameter(i,c));
-  for(unsigned c=0;c<3;++c)for(size_t pg=0;pg<groups.size();++pg){const auto& src=c==0?groups[pg]:extraGroups[c-1][pg];sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst);}
+  for(unsigned c=1;c<sidMaxChips;++c)for(size_t pg=0;pg<groups.size();++pg)for(auto i:groups[pg])extraGroups[c-1][pg].push_back(i==compareGridIndex?i:sidChipParameter(i,c));
+  for(unsigned c=0;c<sidMaxChips;++c)for(size_t pg=0;pg<groups.size();++pg){const auto& src=c==0?groups[pg]:extraGroups[c-1][pg];sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst);}
   sliceUi=proc.sidSliceUiSnapshot();sliceMode=sliceUi.mode;sliceNumber=sliceUi.number;
   chip=std::clamp(proc.sidPlayerUi.chip,0,int(availableChips())-1);page=std::clamp(proc.sidPlayerUi.page,1,8);lastSelected=proc.sidPlayerUi.selected;
   proc.sidPlayerUi.pauseSelected=false;loadThemes();populate();syncPlaylist();syncSongs();

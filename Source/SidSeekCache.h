@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidChipCapacity.h"
 #include <array>
 #include <cstddef>
 #include <algorithm>
@@ -13,8 +14,8 @@ namespace biscot {
 struct SidSeekKey {
  std::uint64_t generation=0;
  double rate=0,tempo=1;
- std::array<double,9> pitch{{1,1,1,1,1,1,1,1,1}};
- std::array<double,9> noisePitch{};
+ std::array<double,sidMaxChips*3> pitch=[] {std::array<double,sidMaxChips*3> values{};values.fill(1.);return values;}();
+ std::array<double,sidMaxChips*3> noisePitch{};
  bool operator==(const SidSeekKey&)const=default;
 };
 template<class Session> class SidSeekCache {

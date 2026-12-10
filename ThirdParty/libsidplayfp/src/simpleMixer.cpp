@@ -74,6 +74,10 @@ SimpleMixer::SimpleMixer(bool stereo, short** buffers, int chips)
         m_mix.push_back(stereo ? &SimpleMixer::stereo_ch1_ThreeChips : &SimpleMixer::template mono<3>);
         if (stereo) m_mix.push_back(&SimpleMixer::stereo_ch2_ThreeChips);
         break;
+    case 4:
+        m_mix.push_back(stereo ? &SimpleMixer::stereo_ch1_FourChips : &SimpleMixer::template mono<4>);
+        if (stereo) m_mix.push_back(&SimpleMixer::stereo_ch2_FourChips);
+        break;
 #ifdef __cpp_lib_unreachable
     default:
         std::unreachable();

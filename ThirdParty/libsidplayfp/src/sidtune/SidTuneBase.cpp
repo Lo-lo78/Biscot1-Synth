@@ -89,7 +89,7 @@ const char CHR_tab[256] =
 constexpr uint_least32_t MAX_MEMORY = 65536;
 
 /// C64KB + LOAD + PSID
-constexpr uint_least32_t MAX_FILELEN = MAX_MEMORY + 2 + 0x7C;
+constexpr uint_least32_t MAX_FILELEN = MAX_MEMORY + 2 + 0x7C + 256 * 4;
 
 /// Minimum load address for real c64 only tunes
 constexpr uint_least16_t SIDTUNE_R64_MIN_LOAD_ADDR = 0x07e8;
@@ -293,7 +293,9 @@ void SidTuneBase::acceptSidTune(const char* dataFileName, const char* infoFileNa
     }
 
     info->m_dataFileLen = buf.size();
-    info->m_c64dataLen = buf.size() - fileOffset;
+    if (fileOffset >= buf.size() || trailingMetadataBytes >= buf.size() - fileOffset)
+        throw loadError(ERR_TRUNCATED);
+    info->m_c64dataLen = buf.size() - fileOffset - trailingMetadataBytes;
 
     // Calculate any remaining addresses and then
     // confirm all the file details are correct
@@ -308,7 +310,7 @@ void SidTuneBase::acceptSidTune(const char* dataFileName, const char* infoFileNa
          throw loadError(ERR_BAD_ADDR);
     }
 
-    if (info->m_dataFileLen >= 2)
+    if (info->m_c64dataLen >= 2)
     {
         // We only detect an offset of two. Some position independent
         // sidtunes contain a load address of 0xE000, but are loaded

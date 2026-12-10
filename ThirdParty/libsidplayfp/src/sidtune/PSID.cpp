@@ -163,6 +163,39 @@ SidTuneBase* PSID::load(buffer_t& dataBuf)
 
     std::unique_ptr<PSID> tune(new PSID());
     tune->tryLoad(pHeader);
+    if (pHeader.version == 5)
+    {
+        // 2026-10-09 v5 spec: fixed 0x7C header, optional BCD lengths at EOF.
+        if (pHeader.data != 0x7c || pHeader.songs < 1 || pHeader.songs > 256 ||
+            pHeader.start < 1 || pHeader.start > pHeader.songs)
+            throw loadError(ERR_INVALID);
+        if (pHeader.flags & 0x0400)
+        {
+            const size_t tail = size_t(pHeader.songs) * 4;
+            if (dataBuf.size() <= size_t(pHeader.data) + tail + (pHeader.load == 0 ? 2 : 0))
+                throw loadError(ERR_TRUNCATED);
+            for (size_t i = dataBuf.size() - tail; i < dataBuf.size(); i += 4)
+            {
+                auto bcd = [](unsigned b) { return (b >> 4) <= 9 && (b & 15) <= 9; };
+                if (!bcd(dataBuf[i]) || !bcd(dataBuf[i+1]) || dataBuf[i+1] >= 0x60 ||
+                    dataBuf[i+2] > 9 || !bcd(dataBuf[i+3])) throw loadError(ERR_INVALID);
+            }
+            tune->trailingMetadataBytes = tail;
+        }
+        // v5 metadata uses a shared 96-byte field. Fall back to the legacy fixed-width fields.
+        size_t pos = 22;
+        std::vector<std::string> strings;
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            while (i && pos < 118 && dataBuf[pos] == 0) ++pos;
+            const size_t begin = pos;
+            while (pos < 118 && dataBuf[pos] != 0) ++pos;
+            if (pos == begin || (i < 2 && pos == 118)) break;
+            strings.emplace_back(reinterpret_cast<const char*>(&dataBuf[begin]), pos - begin);
+            if (pos < 118) ++pos;
+        }
+        if (strings.size() == 3) tune->info->m_infoString = std::move(strings);
+    }
 
     return tune.release();
 }
@@ -223,6 +256,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
        case 2:
        case 3:
        case 4:
+       case 5:
            break;
        default:
            throw loadError(TXT_UNKNOWN_PSID);
@@ -236,6 +270,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
        case 2:
        case 3:
        case 4:
+       case 5:
            break;
        default:
            throw loadError(TXT_UNKNOWN_RSID);
@@ -310,7 +345,41 @@ void PSID::tryLoad(const psidHeader &pHeader)
         info->m_relocStartPage = pHeader.relocStartPage;
         info->m_relocPages     = pHeader.relocPages;
 
-        if (pHeader.version >= 3)
+        if (pHeader.version == 5)
+        {
+            // v5 replaces the two address bytes and the per-chip model flags.
+            // See Docs/SID_FORMAT_ROADMAP.md before extending this implementation.
+            if (flags & 0x0800) throw loadError("SID v5 FM OPL is not supported");
+            const unsigned config = pHeader.sidChipBase2 >> 4;
+            const unsigned count = pHeader.sidChipBase2 & 15;
+            if (pHeader.sidChipBase2 == 0)
+            {
+                if (pHeader.sidChipBase3 != 0) throw loadError(ERR_INVALID);
+            }
+            else
+            {
+                if (count < 2 || config > 6) throw loadError(ERR_INVALID);
+                if (count > 4) throw loadError("SID v5: more than four SIDs are not supported");
+                constexpr unsigned steps[7][2] = {{0x20,0x20},{0x40,0x40},{0x80,0x80},
+                    {0x100,0x100},{0x20,0x60},{0x20,0xe0},{0x100,0x300}};
+                unsigned address = 0xd400;
+                auto advance = [](unsigned a, unsigned step) {
+                    const unsigned next = a + step;
+                    return a < 0xd800 && next >= 0xd800 ? next + 0x600 : next;
+                };
+                const bool explicitStart = validateAddress(pHeader.sidChipBase3);
+                for (unsigned i = 1; i < count; ++i)
+                {
+                    if (i == 1 && explicitStart) address = 0xd000 | (pHeader.sidChipBase3 << 4);
+                    else address = advance(address, steps[config][(i - (explicitStart ? 2 : 1)) & 1]);
+                    if (!((address >= 0xd420 && address <= 0xd7e0) ||
+                          (address >= 0xde00 && address <= 0xdfe0))) throw loadError(ERR_INVALID);
+                    info->m_sidChipAddresses.push_back(address);
+                    info->m_sidModels.push_back(info->m_sidModels[0]);
+                }
+            }
+        }
+        else if (pHeader.version >= 3)
         {
             if (validateAddress(pHeader.sidChipBase2))
             {

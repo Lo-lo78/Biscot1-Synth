@@ -67,7 +67,7 @@ public:
 
 public:
     /// Maximum number of supported SIDs
-    static constexpr unsigned int MAX_SIDS = 3;
+    static constexpr unsigned int MAX_SIDS = 4;
 
 private:
     static constexpr int_least32_t SCALE_FACTOR = 1 << 16;
@@ -75,10 +75,11 @@ private:
     static constexpr double SQRT_2 = 1.41421356237;
     static constexpr double SQRT_3 = 1.73205080757;
 
-    static constexpr int_least32_t SCALE[3] = {
+    static constexpr int_least32_t SCALE[4] = {
         SCALE_FACTOR,                                               // 1 chip, no scale
         static_cast<int_least32_t>((1.0 / SQRT_2) * SCALE_FACTOR),  // 2 chips, scale by sqrt(2)
-        static_cast<int_least32_t>((1.0 / SQRT_3) * SCALE_FACTOR)   // 3 chips, scale by sqrt(3)
+        static_cast<int_least32_t>((1.0 / SQRT_3) * SCALE_FACTOR),  // 3 chips
+        SCALE_FACTOR / 4 // four-chip mono average; no overflow
     };
 
 private:
@@ -157,9 +158,13 @@ private:
         int_least32_t res = 0;
         for (int i = 0; i < Chips; i++)
             res += m_iSamples[i];
+        if constexpr (Chips == 4) return res / 4;
         return res * SCALE[Chips-1] / SCALE_FACTOR;
     }
 
+    // Four-chip mode: alternating L/R with crossfeed, normalized.
+    int_least32_t stereo_ch1_FourChips() const { return (2*m_iSamples[0]+m_iSamples[1]+2*m_iSamples[2]+m_iSamples[3])/6; }
+    int_least32_t stereo_ch2_FourChips() const { return (m_iSamples[0]+2*m_iSamples[1]+m_iSamples[2]+2*m_iSamples[3])/6; }
     // Stereo mixing
     int_least32_t stereo_OneChip() const { return m_iSamples[0]; }
 

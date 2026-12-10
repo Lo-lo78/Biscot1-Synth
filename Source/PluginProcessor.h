@@ -452,7 +452,7 @@ private:
  juce::Time sidLengthsModified;
  void timerCallback() override;
  void restoreSidPlaylist();
- int lookupSidDuration(const std::string&,unsigned);
+ int lookupSidDuration(const std::string&,unsigned,int embeddedLength=-1);
  int lookupHvscDuration(const std::string&,unsigned);
  SidPersonalLengths personalSidLengths;
  void readPersonalSidLengths();

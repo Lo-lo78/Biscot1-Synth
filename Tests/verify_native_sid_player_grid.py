@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,242', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,306', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -268,7 +268,7 @@ assert 'selectSidEntry(lastAdded,sidActive.load())' in append
 assert 'selectSidEntry(first)' not in append
 # TEST31.68: lock only freshly imported rows; preserve normal filter engines.
 assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('tree.addChild(entry,-1,nullptr)')
-assert 'for(size_t i=sidFilterEngineIndex;i<sidDelaySendFirst;++i)' in append
+assert 'for(size_t i=sidFilterEngineIndex;i<sidPlayerParameters.size();++i)' in append
 assert 'entry.setProperty(juce::Identifier(juce::String("mix_")+d.id),d.initial,nullptr)' in append
 assert 'sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))' in p
 assert 'sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial' in params
@@ -328,7 +328,7 @@ print('OK TEST07: full-speed seek, idle Start pre-positioning and focus words')
 
 # TEST09: independent chip banks, shared transport/master, dynamic chip count.
 assert 'sidSingleParameterCount=69, sidChipParameterCount=48' in params
-for i in range(1,4):
+for i in range(1,5):
     assert f'"sidCtlChip{i}"' in shortcuts and f'matches("sidCtlChip{i}")' in s
 assert 'next>=int(availableChips())' in s and 'sidChipParameter(i,c)' in s
 assert 'sidSession->selectChip(c);apply(*sidSession,c)' in p

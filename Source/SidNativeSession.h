@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidChipCapacity.h"
 // Requires the INTERNAL headers and static library of libsidplayfp 2.16.1.
 // One Biscot DSP device for every SID address in the original C64 program.
 #include "SidRegisterSynth.h"
@@ -71,12 +72,12 @@ public:
 class NativeSidBuilder final : public sidbuilder {
 public:
  NativeSidDevice* device=nullptr;
- std::array<NativeSidDevice*,3> devices{};
+ std::array<NativeSidDevice*,sidMaxChips> devices{};
  NativeSidBuilder():sidbuilder("Biscot1 native SID"){}
  ~NativeSidBuilder()override{remove();}
- unsigned availDevices()const override{return 3;}
+ unsigned availDevices()const override{return sidMaxChips;}
  unsigned create(unsigned count)override{
-  if(count<1||count>3||device)return 0;
+  if(count<1||count>sidMaxChips||device)return 0;
   for(unsigned i=0;i<count;++i){auto p=std::make_unique<NativeSidDevice>(this);sidobjs.insert(p.get());p.release();}
   // sidbuilder::lock visits this set in order, exactly as player.sidCreate does.
   unsigned i=0;for(auto* p:sidobjs)devices[i++]=static_cast<NativeSidDevice*>(p);device=devices[0];return count;
@@ -103,7 +104,7 @@ public:
  SidNativeSession(std::vector<std::uint8_t> data,double sr,unsigned song=0):bytes(std::move(data)),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),rate(sr){
   if(!tune.getStatus())throw std::runtime_error(tune.statusString());
   if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
-  const int count=tune.getInfo()->sidChips();if(count<1||count>3)throw std::runtime_error("Unsupported SID count");chips=unsigned(count);
+  const int count=tune.getInfo()->sidChips();if(count<1||count>int(sidMaxChips))throw std::runtime_error("Unsupported SID count");chips=unsigned(count);
   total=tune.getInfo()->songs();if(song>total)throw std::runtime_error("Invalid subsong");selected=tune.selectSong(song);
   if(builder.create(chips)!=chips)throw std::runtime_error("Cannot create Biscot1 SID");
   auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(rate));cfg.playback=SidConfig::MONO;
@@ -149,7 +150,7 @@ public:
   advanced=double(cycles)*rate/clock;return result>=0;
  }
  // Capture only at a silent-scan boundary; no PCM buffers are retained.
- struct SeekState {std::vector<uint8_t> machine;std::array<NativeSidDevice::SeekState,3> devices{};unsigned song=0,chips=0;double rate=0.;bool rendered=false;};
+ struct SeekState {std::vector<uint8_t> machine;std::array<NativeSidDevice::SeekState,sidMaxChips> devices{};unsigned song=0,chips=0;double rate=0.;bool rendered=false;};
  bool saveSeekState(SeekState& state) {
   if(captured||readPos!=writePos||!player.saveSeekState(state.machine))return false;
   state.song=selected;state.chips=chips;state.rate=rate;state.rendered=hasRendered;
@@ -206,14 +207,14 @@ public:
      count=player.play(std::max(1u,cycles));if(count<0)return false;
     }
     if(count<=0||count>int(pending.size()))return false;
-    short* buffers[3]{};player.buffers(buffers);if(!buffers[0])return false;
+    short* buffers[sidMaxChips]{};player.buffers(buffers);if(!buffers[0])return false;
     if(chips==1){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
     else for(int k=0;k<count;++k){
      auto& out=pending[k];out.fill(0.f);
      // Match the C64 library's stereo convention (left/right; left/centre/right).
      // Crossfeed keeps each independent voice pan usable. Normalize the sum.
-     const float norm=chips==2?1.f/1.5f:1.f/2.5f;
-     for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);const float left=c==chips-1?.5f:1.f,right=c==0?.5f:1.f;
+     
+     for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);const float norm=chips==4?1.f/3.f:chips==2?1.f/1.5f:1.f/2.5f;const float left=chips==4?(c%2==0?1.f:.5f):(c==chips-1?.5f:1.f),right=chips==4?(c%2==1?1.f:.5f):(c==0?.5f:1.f);
       for(unsigned j=0;j<sidAudioFrameChannels;j+=2){out[j]+=frame[j]*left*norm;out[j+1]+=frame[j+1]*right*norm;}}
     }
     writePos=static_cast<unsigned>(count);pendingSpeed=speed;

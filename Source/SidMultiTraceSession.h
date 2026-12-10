@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidChipCapacity.h"
 #include "SidTrace.h"
 #include "SidFxSendRouting.h"
 namespace biscot {
@@ -20,7 +21,7 @@ class MultiSidTraceSession {
  MultiSidTraceSession& active() noexcept{return *parts[part];}
  SidTraceSession& current() noexcept{return *chips[selected];}
 public:
- MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>3)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
+ MultiSidTraceSession(const SidTraceSet& traces,double rate,unsigned song){if(traces.empty()||traces.size()>sidMaxChips)throw std::invalid_argument("Invalid SID trace count");for(const auto& t:traces){if(!t||t->cycles!=traces.front()->cycles||t->initial.clock!=traces.front()->initial.clock)throw std::invalid_argument("Unsynchronized SID traces");chips.push_back(std::make_unique<SidTraceSession>(t,rate,song));}}
  MultiSidTraceSession(SidTracePtr t,double rate,unsigned song):MultiSidTraceSession(SidTraceSet{std::move(t)},rate,song){}
  MultiSidTraceSession(const SidMixTraceSequence& sequence,double rate,unsigned song){
   if(sequence.empty()||sequence.size()>1024)throw std::invalid_argument("Invalid Mix sequence");
@@ -36,7 +37,7 @@ public:
  void setChipTraceRecorder(unsigned c,SidTraceRecorder* r){if(parts.empty()&&c<chips.size())chips[c]->setTraceRecorder(r);}
  double discardPendingAudio()noexcept{if(!parts.empty())return 0.;double n=0.;for(size_t i=0;i<chips.size();++i){auto d=chips[i]->discardPendingAudio();if(i==0)n=d;}return n;}
  void resetTrace()noexcept{if(!parts.empty()){part=0;position=0.;needsReset=true;return;}for(auto& c:chips)c->resetTrace();}
- struct ScrubPoint {std::array<SidTraceSession::LoopPoint,3> states{};size_t part=0;double position=0.;bool needsReset=false;SidTraceSession::LoopPoint& operator[](size_t i){return states[i];}const SidTraceSession::LoopPoint& operator[](size_t i)const{return states[i];}};
+ struct ScrubPoint {std::array<SidTraceSession::LoopPoint,sidMaxChips> states{};size_t part=0;double position=0.;bool needsReset=false;SidTraceSession::LoopPoint& operator[](size_t i){return states[i];}const SidTraceSession::LoopPoint& operator[](size_t i)const{return states[i];}};
  void captureScrubPoint(ScrubPoint& point)const noexcept{if(!parts.empty()){parts[part]->captureScrubPoint(point);point.part=part;point.position=position;point.needsReset=needsReset;return;}for(size_t i=0;i<chips.size();++i)point[i]=chips[i]->capturePoint();}
  void restoreScrubPoint(const ScrubPoint& point)noexcept{if(!parts.empty()){part=std::min(point.part,parts.size()-1);position=point.position;needsReset=point.needsReset;parts[part]->restoreScrubPoint(point);return;}for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
@@ -76,7 +77,7 @@ public:
   }
   for(int i=0;i<n;++i){if(l)l[i]=0;if(r)r[i]=0;for(auto* p:stems)if(p)p[i]=0;for(auto* p:send)if(p)p[i]=0;for(auto* p:taps)if(p)p[i]=0;}
   SidFxTapBlock scratchTaps{};const auto tapPtrs=sidFxTapPointers(scratchTaps);std::array<std::array<float,256>,16> scratch{};const std::array<float*,2> sendPtrs{scratch[14].data(),scratch[15].data()};std::array<float*,12> ptr{};for(size_t c=0;c<12;++c)ptr[c]=scratch[c+2].data();
-  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;const float norm=chips.size()==2?1.f/1.5f:1.f/2.5f;const float left=(k==chips.size()-1?.5f:1.f)*norm,right=(k==0?.5f:1.f)*norm;for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);for(size_t c=0;c<2;++c)if(send[c])send[c][i]+=scratch[14+c][i]*(c?right:left);for(size_t c=0;c<taps.size();++c)if(taps[c])taps[c][i]+=scratchTaps[c][i]*(c%2?right:left);}}
+  for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,sendPtrs,tapPtrs))return false;const float left=sidChipMixGain(unsigned(chips.size()),unsigned(k),false),right=sidChipMixGain(unsigned(chips.size()),unsigned(k),true);for(int i=0;i<n;++i){if(l)l[i]+=scratch[0][i]*left;if(r)r[i]+=scratch[1][i]*right;for(size_t c=0;c<12;++c)if(stems[c])stems[c][i]+=scratch[c+2][i]*(c%2?right:left);for(size_t c=0;c<2;++c)if(send[c])send[c][i]+=scratch[14+c][i]*(c?right:left);for(size_t c=0;c<taps.size();++c)if(taps[c])taps[c][i]+=scratchTaps[c][i]*(c%2?right:left);}}
   return true;
  }
 };

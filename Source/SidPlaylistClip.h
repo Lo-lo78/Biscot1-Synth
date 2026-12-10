@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidChipCapacity.h"
 #include "SidOfflineRender.h"
 #include "SidCaptureRegions.h"
 #include <functional>
@@ -14,7 +15,7 @@ struct SidPlaylistClip {
  double seconds()const noexcept{return traces.empty()||!traces.front()?0.:double(traces.front()->cycles)/traces.front()->initial.clock;}
 };
 inline bool sidPlaylistTraceValid(const SidTraceSet& traces)noexcept{
- if(traces.empty()||traces.size()>3||!traces.front())return false;
+ if(traces.empty()||traces.size()>sidMaxChips||!traces.front())return false;
  const auto& first=*traces.front();size_t bytes=0;
  if(!std::isfinite(first.initial.clock)||first.initial.clock<900000.||first.initial.clock>1100000.||!first.cycles||first.cycles>std::uint64_t(first.initial.clock*sidCaptureMaxSeconds+1.))return false;
  for(const auto& t:traces){

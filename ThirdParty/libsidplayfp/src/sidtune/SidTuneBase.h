@@ -191,6 +191,7 @@ protected:  // -------------------------------------------------------------
 
     /// For files with header: offset to real data
     uint_least32_t fileOffset;
+    size_t trailingMetadataBytes = 0; // PSID/RSID v5: not part of C64 payload
 
     buffer_t cache;
 
