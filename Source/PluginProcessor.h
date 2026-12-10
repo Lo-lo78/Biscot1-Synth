@@ -36,6 +36,7 @@
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
 #include "SidSeekCache.h"
+#include "SidSnapshotIndex.h"
 #include "SidFragment.h"
 #include "SidPlaylistClip.h"
 #include "SidCaptureRegions.h"
@@ -427,6 +428,8 @@ private:
  std::thread sidSeekWorker;
  std::atomic<bool> sidSeekExit{false};
  std::uint64_t sidCheckpointGeneration=1; // guarded by sidMutex
+ SidSnapshotIndex<SidNativeSession> sidSnapshotIndex; // persistent compact RAM index, worker only
+ SidSeekKey sidSnapshotFailedKey{}; // worker only
  SidSeekCache<SidNativeSession> sidCheckpoints; // exclusively owned by sidSeekWorker
  SidSeekHistory<SidNativeSession> sidHistory; // long-range anchors, same worker
  double historyStride=0.; // worker-owned

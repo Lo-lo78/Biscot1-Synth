@@ -32,6 +32,7 @@
 #include "sidplayfp.h"
 
 #include "player.h"
+#include "C64SeekState.h"
 
 sidplayfp::sidplayfp() :
     sidplayer(*(new libsidplayfp::Player)) {}
@@ -161,3 +162,6 @@ unsigned int sidplayfp::mix(short *buffer, unsigned int samples)
 {
     return sidplayer.mix(buffer, samples);
 }
+
+bool sidplayfp::saveSeekState(std::vector<uint8_t>& state) { return libsidplayfp::C64SeekState::save(sidplayer,state); }
+bool sidplayfp::restoreSeekState(const std::vector<uint8_t>& state) { return libsidplayfp::C64SeekState::restore(sidplayer,state); }

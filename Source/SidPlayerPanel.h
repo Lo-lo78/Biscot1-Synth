@@ -429,10 +429,9 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(!safe)return;safe->durationDialog=false;
    if(result==1){
     const auto a=dialog->getTextEditorContents("start").trim(),b=dialog->getTextEditorContents("end").trim();
-    auto parse=[](const juce::String& t){if(t.isEmpty())return -1;if(t=="0:00"||t=="0.00"||t=="0:00.000"||t=="0.00.000")return 0;const int n=parseSidManualLength(t.toStdString());return n>0?n:-2;};
-    const int start=parse(a),end=parse(b);
+    const int start=parseSidTrimMilliseconds(a.toStdString()),end=parseSidTrimMilliseconds(b.toStdString());
     if(row!=safe->proc.currentSidEntry()||song!=safe->proc.sidSong.load()||path!=safe->proc.state.state.getProperty("nativeSidPath").toString())safe->dialogResult="Selection changed. Times not saved";
-    else if(start< -1||end< -1||end==0)safe->dialogResult="Invalid time. Use minutes and seconds, for example 1:23";
+    else if(start< -1||end< -1||end==0)safe->dialogResult="Invalid time. Use 1:23 or decimal seconds, for example 253.720";
     else{auto error=safe->proc.setSidTrim(start,end);safe->syncPlaylist();safe->syncSongs();safe->dialogResult=error.isEmpty()?juce::String("Start and End saved"):error;}
    }
    safe->restoreFocus();

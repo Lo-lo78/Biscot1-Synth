@@ -41,6 +41,7 @@ class MOS652X;
  */
 class Timer : private Event
 {
+    friend class C64SeekState;
 protected:
     static constexpr int_least32_t CIAT_CR_START   = 0x01;
     static constexpr int_least32_t CIAT_STEP       = 0x04;

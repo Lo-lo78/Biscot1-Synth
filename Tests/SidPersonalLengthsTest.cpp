@@ -19,5 +19,9 @@ int main(){
  if(sidValidTrim(32000,32000,-1)||sidValidTrim(6000,-1,5108)||sidValidTrim(0,0,-1)||sidValidTrim(-2,1000,-1))return 9;
  if(sidTrackDuration(1000,32000)!=31000||sidTrackDuration(-1,5108)!=5108||sidTrackDuration(1000,-1)!=-1||sidLengthFrames(1000,48000)!=48000)return 10;
  if(effectiveSidLength(restored,hash,1,SidLengthMode::database)!=5108||effectiveSidLength(restored,hash,6,SidLengthMode::manual)!=32000)return 11;
+ // The exact decimal text from Ctrl+J must round-trip in both trim fields.
+ for(const auto& [text,expected]:std::map<std::string,int>{{"253.720",253720},{"4.13.720",253720},{"4:13.720",253720},{"7.57",477000},{"7:57",477000},{"7.570",7570},{"253,72",253720},{"253",253000},{"0",0},{"0.000",0},{"0.00",0},{"0:00.000",0},{" 253.720 ",253720},{"",-1},{"  ",-1},{"2147483.647",2147483647}})if(parseSidTrimMilliseconds(text)!=expected)return 12;
+ for(auto invalid:{"-1", "7.60", "1.01.1234", "1..01", "253.7200", "1:60", "1:23x", "2147483.648", "999999999999999999999999", "abc", "."})if(parseSidTrimMilliseconds(invalid)!=-2)return 13;
+ if(!sidValidTrim(parseSidTrimMilliseconds("253.720"),parseSidTrimMilliseconds("7.57"),-1)||sidValidTrim(parseSidTrimMilliseconds("253.720"),parseSidTrimMilliseconds("253.720"),-1))return 14;
  std::cout<<"OK: manual duration syntax, subsong records, modes, round trip and HVSC refresh preserving manual edits, independent track trim and duration\n";
 }

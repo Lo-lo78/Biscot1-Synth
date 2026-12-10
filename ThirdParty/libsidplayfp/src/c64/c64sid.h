@@ -42,6 +42,7 @@ private:
     uint8_t lastpoke[0x20];
 
 protected:
+    void restoreSeekRegisters(const uint8_t regs[0x20]) { std::memcpy(lastpoke, regs, 0x20); }
     virtual ~c64sid() = default;
 
     virtual uint8_t read(uint_least8_t addr) = 0;

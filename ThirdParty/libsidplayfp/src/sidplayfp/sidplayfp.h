@@ -22,6 +22,7 @@
 
 #ifndef SIDPLAYFP_H
 #define SIDPLAYFP_H
+#include <vector>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -49,6 +50,9 @@ private:
     libsidplayfp::Player &sidplayer;
 
 public:
+    // Internal RAM-only native seek state; same tune/configuration only.
+    bool saveSeekState(std::vector<uint8_t>& state);
+    bool restoreSeekState(const std::vector<uint8_t>& state);
     sidplayfp();
     ~sidplayfp();
 

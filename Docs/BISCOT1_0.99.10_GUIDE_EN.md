@@ -422,3 +422,11 @@ The first export menu level is Stereo Mix (stereo only), Seven Stereo Outputs (m
 ### TEST31.60 – Split selected slice
 
 Shift+A divides the selected completed slice at the current manual scrub cursor (or playback position). Both resulting intervals must be at least one millisecond long. The right-hand slice is selected in Start mode and the cursor remains at the split. Existing automation and fades are cropped to retain the original envelope; the audio source and other slices are not moved. The command is configurable in Edit Shortcuts. Save the playlist normally to retain the edit.
+
+### TEST31.61 – Decimal seconds for song Start and End
+
+Enter on a playlist row opens Start and End. Both accept the exact value copied from the Ctrl+J Position, seconds field: for example `253.720` equals `4:13.720` and `4.13.720`. The existing notation `7.57` still means 7 minutes and 57 seconds; use three decimal digits with a point (`7.570`) or a decimal comma (`7,57`) for raw fractional seconds. Integer seconds (`253`), zero for Start and an empty field for the automatic value are also accepted. Existing bounds and End > Start validation remain unchanged. No playlist format or seek engine changes.
+
+### TEST31.62 – Experimental native SID transport index
+
+Native SID playback now builds a reusable in-memory timeline of C64 machine states. Ordinary seek shortcuts are unchanged. The worker indexes the current tune in one forward pass, typically with a 200 ms interval (larger for long tunes); unchanged RAM pages are shared and snapshots can be restored repeatedly. A first jump outside indexed history can still require scanning. The normal audio warm-up and FX latency remain. Changes to tune, sample rate or machine-affecting seek settings can require rebuilding the index. Captured clips and Mix items retain their existing transport. This is experimental and does not store a rendered WAV or write an index to disk.

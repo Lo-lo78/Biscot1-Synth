@@ -44,6 +44,7 @@ namespace libsidplayfp
  */
 class MOS656X : private Event
 {
+    friend class C64SeekState;
 public:
     enum class model_t
     {

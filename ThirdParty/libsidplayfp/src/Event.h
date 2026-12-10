@@ -37,6 +37,7 @@ using event_clock_t = int_fast64_t;
  */
 class Event
 {
+    friend class C64SeekState;
     friend class EventScheduler;
 
 private:

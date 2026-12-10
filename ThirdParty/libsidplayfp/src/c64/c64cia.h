@@ -45,6 +45,7 @@ namespace libsidplayfp
  */
 class c64cia1 final : public MOS652X, public Bank
 {
+    friend class C64SeekState;
 private:
     c64env &m_env;
     uint_least16_t last_ta;

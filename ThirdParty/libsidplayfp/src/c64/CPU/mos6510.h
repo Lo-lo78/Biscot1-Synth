@@ -69,6 +69,7 @@ public:
  */
 class MOS6510
 {
+    friend class C64SeekState;
 #ifdef DEBUG
     friend void MOS6510Debug::DumpState(event_clock_t time, MOS6510 &cpu);
 #endif

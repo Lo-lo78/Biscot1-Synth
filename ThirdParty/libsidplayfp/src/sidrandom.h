@@ -29,6 +29,7 @@ namespace libsidplayfp
  */
 class sidrandom
 {
+    friend class C64SeekState;
 private:
     unsigned int m_seed;
 

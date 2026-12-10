@@ -2,6 +2,7 @@
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidSeekCache.h"
 #include "../Source/SidSeekParallel.h"
+#include "../Source/SidSnapshotIndex.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -91,6 +92,36 @@ int main(int argc,char** argv) try {
   auto distant=history.take(anchor);if(!distant.session||*distant.session!=1||history.closestFrame(anchor)!=-1.)return fail(25,"history take failed");
   history.put(std::move(distant));hkey.generation++;history.reset(hkey,8.*rate);if(history.closestFrame(180.*rate)!=-1.)return fail(26,"stale history survived reset");
   std::cout<<"60.37 s rewind: cold "<<cold<<" s; from prepared "<<checkpointTarget/rate<<" s checkpoint "<<warm<<" s; output matches within 1e-6\n";
+ }
+ // New immutable page-shared C64 archive: cross-machine restore and reuse.
+ {
+  constexpr double rate=44100.;SidSeekKey key{42,rate,1.};SidSnapshotIndex<SidNativeSession> index;index.reset(key,180.*rate);
+  auto scanner=std::make_unique<SidNativeSession>(data,rate,1);auto target=std::make_unique<SidNativeSession>(data,rate,1);
+  auto advance=[](SidNativeSession& session,double& pos,double end){while(pos<end){double step=0.;if(!session.scanSilent(end-pos,step)||step<0.)return false;pos+=step;}return true;};
+  double pos=0.;SidNativeSession::SeekState startState;if(!scanner->saveSeekState(startState)||!index.put(0.,std::move(startState)))return fail(60,"index init");
+  const auto begin=std::chrono::steady_clock::now();
+  for(int i=1;i<=300;++i){if(!advance(*scanner,pos,i*.2*rate))return fail(61,"index scan");SidNativeSession::SeekState state;if(!scanner->saveSeekState(state)||!index.put(pos,std::move(state)))return fail(62,"index snapshot");}
+  const auto indexed=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+  std::array<float,256> actual{};
+  // Independently execute the prefix for each destination, using the same
+  // event boundaries as the archive. Compare actual audio, not just clocks.
+  const std::array<int,8> destinations{300,25,115,5,225,60,300,300};
+  std::array<std::array<float,256>,8> expected{};
+  std::array<double,8> frames{};
+  for(size_t j=0;j<destinations.size();++j){
+   auto reference=std::make_unique<SidNativeSession>(data,rate,1);double at=0.;
+   for(int i=1;i<=destinations[j];++i)if(!advance(*reference,at,i*.2*rate))return fail(63,"reference scan");
+   frames[j]=at;if(!reference->render(expected[j].data(),nullptr,256,1.f))return fail(64,"reference render");
+  }
+  const auto restoreBegin=std::chrono::steady_clock::now();double restored=0.;
+  for(size_t j=0;j<destinations.size();++j){
+   if(!index.restore(*target,frames[j],-1.,restored)||restored!=frames[j])return fail(65,"repeated restore");
+   if(!target->render(actual.data(),nullptr,256,1.f))return fail(66,"restored render");
+   if(actual!=expected[j])return fail(67,"immutable snapshot continuation mismatch");
+  }
+  const auto restoreTime=std::chrono::duration<double>(std::chrono::steady_clock::now()-restoreBegin).count();
+  std::cout<<"Native index: "<<index.size()<<" immutable anchors for 60 s in "<<indexed<<" s; 8 restores + 256 audio frames each in "<<restoreTime<<" s; exact continuation OK\n";
+  ++key.generation;index.reset(key,180.*rate);if(index.size()||index.closestFrame(pos)!=-1.)return fail(68,"stale index");
  }
  // Real secondary-lane lifecycle and exclusive process-wide lease.
  if(std::thread::hardware_concurrency()>=4){

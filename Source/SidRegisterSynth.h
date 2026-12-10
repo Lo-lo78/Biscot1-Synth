@@ -293,6 +293,31 @@ public:
   std::array<std::uint32_t,3> shiftedNoise{},cleanNoise{};
   bool hasNoiseState=false;
  };
+ // Native seek archive: exact digital state, including the SID open bus.
+ // Unlike fragment snapshots this is private to the current in-memory machine.
+ struct NativeSeekState {
+  std::array<Voice,3> voices{};std::array<NoiseClock,3> noise{};std::array<PanEvent,3> pan{};
+  std::array<std::uint8_t,32> registers{};std::array<double,3> ratios{},noiseRatios{};
+  std::uint64_t panTime=0;float nextPan=1.;std::uint8_t busValue=0;unsigned busTime=0;
+  double phase=0.,digi=0.,tempo=1.;unsigned digiCount=0;bool model=true;
+  std::array<SidFilterCore,2> filters{};std::array<SidResidFilter::State,2> resid{};
+  std::array<SidOutputStage,2> output{};std::array<SidOutputStage,12> stems{};
+  SidBusRouting routing{};unsigned engine=0;bool exclusive=false;
+ };
+ NativeSeekState nativeSeekState()const noexcept {
+  NativeSeekState s;s.voices=voice;s.noise=noiseClocks;s.pan=panEvents;s.registers=regs;
+  for(unsigned i=0;i<3;++i)s.ratios[i]=mixer[i].ratio;s.noiseRatios=noisePitchRatio;
+  s.panTime=panClock;s.nextPan=nextPanDirection;s.busValue=bus;s.busTime=busAge;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.tempo=tempoCompensation;s.model=model6581;
+  s.filters=filters;for(unsigned i=0;i<2;++i)s.resid[i]=residFilters[i].snapshot();s.output=outputs;s.stems=stemOutputs;s.routing=busRouting;s.engine=filterEngine;s.exclusive=exclusiveRouting;return s;
+ }
+ void restoreNativeSeekState(const NativeSeekState& s)noexcept {
+  voice=s.voices;noiseClocks=s.noise;panEvents=s.pan;regs=s.registers;noisePitchRatio=s.noiseRatios;
+  panClock=s.panTime;nextPanDirection=s.nextPan;bus=s.busValue;busAge=s.busTime;samplePhase=s.phase;digiSum=s.digi;digiCycles=s.digiCount;tempoCompensation=s.tempo;model6581=s.model;
+  for(unsigned i=0;i<3;++i){mixer[i].ratio=s.ratios[i];updateFrequency(i);}
+  // Include power-on analogue history, which is not zero even in a
+  // silent scanner. The live controls are reapplied before normal warm-up.
+  filters=s.filters;filterEngine=s.engine;for(unsigned i=0;i<2;++i)residFilters[i].restore(s.resid[i]);outputs=s.output;stemOutputs=s.stems;busRouting=s.routing;exclusiveRouting=s.exclusive;
+ }
  Snapshot snapshot() const noexcept {
   Snapshot s; s.registers=regs;s.clock=clockHz;s.rate=sampleRate;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.model=model6581;s.filterEngine=filterEngine;
   for(unsigned i=0;i<3;++i){const auto& v=voice[i];const auto& e=v.env;auto* d=s.voices.data()+11*i;d[0]=v.phase;d[1]=v.noise;d[2]=v.rawPhase;d[3]=v.rawNoise;d[4]=v.phaseFraction;d[5]=e.rateCounter;d[6]=e.exponentialCounter;d[7]=e.divider;d[8]=e.level;d[9]=unsigned(e.state);d[10]=e.gate;s.digiHold[i*3]=v.digiStage;s.digiHold[i*3+1]=v.digiAge;s.digiHold[i*3+2]=v.digiHeld;s.digiSample[i]=v.digiSample;}

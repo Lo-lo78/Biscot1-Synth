@@ -54,6 +54,7 @@ namespace libsidplayfp
 template <int Bit>
 class dataBit
 {
+    friend class C64SeekState;
 private:
     /**
      * $01 bits 6 and 7 fall-off cycles (1->0), average is about 350 msec for a 6510
@@ -83,7 +84,7 @@ private:
 
 private:
     /// Cycle that should invalidate the bit.
-    event_clock_t dataSetClk;
+    event_clock_t dataSetClk = 0;
 
     /// Indicates if the bit is in the process of falling off.
     bool isFallingOff;
@@ -130,6 +131,7 @@ public:
  */
 class ZeroRAMBank final : public Bank
 {
+    friend class C64SeekState;
 private:
     // not emulated
     static bool const tape_sense = false;

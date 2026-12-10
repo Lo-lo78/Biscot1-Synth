@@ -35,6 +35,7 @@ class MOS652X;
 
 class SerialPort : private Event
 {
+    friend class C64SeekState;
 private:
     /// Pointer to the MOS6526 which this Serial Port belongs to.
     MOS652X &parent;

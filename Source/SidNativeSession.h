@@ -43,6 +43,9 @@ public:
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
  void write(uint_least8_t a,std::uint8_t v) override {clock();if(capture&&(a&31)==24)capture->write(static_cast<std::uint64_t>(m_accessClk),v);if((a&31)<21&&(a&31)%7==4){if(auto* c=thcmCapture[(a&31)/7]){const int sample=chip.thcmDacWrite(a,v);if(sample>=0)c->write(static_cast<std::uint64_t>(m_accessClk),unsigned(sample));}}if(traceRecorder)traceRecorder->write(chip,a&31,v);chip.write(a,v);}
+ struct SeekState {SidRegisterSynth::NativeSeekState chip;libsidplayfp::event_clock_t access=0;std::array<uint8_t,32> last{};};
+ SeekState saveSeekState()const noexcept {SeekState s;s.chip=chip.nativeSeekState();s.access=m_accessClk;getStatus(s.last.data());return s;}
+ void restoreSeekState(const SeekState& s)noexcept {m_accessClk=s.access;m_bufferpos=0;silentScan=false;scanCycles=0;restoreSeekRegisters(s.last.data());chip.restoreNativeSeekState(s.chip);}
  void beginSilentScan(){silentScan=true;scanCycles=0;}
  std::uint64_t endSilentScan(){silentScan=false;return scanCycles;}
  void setDigiCapture(SidDigiCapture* c){capture=c;}
@@ -144,6 +147,19 @@ public:
   const int result=player.play(budget);
   const auto cycles=builder.device->endSilentScan();for(unsigned c=1;c<chips;++c)builder.devices[c]->endSilentScan();
   advanced=double(cycles)*rate/clock;return result>=0;
+ }
+ // Capture only at a silent-scan boundary; no PCM buffers are retained.
+ struct SeekState {std::vector<uint8_t> machine;std::array<NativeSidDevice::SeekState,3> devices{};unsigned song=0,chips=0;double rate=0.;bool rendered=false;};
+ bool saveSeekState(SeekState& state) {
+  if(captured||readPos!=writePos||!player.saveSeekState(state.machine))return false;
+  state.song=selected;state.chips=chips;state.rate=rate;state.rendered=hasRendered;
+  for(unsigned c=0;c<chips;++c)state.devices[c]=builder.devices[c]->saveSeekState();return true;
+ }
+ bool restoreSeekState(const SeekState& state) {
+  if(captured||state.song!=selected||state.chips!=chips||state.rate!=rate||state.machine.empty())return false;
+  if(!player.restoreSeekState(state.machine)){hasRendered=true;return false;}
+  for(unsigned c=0;c<chips;++c)builder.devices[c]->restoreSeekState(state.devices[c]);
+  readPos=writePos=0;hasRendered=state.rendered;speed=pendingSpeed=1.;setPlaybackRate(1.,state.devices[0].chip.tempo);return true;
  }
  const std::vector<std::uint8_t>& sourceBytes()const noexcept{return bytes;}
  const SidTuneInfo& info()const{if(captured)throw std::logic_error("Captured SID has no executable header");return *tune.getInfo();}

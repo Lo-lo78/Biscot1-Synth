@@ -424,3 +424,11 @@ Il primo livello del menu Export è Stereo Mix (solo stereo), Seven Stereo Outpu
 ### TEST31.60 – Dividere lo slice selezionato
 
 Shift+A divide lo slice completato e selezionato alla posizione del cursore di scrub (oppure del trasporto). Entrambe le parti devono durare almeno un millisecondo. Viene selezionato lo slice di destra in modalità Start e il cursore rimane sul taglio. Automazioni e fade vengono suddivisi mantenendo l'inviluppo originale; il sorgente audio e gli altri slice non vengono spostati. Il comando è configurabile in Edit Shortcuts. Salvare normalmente la playlist per conservare la modifica.
+
+### TEST31.61 – Secondi decimali per Start ed End del brano
+
+Invio sulla riga della playlist apre Start ed End. Entrambi accettano direttamente il valore copiato dal campo Position, seconds di Ctrl+J: ad esempio `253.720` equivale a `4:13.720` e `4.13.720`. La notazione precedente `7.57` continua a significare 7 minuti e 57 secondi; per secondi decimali con il punto usare tre cifre decimali (`7.570`), oppure la virgola (`7,57`). Sono accettati anche secondi interi (`253`), zero per Start e un campo vuoto per il valore automatico. I limiti e il controllo End > Start restano invariati. Nessun cambiamento al formato delle playlist o al motore di seek.
+
+### TEST31.62 – Indice sperimentale del transport SID nativo
+
+La riproduzione SID nativa costruisce una cronologia riutilizzabile degli stati della macchina C64 in RAM. Le scorciatoie rimangono invariate. Il worker indicizza il brano con una sola scansione progressiva, normalmente a intervalli di 200 ms (più ampi per i brani lunghi); condivide le pagine di RAM invariate e gli stati possono essere ripristinati più volte. Un primo salto fuori dalla zona indicizzata può richiedere una scansione. Restano il preroll audio e la latenza degli FX. Un cambio di brano, frequenza di campionamento o impostazioni rilevanti per la macchina può richiedere una nuova indicizzazione. Clip catturate e Mix mantengono il transport precedente. Il sistema è sperimentale, non genera un WAV e non scrive l'indice su disco.

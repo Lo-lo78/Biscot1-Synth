@@ -37,6 +37,7 @@ namespace libsidplayfp
  */
 class SystemRAMBank final : public Bank
 {
+    friend class C64SeekState;
     friend class MMU;
 
 private:

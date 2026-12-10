@@ -42,6 +42,7 @@ class MOS652X;
  */
 class InterruptSource
 {
+    friend class C64SeekState;
 public:
     enum
     {

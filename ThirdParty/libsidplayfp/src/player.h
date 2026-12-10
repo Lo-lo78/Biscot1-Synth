@@ -55,6 +55,7 @@ namespace libsidplayfp
 
 class Player
 {
+    friend class C64SeekState;
 private:
     enum class state_t
     {

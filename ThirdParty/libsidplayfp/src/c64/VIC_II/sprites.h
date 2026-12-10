@@ -37,6 +37,7 @@ namespace libsidplayfp
  */
 class Sprites
 {
+    friend class C64SeekState;
 private:
     static constexpr unsigned int SPRITES = 8;
 

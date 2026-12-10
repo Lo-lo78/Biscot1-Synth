@@ -71,6 +71,7 @@ class sidmemory;
  */
 class c64 final : private c64env
 {
+    friend class C64SeekState;
 public:
     using model_t = enum
     {

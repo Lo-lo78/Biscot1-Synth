@@ -38,6 +38,7 @@ class MOS652X;
  */
 class Tod : private Event
 {
+    friend class C64SeekState;
 private:
     enum
     {

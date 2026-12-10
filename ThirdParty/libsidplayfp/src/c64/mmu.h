@@ -49,6 +49,7 @@ class IOBank;
  */
 class MMU final : public PLA, public sidmemory
 {
+    friend class C64SeekState;
 private:
     EventScheduler &eventScheduler;
 
