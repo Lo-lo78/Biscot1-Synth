@@ -279,6 +279,8 @@ jobs:
         run: .\build\Release\BiscotShortcutSettingsTest.exe
       - name: Test SID v5 fourth chip and transport snapshots
         run: .\build\Release\SidV5Test.exe
+      - name: Test extended multi-SID (WebSID and v5)
+        run: .\build\Release\SidExtendedMultiTest.exe
       - name: Test native SID playback through Biscot1
         shell: pwsh
         run: .\build\Release\NativeSidSessionTest.exe Experiments/SidPlayer/TestTone.sid Tests/SidLengthFixture.md5

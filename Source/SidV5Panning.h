@@ -37,6 +37,14 @@ inline constexpr SidV5Positions sidV5Positions(unsigned count,unsigned flags) no
  return result;
 }
 inline constexpr bool sidIsV5Header(const uint8_t* d,std::size_t n) noexcept{return d&&n>=124&&d[4]==0&&d[5]==5;}
+inline constexpr bool sidIsWebSidHeader(const uint8_t* d,std::size_t n) noexcept{return d&&n>=124&&d[4]==0&&d[5]==0x4e;}
+inline constexpr SidV5Positions sidWebSidPositions(const uint8_t* d,std::size_t n,unsigned count) noexcept {
+ SidV5Positions out{};if(!sidIsWebSidHeader(d,n)||count<2||count>sidFormatMaxChips)return out;
+ const auto end=(unsigned(d[6])<<8)|d[7];if(end>n||end<0x7a+2*(count-1))return out;
+ bool left=false,right=false;for(unsigned c=0;c<count;++c){const bool r=(d[c?0x7b+2*(c-1):119]&0x40)!=0;out[c]=r?SidChipPosition::right:SidChipPosition::left;left|=!r;right|=r;}
+ if(!left||!right)for(unsigned c=0;c<count;++c)out[c]=SidChipPosition::center;
+ return out;
+}
 inline constexpr SidChipPosition sidPositionOverride(unsigned choice,SidChipPosition author) noexcept{return choice>=1&&choice<=3?static_cast<SidChipPosition>(choice):author;}
 // Legacy mix is unchanged. For explicit v5 positions use the same headroom
 // on each side (1/N), preserve stereo modulation on centered chips, and

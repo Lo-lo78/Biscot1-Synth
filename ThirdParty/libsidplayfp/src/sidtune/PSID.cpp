@@ -163,6 +163,26 @@ SidTuneBase* PSID::load(buffer_t& dataBuf)
 
     std::unique_ptr<PSID> tune(new PSID());
     tune->tryLoad(pHeader);
+    if (pHeader.version == 0x4e)
+    {
+        // WebSID legacy extended format, 2-byte address/flags records at +7A.
+        if (pHeader.data < 0x7c || pHeader.data > dataBuf.size() || (pHeader.data & 1))
+            throw loadError(ERR_INVALID);
+        bool ended = false;
+        for (size_t pos = 0x7a; pos + 1 < pHeader.data; pos += 2)
+        {
+            const unsigned addressByte = dataBuf[pos], flags = dataBuf[pos+1];
+            if (!addressByte && !flags) { ended = true; continue; }
+            if (ended || !validateAddress(addressByte) || (flags & ~0x70u) || tune->info->m_sidChipAddresses.size() >= 15)
+                throw loadError(ERR_INVALID);
+            const unsigned address = 0xd000 | (addressByte << 4);
+            for (auto existing : tune->info->m_sidChipAddresses) if (existing == address) throw loadError(ERR_INVALID);
+            tune->info->m_sidChipAddresses.push_back(address);
+            const auto model = getSidModel(flags >> 4);
+            tune->info->m_sidModels.push_back(model == SidTuneInfo::SIDMODEL_UNKNOWN ? tune->info->m_sidModels[0] : model);
+        }
+        if (tune->info->m_sidChipAddresses.size() < 2) throw loadError(ERR_INVALID);
+    }
     if (pHeader.version == 5)
     {
         // 2026-10-09 v5 spec: fixed 0x7C header, optional BCD lengths at EOF.
@@ -257,6 +277,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
        case 3:
        case 4:
        case 5:
+       case 0x4e: // WebSID extended multi-SID (not v5)
            break;
        default:
            throw loadError(TXT_UNKNOWN_PSID);
@@ -271,6 +292,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
        case 3:
        case 4:
        case 5:
+       case 0x4e: // WebSID extended multi-SID (not v5)
            break;
        default:
            throw loadError(TXT_UNKNOWN_RSID);
@@ -359,7 +381,6 @@ void PSID::tryLoad(const psidHeader &pHeader)
             else
             {
                 if (count < 2 || config > 6) throw loadError(ERR_INVALID);
-                if (count > 4) throw loadError("SID v5: more than four SIDs are not supported");
                 constexpr unsigned steps[7][2] = {{0x20,0x20},{0x40,0x40},{0x80,0x80},
                     {0x100,0x100},{0x20,0x60},{0x20,0xe0},{0x100,0x300}};
                 unsigned address = 0xd400;
@@ -379,7 +400,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
                 }
             }
         }
-        else if (pHeader.version >= 3)
+        else if (pHeader.version >= 3 && pHeader.version != 0x4e)
         {
             if (validateAddress(pHeader.sidChipBase2))
             {

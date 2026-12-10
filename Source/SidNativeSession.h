@@ -107,6 +107,7 @@ public:
   if(rate<8000||rate>192000)throw std::runtime_error("Unsupported host sample rate");
   const int count=tune.getInfo()->sidChips();if(count<1||count>int(sidMaxChips))throw std::runtime_error("Unsupported SID count");chips=unsigned(count);
   if(sidIsV5Header(bytes.data(),bytes.size()))authorPositions=sidV5Positions(chips,headerFlags());
+  else if(sidIsWebSidHeader(bytes.data(),bytes.size()))authorPositions=sidWebSidPositions(bytes.data(),bytes.size(),chips);
   total=tune.getInfo()->songs();if(song>total)throw std::runtime_error("Invalid subsong");selected=tune.selectSong(song);
   if(builder.create(chips)!=chips)throw std::runtime_error("Cannot create Biscot1 SID");
   auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(rate));cfg.playback=SidConfig::MONO;
@@ -152,14 +153,14 @@ public:
   advanced=double(cycles)*rate/clock;return result>=0;
  }
  // Capture only at a silent-scan boundary; no PCM buffers are retained.
- struct SeekState {std::vector<uint8_t> machine;std::array<NativeSidDevice::SeekState,sidMaxChips> devices{};unsigned song=0,chips=0;double rate=0.;bool rendered=false;};
+ struct SeekState {std::vector<uint8_t> machine;std::vector<NativeSidDevice::SeekState> devices;unsigned song=0,chips=0;double rate=0.;bool rendered=false;};
  bool saveSeekState(SeekState& state) {
   if(captured||readPos!=writePos||!player.saveSeekState(state.machine))return false;
-  state.song=selected;state.chips=chips;state.rate=rate;state.rendered=hasRendered;
+  state.song=selected;state.chips=chips;state.rate=rate;state.rendered=hasRendered;state.devices.resize(chips);
   for(unsigned c=0;c<chips;++c)state.devices[c]=builder.devices[c]->saveSeekState();return true;
  }
  bool restoreSeekState(const SeekState& state) {
-  if(captured||state.song!=selected||state.chips!=chips||state.rate!=rate||state.machine.empty())return false;
+  if(captured||state.song!=selected||state.chips!=chips||state.rate!=rate||state.machine.empty()||state.devices.size()!=chips)return false;
   if(!player.restoreSeekState(state.machine)){hasRendered=true;return false;}
   for(unsigned c=0;c<chips;++c)builder.devices[c]->restoreSeekState(state.devices[c]);
   readPos=writePos=0;hasRendered=state.rendered;speed=pendingSpeed=1.;setPlaybackRate(1.,state.devices[0].chip.tempo);return true;

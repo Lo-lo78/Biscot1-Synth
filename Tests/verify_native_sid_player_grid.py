@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,310', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,1025', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token

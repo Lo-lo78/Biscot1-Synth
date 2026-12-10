@@ -19,7 +19,7 @@ int main(){try{
  for(unsigned c=0;c<4;++c)if(t.getInfo()->sidChipBase(c)!=0xd400+0x20*c)return 2;
  auto extended=fixture(0,4,0,true);SidTune e(extended.data(),uint_least32_t(extended.size()));if(!e.getStatus()||e.getInfo()->c64dataLen()!=t.getInfo()->c64dataLen())return 3;
  if(sidV5EmbeddedLengthMs(extended.data(),extended.size(),1)!=83456)return 18;
- if(valid(fixture(0,5))||valid(fixture(7,4)))return 4;
+ if(!valid(fixture(0,15))||valid(fixture(7,4)))return 4;
  auto invalid=extended;invalid.back()=0xff;if(valid(invalid))return 5;invalid=d;invalid[118]|=8;if(valid(invalid))return 6;
  auto legacy=d;legacy[5]=4;legacy[122]=0x42;legacy[123]=0x44;SidTune old(legacy.data(),uint_least32_t(legacy.size()));if(!old.getStatus()||old.getInfo()->sidChips()!=3)return 7;
  auto explicitStart=fixture(4,4,0x48);SidTune p(explicitStart.data(),uint_least32_t(explicitStart.size()));if(!p.getStatus()||p.getInfo()->sidChipBase(1)!=0xd480||p.getInfo()->sidChipBase(2)!=0xd4a0||p.getInfo()->sidChipBase(3)!=0xd500)return 8;

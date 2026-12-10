@@ -135,6 +135,10 @@ void Mixer::updateParams()
         m_mix[0] = m_stereo ? &Mixer::stereo_ch1_FourChips : &Mixer::template mono<4>;
         if (m_stereo) m_mix[1] = &Mixer::stereo_ch2_FourChips;
         break;
+    default:
+        m_mix[0] = m_stereo ? &Mixer::stereoManyLeft : &Mixer::monoMany;
+        if (m_stereo) m_mix[1] = &Mixer::stereoManyRight;
+        break;
      }
 }
 

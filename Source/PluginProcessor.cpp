@@ -3346,7 +3346,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
      }
      bool silence=content&&content->content==SidSliceContent::silence;
      if(contentEdits)n=sidSliceBlock(captureRegions.regions,sourceSeconds,speed/sidHostRate.load(),n);
-     SidMixSnapshot effective{};for(size_t j=sidFxRoutingFirst;j<effective.size();++j)effective[j]=sidValue(j);effective[45]=master*100.f;effective[46]=width*100.f;unsigned blockOutput=delayOutput;float blockMaster=master,blockWidth=width;
+     SidMixSnapshot effective{};for(size_t j=sidFxRoutingFirst;j<sidFxRoutingEnd;++j)effective[j]=sidValue(j);effective[45]=master*100.f;effective[46]=width*100.f;unsigned blockOutput=delayOutput;float blockMaster=master,blockWidth=width;
      if(sliceAutomation){
       const auto seconds=position/sidHostRate.load();n=sidSliceBlock(captureRegions.regions,seconds,speed/sidHostRate.load(),n);
       effective=automationBase;

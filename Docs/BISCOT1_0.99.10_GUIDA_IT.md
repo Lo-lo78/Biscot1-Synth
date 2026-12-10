@@ -458,3 +458,8 @@ Supporto iniziale fino a quattro chip. Alt+H seleziona anche SID 4 quando presen
 ### TEST31.71 — Selettore SID e stereo v5
 
 Alt+H apre una lista dei soli SID presenti, nel player e nei fragment. Su/Giù seleziona con bordi silenziosi; Invio conferma e apre la griglia del chip; Esc annulla. Le vecchie quattro scorciatoie sono rimosse; Ctrl+F4 chiude ancora la playlist. In F8, SID Stereo Position permette Original SID (default), Left, Center, Right. Original rispetta la disposizione dell’autore v5; Compare consente di modificarla. Le 16 combinazioni sono implementate nella funzione di layout fino a 15 chip, ma il motore riproduce ancora al massimo quattro SID, senza OPL. I file precedenti conservano la disposizione legacy. Il lucchetto impedisce l’accesso alla griglia del player.
+
+
+### TEST31.72 — Fino a 15 SID e formato WebSID
+
+Il player supporta fino a 15 chip (45 oscillatori), sia nel formato SID v5 sia nell’estensione sperimentale WebSID 0x004E. Alt+H mostra i soli chip presenti e apre la loro griglia; i parametri e le automazioni sono indipendenti. Le sette uscite stereo restano condivise. Il synth MIDI non cambia. OPL, PRG/D64 e altri formati DAC separati restano da studiare. Il supporto è sperimentale e non garantisce ogni variante non standard.

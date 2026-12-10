@@ -456,3 +456,8 @@ Initial support for up to four chips. Alt+H also selects SID 4 when present; Ctr
 ### TEST31.71 — SID selector and v5 stereo
 
 Alt+H opens an accessible list of chips actually present in the player or fragment. Up/Down selects with silent boundaries; Enter confirms and opens the chip grid; Escape cancels. The four old chip shortcuts are retired; Ctrl+F4 still closes the playlist. F8 exposes SID Stereo Position: Original SID (default), Left, Center, Right. Original follows the v5 author layout; Compare allows overrides. All 16 layout/mode combinations are implemented for up to 15 chips in the layout function, but playback remains limited to four chips, without OPL. Legacy files retain their previous positioning. The read-only lock prevents access to the player grid.
+
+
+### TEST31.72 — Up to 15 SIDs and legacy WebSID
+
+The player supports up to 15 chips (45 oscillators), in both SID v5 and the experimental WebSID 0x004E extension. Alt+H shows only chips present and opens their grid; parameters and automation are independent. The seven stereo output buses remain shared. Live MIDI synth is unchanged. OPL, PRG/D64 and other standalone DAC formats are future work. Experimental support does not guarantee every nonstandard variant.

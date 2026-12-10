@@ -1,8 +1,8 @@
-# SID compatibility roadmap — December 2026 / TEST31.71
+# SID compatibility roadmap — December 2026 / TEST31.72
 
 Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_file_format.txt (revision dated 2026-10-09 at time of implementation). Check the current revision when returning to this code. SID v5 is an extension of PSID/RSID, not a fourth address appended to v4. It describes up to 15 chips depending on mapping configuration, and optionally FM OPL. The format permits implementations to support a subset.
 
-## First implementation (experimental, four chips)
+## Historical first implementation (TEST31.70–71, four chips)
 
 - Vendored `PSID.cpp` reads v5 count/config at +7A and optional SID2 base at +7B. Generate subsequent addresses using the defined step pattern and I/O gaps. Reject unsupported count above four or OPL instead of silently playing a partial tune. All v5 SIDs use the model indicated by the common flag. v1–v4 retain the old mapping semantics.
 - Optional embedded BCD song lengths are validated and excluded from C64 payload. Use them as fallback when the external HVSC database has no length; preserve existing personal overrides. Raw file hash and original SID export include the original metadata. Variable metadata fields are read with fixed-width fallback.
@@ -10,10 +10,18 @@ Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_f
 - `SidV5Panning.h` interprets all 16 v5 layout/mode combinations for counts 1–15, independently of the current four-chip engine limit. Original playback honors author positions; Compare can override each chip via SID Stereo Position (Original SID/Left/Center/Right). Explicit positions use 1/N normalization and side positions fold the stereo pair to the specified side; centered chips retain internal stereo modulation. Captured traces preserve author positions in BST8; legacy traces remain readable. Seven existing output buses retain their meaning (shared by chips); do not imply twelve independent hardware outs. Existing chip layouts retain their previous mixing law.
 - The C64/engine unit test uses a synthetic PSID v5 playing only the fourth chip, tests reusable snapshots, parsing, metadata and v4 compatibility. This does not certify every real v5 tune, RSID runtime case, Windows/NVDA behavior or every export/capture path.
 
+## TEST31.72 — fifteen chips and legacy WebSID
+
+- `SidChipCapacity.h` and vendored mixer capacity are 15. The native session creates only the number of devices actually declared by the tune. Snapshot device state is sized to that count. Generic mixer paths cover counts beyond four; existing small-count paths are retained.
+- Standard PSID/RSID v5 count and address rules remain distinct from experimental WebSID version 0x004E, which uses explicit address/flag pairs before the payload. Reject malformed, duplicate or unsupported mappings. Legacy channel hints are interpreted separately from v5 (all same-side hints are treated as centered). Reference for the legacy format: https://github.com/wothke/websid/blob/master/src/sid.cpp ; parser independently implemented. Do not assume every unofficial PSID/RSID extension uses this encoding.
+- Preserve the first 310 parameter IDs; append 11 banks of 65 parameters (1025 total). Alt+H continues to select only the chips present. Existing seven stereo buses are shared by all chips. Live MIDI synth is unchanged.
+- `Tests/SidExtendedMultiTest.cpp` tests all counts 2–15 in both formats, malformed mappings, native rendering, last-chip isolation, reusable snapshots, last-chip slice automation and trace capture/replay at 44.1/48/96 kHz. A user-supplied real 8SID RSID (The Tuneful Eight) produced audio with register writes to all eight chips. It is not redistributed. The Windows build and NVDA workflow, other real tunes, other v5 address patterns at full capacity and worst-case CPU load still require testing.
+- OPL, PRG/D64 and other stand-alone DAC or exotic formats are not implemented here. Existing SID digi playback remains; do not infer universal sample-format compatibility. No multicore optimization in this change.
+
 ## Future maintainer checklist
 
 1. Re-read upstream format and current libsidplayfp changes, inspect real v5 examples and HVSC adoption; use licensed fixtures or user-supplied tunes. Verify PSID and RSID, PAL/NTSC, multiple subsongs, Digi and all mapping modes. Verify v5 panning/model fields and lengths against independent players.
-2. Before increasing count beyond four, audit every fixed chip array and loop: C64 extra-SID mapping, mixer, buffers, seek snapshot and keys, capture/trace persistence, MIDI/Digi capture, grid, automation IDs, routing and export. Preserve stored parameter IDs and old playlist behavior. Extend dynamic chip banks and the existing Alt+H accessible selector; do not reintroduce per-chip shortcuts.
+2. When changing chip capacity or routing again, audit every fixed chip array and loop: C64 extra-SID mapping, mixer, buffers, seek snapshot and keys, capture/trace persistence, MIDI/Digi capture, grid, automation IDs, routing and export. Preserve stored parameter IDs and old playlist behavior. Extend dynamic chip banks and the existing Alt+H accessible selector; do not reintroduce per-chip shortcuts.
 3. Keep transport snapshots reusable, audio-equivalent to a cold run, and bounded in memory. Measure real latency with complex multi-SID music. Do not replace editable playback with a PCM cache.
 4. Add OPL only as a distinct, correctly timed chip with its own register mapping, snapshot strategy and DSP. Do not accept OPL-required files until implemented. Hardware SID interfaces and other engines are future independent work.
 5. Report exact support and limitations in guides and release notes; run native tests, CI on MSVC and practical NVDA checks for both products. Never mark the format complete based only on a synthetic test.

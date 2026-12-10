@@ -102,6 +102,10 @@ private:
         return res * SCALE[Chips-1] / SCALE_FACTOR;
     }
 
+    int_least32_t monoMany() const { int_least32_t sum=0; for(auto v:m_iSamples)sum+=v; return m_iSamples.empty()?0:sum/int(m_iSamples.size()); }
+    int_least32_t stereoMany(bool right) const { int_least32_t sum=0,weight=0; for(size_t i=0;i<m_iSamples.size();++i){int w=(i%2)==unsigned(right)?2:1;sum+=w*m_iSamples[i];weight+=w;}return weight?sum/weight:0; }
+    int_least32_t stereoManyLeft() const{return stereoMany(false);}
+    int_least32_t stereoManyRight() const{return stereoMany(true);}
     // Four-chip mode: alternating L/R with crossfeed, normalized.
     int_least32_t stereo_ch1_FourChips() const { return (2*m_iSamples[0]+m_iSamples[1]+2*m_iSamples[2]+m_iSamples[3])/6; }
     int_least32_t stereo_ch2_FourChips() const { return (m_iSamples[0]+2*m_iSamples[1]+m_iSamples[2]+2*m_iSamples[3])/6; }

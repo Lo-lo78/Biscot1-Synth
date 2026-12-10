@@ -78,10 +78,10 @@ SimpleMixer::SimpleMixer(bool stereo, short** buffers, int chips)
         m_mix.push_back(stereo ? &SimpleMixer::stereo_ch1_FourChips : &SimpleMixer::template mono<4>);
         if (stereo) m_mix.push_back(&SimpleMixer::stereo_ch2_FourChips);
         break;
-#ifdef __cpp_lib_unreachable
     default:
-        std::unreachable();
-#endif
+        m_mix.push_back(stereo ? &SimpleMixer::stereoManyLeft : &SimpleMixer::monoMany);
+        if (stereo) m_mix.push_back(&SimpleMixer::stereoManyRight);
+        break;
     }
 
     m_iSamples.resize(chips);
