@@ -39,6 +39,7 @@ private:
  void installHostUndoForwarder();
  void parentHierarchyChanged() override;
  bool dispatchEditorKey(const juce::KeyPress&);
+ bool handleGlobalVolumeKey(const juce::KeyPress&);
  bool requestHostClose();
  struct HostCloseButton final:juce::TextButton {
   BiscotEditor& owner;

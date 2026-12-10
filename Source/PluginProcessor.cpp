@@ -324,6 +324,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
 #endif
  return layout;
 }
+namespace {
+ juce::File globalVolumeFile(){
+#if defined(BISCOT_PORTABLE_PLAYER)
+  return portableSettings().getChildFile("GlobalVolume.txt");
+#else
+  return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Lo-lo78").getChildFile("Biscot1 Synth").getChildFile("GlobalVolume.txt");
+#endif
+ }
+ int readGlobalVolume(){const auto text=globalVolumeFile().loadFileAsString().trim();if(text.isEmpty()||text.length()>3||!text.containsOnly("0123456789"))return monitorVolumeDefault;const int value=text.getIntValue();return value>=0&&value<=100?value:monitorVolumeDefault;}
+ // Shared by all instances of this binary in the same process, initialized off the audio thread.
+ std::atomic<int>& globalVolumePreference(){static std::atomic<int> level{readGlobalVolume()};return level;}
+}
+int BiscotProcessor::globalVolume()const noexcept{return globalVolumePreference().load(std::memory_order_relaxed);}
+void BiscotProcessor::setGlobalVolume(int level){
+ level=monitorVolumeClamp(level);if(globalVolumePreference().exchange(level,std::memory_order_relaxed)==level)return;
+ const auto path=globalVolumeFile();if(path.getParentDirectory().createDirectory().wasOk())path.replaceWithText(juce::String(level));
+}
+void BiscotProcessor::applyMonitorVolume(juce::AudioBuffer<float>& buffer)noexcept{
+ // The host always receives the final output gain, including offline bounces.
+ // Biscot internal SID exports use the independent offline renderer.
+ monitorRamp.setTarget(globalVolume());
+ if(monitorRamp.settled()){const auto gain=monitorRamp.gain();if(gain!=1.f)buffer.applyGain(gain);return;}
+ for(int i=0;i<buffer.getNumSamples();++i){const float gain=monitorRamp.next();for(int c=0;c<buffer.getNumChannels();++c)buffer.getWritePointer(c)[i]*=gain;}
+}
 BiscotProcessor::BiscotProcessor():AudioProcessor(BusesProperties().withOutput("Mix",juce::AudioChannelSet::stereo(),true)
  .withOutput("Output 3/4",juce::AudioChannelSet::stereo(),false)
  .withOutput("Output 5/6",juce::AudioChannelSet::stereo(),false)
@@ -332,6 +356,7 @@ BiscotProcessor::BiscotProcessor():AudioProcessor(BusesProperties().withOutput("
  .withOutput("Output 11/12",juce::AudioChannelSet::stereo(),false)
  .withOutput("Output 13/14",juce::AudioChannelSet::stereo(),false)),
  state(*this,nullptr,"BISCOT1",createLayout()){
+ (void)globalVolumePreference(); // load once before audio callbacks
 #if !defined(BISCOT_PORTABLE_PLAYER)
  reaperHostExtension=std::make_unique<BiscotReaperHostExtension>();
 #endif
@@ -1934,6 +1959,7 @@ void BiscotProcessor::closeNativeSid(){
 }
 #endif
 void BiscotProcessor::prepareToPlay(double sr,int maxBlock){
+ monitorRamp.prepare(sr>0?sr:44100.,globalVolume());
  digiSampler.reset();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
@@ -3101,6 +3127,11 @@ void BiscotProcessor::enterColdIdle() noexcept {
 void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer& midi){
  juce::ScopedNoDenormals denormals;
  buffer.clear();
+#if !defined(BISCOT_PORTABLE_PLAYER)
+ // Declared before the SID metronome guard, so this is LAST on every return path.
+ const auto monitorOutput=[&]{applyMonitorVolume(buffer);};
+ struct MonitorOnExit {const decltype(monitorOutput)& apply;~MonitorOnExit(){apply();}} monitorOutputOnExit{monitorOutput};
+#endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  bool hostTimelineRunning=false;if(auto* ph=getPlayHead())if(auto pos=ph->getPosition())hostTimelineRunning=pos->getIsPlaying();
  // The click is mixed LAST into Main, outside SID mix, delay, hosted FX and export.

@@ -1045,6 +1045,12 @@ bool BiscotEditor::keyStateChanged(bool isKeyDown){
  if(hostUndoDown||release)return false;
  return hasKeyboardFocus(true);
 }
+bool BiscotEditor::handleGlobalVolumeKey(const juce::KeyPress& key){
+ const auto chord=shortcuts::fromKey(key);using K=juce::KeyPress;
+ const bool up=chord==shortcuts::Chord{K::upKey,shortcuts::ctrl},down=chord==shortcuts::Chord{K::downKey,shortcuts::ctrl};
+ if(!up&&!down)return false;
+ const int current=proc.globalVolume(),next=monitorVolumeClamp(current+(up?1:-1)*monitorVolumeStep);if(next!=current){proc.setGlobalVolume(next);auto* focus=juce::Component::getCurrentlyFocusedComponent();announce(focus&&isParentOf(focus)?*focus:static_cast<juce::Component&>(grid),"Global Volume "+juce::String(next));}return true;
+}
 bool BiscotEditor::dispatchEditorKey(const juce::KeyPress& key){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible()){
@@ -1058,6 +1064,7 @@ bool BiscotEditor::dispatchEditorKey(const juce::KeyPress& key){
  if(trackerPanel && trackerPanel->isVisible())return trackerPanel->keyPressed(key);
  if(songPanel && songPanel->isVisible())return songPanel->keyPressed(key);
  if(presetBrowser && presetBrowser->active())return presetBrowser->shortcut(key);
+ if(!resetConfirming&&handleGlobalVolumeKey(key))return true;
  if(digiOpen.hasKeyboardFocus(true)){
   const auto code=key.getKeyCode();const auto mods=key.getModifiers();
   if(code==juce::KeyPress::tabKey&&!mods.isCtrlDown()&&!mods.isAltDown()){if(mods.isShiftDown()){if(samplerGridAvailable())focus(Control::grid);else editShortcuts.grabKeyboardFocus();}else digiList.grabKeyboardFocus();return true;}
@@ -1335,6 +1342,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(aboutOpen)return handleAboutKey(k);
  if(resetConfirming)return handleFactoryResetKey(k);
  if(presetBrowser && presetBrowser->active())return presetBrowser->shortcut(k);
+ if(handleGlobalVolumeKey(k))return true;
  if(handleFragmentChipKey(k,c))return true;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  const auto chord=shortcuts::fromKey(k);

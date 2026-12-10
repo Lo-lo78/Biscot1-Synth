@@ -99,12 +99,14 @@ static int testShortcutSettings()
         check(navigation.change(indexOf("fragmentPage"),disabledChord).isEmpty());
         check(navigation.samplerPageForPlayer({'S',alt})==-1);
     }
-    // Grid and player controls intentionally share Ctrl+Up/Down, but do not
-    // collide with one another or take over Standard grid navigation.
-    check(settings.assigned({K::upKey,ctrl},sidGridScope)==indexOf("sidCtlPrevFile"));
-    check(settings.assigned({K::upKey,ctrl},sidPlayerAreaScope)==indexOf("sidCtlVolumeUp"));
-    check(settings.assigned({K::downKey,ctrl},sidGridScope)==indexOf("sidCtlNextFile"));
-    check(settings.assigned({K::downKey,ctrl},sidPlayerAreaScope)==indexOf("sidCtlVolumeDown"));
+    // Listening volume is shared by the SID grid and playlist, not by the dedicated FX navigation.
+    for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope}){
+        check(settings.assigned({K::upKey,ctrl},scope)==indexOf("sidCtlVolumeUp"));
+        check(settings.assigned({K::downKey,ctrl},scope)==indexOf("sidCtlVolumeDown"));
+    }
+    check(settings.get("sidCtlPrevFile")==disabledChord&&settings.get("sidCtlNextFile")==disabledChord);
+    check(settings.assigned({K::upKey,ctrl},sidFxScope)==indexOf("sidCtlFxPrev"));
+    check(settings.assigned({K::downKey,ctrl},sidFxScope)==indexOf("sidCtlFxNext"));
     check(settings.assigned({K::leftKey,ctrl},sidGridScope)==indexOf("sidCtlBack"));
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
       check(settings.assigned({K::leftKey,ctrl|shift},scope)==indexOf("sidCtlSliceBack"));
@@ -124,11 +126,11 @@ static int testShortcutSettings()
             check(scoped.assigned(jump,scope)==jumpIndex);
         for(const auto* id:{"sidCtlVolumeUp","sidCtlPrevFile","sidCtlOpen"})
             check(scoped.change(indexOf(id),jump).isNotEmpty());
-        // A genuinely free chord may be shared across disjoint scopes only.
+        // The global volume now overlaps both grid and list scopes.
         check(scoped.change(indexOf("sidCtlVolumeUp"),freeChord).isEmpty());
-        check(scoped.change(indexOf("sidCtlPrevFile"),freeChord).isEmpty());
+        check(scoped.change(indexOf("sidCtlPrevFile"),freeChord).isNotEmpty());
         check(scoped.assigned(freeChord,sidPlayerAreaScope)==indexOf("sidCtlVolumeUp"));
-        check(scoped.assigned(freeChord,sidGridScope)==indexOf("sidCtlPrevFile"));
+        check(scoped.assigned(freeChord,sidGridScope)==indexOf("sidCtlVolumeUp"));
         check(scoped.change(indexOf("sidCtlOpen"),freeChord).isNotEmpty());
         check(scoped.change(indexOf("sidCtlVolumeUp"),{K::upKey,ctrl}).isEmpty());
         check(scoped.assigned(jump,sidGridScope)==jumpIndex);
@@ -176,7 +178,10 @@ static int testShortcutSettings()
     auto* retiredIncomplete=legacy.createNewChildElement("KEY");retiredIncomplete->setAttribute("id","sidCtlScanDown");
     auto* customKey=legacy.createNewChildElement("KEY");customKey->setAttribute("id","sidCtlOpen");customKey->setAttribute("code",'J');customKey->setAttribute("mods",alt);
     auto* oldSeek=legacy.createNewChildElement("KEY");oldSeek->setAttribute("id","sidCtlSeekStepUp");oldSeek->setAttribute("code",K::pageUpKey);oldSeek->setAttribute("mods",alt);
+    auto* oldNav=legacy.createNewChildElement("KEY");oldNav->setAttribute("id","sidCtlPrevFile");oldNav->setAttribute("code",K::upKey);oldNav->setAttribute("mods",ctrl);
     check(legacyFile.replaceWithText(legacy.toString()));const auto migrated=Settings::load(legacyFile);
+    check(migrated.get("sidCtlPrevFile")==disabledChord);
+    check(migrated.assigned({K::upKey,ctrl},sidGridScope)==indexOf("sidCtlVolumeUp"));
     check(migrated.get("sidCtlSeekStepUp")==Chord{K::pageUpKey,0});
     check(migrated.get("sidCtlSeekLargeUp")==Chord{K::pageUpKey,alt});
     check(migrated.get("sidCtlVarispeedUp")==disabledChord);

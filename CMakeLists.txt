@@ -35,6 +35,9 @@ endif()
 add_executable(SidCoreStandaloneTest Tests/SidCoreStandaloneTest.cpp)
 target_compile_features(SidCoreStandaloneTest PRIVATE cxx_std_20)
 
+add_executable(MonitorVolumeTest Tests/MonitorVolumeTest.cpp)
+target_compile_features(MonitorVolumeTest PRIVATE cxx_std_20)
+
 # Pitch Bend routing is isolated so all 16 MIDI channels can be tested without JUCE.
 add_executable(PitchBendRoutingTest Tests/PitchBendRoutingTest.cpp)
 target_compile_features(PitchBendRoutingTest PRIVATE cxx_std_20)

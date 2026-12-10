@@ -31,7 +31,7 @@ assert 'LastSession.xml' in app and 'SidWorkspaceHistory<juce::ValueTree> histor
 assert 'loadSession();history.reset' in app and 'if(!saveSession())' in app
 assert 'history.applied(redo' in app and 'sameSidWorkspaceEdits' in processor
 assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
-assert '&playlist,&info,&openButton,&loadPlaylistButton,&loadPlaylistSetButton,&savePlaylistButton,&exportButton,&listenExportButton' in panel
+assert '&playlist,&globalVolume,&info,&openButton,&loadPlaylistButton,&loadPlaylistSetButton,&savePlaylistButton,&exportButton,&listenExportButton' in panel
 assert 'gridOpen=false' in panel and 'if(gridOpen){closeGrid();return;}' in panel
 assert 'SIDPlayer/MultiPlaylists' in app
 

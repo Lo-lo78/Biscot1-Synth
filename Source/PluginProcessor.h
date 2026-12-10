@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include "SidOutputStage.h"
+#include "MonitorVolume.h"
 #include "SidDigiSampler.h"
 #include <mutex>
 #include "SidPingPongPan.h"
@@ -75,6 +76,13 @@ public:
  void prepareToPlay(double,int) override;
  void releaseResources() override {}
  void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
+ // UI preference, deliberately not an AudioProcessorParameter or a ValueTree property.
+ int globalVolume() const noexcept;
+ void setGlobalVolume(int level); // UI/message thread only
+private:
+ MonitorVolumeRamp monitorRamp;
+ void applyMonitorVolume(juce::AudioBuffer<float>&) noexcept;
+public:
  bool isBusesLayoutSupported(const BusesLayout&) const override;
  juce::AudioProcessorEditor* createEditor() override;
 #if defined(BISCOT_PORTABLE_PLAYER)

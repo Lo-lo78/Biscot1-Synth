@@ -21,19 +21,22 @@ class PortableAudio final : public juce::AudioIODeviceCallback {
  BiscotProcessor& processor;
  juce::AudioBuffer<float> scratch;
  juce::MidiBuffer emptyMidi;
+ MonitorVolumeRamp monitorRamp;
 public:
  explicit PortableAudio(BiscotProcessor& p):processor(p){}
  void audioDeviceAboutToStart(juce::AudioIODevice* device) override {
   const auto rate=device->getCurrentSampleRate();const int block=std::max(1,device->getCurrentBufferSizeSamples());
   processor.setPlayHead(nullptr);auto layout=processor.getBusesLayout();for(int i=0;i<layout.outputBuses.size();++i)layout.outputBuses.getReference(i)=juce::AudioChannelSet::stereo();processor.setBusesLayout(layout);
+  monitorRamp.prepare(rate,processor.globalVolume());
   scratch.setSize(14,block);processor.setRateAndBufferSizeDetails(rate,block);processor.setNonRealtime(false);processor.prepareToPlay(rate,block);
  }
  void audioDeviceStopped() override {processor.releaseResources();}
  void audioDeviceIOCallbackWithContext(const float* const*,int,float* const* outputs,int channels,int samples,const juce::AudioIODeviceCallbackContext&) override {
   for(int c=0;c<channels;++c)if(outputs[c])juce::FloatVectorOperations::clear(outputs[c],samples);
   if(scratch.getNumSamples()<=0)return;
+  monitorRamp.setTarget(processor.globalVolume());
   for(int offset=0;offset<samples;){const int count=std::min(samples-offset,scratch.getNumSamples());juce::AudioBuffer<float> block(scratch.getArrayOfWritePointers(),14,count);emptyMidi.clear();processor.processBlock(block,emptyMidi);
-   for(int i=0;i<count;++i){float l=0.f,r=0.f;for(int bus=0;bus<7;++bus){l+=block.getSample(bus*2,i);r+=block.getSample(bus*2+1,i);}if(channels==1){if(outputs[0])outputs[0][offset+i]=(l+r)*.5f;}else if(channels>=2){if(outputs[0])outputs[0][offset+i]=l;if(outputs[1])outputs[1][offset+i]=r;}}
+   for(int i=0;i<count;++i){float l=0.f,r=0.f;for(int bus=0;bus<7;++bus){l+=block.getSample(bus*2,i);r+=block.getSample(bus*2+1,i);}const float gain=monitorRamp.next();l*=gain;r*=gain;if(channels==1){if(outputs[0])outputs[0][offset+i]=(l+r)*.5f;}else if(channels>=2){if(outputs[0])outputs[0][offset+i]=l;if(outputs[1])outputs[1][offset+i]=r;}}
    offset+=count;
   }
  }
@@ -142,7 +145,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST31.63.1";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST31.65";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

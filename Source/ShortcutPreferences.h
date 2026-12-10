@@ -81,8 +81,8 @@ inline const std::array definitions {
     Definition {"sidCtlPauseRow", "SID Player: Edit intro / tail", {'P', ctrl}},
     Definition {"sidCtlPlayerFx", "SID Player: Open playlist VST3 FX", {'F', alt}},
     Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
-    Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID", {K::upKey, ctrl}},
-    Definition {"sidCtlNextFile", "SID Player Grid: Next SID", {K::downKey, ctrl}},
+    Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID (optional)", disabledChord},
+    Definition {"sidCtlNextFile", "SID Player Grid: Next SID (optional)", disabledChord},
     Definition {"sidCtlPrevSong", "SID Player: Previous track (alternate)", {K::upKey, ctrl | shift}},
     Definition {"sidCtlNextSong", "SID Player: Next track (alternate)", {K::downKey, ctrl | shift}},
     Definition {"sidCtlBack", "SID Player: Seek backward in song", {K::leftKey, ctrl}},
@@ -152,8 +152,8 @@ inline const std::array definitions {
     Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
     Definition {"sidCtlPlayerBack", "SID Player List / Controls: Seek backward", {K::leftKey, 0}},
     Definition {"sidCtlPlayerForward", "SID Player List / Controls: Seek forward", {K::rightKey, 0}},
-    Definition {"sidCtlVolumeUp", "SID Player List / Controls: Song volume up", {K::upKey, ctrl}},
-    Definition {"sidCtlVolumeDown", "SID Player List / Controls: Song volume down", {K::downKey, ctrl}},
+    Definition {"sidCtlVolumeUp", "SID Player: Global Volume up", {K::upKey, ctrl}},
+    Definition {"sidCtlVolumeDown", "SID Player: Global Volume down", {K::downKey, ctrl}},
     Definition {"sidCtlFade", "SID Player: Edit song or selected slice fades", {'I', ctrl}},
     Definition {"sidCtlFxSlot1", "Player FX: Select slot 1", {K::F1Key, 0}},
     Definition {"sidCtlFxSlot2", "Player FX: Select slot 2", {K::F2Key, 0}},
@@ -293,7 +293,7 @@ inline int commandScope(size_t row) {
     if(id.startsWith("sidCtlFx"))return sidFxScope;
     if(id.startsWith("sidCtlList")&&id!="sidCtlList")return sidListScope;
     if(id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp")return sidPlayerAreaScope;
-    if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward"||id=="sidCtlVolumeUp"||id=="sidCtlVolumeDown")return sidPlayerAreaScope;
+    if(id=="sidCtlPlayerBack"||id=="sidCtlPlayerForward")return sidPlayerAreaScope;
     if(id.startsWith("sidCtl"))return sidScope;
     if(id.startsWith("trackerPage"))return trackerNavScope;
     if(id.startsWith("pat"))return patternScope;
@@ -412,6 +412,10 @@ public:
             }
 #endif
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+            if(!xml->hasAttribute("globalMonitorKeys")){
+                const std::string_view id=definitions[size_t(row)].id;
+                if((id=="sidCtlPrevFile"&&chord==Chord{K::upKey,ctrl})||(id=="sidCtlNextFile"&&chord==Chord{K::downKey,ctrl}))chord=disabledChord;
+            }
             if(!xml->hasAttribute("sidMarkerKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlPlaylistName")&&chord==Chord{'0',0})chord=definitions[size_t(row)].original;
             if(!xml->hasAttribute("sidWorkspaceKeys")&&definitions[size_t(row)].id==std::string_view("sidCtlRewind")&&chord==Chord{K::backspaceKey,ctrl}){
                 chord=definitions[size_t(row)].original;
@@ -479,6 +483,10 @@ public:
             if(explicitKey&&id!="sidCtlPlaylistName")continue;
             for(size_t i=0;i<result.values.size();++i)if(i!=row&&result.values[row]!=disabledChord&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[i]==result.values[row]){result.values[row]=disabledChord;break;}
         }
+        if(!xml->hasAttribute("globalMonitorKeys"))for(const auto* id:{"sidCtlVolumeUp","sidCtlVolumeDown"}){
+            const auto idx=size_t(indexOf(id));result.values[idx]=definitions[idx].original;
+            for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx])result.values[i]=disabledChord;
+        }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}
 #endif
@@ -506,6 +514,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
+        xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("sidWorkspaceKeys",1);
         xml.setAttribute("sidMarkerKeys",1);
         xml.setAttribute("sidFxSharedKeys",1);
