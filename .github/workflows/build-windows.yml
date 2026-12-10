@@ -7,6 +7,8 @@ jobs:
     runs-on: windows-2022 # VS 2022; windows-latest currently uses VS 2026
     steps:
       - uses: actions/checkout@v4
+      - name: Verify SID and Mix read-only protection
+        run: python Tests/verify_sid_readonly.py
       - name: Verify native SID player grid and shortcuts
         run: python Tests/verify_native_sid_player_grid.py
       - name: Verify SID Player VST3 search and playlist FX persistence

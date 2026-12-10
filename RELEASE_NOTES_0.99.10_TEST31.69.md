@@ -1,0 +1,6 @@
+# TEST31.69 – True read-only SID and Mix protection
+
+- Locked SID/Mix rows play the saved working version, including trim, slice content, automation, fades, intro/tail and hosted VST3 rack. Original/Compare (F9) and SID/FX editing grids are unavailable. Locking leaves edit mode and stops the editing loop without altering the musical data. Existing song values and legacy filter defaults are retained across lock/unlock.
+- Protect parameter edits, slice editing/capture, cue creation, song timing and fades, Remember Position setting, FX topology, parameter changes, bypass and Delta at their mutation boundaries. Existing remembered cursor metadata can still be updated by transport. Playback, normal seek, monitoring volume, listening loops and internal export remain available.
+- In SID List, Ctrl+C copies the entire locked row, Ctrl+X explicitly cuts that row into the RAM clipboard, Ctrl+V adds a copy to the active playlist, including lock, automation, fades and FX (independent slot identities). Delete continues to protect locked rows; Alt+Up/Down reorders them. Ctrl+A then Ctrl+Alt+S locks all rows if any are unlocked; repeat to unlock all.
+- Applies to the shared VST3 and portable player source. No changes to SID DSP or export format.

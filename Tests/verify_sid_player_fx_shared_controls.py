@@ -84,7 +84,9 @@ assert 'proc.sidFxClipboard=saved' in player and 'proc.sidPlayerFx.paste(slot,*p
 assert 'matches("sidCtlFxCopy")||matches("sidCtlFxPaste")' in fxpanel
 assert 'fxPanel->sharedAuditionCommand(assigned)' in player and 'sidFxSharedScope' in prefs
 assert 'sliceMode>0&&sidSliceCurveRowsVisible(sliceNumber)' in player
-assert player.index('if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey))')<player.index('if(seekStepCommand&&!param&&source!=&info)')
+assert 'if(param&&m==0&&(code==K::pageUpKey||code==K::pageDownKey))' in player
+assert 'seekStepCommand' not in player
+assert 'beginSeekInterval(source,true)' in player and 'beginSeekInterval(source)' in player
 assert 'if(error.isEmpty())proc.sidLastAudioExport=folder' in player
 listen=player.split('void listenExport(){',1)[1].split('void pollExport(){',1)[0]
 assert 'folder.startAsProcess()' in listen and 'getChildFile("audio")' in listen

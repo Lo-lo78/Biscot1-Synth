@@ -34,7 +34,8 @@ struct SidCaptureRegion {double start,end;bool saved=false;std::shared_ptr<const
 };
 // Message thread edits, audio/seek worker reads: caller holds sidMutex.
 struct SidSliceClipboard {double duration=0.;std::vector<SidSliceLane> lanes;SidSongFade fade{};};
-inline constexpr int sidSliceScrubStepMs=200;
+inline constexpr int sidSliceScrubStepMs=200, sidSliceScrubMinMs=100, sidSliceScrubMaxMs=5000;
+inline constexpr bool sidValidSliceScrubStep(int ms) noexcept {return ms>=sidSliceScrubMinMs&&ms<=sidSliceScrubMaxMs;}
 // Preserve the editing cursor, with End represented by the last playable frame.
 inline std::int64_t sidSliceRetainedFrame(double start,double end,double anchor,double rate) noexcept {
  if(!(rate>0.)||!std::isfinite(rate)||!std::isfinite(anchor)||!std::isfinite(start)||!std::isfinite(end)||end<=start)return -1;

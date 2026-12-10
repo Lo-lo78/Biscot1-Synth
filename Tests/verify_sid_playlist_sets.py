@@ -37,7 +37,7 @@ assert 'r->previewTraces' in clipcopy and 'captureSidPlaylistClip(' in clipcopy 
 assert 'writeSidMix(sequence)' in clippaste and 'encodeSidTrace(*t)' in p and '.sidclip' in clippaste and 'SIDMixSource' in p
 assert 'sidMixFullLanes(clip->mix,clip->lanes)' in clippaste and 'lane.curve' in clippaste and 'lane.start' in clippaste and 'lane.end' in clippaste
 assert 'fxState' not in clippaste and 'sidClipboardIsSlice)return pasteSidSlice()' in paste
-assert 'sidPlaylistSongClipboard.removeProperty("fxState"' in copy
+assert 'sidPlaylistSongClipboard.removeProperty("fxState"' not in copy
 assert 'readSidClip(entry)' in p and 'SidNativeSession>(std::move(traces),rate,1)' in p
 assert 'sidPreparedSliceBank.find(' in p and 'sidPreparedSliceBank.put(' in p
 assert 'SidOfflineRender>(t.traces' in (r/'Source/SidWavExport.h').read_text()
@@ -49,6 +49,7 @@ context_copy=body('copySidSelection','copySidSlice')
 assert 'captureRegions.clipboardRegion()!=nullptr' in context_copy and 'selected?copySidSlice(false):copySidPlaylistSong()' in context_copy
 assert 'captureRegions.clipboardRegion()' in clipcopy and 'cut&&captureRegions.draft>=0' in clipcopy
 assert 'if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true))' in ui
+assert 'listMatches("sidCtlSliceCut")&&proc.sidEntryLocked()' in ui and 'proc.cutSidPlaylistSong()' in ui
 native_clipboard="if(source==&edit&&m==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))return false;"
 assert native_clipboard in ui
 assert ui.index('settingsMatch("sidCtlSliceSettingsCopy")')<ui.index(native_clipboard)

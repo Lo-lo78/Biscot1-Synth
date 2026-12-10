@@ -42,6 +42,12 @@ int main(int argc,char** argv)try{
  // Slice scrub: 200 ms moves on the source timeline, bounded by the last
  // frame strictly before End. Outside the slice the panel selects a directional entry.
  static_assert(sidSliceScrubStepMs==200);
+ static_assert(!sidValidSliceScrubStep(99)&&sidValidSliceScrubStep(100)&&sidValidSliceScrubStep(200)&&sidValidSliceScrubStep(5000)&&!sidValidSliceScrubStep(5001));
+ for(double rate:{44100.,48000.,96000.})for(int ms:{100,200,1250,5000}){
+  const auto first=std::int64_t(rate),last=std::int64_t(13*rate)-1;const auto step=std::llround(rate*ms/1000.);
+  if(sidSliceScrubFrame(1.,13.,first,ms,rate)!=first+step||sidSliceScrubFrame(1.,13.,first+step,-ms,rate)!=first||sidSliceScrubFrame(1.,13.,last,ms,rate)!=last||sidSliceScrubFrame(1.,13.,first,-ms,rate)!=first)return 204;
+  if(ms>=200&&sidSliceScrubFrame(1.,1.15,first,ms,rate)!=std::int64_t(std::ceil(1.15*rate-1.e-7))-1)return 205;
+ }
  for(double rate:{44100.,48000.,96000.}){
   const double start=1.127,end=1.349;
   const auto first=std::int64_t(std::ceil(start*rate-1.e-7)),last=std::int64_t(std::ceil(end*rate-1.e-7))-1;

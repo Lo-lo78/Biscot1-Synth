@@ -266,6 +266,13 @@ assert 'for(int song=1;song<=count;++song)' in append and 'tree.addChild(entry,-
 assert 'if(lastAdded>=0){refreshSidLengths();' in append
 assert 'selectSidEntry(lastAdded,sidActive.load())' in append
 assert 'selectSidEntry(first)' not in append
+# TEST31.68: lock only freshly imported rows; preserve normal filter engines.
+assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('tree.addChild(entry,-1,nullptr)')
+assert 'for(size_t i=sidFilterEngineIndex;i<sidDelaySendFirst;++i)' in append
+assert 'entry.setProperty(juce::Identifier(juce::String("mix_")+d.id),d.initial,nullptr)' in append
+assert 'sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))' in p
+assert 'sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial' in params
+print('OK TEST31.68: every imported subsong is locked with modern filter defaults')
 assert 'const auto previousCount=safe->playlistNames.size();' in s
 assert 'kind==Dialog::sid&&safe->playlistNames.size()>previousCount' in s
 assert 'safe->syncPlaylist();safe->syncSongs();' in s
@@ -342,7 +349,7 @@ assert 'SidPlaylistSelection marks' in s and '"Selected. "' in s
 assert 'marks.all()' in s and 'marks.toggle(old)' in s and 'marks.extend(old,' in s
 assert 'listMatches("sidCtlListClear")' in s
 assert 'safe->marks.clear()' in s and 'proc.removeSidEntries(std::move(songs))' in s
-assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows)' in p
+assert 'juce::String BiscotProcessor::removeSidEntries(std::vector<int> rows,bool explicitCut)' in p
 assert 'locked SID(s) protected from deletion' in p
 assert 'proc.toggleSidEntryLocks(std::move(songs))' in s
 assert 'const bool locking=std::any_of(rows.begin(),rows.end()' in p
@@ -591,6 +598,10 @@ assert 'sidRecallOnSelection(recallPosition,bool(entry.getProperty("rememberPosi
 assert 'entry.setProperty(key,std::round(position*1000.)/1000.,nullptr)' in p
 assert 'if(!gridOpen&&matches("sidCtlSliceGlobal"))return true;' not in s
 assert 'proc.toggleSidSliceContext()' in s
+assert 'if(sidSession->isMix())return "Mix. No Global settings";' in p
+assert 'matches("sidCtlSliceSeekInterval")' in s and 'is("sidCtlSliceSeekInterval")' in s
+assert 'beginSeekInterval(source,true)' in s and 'sidUserSliceSeekMs.store(amount)' in s
+assert '*proc.sidUserSliceSeekMs.load()' in s and 'sidValidSliceScrubStep(amount)' in s
 assert 'sidMarkerKeys' in shortcuts
 print('OK TEST31.54: independent numbered cue markers, recall policy, closed-grid shortcut guard')
 

@@ -198,7 +198,7 @@ public:
  juce::String sidCueMarker(int number,bool replace);
  juce::String sidNumberedInfo(int number);
  juce::String removeSidEntry(int);
- juce::String removeSidEntries(std::vector<int>);
+ juce::String removeSidEntries(std::vector<int>,bool explicitCut=false);
  std::vector<juce::ValueTree> sidPlaylistRows() const;
  juce::String makeSidExportPlan(const std::vector<int>& rows,std::vector<SidExportTrack>& tracks);
  bool sidEntryLocked()const noexcept{return sidLocked.load();}
@@ -212,7 +212,7 @@ public:
  juce::String switchSidPlaylistTab(int index,bool discard=false);
  juce::String closeSidPlaylistTab();
  juce::String toggleSidCompare();
- bool sidComparingOriginal()const noexcept{return sidOriginalAudition.load();}
+ bool sidComparingOriginal()const noexcept{return !sidEntryLocked()&&sidOriginalAudition.load();}
  void setSidGridEditing(bool editing) noexcept;
  bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
  int sidPlaybackEndMs()const noexcept{const double seconds=sidCapturedSeconds.load();return seconds>0?(sidGridIsEditing()?std::max(1,int(std::llround(seconds*1000.))):sidDurationMs.load()):sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
@@ -227,6 +227,7 @@ public:
  juce::String restoreSidWorkspace(const juce::ValueTree&,bool fromSession=false);
 #endif
  juce::String copySidPlaylistSong();
+ juce::String cutSidPlaylistSong();
  juce::String pasteSidPlaylistSong();
  bool moveSidPlaylistSong(int direction);
  juce::File currentSidPlaylistFile() const;
@@ -251,6 +252,7 @@ public:
  struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;std::array<int,5> exportRates{};};
  SidPlayerUiMemory sidPlayerUi;
  std::atomic<int> sidUserSeekSeconds{5}; // UI transport preference, never a song setting
+ std::atomic<int> sidUserSliceSeekMs{sidSliceScrubStepMs}; // independent, per-instance RAM only
  juce::String toggleSidSliceContext();
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};

@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 217);
+    check (definitions.size() == 218);
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -159,6 +159,7 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlSliceEnd") == Chord {'W', alt});
     check (settings.get ("sidCtlSliceGlobal") == Chord {'G', alt});
     check (settings.get ("sidCtlSeekInterval") == Chord {'V', alt});
+    check (settings.get ("sidCtlSliceSeekInterval") == Chord {'V', alt | shift});
     check (settings.get ("sidCtlRewind") == Chord {K::spaceKey, ctrl|alt});
     check (settings.get ("sidCtlSliceClear") == Chord {K::backspaceKey, shift});
     check (settings.get ("sidCtlCaptureLoop") == Chord {'L', ctrl});
@@ -206,8 +207,8 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 216 definitions minus four retired commands = 212 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==158);
+    // 218 definitions minus eight retired commands = 210 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==159);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
