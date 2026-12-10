@@ -1712,12 +1712,12 @@ void BiscotProcessor::sidSeekLoop(){
    // First cover the active cursor. Then cover the other audition near that
    // cursor before finishing both whole-song indexes. The original and
    // modified keys may be identical; in that case one bank is sufficient.
-   const double near=std::min(maximum,std::max(2.*key.rate,centre+2.*key.rate));
-   const bool activeNear=sidSnapshotIndex.matches(key)&&sidSnapshotIndex.lastFrame()>=near;
+   const double warmupTargetFrame=std::min(maximum,std::max(2.*key.rate,centre+2.*key.rate));
+   const bool activeNear=sidSnapshotIndex.matches(key)&&sidSnapshotIndex.lastFrame()>=warmupTargetFrame;
    const double otherCovered=alternateIndex.matches(otherKey)?alternateIndex.lastFrame():-1.;
    const bool canWarmOther=!(otherKey==key)&&otherKey!=alternateFailedKey;
-   if(activeNear&&canWarmOther&&otherCovered<near&&sidSeekTarget.load()<0){
-    advanceIndex(otherKey,maximum,near,false,playing);selectIndex(key);wait(playing?2:1);continue;
+   if(activeNear&&canWarmOther&&otherCovered<warmupTargetFrame&&sidSeekTarget.load()<0){
+    advanceIndex(otherKey,maximum,warmupTargetFrame,false,playing);selectIndex(key);wait(playing?2:1);continue;
    }
    if(advanceIndex(key,maximum,maximum,false,playing)){
     if(indexPosition>=maximum&&canWarmOther&&otherCovered<maximum&&sidSeekTarget.load()<0){advanceIndex(otherKey,maximum,maximum,false,playing);selectIndex(key);}

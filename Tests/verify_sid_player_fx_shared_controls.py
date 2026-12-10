@@ -98,8 +98,12 @@ assert 'sidCursorSecondsLocked()' in remember and 'setProperty("resumeSeconds",c
 assert 'sidRegionsRecallDirty.store(true)' in remember
 assert 'sidCheckpointKey(!sidComparingOriginal())' in seek
 assert 'selectIndex(key);archiveLane.cancelIfDifferent(key)' in seek
-assert 'advanceIndex(otherKey,maximum,near,false,playing);selectIndex(key)' in seek
+assert 'advanceIndex(otherKey,maximum,warmupTargetFrame,false,playing);selectIndex(key)' in seek
 assert 'saved==wanted&&bytes==source&&song==sourceSong' in seek
 assert 'sidSnapshotIndex.rebindGeneration(key.generation)' in seek
 assert 'sidSeekTarget>=0&&!sidMixSwitching.load()' in seek
 print('TEST31.63: independent audition indexes, source-compatible reuse and lightweight remember wiring checked')
+
+# TEST31.63.1: Windows SDK defines the legacy near/far macros.
+import re
+assert not re.search(r"\b(?:double|float|int|auto)\s+(?:near|far)\s*=", seek)
