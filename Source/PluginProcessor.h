@@ -502,10 +502,11 @@ private:
  static juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool synthOnly);
  bool synthOnlyEngine=false;
  std::unique_ptr<BiscotProcessor> dualEngine;
- std::array<std::atomic<float>*,8> dualControlValues{};
+ std::array<std::atomic<float>*,dualControls.size()> dualControlValues{};
  std::array<std::atomic<float>*,313> dualSecondValues{};
  inline static thread_local const BiscotProcessor* dualRenderOwner=nullptr;
  int dualRenderMode=0;
+ bool dualRenderMaster=true;
  bool dualRuntimeActive=false;
  std::array<int,4> dualLastRouting{{-1,-1,-1,-1}};
  DualSidChord dualChord;
@@ -635,7 +636,7 @@ private:
  std::array<int,3> arpReleaseCounts{};
  // Chord Op1 Controls shares only ADSR, Portamento, Sustain Pedal,
  // Level and PWM. Other sources (waves, pitch, pan, LFO, etc.) stay independent.
- bool chordMaster() const noexcept {const int mode=(int)param(3);return chordMasterEnabled(dualRenderOwner==this&&mode==2?1:mode,param(230)>0.5f);}
+ bool chordMaster() const noexcept {const int mode=(int)param(3);return dualRenderOwner==this?dualChordSharing(mode,dualRenderMaster):chordMasterEnabled(mode,param(230)>0.5f);}
  float opSharedParam(int base,int op) const noexcept {return param(base+(chordMaster()?0:op));}
  bool opPedalEnabled(int op) const noexcept {return opSharedParam(227,op)>0.5f;}
  void rebuildArpPools(bool captureRelease=false);

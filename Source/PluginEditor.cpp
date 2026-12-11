@@ -438,7 +438,9 @@ bool BiscotEditor::updateDualGroups(){
  groups=baseGroups;dualGridMode=next;
  if(dual){
   for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g))){auto& rows=groups[g];rows.erase(std::remove_if(rows.begin(),rows.end(),[](int id){return id==2||id==3||(id>=265&&id<=268);}),rows.end());}
-  auto& global=groups[0];std::vector<int> controls{dualOutput};
+  auto& global=groups[0];
+  for(auto& id:global)if(id==230)id=synthChip?dualChordMaster2:dualChordMaster1;
+  std::vector<int> controls{dualOutput};
   if(!synthChip){controls.push_back(dualChannel1);controls.push_back(dualMode1);}
   else if(!six){controls.push_back(dualChannel2);controls.push_back(dualMode2);}
   else{controls.push_back(dualChannel1);controls.push_back(dualMode1);}

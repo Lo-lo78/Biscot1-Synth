@@ -6,8 +6,8 @@
 namespace biscot {
 // Append-only IDs, disjoint from native player and fragment editor IDs.
 inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualChannel2=3003,
- dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualSecondBase=4000;
-inline constexpr std::array<ParameterDef,8> dualControls{{
+ dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualChordMaster1=3008, dualChordMaster2=3009, dualSecondBase=4000;
+inline constexpr std::array<ParameterDef,10> dualControls{{
  {dualConfig,"SID Configuration",0,1,1,0,"Single SID|Dual SID"},
  {dualOutput,"SID Audio Output",0,1,1,0,"Stereo Mix|Separate SID Outputs"},
  {dualChannel1,"SID 1 MIDI Channel",1,16,1,1,""},
@@ -15,12 +15,22 @@ inline constexpr std::array<ParameterDef,8> dualControls{{
  {dualMode1,"MIDI Mode",0,2,1,0,"Unison|Chord|Chord 6"},
  {dualMode2,"MIDI Mode",0,1,1,0,"Unison|Chord"},
  {dualPan1,"SID 1 Pan",-100,100,1,-100,""},
- {dualPan2,"SID 2 Pan",-100,100,1,100,""}
+ {dualPan2,"SID 2 Pan",-100,100,1,100,""},
+ {dualChordMaster1,"Chord Op1 Controls",0,1,1,1,"Independent|Op1 Master"},
+ {dualChordMaster2,"Chord Op1 Controls",0,1,1,1,"Independent|Op1 Master"}
 }};
-inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=dualPan2;}
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=dualChordMaster2;}
 inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
+}
+// Internal MIDI mode 2 is Chord 6 ONLY in the live Dual render context.
+// Legacy MIDI Channels 1-3 must retain independent controls and unity mix.
+inline constexpr bool dualChordSharing(int mode,bool master) noexcept {
+ return (mode==1||mode==2)&&master;
+}
+inline constexpr bool synthChordNormalization(int mode,bool liveDual) noexcept {
+ return mode==1||(liveDual&&mode==2);
 }
 // Stereo field translation: no source channel is discarded at hard pan.
 // The two-channel sum is unchanged; center is exactly identity.

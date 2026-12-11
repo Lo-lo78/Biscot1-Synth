@@ -1,0 +1,5 @@
+# 0.99.10 TEST31.78.1 — Automatic Dual SID chord levels
+
+Based on TEST31.78. The legacy Single SID uses existing s230 (Independent or Op1 Master) unchanged. Dual has new per-chip Chord Op1 Controls, default Op1 Master, effective only in Chord or Chord 6. Each chip follows its own Op1 for the existing shared amplitude ADSR, level, PWM, portamento and pedal controls; waves, pan, pitch and modulation stay independent. Individual values are not rewritten. Select Independent to restore them. Unison is unaffected. Chord 6 uses the same per-chip mix divisor as legacy Chord; the legacy separately addressed MIDI channel mode is unaffected. New IDs 3008 and 3009 are appended after the previous host parameter bank, saved/restored with the instrument state. No player or tracker changes.
+
+Validation: compiled and ran standalone DualSidSynthTest and SidArpSustainTest; static checks verify_test022 and verify_test029_arp_chord_master passed. Full JUCE/Windows build, actual six-note audio, host automation, and NVDA UI not verified locally.

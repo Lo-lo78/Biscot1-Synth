@@ -325,8 +325,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  for(size_t i=sidDelaySendFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  if(!synthOnly){
-  for(const auto& d:dualControls)addCatalogParameter(d,d.index==dualMode1?juce::String("SID 1 "):d.index==dualMode2?juce::String("SID 2 "):juce::String{});
+  for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("SID 1 "):d.index==dualMode2?juce::String("SID 2 "):juce::String{});
   for(auto d:catalog)if(dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+  // Append after the complete TEST31.78 bank, preserving host parameter positions.
+  for(const auto& d:dualControls)if(d.index>dualPan2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
  }
  return layout;
 }
@@ -2705,7 +2707,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  const bool model6581=param(5)>0.5f;
  // JSFX 2.38 normalizes three automatically allocated chord voices, but not
  // single-note or separately addressed MIDI-channel modes.
- const double normTotal=0.0001+(integer(param(3))==1?3.0:1.0);
+ const double normTotal=0.0001+(synthChordNormalization(integer(param(3)),dualRenderOwner==this)?3.0:1.0);
  const bool multichannel=param(2)>0.5f;
  const SynthRoutes routes{{integer(param(265)),integer(param(266)),integer(param(267)),integer(param(268))}};
  if(lastSynthRoutes!=routes || lastSynthLegacy!=multichannel){
@@ -3195,6 +3197,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
  const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,six?2:mode2}};
  if(!dualRuntimeActive||dualLastRouting!=routing){resetDualRuntime();dualLastRouting=routing;dualRuntimeActive=true;}
  dualRenderMode=mode1;second.dualRenderMode=six?2:mode2;
+ dualRenderMaster=param(dualChordMaster1)>.5f;second.dualRenderMaster=param(dualChordMaster2)>.5f;
  struct ContextReset{const BiscotProcessor*& p;~ContextReset(){p=nullptr;}} contextReset{dualRenderOwner};
  double bpm=tempoBpm;bool playing=lastPlaying;
  if(auto* ph=getPlayHead())if(auto position=ph->getPosition()){if(auto b=position->getBpm())bpm=juce::jlimit(1.,999.,*b);playing=position->getIsPlaying();}

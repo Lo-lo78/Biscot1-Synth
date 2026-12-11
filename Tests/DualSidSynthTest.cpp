@@ -8,6 +8,20 @@ int main(){
  static_assert(dualControls[0].initial==0);
  static_assert(dualControls[2].initial==1&&dualControls[3].initial==1);
  static_assert(dualControls[6].initial==-100&&dualControls[7].initial==100);
+ static_assert(dualControls[8].initial==1&&dualControls[9].initial==1);
+ static_assert(dualLocalControl(dualChordMaster1)&&dualLocalControl(dualChordMaster2));
+ static_assert(!dualChordSharing(0,true)&&dualChordSharing(1,true)&&dualChordSharing(2,true));
+ static_assert(!dualChordSharing(1,false)&&!dualChordSharing(2,false));
+ static_assert(!synthChordNormalization(0,false)&&synthChordNormalization(1,false)&&!synthChordNormalization(2,false));
+ static_assert(synthChordNormalization(1,true)&&synthChordNormalization(2,true));
+ // A factory patch has Op1 at unity and Op2/3 muted; both chips now
+ // use Op1's level by default in Chord 6, without altering saved levels.
+ for(int chip=0;chip<2;++chip)for(int op=0;op<3;++op){
+  const bool master=dualControls[8+chip].initial>.5f;
+  const auto index=16+(dualChordSharing(2,master)?0:op);
+  assert(catalog[size_t(index-2)].initial==1.f);
+ }
+ assert(catalog[17-2].initial==0.f&&catalog[18-2].initial==0.f);
  static_assert(!dualCopiesParameter(2)&&!dualCopiesParameter(3)&&!dualCopiesParameter(265)&&!dualCopiesParameter(273));
  static_assert(dualCopiesParameter(5)&&dualCopiesParameter(108)&&dualCopiesParameter(295));
  assert((dualSidPan(.25f,.75f,-100)==std::array<float,2>{1.f,0.f}));
