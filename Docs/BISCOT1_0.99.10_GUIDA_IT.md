@@ -474,3 +474,7 @@ Per i SID v5 e WebSID con disposizione stereo esplicita, il guadagno comune dipe
 
 ### TEST31.75 — Ottimizzazione esatta dei filtri reSIDfp
 Riduzione dei calcoli delle correnti del 6581 e dei cicli identici negli stati stazionari di entrambi i modelli. Nessun parametro nuovo, stessa taratura, stessa latenza e stesso scrub.
+
+### TEST31.76 — Taratura di riferimento libsidplayfp
+
+Sostituisce la taratura prudenziale della TEST31.74. Il singolo SID rimane invariato; i SID tradizionali doppi e tripli adottano la matrice stereo di libsidplayfp, con guadagni 1/radice(2) e 1/radice(3). Nei layout espliciti v5 e WebSID ciascun lato usa 1/radice(numero di SID che vi contribuiscono), contando i chip centrali su entrambi i lati. Coefficienti Q16 come nel riferimento. La stessa matrice vale per riproduzione, catture, uscite, send ed export. Il pan modificato in Compare non cambia i guadagni degli altri chip; un lato originariamente vuoto ha guadagno unitario se vi si sposta un chip. Nessun limiter o clipping aggiuntivo nel mixer float. I picchi possono superare 0 dBFS: controllare il margine prima dell'export intero. Global Volume rimane separato (100 = unitario, default 80). Le composizioni multi-SID già salvate possono risultare più forti; i parametri salvati non cambiano. La corrispondenza riguarda i coefficienti del mixer, non l'identità assoluta del suono con un altro emulatore.

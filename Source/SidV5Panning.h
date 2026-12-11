@@ -46,32 +46,30 @@ inline constexpr SidV5Positions sidWebSidPositions(const uint8_t* d,std::size_t 
  return out;
 }
 inline constexpr SidChipPosition sidPositionOverride(unsigned choice,SidChipPosition author) noexcept{return choice>=1&&choice<=3?static_cast<SidChipPosition>(choice):author;}
-// Legacy mix is unchanged. For explicit author layouts, use one common
-// gain based on the busiest output side, not the total number of SIDs.
-// A centered chip contributes to both sides. One common denominator preserves
-// author balance even for odd/asymmetric layouts. The gain is fixed by the
-// author layout, not live pan/mute or audio content: moving one chip must not
-// change the gain of the others. Compare overrides can require extra headroom.
-inline constexpr float sidAuthorMixGain(unsigned count,const SidV5Positions& positions) noexcept {
- if(count==0||count>sidFormatMaxChips)return 1.f;
+// Match libsidplayfp SimpleMixer's generic stereo reference: each side
+// receives its own 1/sqrt(N) coefficient, including centered chips.
+// Derive it from the author's layout, not live pan/mute or audio.
+struct SidAuthorGains {float left=1.f,right=1.f;};
+inline constexpr SidAuthorGains sidAuthorMixGain(unsigned count,const SidV5Positions& positions) noexcept {
+ if(count==0||count>sidFormatMaxChips)return {};
  unsigned left=0,right=0;
  for(unsigned c=0;c<count;++c){
   const auto pos=positions[c];
-  if(pos==SidChipPosition::legacy)return 1.f/count;
   if(pos!=SidChipPosition::right)++left;
   if(pos!=SidChipPosition::left)++right;
  }
- return 1.f/std::max(left,right);
+ // An empty author side is silent in Original. Use unity if a Compare
+ // override moves a chip there, rather than silently muting that chip.
+ return {sidReferenceGain(left?left:1),sidReferenceGain(right?right:1)};
 }
 struct SidStereoMatrix {
  float ll=1,lr=0,rl=0,rr=1;
  template<class T> void add(T& l,T& r,T a,T b)const noexcept {l+=a*ll+b*lr;r+=a*rl+b*rr;}
 };
-inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position,float authorGain) noexcept {
+inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position,SidAuthorGains authorGain) noexcept {
  if(position==SidChipPosition::legacy)return {sidChipMixGain(count,chip,false),0,0,sidChipMixGain(count,chip,true)};
- const float n=authorGain;
- if(position==SidChipPosition::left)return {n*.5f,n*.5f,0,0};
- if(position==SidChipPosition::right)return {0,0,n*.5f,n*.5f};
- return {n,0,0,n};
+ if(position==SidChipPosition::left)return {authorGain.left*.5f,authorGain.left*.5f,0,0};
+ if(position==SidChipPosition::right)return {0,0,authorGain.right*.5f,authorGain.right*.5f};
+ return {authorGain.left,0,0,authorGain.right};
 }
 }

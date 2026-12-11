@@ -40,20 +40,25 @@ int main(){try{
  const char* expected15[4][4]={{"LRLRLRLRLRLRLRL","LCRLCRLCRLCRLCR","CCCCCLRLRLRLRLR","CCCCCCCCCCCCCCC"},{"RLRLRLRLRLRLRLR","RCLRCLRCLRCLRCL","RLRLRLRLRLCCCCC","CCCCCCCCCCCCCCC"},{"LLRRLLRRLLRRLLR","LLCCRRLLLCCCRRR","CCCCCLLLRRRLLRR","CCCCCCCCCCCCCCC"},{"LLLLLLLLRRRRRRR","LLLLLCCCCCRRRRR","CCCCCLLLLLRRRRR","CCCCCCCCCCCCCCC"}};
  auto letters=[](unsigned n,unsigned flags){std::string r;auto positions=sidV5Positions(n,flags);for(unsigned i=0;i<n;++i)r+="?LCR"[unsigned(positions[i])];return r;};
  for(unsigned mode=0;mode<4;++mode)for(unsigned layout=0;layout<4;++layout){const unsigned flags=(mode<<8)|(layout<<6);auto large=std::string(expected15[mode][layout]);large.erase(std::remove(large.begin(),large.end(),' '),large.end());if(letters(4,flags)!=expected4[mode][layout]||letters(15,flags)!=large)return 23;for(unsigned n=1;n<=15;++n){const auto p=sidV5Positions(n,flags);for(unsigned i=0;i<15;++i)if((i<n)==(p[i]==SidChipPosition::legacy))return 24;if(n==1&&p[0]!=SidChipPosition::center)return 25;}}
- // Static common peak-safe gain for author layouts, no independent channel
- // normalization (which would alter the balance of an asymmetric tune).
+ // Independent reference calculation of the upstream Q16 gain and fixed
+ // 1-3 chip matrix. Coherent sums may exceed unity; do not clip the DSP.
+ auto ref=[](unsigned n){return n?float(unsigned(65536.0/std::sqrt(double(n))))/65536.f:0.f;};
+ for(unsigned n=1;n<=15;++n)if(sidReferenceGain(n)!=ref(n))return 35;
  for(unsigned n=1;n<=15;++n)for(unsigned flags=0;flags<1024;flags+=64){
-  const auto positions=sidV5Positions(n,flags);const float g=sidAuthorMixGain(n,positions);
-  float l=0,r=0;unsigned lc=0,rc=0;
-  for(unsigned c=0;c<n;++c){auto p=positions[c];lc+=p!=SidChipPosition::right;rc+=p!=SidChipPosition::left;
-   const auto matrix=sidStereoMatrix(n,c,p,g);matrix.add(l,r,1.f,1.f);
-   float x=0,y=0;matrix.add(x,y,.75f,-.25f);
-   if(p==SidChipPosition::center&&(x!=.75f*g||y!=-.25f*g))return 35;
+  const auto positions=sidV5Positions(n,flags);const auto g=sidAuthorMixGain(n,positions);
+  unsigned lc=0,rc=0;for(unsigned c=0;c<n;++c){lc+=positions[c]!=SidChipPosition::right;rc+=positions[c]!=SidChipPosition::left;}
+  if(g.left!=ref(lc?lc:1)||g.right!=ref(rc?rc:1))return 36;
+  float l=0,r=0;
+  for(unsigned c=0;c<n;++c){const auto p=positions[c];const auto m=sidStereoMatrix(n,c,p,g);m.add(l,r,1.f,1.f);
+   float x=0,y=0;m.add(x,y,.75f,-.25f);
+   if(p==SidChipPosition::center&&(x!=.75f*g.left||y!=-.25f*g.right))return 35;
+   if(p==SidChipPosition::left&&(x!=.25f*g.left||y!=0))return 35;
+   if(p==SidChipPosition::right&&(x!=0||y!=.25f*g.right))return 35;
+   for(unsigned choice=1;choice<=3;++choice){float a=0,b=0;sidStereoMatrix(n,c,sidPositionOverride(choice,p),g).add(a,b,1.f,1.f);if(a!=(choice==3?0:g.left)||b!=(choice==1?0:g.right))return 38;}
   }
-  if(std::abs(g-1.f/std::max(lc,rc))>1.e-7f||std::abs(std::max(l,r)-1.f)>2.e-6f||std::abs(l-lc*g)>2.e-6f||std::abs(r-rc*g)>2.e-6f)return 36;
+  if(std::abs(l-lc*ref(lc))>2.e-6f||std::abs(r-rc*ref(rc))>2.e-6f)return 36;
  }
- for(unsigned n=1;n<=3;++n){SidV5Positions legacy{};const auto g=sidAuthorMixGain(n,legacy);for(unsigned c=0;c<n;++c){const auto m=sidStereoMatrix(n,c,legacy[c],g);if(m.ll!=sidChipMixGain(n,c,false)||m.rr!=sidChipMixGain(n,c,true)||m.lr!=0||m.rl!=0)return 37;}}
- for(unsigned n:{4u,8u,10u,15u}){const auto p=sidV5Positions(n,0);if(sidAuthorMixGain(n,p)!=1.f/((n+1)/2))return 38;}
+ for(unsigned n=1;n<=15;++n){SidV5Positions legacy{};const auto g=sidAuthorMixGain(n,legacy);for(unsigned c=0;c<n;++c){const auto m=sidStereoMatrix(n,c,legacy[c],g);const float el=ref(n)*(n>=2&&n<=3&&c==n-1?.5f:1.f),er=ref(n)*(n>=2&&n<=3&&c==0?.5f:1.f);if(m.ll!=el||m.rr!=er||m.lr!=0||m.rl!=0)return 37;}}
  // The original 6581 model has a small idle/DC signal even on unplayed chips.
  // Subtract a reference with only the target voice muted to measure its placement.
  auto checkTone=[&](std::vector<uint8_t> data,unsigned chip,SidChipPosition pan,unsigned choice=0){

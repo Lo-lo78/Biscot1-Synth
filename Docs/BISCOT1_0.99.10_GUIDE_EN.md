@@ -472,3 +472,7 @@ For v5 and WebSID explicit stereo layouts, one common gain is derived from the b
 
 ### TEST31.75 — Exact reSIDfp filter optimization
 Shared nominal 6581 current lookup and exact stationary-state skipping for both models. No new parameter, unchanged calibration, latency and scrub.
+
+### TEST31.76 — libsidplayfp reference mixer calibration
+
+Supersedes TEST31.74's conservative gain law. One SID stays unchanged; traditional dual and triple SID use the libsidplayfp stereo matrix scaled by 1/sqrt(2) and 1/sqrt(3). Explicit v5 and WebSID layouts use 1/sqrt(number of contributing chips) independently on each side, counting centered chips on both sides. Coefficients use the upstream Q16 precision. The matrix applies to playback, capture replay, outputs, sends and export. Compare pan edits leave other chips' gains fixed; an otherwise empty side uses unity if a chip is moved there. No added limiter or clipping in the float mixer. Peaks can exceed 0 dBFS: check headroom before integer export. Global Volume stays separate (100 unity, default 80). Existing saved multi-SID songs can be louder, without changes to saved parameters. This aligns mixer coefficients, not absolute waveform identity with another emulator.

@@ -1,4 +1,4 @@
-# SID compatibility roadmap — December 2026 / TEST31.75
+# SID compatibility roadmap — December 2026 / TEST31.76
 
 Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_file_format.txt (revision dated 2026-10-09 at time of implementation). Check the current revision when returning to this code. SID v5 is an extension of PSID/RSID, not a fourth address appended to v4. It describes up to 15 chips depending on mapping configuration, and optionally FM OPL. The format permits implementations to support a subset.
 
@@ -40,3 +40,8 @@ Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_f
 
 ## TEST31.75 — exact analog DSP work reduction
 Shared rounded default 6581 current table (128 KiB once), original formula for non-default transconductance. Exact fixed-point recognition in both models skips only redundant clocks, preserving capacitor states and fractional clock. No change to mixer, snapshots, quality or latency.
+
+## TEST31.76 — libsidplayfp reference mixer
+
+- Supersedes TEST31.74 gain law. Reference: https://github.com/libsidplayfp/libsidplayfp/blob/master/src/simpleMixer.h and https://github.com/libsidplayfp/libsidplayfp/blob/master/src/simpleMixer.cpp (checked December 2026). Traditional one chip is unity, two use the crossfeed matrix (1, 0.5)/(0.5, 1) scaled by 1/sqrt(2), three use (1, 1, 0.5)/(0.5, 1, 1) scaled by 1/sqrt(3). Explicit layouts count each centered chip on both sides, each hard-panned chip on its assigned side. Each side uses its own 1/sqrt(count), with the upstream Q16 truncation of the gain coefficient. The WebSID extension follows this same mixer policy as a Biscot1 choice.
+- Native and trace paths share the matrix across every output, send and tap. Keep author-side gains fixed when Compare changes positions; an otherwise empty side uses unity for an override, not silence. Internal stereo modifications remain supported. No final 16-bit clipping in the floating-point mixer; coherent peaks may exceed unity. Global Volume remains separate (80 default, 100 unity), and integer audio exports may clip. Existing saved settings are unchanged, but existing multi-SID projects can become louder. No changes to synth DSP or the exact filter optimizations. This aligns mixer coefficients, not absolute output level of the two independent synthesis engines.
