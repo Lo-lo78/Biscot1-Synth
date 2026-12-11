@@ -103,12 +103,23 @@ double SidResidFilter::process(double input,double reg,double resonance,double r
  const unsigned res=unsigned(std::clamp(resonance+15.*ro,0.,15.)+.5);
  const auto* summer=m.getSummer()+summerOffsets[count];const auto* q=m.getResonance()+(res<<16);
  p.phase+=std::clamp(clock/std::max(1.,rate),0.,256.);const int n=int(p.phase);p.phase-=n;
- for(int i=0;i<n;++i){
-  p.hp=summer[q[p.bp]+p.lp+vi];
-  if(model){p.bp=p.hOld.solve(p.hp);p.lp=p.bOld.solve(p.bp);}
-  else{p.bp=p.hNew.solve(p.hp);p.lp=p.bNew.solve(p.bp);}
-  p.bp=std::clamp(p.bp,0,65535);p.lp=std::clamp(p.lp,0,65535);
- }
+ // The input and coefficients are constant for this audio sample. If a
+ // complete clock leaves both integrators and both feedback voltages
+ // unchanged, the remaining clocks are exactly the same fixed point.
+ // Test only the first clock, so active filters keep a tight inner loop.
+ auto advance=[&](auto& h,auto& b){
+  auto step=[&]{
+   p.hp=summer[q[p.bp]+p.lp+vi];
+   p.bp=h.solve(p.hp);p.lp=b.solve(p.bp);
+   p.bp=std::clamp(p.bp,0,65535);p.lp=std::clamp(p.lp,0,65535);
+  };
+  if(n<=0)return;
+  const int bp=p.bp,lp=p.lp,hx=h.biscotVx(),hc=h.biscotVc(),bx=b.biscotVx(),bc=b.biscotVc();
+  step();
+  if(p.bp==bp&&p.lp==lp&&h.biscotVx()==hx&&h.biscotVc()==hc&&b.biscotVx()==bx&&b.biscotVc()==bc)return;
+  for(int i=1;i<n;++i)step();
+ };
+ if(model)advance(p.hOld,p.bOld);else advance(p.hNew,p.bNew);
  if(!onLP&&!onBP&&!onHP)return input*(model?1.122018454:1.);
  // The reSIDfp filter voltages are inverted by the final analog mixer.
  // Biscot retains its own output stage and independent mode gain/routing.

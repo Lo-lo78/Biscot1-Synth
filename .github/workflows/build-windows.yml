@@ -337,6 +337,8 @@ jobs:
         run: .\build\Release\SidDigiSamplerTest.exe
       - name: Test reSIDfp filter curves, drive and state
         run: .\build\Release\SidResidFilterTest.exe
+      - name: Test exact reSIDfp current table and fixed-point skipping
+        run: .\build\Release\SidResidFastPathTest.exe
       - name: Test native register DSP and digi mixer
         run: .\build\Release\SidRegisterSynthTest.exe
       - name: Verify native synth output routing

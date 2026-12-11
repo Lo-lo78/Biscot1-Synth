@@ -122,7 +122,7 @@ FilterModelConfig6581::FilterModelConfig6581() :
         470e-12,                // capacitor value
         12. * VOLTAGE_SKEW,     // Vdd
         1.31,                   // Vth
-        20e-6,                  // uCox
+        defaultUCox,            // uCox
         opamp_voltage,
         OPAMP_SIZE
     ),
@@ -246,6 +246,7 @@ FilterModelConfig6581::FilterModelConfig6581() :
             const double log_term = std::log1p(std::exp(kVgt_Vx * r_N16_2Ut));
             // Scaled by m*2^15
             vcr_n_Ids_term[i] = n_Is * log_term * log_term;
+            defaultVcrIds[i] = to_ushort(vcr_n_Ids_term[i] * defaultUCox);
         }
     };
 
@@ -255,6 +256,7 @@ FilterModelConfig6581::FilterModelConfig6581() :
     using sidThread = std::thread;
 #endif
 
+    defaultSnakeFactor = getNormalizedCurrentFactor<13>(WL_snake);
     sidThread thdSummer(filterSummer);
     sidThread thdMixer(filterMixer);
     sidThread thdGain(filterGain);

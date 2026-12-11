@@ -1,4 +1,4 @@
-# SID compatibility roadmap — December 2026 / TEST31.74
+# SID compatibility roadmap — December 2026 / TEST31.75
 
 Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_file_format.txt (revision dated 2026-10-09 at time of implementation). Check the current revision when returning to this code. SID v5 is an extension of PSID/RSID, not a fourth address appended to v4. It describes up to 15 chips depending on mapping configuration, and optionally FM OPL. The format permits implementations to support a subset.
 
@@ -37,3 +37,6 @@ Authoritative reference: https://github.com/libsidplayfp/readSID/blob/main/SID_f
 3. Keep transport snapshots reusable, audio-equivalent to a cold run, and bounded in memory. Measure real latency with complex multi-SID music. Do not replace editable playback with a PCM cache.
 4. Add OPL only as a distinct, correctly timed chip with its own register mapping, snapshot strategy and DSP. Do not accept OPL-required files until implemented. Hardware SID interfaces and other engines are future independent work.
 5. Report exact support and limitations in guides and release notes; run native tests, CI on MSVC and practical NVDA checks for both products. Never mark the format complete based only on a synthetic test.
+
+## TEST31.75 — exact analog DSP work reduction
+Shared rounded default 6581 current table (128 KiB once), original formula for non-default transconductance. Exact fixed-point recognition in both models skips only redundant clocks, preserving capacitor states and fractional clock. No change to mixer, snapshots, quality or latency.

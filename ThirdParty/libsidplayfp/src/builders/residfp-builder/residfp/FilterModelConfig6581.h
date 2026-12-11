@@ -48,6 +48,7 @@ private:
 
 private:
     static constexpr unsigned int DAC_BITS = 11;
+    static constexpr double defaultUCox = 20e-6;
 
     /**
      * Power bricks generate voltages slightly out of spec
@@ -73,6 +74,9 @@ private:
     //@{
     unsigned short vcr_nVg[1 << 16];
     double vcr_n_Ids_term[1 << 16];
+    // Biscot: exact rounded current at the immutable default transconductance.
+    unsigned short defaultVcrIds[1 << 16];
+    unsigned short defaultSnakeFactor = 0;
     //@}
 
     // Voice DC offset LUT
@@ -112,6 +116,9 @@ public:
     inline double getWL_snake() const { return WL_snake; }
 
     inline unsigned short getVcr_nVg(int i) const { return vcr_nVg[i]; }
+    inline bool biscotDefaultRange() const { return uCox == defaultUCox; }
+    inline const unsigned short* biscotDefaultVcrIds() const { return defaultVcrIds; }
+    inline unsigned short biscotDefaultSnakeFactor() const { return defaultSnakeFactor; }
     inline unsigned short getVcr_n_Ids_term(int i) const
     {
         return to_ushort(vcr_n_Ids_term[i] * uCox);

@@ -469,3 +469,6 @@ Audible rendering advances digital state exactly between sample boundaries and s
 ### TEST31.74 — Multi-SID mixer calibration
 
 For v5 and WebSID explicit stereo layouts, one common gain is derived from the busiest output side, counting centered chips on both sides. Balanced 4/8/10-chip stereo tunes gain about 6 dB versus TEST31.73. Legacy PSID/RSID v1–v4 mixing is unchanged. No added compressor, limiter or dynamic normalization. User stereo overrides do not change other chips' gain; extreme Compare settings may require extra headroom. TEST31.73 CPU optimizations are retained.
+
+### TEST31.75 — Exact reSIDfp filter optimization
+Shared nominal 6581 current lookup and exact stationary-state skipping for both models. No new parameter, unchanged calibration, latency and scrub.

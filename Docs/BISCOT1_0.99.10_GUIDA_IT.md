@@ -471,3 +471,6 @@ La riproduzione avanza lo stato digitale esattamente tra i confini dei campioni 
 ### TEST31.74 — Taratura del mixer multi-SID
 
 Per i SID v5 e WebSID con disposizione stereo esplicita, il guadagno comune dipende dal numero di chip sul lato più popolato, contando i chip centrali su entrambi i lati. Un brano con 4, 8 o 10 SID equamente distribuiti tra sinistra e destra guadagna circa 6 dB rispetto alla TEST31.73. I vecchi PSID/RSID v1–v4 conservano il missaggio originale. Nessun compressore, limiter o normalizzazione dinamica aggiuntiva. La posizione stereo personalizzata non cambia il guadagno degli altri chip; regolazioni estreme in Compare possono richiedere più margine. Le ottimizzazioni CPU della TEST31.73 sono mantenute.
+
+### TEST31.75 — Ottimizzazione esatta dei filtri reSIDfp
+Riduzione dei calcoli delle correnti del 6581 e dei cicli identici negli stati stazionari di entrambi i modelli. Nessun parametro nuovo, stessa taratura, stessa latenza e stesso scrub.
