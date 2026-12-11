@@ -6,7 +6,7 @@ processor = (root / "Source/PluginProcessor.cpp").read_text(encoding="utf-8")
 assert 'controls.push_back(dualPanParameter(six?2:0,0));controls.push_back(dualPanParameter(six?2:0,1));' in editor
 assert 'if(dualPanControl(i))' in editor
 assert editor.count('if(dualPanControl(d.index))') >= 2
-assert 'Development build: TEST31.78.5' in editor
+assert 'Development build: TEST31.79' in editor
 assert 'dualPanControl(d.index)?dualPanSteps[size_t(dualPanStepIndex)]' in editor
 assert 'nextDualPanStep(dualPanStepIndex,direction)' in editor
 assert 'dualPanStepIndex=n;announce(grid,"Step "+juce::String(int(dualPanSteps[size_t(n)])))' in editor

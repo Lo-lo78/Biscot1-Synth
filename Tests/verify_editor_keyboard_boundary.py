@@ -54,3 +54,15 @@ assert 'gridOpen&&!proc.sidEntryLocked()&&availableChips()>1?' in panel
 assert 'selectPage(directPage,!adjacent)' in panel
 assert 'chipSpeechPrefix()+labelFor(selected)' in panel
 print('OK TEST31.77: recall-only digits, forwarded Escape, conditional chip announcements')
+
+# TEST31.79: Escape at the actual modal peer/child; Windows fallback is
+# scoped to a fresh physical press in the focused topmost playlist dialog.
+assert 'new PlaylistCloseAlert("Save playlist?"' in close
+assert 'dialog->armEscape();' in close
+alert=panel.split('class PlaylistCloseAlert final',1)[1].split('juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;',1)[0]
+assert 'getChildComponent(i)->addKeyListener(this)' in alert
+assert 'getChildComponent(i)->removeKeyListener(this)' in alert
+assert 'down&&!escapeWasDown' in alert and 'getCurrentlyModalComponent()!=this' in alert
+assert '!hasKeyboardFocus(true)&&(!peer||!peer->isFocused())' in alert
+assert 'stopTimer();exitModalState(0);' in alert
+print('OK TEST31.79: playlist modal button Escape and scoped Windows fallback')

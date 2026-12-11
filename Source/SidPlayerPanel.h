@@ -121,6 +121,42 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  } info{*this};
  bool durationDialog=false;
  juce::Component::SafePointer<SidChipSelector> chipSelector;
+ // This alert is a separate peer, not an editor child. Listen at the
+ // actual focused buttons as well as the alert, and provide a scoped
+ // physical Escape fallback when a Windows host filters the key event.
+ class PlaylistCloseAlert final : public KeyboardAlertWindow, private juce::KeyListener, private juce::Timer {
+  bool escapeWasDown=false;
+  bool keyPressed(const juce::KeyPress& key,juce::Component*) override {
+   if(isCurrentlyModal()&&isPlainEscape(key)){stopTimer();exitModalState(0);return true;}return false;
+  }
+  void timerCallback() override {
+   if(!isCurrentlyModal()){stopTimer();return;}
+   const bool down=juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey);
+   const bool pressed=down&&!escapeWasDown;escapeWasDown=down;
+   if(!pressed||juce::Component::getCurrentlyModalComponent()!=this||!isShowing())return;
+   const auto* peer=getPeer();
+   if(!hasKeyboardFocus(true)&&(!peer||!peer->isFocused()))return;
+   const auto mods=juce::ModifierKeys::getCurrentModifiersRealtime();
+   if(!mods.isShiftDown()&&!mods.isCtrlDown()&&!mods.isAltDown()&&!mods.isCommandDown()){
+    stopTimer();exitModalState(0);
+   }
+  }
+ public:
+  using KeyboardAlertWindow::KeyboardAlertWindow;
+  using KeyboardAlertWindow::keyPressed;
+  ~PlaylistCloseAlert() override {
+   stopTimer();removeKeyListener(this);
+   for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->removeKeyListener(this);
+  }
+  void armEscape(){
+   addKeyListener(this);
+   for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->addKeyListener(this);
+   escapeWasDown=juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey);
+#if JUCE_WINDOWS
+   startTimer(10);
+#endif
+  }
+ };
  juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;
  bool metronomePressPending=false;
  unsigned metronomePressSerial=0;
@@ -516,12 +552,13 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(chooser||durationDialog||exportNameDialog)return;
   if(!proc.sidPlaylistDirty()){closePlaylistNow();return;}
   if(durationDialog)return;rememberFocus(canonicalFocus(juce::Component::getCurrentlyFocusedComponent()));durationDialog=true;returningFromDialog=true;
-  auto* dialog=new KeyboardAlertWindow("Save playlist?",playlistTitle(),juce::MessageBoxIconType::NoIcon,this);
+  auto* dialog=new PlaylistCloseAlert("Save playlist?",playlistTitle(),juce::MessageBoxIconType::NoIcon,this);
   playlistCloseDialog=dialog;dialogResult.clear();conciseDialogResult=false;
   dialog->addButton("Save",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Discard",2);dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
   juce::Component::SafePointer<SidPlayerPanel> safe(this);
   dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe](int result){if(!safe)return;safe->playlistCloseDialog=nullptr;safe->durationDialog=false;if(result==0){safe->restoreFocus();return;}safe->returningFromDialog=false;
    if(result==2){safe->closePlaylistNow();return;}const auto file=safe->proc.currentSidPlaylistFile();if(file==juce::File()){safe->choose(Dialog::playlistSave,true);return;}const auto error=safe->proc.saveSidPlaylist(file);if(error.isEmpty())safe->closePlaylistNow();else{safe->dialogResult=error;safe->restoreFocus();}}),true);
+  dialog->armEscape();
  }
  void savePlaylistNow(){const auto file=proc.currentSidPlaylistFile();
 #if defined(BISCOT_PORTABLE_PLAYER)
