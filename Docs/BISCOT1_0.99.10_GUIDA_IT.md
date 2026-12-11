@@ -493,3 +493,24 @@ Ctrl+F4 su una playlist modificata apre Salva/Scarta/Annulla; Esc annulla senza 
 
 ### TEST31.80 — Synth: Chord e CPU
 Single SID Chord usa Op1 Master come default; i preset esistenti conservano la scelta salvata. Cache esatta di frequenza, guadagni, portamento e coefficienti filtro; con ingressi e storie identici, elaborazione filtro stereo condivisa. Player DSP ripristinato alla 31.78.5, correzione Esc conservata.
+
+### TEST31.81 — Synth: ottimizzazione CPU, fase 1
+Lettura diretta dei parametri live per Single e Dual SID, con automazione a frequenza audio; la condivisione Op1 Master viene risolta una volta per campione. Il tracker conserva il percorso generico. Nessuna modifica alle formule DSP, al routing o al player.
+
+### TEST31.82 — Synth: ottimizzazione CPU, fase 2
+Single e Dual SID live usano un percorso dedicato a 1x quando Ring e Sync effettivi sono tutti disattivati. Rimangono invariati entrambi i clock del noise, stati di fase, PWM, TEST, tabelle delle onde combinate e automazioni a frequenza audio. Ring/Sync mantengono il ciclo adattivo originale 2x–16x; tracker e SID Player conservano i loro percorsi.
+
+### TEST31.83 — Synth: ottimizzazione CPU, fase 3
+Il routing live sul solo Main evita il mixer a sette bus in Single SID e per ciascun chip interno del Dual SID. Restano invariati le automazioni a frequenza audio, gli stati analogici indipendenti, Separate SID Outputs, gli stem duplicati legacy e il routing personalizzato. Le uscite ausiliarie inutilizzate restano a zero dal buffer iniziale. Tracker, Digi Tune, Fragments e SID Player conservano i percorsi originali.
+
+### TEST31.84 — Synth: ottimizzazione CPU, fase 4
+La cache del pitch conserva insieme frequenza e incremento di fase esatti. Il percorso live a 1x delle forme combinate Pulse riutilizza la correzione DC e la compensazione RMS in base a forma d’onda, modello SID e larghezza d’impulso esatti. L’integrazione dipendente dalla fase resta a frequenza audio. Pitch e PWM dinamici, Ring/Sync, aritmetica tracker e player nativo restano invariati. Anche il percorso synth generico utilizza la cache del pitch con aritmetica invariata.
+
+### TEST31.85 — Synth: ottimizzazione CPU, fase 5
+I percorsi live Single e Dual leggono soltanto i parametri necessari allo stadio corrente dei sette inviluppi per chip. Attack e Decay riutilizzano i coefficienti esatti finché i valori effettivi e il sample rate restano invariati. Hold, Release, Sustain e AHDSR Trigger mantengono le transizioni originali e l'automazione a frequenza audio. Gli LFO attivi memorizzano l'incremento di fase e il coefficiente di smoothing con chiavi esatte; modulazioni, One Shot, Delay, Drift e Lace rimangono invariati. Tracker e campionatore mantengono il percorso originale.
+
+### TEST31.86 — Synth: ottimizzazione CPU, fase 6
+I filtri Biscot separano le dipendenze di Cutoff, risonanza e sample rate; il percorso Warm memorizza anche il denominatore TPT e il guadagno d’uscita originali. I filtri nativi conservano tutti i sottopassaggi, la precompensazione Newton, le perdite e la saturazione. Single e Dual live condividono fra sinistra e destra soltanto i coefficienti puri per chip, non gli stati audio divergenti. Tracker conserva cache separate per canale; motore reSIDfp e SID Player nativo non modificati. Automazioni a frequenza audio e preset invariati.
+
+### TEST31.87 — Synth: ottimizzazione CPU, fase 7
+I due motori live condividono un solo banco immutabile di tabelle d’onda preparato prima del rendering. Gli stati di voci, noise, LFO, inviluppi, filtri e amplificatori rimangono indipendenti. Il mixer Dual prepara i coefficienti di pan una volta per blocco, come già previsto per i valori di pan, e usa puntatori diretti ai bus. SID 2 usa il percorso Dual dedicato; SID 1 mantiene il fallback generico. Il controllo di inattività evita le verifiche ridondanti quando esistono note tenute, gate o latch del pedale. Nessuna modifica al routing MIDI, ai preset, al player o al tracker; il costo CPU va misurato in REAPER.

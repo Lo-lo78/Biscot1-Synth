@@ -14,4 +14,12 @@ template<class Result,std::size_t N> struct SidExactMemo {
   if(!valid||!sidExactKeys(key,k)){result=compute();key=k;valid=true;}return result;
  }
 };
+// Cache the original Hz-to-phase division together with its frequency.
+// Keys are the effective pitch and current sample rate, not block snapshots.
+using SidLiveTuningMemo=SidExactMemo<std::array<double,2>,2>;
+template<class ComputeHz> inline const std::array<double,2>& sidLiveTuning(
+ SidLiveTuningMemo& memo,double pitch,double rate,ComputeHz&& computeHz) noexcept {
+ return memo.get({pitch,rate},[&]{const double hz=computeHz();return std::array<double,2>{hz,hz/rate};});
+}
+
 }

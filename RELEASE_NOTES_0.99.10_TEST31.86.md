@@ -1,0 +1,7 @@
+# 0.99.10 TEST31.86 — Live synth CPU optimization, phase 6
+
+- Cumulative phases 1–5 from TEST31.81–31.85.
+- Biscot 8580 Warm: retain exact cutoff tangent, resonance power and body smoothing coefficients independently. Cache the original TPT denominator and output gain without replacing division by a reciprocal or changing saturation.
+- Native Biscot 6581/8580: split sample-rate/model, cutoff and resonance dependencies. Retain all Euler substeps, Newton prewarp, damping, losses, body and output equations. A sweep no longer invalidates unchanged dependent terms.
+- Share pure coefficient cache between left and right in live Single/Dual rendering, per SID engine. Keep independent integrator histories unless the existing exact input/state sharing condition is satisfied. Generic synth/tracker still uses per-channel caches with the same exact coefficient equations. Native SID player and reSIDfp implementation unchanged. No parameter IDs or defaults changed.
+- SidLiveFilterOptimizationTest: 384,000 stereo frames (768,000 channel samples) across 44.1/48/96/192 kHz and three Biscot variants; bit-exact output and state vs SidFilterCore, including static and dynamic cutoff/resonance, gain/mode changes, independent stereo inputs and resets. Cached and uncached paths tested. Eleven targeted GCC C++20 -O2 executables and all 99 Python workflow checks passed locally. Full Windows VST3 build and REAPER CPU not yet measured; bit-exact claim limited to tested DSP components.

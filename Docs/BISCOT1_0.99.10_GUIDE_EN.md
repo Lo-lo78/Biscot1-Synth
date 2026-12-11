@@ -491,3 +491,24 @@ Ctrl+F4 on an edited playlist opens Save/Discard/Cancel; Escape cancels without 
 
 ### TEST31.80 — Synth Chord and CPU
 Single SID Chord defaults to Op1 Master; saved Independent presets remain unchanged. Exact pitch, gain, portamento and filter coefficient reuse; stereo filter sharing only for identical input and history. Player DSP restored to 31.78.5, Escape fix retained.
+
+### TEST31.81 — Synth CPU optimization, phase 1
+Direct live parameter reads for Single and Dual SID, preserving sample-rate automation; Op1 Master sharing is resolved once per sample. Tracker retains the generic path. DSP equations, routing and the player are unchanged.
+
+### TEST31.82 — Synth CPU optimization, phase 2
+The Single and Dual live synth use a dedicated 1x oscillator path when all effective Ring and Sync controls are off. Both noise clocks, phase histories, PWM, TEST, combined wave tables and sample-rate automation are preserved. Ring/Sync retain the original adaptive 2x–16x loop; tracker and native player DSP retain their original paths.
+
+### TEST31.83 — Synth CPU optimization, phase 3
+Live Main-only routing bypasses the seven-bus mixer in Single SID and each internal Dual SID engine. Sample-rate route automation, independent analog output histories, Separate SID Outputs, legacy duplicated stems and custom routing remain intact. Unused auxiliary channels stay at the block-cleared value. Tracker, Digi Tune, Fragments and native player processing are unchanged.
+
+### TEST31.84 — Synth CPU optimization, phase 4
+The synth pitch memo now retains the exact frequency and phase increment together. The live 1x combined Pulse table path caches DC correction and RMS compensation by exact waveform, SID model and pulse width; its phase-dependent aperture integral remains sample-rate. Dynamic pitch and PWM, Ring/Sync, tracker arithmetic and native player processing are preserved. The tuning memo is also used by the generic synth renderer with unchanged arithmetic.
+
+### TEST31.85 — Synth CPU optimization, phase 5
+Live Single and Dual paths read only the controls needed by the current stage of the seven envelopes per chip. Attack and Decay reuse exact coefficients until effective values or sample rate change. Hold, Release, Sustain and AHDSR Trigger retain the original transitions and audio-rate automation. Active LFOs memoize phase increment and smoothing coefficient using exact keys; modulation, One Shot, Delay, Drift and Lace remain unchanged. Tracker and sampler keep their original processing paths.
+
+### TEST31.86 — Synth CPU optimization, phase 6
+Biscot filters cache cutoff, resonance and sample-rate dependencies separately; Warm also retains the original TPT denominator and output gain. Native filters keep all substeps, Newton prewarp, losses and saturation. Live Single/Dual share only pure coefficients across stereo channels within each chip, not divergent audio states. Tracker retains per-channel caches; reSIDfp and native SID Player remain unchanged. Audio-rate automation and presets are preserved.
+
+### TEST31.87 — Synth CPU optimization, phase 7
+Both live engines share a single immutable prepared waveform bank. Voice, noise, LFO, envelope, filter and output-stage histories remain independent. The Dual mixer prepares pan coefficients once per block (the existing pan snapshot cadence) and uses direct bus pointers. SID 2 uses the dedicated Dual path; SID 1 retains the generic fallback. Idle detection short-circuits held-key, gate and pedal-latch blockers. MIDI routing, presets, native player and tracker remain unchanged; host CPU still requires REAPER measurement.

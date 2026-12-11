@@ -33,7 +33,7 @@ assert 'paramHeight' in panel and 'bindings.matches("trackerPagePattern",shortcu
 # Preserve the original synth/MIDI baseline, allowing only the separately
 # fingerprint-verified SID noise-clock experiment (see audio_reference.py).
 for begin,end,expected in [
- ('void BiscotProcessor::renderOne(','void BiscotProcessor::advanceIdleLfos(', 'd6e631be7980f9840d4c44e30b3dd6bd02c632f8cb5ea6df40297c0aa6e27914'),
+ ('bool BiscotProcessor::renderOne(','void BiscotProcessor::advanceIdleLfos(', 'd6e631be7980f9840d4c44e30b3dd6bd02c632f8cb5ea6df40297c0aa6e27914'),
 
 ]:
  fragment=source[source.index(begin):source.index(end)]

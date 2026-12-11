@@ -345,7 +345,7 @@ jobs:
         run: .\build\Release\SidResidFastPathTest.exe
       - name: Test native register DSP and digi mixer
         run: .\build\Release\SidRegisterSynthTest.exe
-      - name: Verify native synth output routing
+      - name: Verify native synth output routing and exact Main-only fast path
         run: .\build\Release\SynthOutputRoutingTest.exe
       - name: Test personal SID song lengths and manual duration editing
         run: .\build\Release\SidPersonalLengthsTest.exe
@@ -384,6 +384,24 @@ jobs:
         run: .\build\Release\DualSidSynthTest.exe
       - name: Test exact live synth coefficient memo and stereo sharing
         run: .\build\Release\SidLiveMemoTest.exe
+      - name: Test live Single and Dual SID parameter access
+        shell: pwsh
+        run: .\build\Release\SidLiveParamAccessTest.exe
+      - name: Test bit-exact live 1x oscillator and adaptive transitions
+        shell: pwsh
+        run: .\build\Release\SidLiveOscillator1xTest.exe
+      - name: Test exact static live tuning and combined pulse correction
+        shell: pwsh
+        run: .\build\Release\SidLiveStaticTest.exe
+      - name: Test exact live envelope and LFO optimization
+        shell: pwsh
+        run: .\build\Release\SidLiveEnvelopeLfoTest.exe
+      - name: Test exact live filter coefficient dependencies and stereo sharing
+        shell: pwsh
+        run: .\build\Release\SidLiveFilterOptimizationTest.exe
+      - name: Test exact Dual SID shared tables, block mixer and idle states
+        shell: pwsh
+        run: .\build\Release\SidLiveDualOptimizationTest.exe
       - name: Test MIDI Pitch Bend routing
         shell: pwsh
         run: .\build\Release\PitchBendRoutingTest.exe

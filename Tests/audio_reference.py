@@ -3,6 +3,48 @@ with the known byte-for-byte original SID DSP reference (TEST0.2.15).
 This preserves the historical protection of synth core equations.
 """
 def restore_test3180_live_memo(dsp):
+    # TEST31.87: alias to the same immutable prepared waveform tables.
+    alias=' const auto& waveCore=*liveWaveTables;\n'
+    assert dsp.count(alias)==1, "Unreviewed live wavetable alias"
+    dsp=dsp.replace(alias,'',1)
+    # TEST31.85: exact stage-specific envelope reads, generic reference retained.
+    for new, old in {'  if constexpr(Path==SynthParamPath::generic){\n  amp[(size_t)i]=v.amp.tickTrigger(param(256+i)>0.5f,v.gate,\n      opSharedParam(34,i),opSharedParam(249,i),opSharedParam(37,i),\n      opSharedParam(40,i),opSharedParam(43,i),sampleRateHz);\n  mod[(size_t)i]=v.mod.tick(param(64+i),param(252+i),param(67+i),param(70+i),param(73+i),sampleRateHz);\n  }else{\n   const auto ampParam=[&](int slot){\n    constexpr int bases[]{34,249,37,40,43};return opSharedParam(bases[slot],i);\n   };\n   const auto modParam=[&](int slot){\n    constexpr int bases[]{64,252,67,70,73};return param(bases[slot]+i);\n   };\n   amp[(size_t)i]=v.amp.tickTriggerLive(param(256+i)>0.5f,v.gate,ampParam,sampleRateHz);\n   mod[(size_t)i]=v.mod.tickLive(modParam,sampleRateHz);\n  }\n': '  amp[(size_t)i]=v.amp.tickTrigger(param(256+i)>0.5f,v.gate,\n      opSharedParam(34,i),opSharedParam(249,i),opSharedParam(37,i),\n      opSharedParam(40,i),opSharedParam(43,i),sampleRateHz);\n  mod[(size_t)i]=v.mod.tick(param(64+i),param(252+i),param(67+i),param(70+i),param(73+i),sampleRateHz);\n', ' const float filterEnv=[&]{\n  if constexpr(Path==SynthParamPath::generic)return filterEnvelope.tick(param(118),param(255),param(119),param(120),param(121),sampleRateHz);\n  else return filterEnvelope.tickLive([&](int slot){\n   constexpr int ids[]{118,255,119,120,121};return param(ids[slot]);\n  },sampleRateHz);\n }();': ' const float filterEnv=filterEnvelope.tick(param(118),param(255),param(119),param(120),param(121),sampleRateHz);'}.items():
+        assert dsp.count(new)==1, "Unreviewed TEST31.85 envelope dispatch"
+        dsp=dsp.replace(new,old,1)
+    # TEST31.84: exact static tuning reuse and live pulse cache dispatch.
+    static_patches = {
+        ' std::array<double,3> frequencies{},increments{};': ' std::array<double,3> frequencies{};',
+        '  const auto& tuning=sidLiveTuning(livePitchMemo[size_t(i)],pitch,sampleRateHz,[&]{\n   return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));\n  });\n  frequencies[(size_t)i]=tuning[0];increments[(size_t)i]=tuning[1];': '  frequencies[(size_t)i]=livePitchMemo[size_t(i)].get({pitch,sampleRateHz},[&]{return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));});',
+        ' std::array<double,3> widths{};': ' std::array<double,3> increments{frequencies[0]/sampleRateHz,frequencies[1]/sampleRateHz,\n                                 frequencies[2]/sampleRateHz};\n std::array<double,3> widths{};',
+        'noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);},livePulseCaches);': 'noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);});',
+    }
+    for new, old in static_patches.items():
+        assert dsp.count(new)==1, "Unreviewed TEST31.84 static tuning change"
+        dsp=dsp.replace(new,old,1)
+    # TEST31.83: restore only audited Main-only dispatch and scratch contract.
+    routing_patches = {
+        ' if constexpr(Path!=SynthParamPath::generic){\n  if(Path==SynthParamPath::dual || synthMainOnly(multichannel,routes)){\n   left=synthMainOutput(dry[0],filterPair[0]*filterGain,normTotal,model6581,masterGain,outputStages[0]);\n   right=synthMainOutput(dry[1],filterPair[1]*filterGain,normTotal,model6581,masterGain,outputStages[1]);\n   return true; // buffer already cleared; stems are scratch, not auxiliary audio\n  }\n }\n': '',
+        'bool BiscotProcessor::renderOne(': 'void BiscotProcessor::renderOne(',
+        '   if constexpr(Path!=SynthParamPath::dual){stems[(size_t)i*2]=l;stems[(size_t)i*2+1]=r;}': '   stems[(size_t)i*2]=l;stems[(size_t)i*2+1]=r;',
+        '  return false;\n }\n // Explicit legacy mode': '  return;\n }\n // Explicit legacy mode',
+        ' return false;\n}\n': '}\n',
+    }
+    for new, old in routing_patches.items():
+        assert dsp.count(new)==1, "Unreviewed TEST31.83 Main routing change"
+        dsp=dsp.replace(new,old,1)
+    # TEST31.82: the adaptive reference loop remains verbatim. Only undo
+    # the exact audited dispatch and two redundant calculations.
+    patches = {
+        ' const bool direct1x=Path!=SynthParamPath::generic && !hot;\n if(direct1x)accumulated=renderLiveOscillators1x(voices,waveCore,increments,widths,\n     noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);});\n else ': ' ',
+        ' int oversample=1;\n if(hot){const double maxInc=std::max({frequencies[0],frequencies[1],frequencies[2]})/sampleRateHz;\n         oversample=2;': ' const double maxInc=std::max({frequencies[0],frequencies[1],frequencies[2]})/sampleRateHz;\n int oversample=1;\n if(hot){oversample=2;',
+        ' double wave=direct1x?accumulated[(size_t)i]:accumulated[(size_t)i]/oversample;': ' double wave=accumulated[(size_t)i]/oversample;',
+    }
+    for new, old in patches.items():
+        assert dsp.count(new)==1, "Unreviewed TEST31.82 oscillator dispatch"
+        dsp=dsp.replace(new,old,1)
+    adapter = '\n // The generic specialization retains the original tracker/Digi-aware reads.\n const auto param=[this](int index){return renderParam<Path>(index);};\n const bool share=[this]{\n  if constexpr(Path==SynthParamPath::generic)return false;\n  else return liveSynthChordMaster<Path>(parameters,dualRenderMode,dualRenderMaster);\n }();\n const auto opSharedParam=[this,share](int base,int op){\n  if constexpr(Path==SynthParamPath::generic)return this->opSharedParam(base,op);\n  else return renderParam<Path>(base+(share?0:op));\n };\n const auto processLfo=[this](int op,const std::array<float,3>& prev){return this->processLfo<Path>(op,prev);};\n const auto processFilterPair=[this](const float* input,float reg,float res){return this->processFilterPair<Path>(input,reg,res);};\n'
+    assert dsp.count(adapter)==1, "Unreviewed live parameter adapter change"
+    dsp=dsp.replace(adapter,"\n",1)
     # TEST31.80 exact live coefficient memoization and equivalent stereo filter pair.
     assert dsp.count('for(int j=0;j<3;++j){if(!lfoUsedCached[size_t(j)])continue;const int base=122+j*23;\n  cutoffMod+=')==1
     dsp=dsp.replace('for(int j=0;j<3;++j){if(!lfoUsedCached[size_t(j)])continue;const int base=122+j*23;\n  cutoffMod+=','for(int j=0;j<3;++j){const int base=122+j*23;\n  cutoffMod+=')

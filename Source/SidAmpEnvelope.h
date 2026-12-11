@@ -5,6 +5,7 @@
 // During a running envelope the selected Hold/Release can also change via host automation.
 #include <algorithm>
 #include <cmath>
+#include "SidExactMemo.h"
 
 namespace biscot {
 struct SidAmpEnvelope {
@@ -12,6 +13,8 @@ struct SidAmpEnvelope {
  float releaseSecondsCache=-1.f, holdSecondsCache=-1.f;
  int stage=0; // 0 idle, 1 attack, 2 decay, 3 sustain, 4 release, 5 hold
  int holdSamplesRemaining=0, holdSamplesElapsed=0;
+ SidExactMemo<float,2> liveAttackStep;
+ SidExactMemo<float,3> liveDecayStep;
  void noteOn(bool reset) noexcept {
   if(reset)level=0.f;
   holdSamplesRemaining=holdSamplesElapsed=0;
@@ -53,6 +56,46 @@ struct SidAmpEnvelope {
    else if(stage==0)noteOn(true);
   }
   return tick(attack,hold,decay,sustain,release,sampleRate);
+ }
+ // Live synth only: read the controls required by the current stage.
+ // Getter slots are Attack, Hold, Decay, Sustain, Release. No block snapshot.
+ template<class Get> float tickLive(Get&& get,double sampleRate) noexcept {
+  switch(stage){
+   case 1:{
+    const float attack=get(0);
+    level+=attack<=0.f?1.f:liveAttackStep.get({attack,sampleRate},[&]{return 1.f/(float)(attack*sampleRate);});
+    if(level>=1.f){
+     level=1.f;
+     const float hold=get(1);
+     holdSecondsCache=hold;holdSamplesElapsed=0;
+     holdSamplesRemaining=hold>0.f?(int)std::max(1LL,std::llround((double)hold*sampleRate)):0;
+     stage=holdSamplesRemaining>0?5:2;
+    }
+    break;
+   }
+   case 2:{
+    const float decay=get(2),sustain=std::clamp(get(3),0.f,1.f);
+    level-=decay<=0.f?1.f:liveDecayStep.get({decay,sustain,sampleRate},[&]{return (1.f-sustain)/(float)(decay*sampleRate);});
+    if(level<=sustain){level=sustain;stage=3;}
+    break;
+   }
+   case 3:level=std::clamp(get(3),0.f,1.f);break;
+   case 4:return tick(0.f,0.f,0.f,0.f,get(4),sampleRate);
+   case 5:return tick(0.f,get(1),0.f,0.f,sampleRate);
+   default:break;
+  }
+  return level;
+ }
+ template<class Get> float tickTriggerLive(bool enabled,bool gate,Get&& get,double sampleRate) noexcept {
+  if(enabled && gate){
+   if(stage==3){
+    const float release=get(4);
+    noteOff(release,sampleRate);
+    return tick(0.f,0.f,0.f,0.f,release,sampleRate);
+   }
+   else if(stage==0)noteOn(true);
+  }
+  return tickLive(get,sampleRate);
  }
  // Old signature retained for existing SID/arp/filter parity tests.
  float tick(float attack,float decay,float sustain,double sampleRate) noexcept {

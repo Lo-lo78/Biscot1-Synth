@@ -1,0 +1,7 @@
+# 0.99.10 TEST31.83 — Live synth CPU optimization, phase 3
+
+- Cumulative TEST31.81 parameter access and TEST31.82 oscillator 1x optimizations.
+- Direct Main-only mix for Single SID when all four exclusive destinations are Main and legacy duplicated routing is off; direct Main-only internal mix for each Dual SID engine. Skip the seven-bus temporary mix, inactive output writes and auxiliary peak scan on this path. Dual no longer stores unused dry stems.
+- Preserve the original output-stage arithmetic, per-channel amplifier and DC-blocker histories, route-change resets, sample-rate routing reads, and final Dual chip pan / Separate SID Outputs. Custom routes, legacy duplicated stems, tracker, Digi Tune, Fragments and native SID Player remain intact.
+- Extended SynthOutputRoutingTest: 384,000 frames at 44.1/48/96/192 kHz, bit-exact comparison of 14 outputs and all amplifier histories, including routing changes, both models, normalization and gains; checks all 2,401 valid route combinations. Local GCC -O2 test passed. Windows build and REAPER CPU measurements remain to be performed.
+- All 99 Python workflow checks passed (98 on the first complete run, the About build-ID check passed after updating its expected TEST label). SidLiveParamAccessTest, SidLiveOscillator1xTest, SidLiveMemoTest and DualSidSynthTest passed locally with GCC -O2. The bit-exact results apply to the isolated DSP tests, not the complete compiled plugin.

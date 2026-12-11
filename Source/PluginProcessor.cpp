@@ -11,6 +11,7 @@
 #include <cstring>
 #include "TrackerSongParameters.h"
 #include "SidLfoLace.h"
+#include "SidLiveOscillator1x.h"
 #include "PluginProcessor.h"
 #include "SidExportSelection.h"
 #include "SidPlaylistTypeAhead.h"
@@ -2014,6 +2015,7 @@ void BiscotProcessor::prepareToPlay(double sr,int maxBlock){
 #if !defined(BISCOT_PORTABLE_PLAYER)
  if(!synthOnlyEngine){
   if(!dualEngine){dualEngine=std::make_unique<BiscotProcessor>(true);for(const auto& d:catalog)if(dualCopiesParameter(d.index))dualEngine->parameters[size_t(d.index)]=dualSecondValues[size_t(d.index)];}
+  dualEngine->liveWaveTables=liveWaveTables;
   dualEngine->prepareSynthEngine(sr);dualRuntimeActive=false;dualLastRouting.fill(-1);dualChord.clear();
  }
 #endif
@@ -2022,7 +2024,7 @@ void BiscotProcessor::prepareSynthEngine(double sr){
  sampleRateHz=sr>0?sr:44100.;for(auto& f:residFilters)f.prepare();if(!synthOnlyEngine)for(auto& fx:songFx)fx.prepare(sampleRateHz);songFxModeActive=false;voices={};nextEventPanDirection=1.f;noiseCharacterLast=-1.f;lfos={};filters={};pressed={};pressedCounts={};arpPoolCounts={};nextPress=0;heldNotes.clear();filterKeyNote=60;
  for(auto& seq:sidSeq)seq.clearAll();
  for(auto& s:outputStages)s.prepare(sampleRateHz);
- waveCore.prepare();
+ if(!synthOnlyEngine)liveWaveTables=SidWaveCore::makeLiveTables();
  for(int i=0;i<3;++i){voices[(size_t)i].noiseSeed=liveSynthVoiceSeed(i,synthOnlyEngine);
   voices[(size_t)i].cleanNoiseSeed=1234567ULL+(uint64_t)i*1111111ULL;
   voices[(size_t)i].sidNoiseSeed=i==0?5930003ULL:i==1?3592873ULL:7281093ULL;
@@ -2374,18 +2376,25 @@ float BiscotProcessor::pulse(double phase,float pw,double dt)const{
  return out;
 }
 float BiscotProcessor::saturate(float x){return x/(1.f+std::abs(x)*0.6f);}
+template<SynthParamPath Path>
 float BiscotProcessor::processLfo(int i,const std::array<float,3>& prev){
+ const auto param=[this](int index){return renderParam<Path>(index);};
  auto& l=lfos[(size_t)i];const int b=122+i*23;
  double oct=0.;
  for(int k=0;k<3;++k)if(integer(param(58+k))==i+1)
   oct+=voices[(size_t)k].mod.level*param(61+k)*4.;
  const int source=integer(param(220+i*2));
  if(source>0 && source<=3)oct+=prev[(size_t)(source-1)]*param(221+i*2)*4.;
- const double hz=std::max(0.001,tempoBpm)/240. *
-   std::max(0.125f,param(b+1))*std::pow(2.,juce::jlimit(-8.,8.,oct));
- const double inc=hz/sampleRateHz;
+ const double inc=[&]{
+  if constexpr(Path!=SynthParamPath::generic)return l.liveIncrement(tempoBpm,param(b+1),oct,sampleRateHz);
+  else {
+   const double hz=std::max(0.001,tempoBpm)/240. *
+     std::max(0.125f,param(b+1))*std::pow(2.,juce::jlimit(-8.,8.,oct));
+   return hz/sampleRateHz;
+  }
+ }();
  const int extra=234+i*5;
- const float baseWave=l.tick(inc,integer(param(b+2)),param(b+5),param(b+6),
+ const float baseWave=l.tick<Path!=SynthParamPath::generic>(inc,integer(param(b+2)),param(b+5),param(b+6),
                param(b+7)>0.5f,param(b+8),param(b+3),param(b+4),sampleRateHz,param(231+i),
                param(extra),integer(param(extra+1)));
  const int laceSource=integer(param(extra+2));
@@ -2400,7 +2409,9 @@ float BiscotProcessor::processLfo(int i,const std::array<float,3>& prev){
   }
  return baseWave;
 }
+template<SynthParamPath Path>
 float BiscotProcessor::processFilter(float input,float registerCutoff,int channel,float resonanceMod){
+ const auto param=[this](int index){return renderParam<Path>(index);};
  const unsigned selectedEngine=unsigned(std::clamp(integer(param(295)),0,int(sidBiscotWarm8580)));
  const unsigned engine=selectedEngine==sidBiscotWarm8580&&param(5)>.5f?0u:selectedEngine;
  auto& last=lastFilterEngine[size_t(channel)];
@@ -2411,8 +2422,9 @@ float BiscotProcessor::processFilter(float input,float registerCutoff,int channe
  return (float)filters[(size_t)channel].process(input,registerCutoff,
    param(109)+resonanceMod,sampleRateHz,param(5)>0.5f,
    param(110)>0.5f,param(111)>0.5f,param(112)>0.5f,
-   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.,engine==sidBiscotWarm8580,&liveFilterCoefficients[size_t(channel)]);
+   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.,engine==sidBiscotWarm8580,&liveFilterCoefficients[Path==SynthParamPath::generic?size_t(channel):0u]);
 }
+template<SynthParamPath Path>
 std::array<float,2> BiscotProcessor::processFilterPair(const float* input,float reg,float resonanceMod){
  // Share only identical histories and exact inputs. The second channel's
  // full state is copied, so subsequent pan automation can split immediately.
@@ -2420,16 +2432,40 @@ std::array<float,2> BiscotProcessor::processFilterPair(const float* input,float 
  const bool shared=sameInput&&lastFilterEngine[0]==lastFilterEngine[1]&&
   filters[0].sameState(filters[1])&&
   (!sidUsesResidFilter(lastFilterEngine[0])||residFilters[0].sameState(residFilters[1]));
- const float l=processFilter(input[0],reg,0,resonanceMod);
+ const float l=processFilter<Path>(input[0],reg,0,resonanceMod);
  if(shared){
   filters[1]=filters[0];
   if(sidUsesResidFilter(lastFilterEngine[0]))residFilters[1].copyStateFrom(residFilters[0]);
   else if(lastFilterEngine[0]!=lastFilterEngine[1])residFilters[1].reset();
   lastFilterEngine[1]=lastFilterEngine[0];return {l,l};
  }
- return {l,processFilter(input[1],reg,1,resonanceMod)};
+ return {l,processFilter<Path>(input[1],reg,1,resonanceMod)};
 }
-void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){
+bool BiscotProcessor::renderSynthSample(float& left,float& right,std::array<float,12>& stems){
+ // Overrides can change at an individual tracker sample, including release.
+ // Do not cache this choice across an audio block or change tracker precedence.
+ if(trackerOverridesEnabled.load(std::memory_order_relaxed)||trackerTransport.running||
+    songTransport.running||trackerReleaseArpActive||songMixActive||songFxModeActive){
+  return renderOne<SynthParamPath::generic>(left,right,stems);
+ }
+ if(dualRenderOwner==this)return renderOne<SynthParamPath::dual>(left,right,stems);
+ return renderOne<SynthParamPath::single>(left,right,stems);
+}
+template<SynthParamPath Path>
+bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){
+ const auto& waveCore=*liveWaveTables;
+ // The generic specialization retains the original tracker/Digi-aware reads.
+ const auto param=[this](int index){return renderParam<Path>(index);};
+ const bool share=[this]{
+  if constexpr(Path==SynthParamPath::generic)return false;
+  else return liveSynthChordMaster<Path>(parameters,dualRenderMode,dualRenderMaster);
+ }();
+ const auto opSharedParam=[this,share](int base,int op){
+  if constexpr(Path==SynthParamPath::generic)return this->opSharedParam(base,op);
+  else return renderParam<Path>(base+(share?0:op));
+ };
+ const auto processLfo=[this](int op,const std::array<float,3>& prev){return this->processLfo<Path>(op,prev);};
+ const auto processFilterPair=[this](const float* input,float reg,float res){return this->processFilterPair<Path>(input,reg,res);};
  // All parameter groups are used by this intermediate DSP. Exact JSFX parity,
  // JSFX-derived wavetable and filter core retained; SID Seq uses a native clocked memory.
  std::array<float,3> amp{},mod{},lfo{},previous{},pitchMod{},pwmMod{},levelMod{},panMod{},oscOut{};
@@ -2449,10 +2485,21 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   // simultaneous arp grid edge below instead of flipping twice.
   const bool ahdsrReattack=param(256+i)>0.5f && v.gate && v.amp.stage==0;
   pingPongEvent[(size_t)i]=ahdsrReattack;
+  if constexpr(Path==SynthParamPath::generic){
   amp[(size_t)i]=v.amp.tickTrigger(param(256+i)>0.5f,v.gate,
       opSharedParam(34,i),opSharedParam(249,i),opSharedParam(37,i),
       opSharedParam(40,i),opSharedParam(43,i),sampleRateHz);
   mod[(size_t)i]=v.mod.tick(param(64+i),param(252+i),param(67+i),param(70+i),param(73+i),sampleRateHz);
+  }else{
+   const auto ampParam=[&](int slot){
+    constexpr int bases[]{34,249,37,40,43};return opSharedParam(bases[slot],i);
+   };
+   const auto modParam=[&](int slot){
+    constexpr int bases[]{64,252,67,70,73};return param(bases[slot]+i);
+   };
+   amp[(size_t)i]=v.amp.tickTriggerLive(param(256+i)>0.5f,v.gate,ampParam,sampleRateHz);
+   mod[(size_t)i]=v.mod.tickLive(modParam,sampleRateHz);
+  }
   // JSFX retains SID Seq during Release and clears it only after the VCA
   // has completed its release tail (not immediately on Note Off).
   if(wasActive && v.amp.stage==0 && !v.gate){
@@ -2462,7 +2509,12 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   }
   v.noteSmooth=v.noteSmooth<0 && v.note>=0?v.note:v.noteSmooth;
  }
- const float filterEnv=filterEnvelope.tick(param(118),param(255),param(119),param(120),param(121),sampleRateHz);
+ const float filterEnv=[&]{
+  if constexpr(Path==SynthParamPath::generic)return filterEnvelope.tick(param(118),param(255),param(119),param(120),param(121),sampleRateHz);
+  else return filterEnvelope.tickLive([&](int slot){
+   constexpr int ids[]{118,255,119,120,121};return param(ids[slot]);
+  },sampleRateHz);
+ }();
  for(int i=0;i<3;++i)previous[(size_t)i]=lfoUsedCached[(size_t)i]?lfos[(size_t)i].previous:0.f;
  for(int i=0;i<3;++i)lfo[(size_t)i]=lfoUsedCached[(size_t)i]?processLfo(i,previous):0.f;
  for(int i=0;i<3;++i)lfos[(size_t)i].previous=lfo[(size_t)i];
@@ -2556,7 +2608,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    v.quantizedArp.reset();v.arpPitch=0;
   } // Through Release, keep the clocked frequency arp; never retrigger the ADSR.
  }
- std::array<double,3> frequencies{};
+ std::array<double,3> frequencies{},increments{};
  for(int i=0;i<3;++i){auto& v=voices[(size_t)i];
   if(v.note<0 && v.amp.stage==0 && v.mod.stage==0){frequencies[(size_t)i]=0;continue;}
   if(v.note>=0){const float port=opSharedParam(46,i);
@@ -2579,7 +2631,10 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   const float pitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)
     +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch
     +v.drift*param(13+i)*0.50f;
-  frequencies[(size_t)i]=livePitchMemo[size_t(i)].get({pitch,sampleRateHz},[&]{return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));});
+  const auto& tuning=sidLiveTuning(livePitchMemo[size_t(i)],pitch,sampleRateHz,[&]{
+   return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));
+  });
+  frequencies[(size_t)i]=tuning[0];increments[(size_t)i]=tuning[1];
   if(panPitchSyncActive[(size_t)i])panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();
   if(pingPongEvent[(size_t)i]){
    v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
@@ -2595,12 +2650,10 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  // Advance all three SID phase accumulators together. This follows the JSFX
  // sub-sample order, including the source-oscillator MSB edges for Ring/Sync.
  const bool hot=ring[0]||ring[1]||ring[2]||sync[0]||sync[1]||sync[2];
- const double maxInc=std::max({frequencies[0],frequencies[1],frequencies[2]})/sampleRateHz;
  int oversample=1;
- if(hot){oversample=2;if(maxInc>0.032)oversample=4;
+ if(hot){const double maxInc=std::max({frequencies[0],frequencies[1],frequencies[2]})/sampleRateHz;
+         oversample=2;if(maxInc>0.032)oversample=4;
          if(maxInc>0.065)oversample=8;if(maxInc>0.105)oversample=16;}
- std::array<double,3> increments{frequencies[0]/sampleRateHz,frequencies[1]/sampleRateHz,
-                                 frequencies[2]/sampleRateHz};
  std::array<double,3> widths{};
  for(int i=0;i<3;++i)widths[(size_t)i]=limit(
      0.5f+opSharedParam(31,i)/128.f+pwmMod[(size_t)i]+mod[(size_t)i]*param(55+i),0.f,1.f);
@@ -2610,7 +2663,10 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  const bool noiseCharacterChanged=noiseCharacter!=noiseCharacterLast;
  noiseCharacterLast=noiseCharacter;
  std::array<double,3> accumulated{};
- for(int sub=0;sub<oversample;++sub){
+ const bool direct1x=Path!=SynthParamPath::generic && !hot;
+ if(direct1x)accumulated=renderLiveOscillators1x(voices,waveCore,increments,widths,
+     noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);},livePulseCaches);
+ else for(int sub=0;sub<oversample;++sub){
   std::array<bool,3> msb{};
   for(int i=0;i<3;++i){
    auto& v=voices[(size_t)i];
@@ -2673,7 +2729,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  }
  for(int i=0;i<3;++i){
   auto& v=voices[(size_t)i];
-  double wave=accumulated[(size_t)i]/oversample;
+  double wave=direct1x?accumulated[(size_t)i]:accumulated[(size_t)i]/oversample;
   if(hot && (v.note>=0||v.amp.stage!=0)){
    // Exact JSFX aa_energy_comp() coefficient for Ring/Sync / BLEP path.
    const double x=std::min(1.,std::max(0.,increments[(size_t)i]*14.));
@@ -2715,7 +2771,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   if(param(114+i)>0.5f){filterInput[0]+=l*filterInputGain;filterInput[1]+=r*filterInputGain;}
   else if(i!=2 || param(103)<0.5f){
    dry[0]+=l;dry[1]+=r;
-   stems[(size_t)i*2]=l;stems[(size_t)i*2+1]=r;
+   if constexpr(Path!=SynthParamPath::dual){stems[(size_t)i*2]=l;stems[(size_t)i*2+1]=r;}
   }
  }
  const float keyFollow=(filterKeyNote-60.f)*param(113)*32.f;
@@ -2734,6 +2790,13 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   lastSynthRoutes=routes;lastSynthLegacy=multichannel;
  }
  const auto filterPair=processFilterPair(filterInput,filterRegister,resMod);
+ if constexpr(Path!=SynthParamPath::generic){
+  if(Path==SynthParamPath::dual || synthMainOnly(multichannel,routes)){
+   left=synthMainOutput(dry[0],filterPair[0]*filterGain,normTotal,model6581,masterGain,outputStages[0]);
+   right=synthMainOutput(dry[1],filterPair[1]*filterGain,normTotal,model6581,masterGain,outputStages[1]);
+   return true; // buffer already cleared; stems are scratch, not auxiliary audio
+  }
+ }
  if(!multichannel){
   std::array<float,8> sources{};
   std::copy_n(stems.begin(),6,sources.begin());
@@ -2750,7 +2813,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
     else stems[(size_t)(2*(bus-1)+ch)]=out;
    }
   }
-  return;
+  return false;
  }
  // Explicit legacy mode preserves the original duplicated stem routing.
  for(int ch=0;ch<2;++ch){
@@ -2774,6 +2837,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    stems[(size_t)(6+ch)]=(float)(outputStages[(size_t)(8+ch)].process(filterStem,model6581)*masterGain);
   }
  }
+ return false;
 }
 void BiscotProcessor::advanceIdleLfos(int samples) noexcept {
  for(int i=0;i<3;++i){
@@ -3264,32 +3328,39 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
    if(ch==ch2||(m.isPitchWheel()&&integer(second.param(226))==1))send(second,m,1);
   }
  };
- const auto tick=[&](BiscotProcessor& e){
+ const auto tick=[&]<bool Secondary>(BiscotProcessor& e){
   dualRenderOwner=&e;float l=0.f,r=0.f;std::array<float,12> stems{};
   if(e.idleSleep.asleep){e.advanceIdleLfos(1);return std::array<float,2>{l,r};}
-  e.renderOne(l,r,stems);
-  float peak=std::max(std::abs(l),std::abs(r));bool noGate=e.heldNotes.filter.empty(),vcaIdle=true;
-  for(const auto& v:e.voices){noGate=noGate&&!v.gate&&!v.pedalLatched;vcaIdle=vcaIdle&&v.amp.stage==0&&v.amp.level<=.0001f;}
-  if(e.idleSleep.observe(noGate,vcaIdle,peak))e.enterColdIdle();
+  // SID 2 is synth-only: no tracker or Song runs on that private engine.
+  // SID 1 retains the original per-sample generic fallback.
+  if constexpr(Secondary)e.renderOne<SynthParamPath::dual>(l,r,stems);
+  else e.renderSynthSample(l,r,stems);
+  if(observeDualSidIdle(e.idleSleep,!e.heldNotes.filter.empty(),e.voices,l,r))e.enterColdIdle();
   return std::array<float,2>{l,r};
  };
  dualRenderOwner=nullptr;
  auto mainOut=getBusBuffer(buffer,false,0);auto aux=getBusBuffer(buffer,false,1);
  const bool separate=param(dualOutput)>.5f&&aux.getNumChannels()==2;
- const float pan1=param(dualPanParameter(mode1,0)),pan2=param(dualPanParameter(mode1,1));
+ const auto pan1=DualSidPanCoefficients::prepare(param(dualPanParameter(mode1,0)));
+ const auto pan2=DualSidPanCoefficients::prepare(param(dualPanParameter(mode1,1)));
+ if(buffer.getNumSamples()==0)return;
+ auto* mainL=mainOut.getWritePointer(0);auto* mainR=mainOut.getWritePointer(1);
+ auto* auxL=separate?aux.getWritePointer(0):nullptr;
+ auto* auxR=separate?aux.getWritePointer(1):nullptr;
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage m;int pos=0;bool more=it.getNextEvent(m,pos);
  for(int i=0;i<buffer.getNumSamples();){
   while(more&&pos<=i){dispatch(m);more=it.getNextEvent(m,pos);}
   if(idleSleep.asleep&&second.idleSleep.asleep){
    const int next=more?std::clamp(pos,i+1,buffer.getNumSamples()):buffer.getNumSamples();
    dualRenderOwner=this;advanceIdleLfos(next-i);dualRenderOwner=&second;second.advanceIdleLfos(next-i);
-   for(;i<next;++i){const auto l=dualSidPan(mainOut.getSample(0,i),mainOut.getSample(1,i),pan1);mainOut.setSample(0,i,l[0]);mainOut.setSample(1,i,l[1]);}
+   for(;i<next;++i){const auto l=pan1.apply(mainL[i],mainR[i]);mainL[i]=l[0];mainR[i]=l[1];}
    continue;
   }
-  const auto a=tick(*this),b=tick(second);
-  const auto l=dualSidPan(a[0]+mainOut.getSample(0,i),a[1]+mainOut.getSample(1,i),pan1);
-  const auto r=dualSidPan(b[0],b[1],pan2);
-  for(int c=0;c<2;++c){mainOut.setSample(c,i,l[size_t(c)]+(separate?0.f:r[size_t(c)]));if(separate)aux.setSample(c,i,r[size_t(c)]);}
+  const auto a=tick.template operator()<false>(*this),b=tick.template operator()<true>(second);
+  const auto l=pan1.apply(a[0]+mainL[i],a[1]+mainR[i]);
+  const auto r=pan2.apply(b[0],b[1]);
+  mainL[i]=l[0]+(separate?0.f:r[0]);mainR[i]=l[1]+(separate?0.f:r[1]);
+  if(separate){auxL[i]=r[0];auxR[i]=r[1];}
   ++i;
  }
 }
@@ -3820,10 +3891,10 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
    continue;
   }
   float left=0,right=0;std::array<float,12> stems{};
-  renderOne(left,right,stems);
+  const bool mainOnly=renderSynthSample(left,right,stems);
   if(mix.getNumChannels()>0)mix.setSample(0,sample,left);
   if(mix.getNumChannels()>1)mix.setSample(1,sample,right);
-  {
+  if(!mainOnly){
    auto put=[sample](juce::AudioBuffer<float>& out,float l,float r){
     if(out.getNumChannels()>0)out.setSample(0,sample,l);
     if(out.getNumChannels()>1)out.setSample(1,sample,r);
@@ -3832,7 +3903,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
    put(op3,stems[4],stems[5]);put(filterOut,stems[6],stems[7]);put(extraOut,stems[8],stems[9]);put(extraOut2,stems[10],stems[11]);
   }
   float peak=std::max(std::abs(left),std::abs(right));
-  for(const float x:stems)peak=std::max(peak,std::abs(x));
+  if(!mainOnly)for(const float x:stems)peak=std::max(peak,std::abs(x));
   bool noGate=heldNotes.filter.empty();
   bool vcaIdle=true;
   for(const auto& v:voices){

@@ -1,0 +1,138 @@
+#include "../Source/SidLiveOscillator1x.h"
+#include <bit>
+#include <cstdlib>
+#include <iostream>
+using namespace biscot;
+struct Voice {
+ int note=-1;struct {int stage=0;} amp;
+ double phase=0,oldPhase=0,noiseClock=0,cleanNoiseClock=0;
+ uint64_t cleanNoiseSeed=1234567,sidNoiseSeed=5930003;
+ float noise=0,cleanNoiseValue=0,sidNoiseValue=0;
+};
+static void check(bool b,const char* why){if(!b){std::cerr<<why<<'\n';std::exit(1);}}
+static bool eq(double a,double b){return std::bit_cast<uint64_t>(a)==std::bit_cast<uint64_t>(b);}
+static bool eq(float a,float b){return std::bit_cast<uint32_t>(a)==std::bit_cast<uint32_t>(b);}
+static int integer(float v){return int(v);}
+template<class Param>
+static std::array<double,3> reference(std::array<Voice,3>& voices,const SidWaveCore& waveCore,
+ const std::array<double,3>& increments,const std::array<double,3>& widths,
+ float noiseCharacter,bool noiseCharacterChanged,Param param,
+ const std::array<bool,3>& ring,const std::array<bool,3>& sync,int oversample){
+ std::array<double,3> accumulated{};
+ for(int sub=0;sub<oversample;++sub){
+  std::array<bool,3> msb{};
+  for(int i=0;i<3;++i){
+   auto& v=voices[(size_t)i];
+   const int next=(i+1)%3;
+   const bool phaseActive=v.note>=0||v.amp.stage!=0||
+       ((ring[(size_t)next]||sync[(size_t)next]) && voices[(size_t)next].note>=0);
+   v.oldPhase=v.phase;
+   if(param(100+i)>0.5f){v.phase=0.;continue;}
+   if(phaseActive){
+    v.phase+=increments[(size_t)i]/oversample;
+    if(v.phase>=1.)v.phase-=std::floor(v.phase);
+    // The clean noise retains its original 4 updates per oscillator cycle.
+    // SID's 23-bit shift register is clocked at the rising edge of phase
+    // accumulator bit 19: 16 rises per 24-bit oscillator cycle.
+    const double clockDelta=increments[(size_t)i]/oversample;
+    v.cleanNoiseClock+=clockDelta*4.;
+    v.noiseClock+=clockDelta*16.;
+    bool updated=false;
+    while(v.cleanNoiseClock>=1.){
+     v.cleanNoiseClock-=1.;
+     v.cleanNoiseSeed=(v.cleanNoiseSeed*1103515245ULL+12345ULL)%2147483647ULL;
+     v.cleanNoiseValue=(float)((double)v.cleanNoiseSeed/1073741823.5-1.);
+     updated=true;
+    }
+    // Always advance the SID register, even when Noise Character is zero:
+    // automating the blend must never alter its phase or sequence.
+    while(v.noiseClock>=1.){
+     v.noiseClock-=1.;
+     uint32_t sid=(uint32_t)(v.sidNoiseSeed&0x7fffffULL);
+     if(sid==0)sid=0x7fffffU;
+     const uint32_t feedback=((sid>>17)^(sid>>22))&1U;
+     sid=((sid<<1)&0x7fffffU)|feedback;
+     v.sidNoiseSeed=sid;
+     const int dac=((sid>>22)&1U)*128+((sid>>20)&1U)*64+
+       ((sid>>16)&1U)*32+((sid>>13)&1U)*16+
+       ((sid>>11)&1U)*8+((sid>>7)&1U)*4+
+       ((sid>>4)&1U)*2+((sid>>2)&1U);
+     v.sidNoiseValue=(float)(dac/127.5-1.);
+     updated=true;
+    }
+    if(updated || (noiseCharacterChanged && sub==0))
+     v.noise=v.cleanNoiseValue*(1.f-noiseCharacter)+v.sidNoiseValue*noiseCharacter;
+   }
+   msb[(size_t)i]=(v.oldPhase<0.5 && v.phase>=0.5);
+  }
+  for(int i=0;i<3;++i)if(sync[(size_t)i] && msb[(size_t)((i+2)%3)])
+    voices[(size_t)i].phase=0.;
+  for(int i=0;i<3;++i){
+   const auto& v=voices[(size_t)i];
+   if((v.note<0 && v.amp.stage==0) || param(100+i)>0.5f)continue;
+   const int source=(i+2)%3;
+   const int shape=integer(param(22+i));
+   double sample=waveCore.render(shape,v.phase,
+      increments[(size_t)i]/oversample,widths[(size_t)i],v.noise,
+      param(5)>0.5f,ring[(size_t)i],sync[(size_t)i],
+      voices[(size_t)source].phase,increments[(size_t)source]/oversample);
+   if(param(270+i)>0.5f&&shape!=3)sample=SidWaveCore::combineNoise(shape,shape==2?-sample:sample,v.noise,widths[(size_t)i]);
+   accumulated[(size_t)i]+=sample;
+  }
+ }
+ return accumulated;
+}
+static void states(const Voice& a,const Voice& b){
+ check(eq(a.phase,b.phase)&&eq(a.oldPhase,b.oldPhase),"phase mismatch");
+ check(eq(a.noiseClock,b.noiseClock)&&eq(a.cleanNoiseClock,b.cleanNoiseClock),"noise clock mismatch");
+ check(a.cleanNoiseSeed==b.cleanNoiseSeed&&a.sidNoiseSeed==b.sidNoiseSeed,"noise seed mismatch");
+ check(eq(a.noise,b.noise)&&eq(a.cleanNoiseValue,b.cleanNoiseValue)&&eq(a.sidNoiseValue,b.sidNoiseValue),"noise sample mismatch");
+}
+int main(){
+ static SidWaveCore core;core.prepare();
+ // Two independent banks, note/release/TEST, PWM and wave/noise automation,
+ // both model tables, all oversampling thresholds and transitions back to 1x.
+ unsigned long long frames=0;
+ for(double sr:{44100.,48000.,96000.,192000.}){
+  std::array<std::array<Voice,3>,2> ref{},fast{};
+  for(int chip=0;chip<2;++chip)for(int op=0;op<3;++op){
+   ref[chip][op].phase=(op+chip)*.13;
+   ref[chip][op].cleanNoiseSeed+=chip*111111+op*33333;
+   ref[chip][op].sidNoiseSeed+=chip*55555+op*77777;
+  }
+  fast=ref;float previous=-1.f;
+  std::array<std::array<SidResidPulseTables::LiveCache,3>,2> pulseCaches{};
+  for(int n=0;n<48000;++n){
+   const float character=float((n/73)%101)/100.f;
+   for(int chip=0;chip<2;++chip){
+    std::array<double,3> inc{},widths{};std::array<bool,3> ring{},sync{};
+    for(int op=0;op<3;++op){
+     auto& a=ref[chip][op];auto& b=fast[chip][op];
+     a.note=b.note=(n/137+op+chip)%5==0?-1:60+op;
+     a.amp.stage=b.amp.stage=(n/89+op)%4;
+     inc[op]=a.note<0&&a.amp.stage==0?0.:std::min(.45, (n%20==0?18000.:40.+((n*13+op*173+chip*23)%13000))/sr);
+     widths[op]=(n%17==0)?.5:double((n+op*19)%101)/100.;
+     ring[op]=(n/509)%5==1&&op==chip;
+     sync[op]=(n/509)%5==2&&op==2-chip;
+    }
+    auto param=[&](int id)->float{
+     if(id==5)return float((n/109+chip)%2);
+     if(id>=22&&id<=24)return float((n/61+id+chip)%8);
+     if(id>=100&&id<=102)return float((n/127+id+chip)%7==0);
+     if(id>=270&&id<=272)return float((n/43+id)%2);
+     return 0.f;
+    };
+    bool hot=false;for(int op=0;op<3;++op)hot|=ring[op]||sync[op];
+    const double maxInc=std::max({inc[0],inc[1],inc[2]});
+    const int os=!hot?1:maxInc>.105?16:maxInc>.065?8:maxInc>.032?4:2;
+    const auto a=reference(ref[chip],core,inc,widths,character,character!=previous,param,ring,sync,os);
+    const auto b=hot?reference(fast[chip],core,inc,widths,character,character!=previous,param,ring,sync,os):
+        renderLiveOscillators1x(fast[chip],core,inc,widths,character,character!=previous,param,integer,pulseCaches[chip]);
+    for(int op=0;op<3;++op){check(eq(a[op],b[op]),"oscillator output mismatch");states(ref[chip][op],fast[chip][op]);}
+    ++frames;
+   }
+   previous=character;
+  }
+ }
+ std::cout<<"Bit-exact 1x/adaptive transitions, waveforms and noise histories: "<<frames<<" chip frames\n";
+}

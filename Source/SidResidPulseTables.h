@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include "SidExactMemo.h"
 
 namespace biscot {
 // Combined-waveform measurements from reSID, Dag Lem, GPL-2.0-or-later.
@@ -58,6 +59,30 @@ class SidResidPulseTables {
   return sum;
  }
 public:
+ // Live 1x only: the aperture integral still runs every sample, but the
+ // DC correction and gain depend on pulse width, model and waveform only.
+ // Per-operator cache; no shared mutable state and no control-rate sampling.
+ struct LiveCache {
+  struct Correction {double mean,gain;};
+  SidExactMemo<Correction,3> correction;
+ };
+ static double renderLive1x(int wave,bool model,double phase,double inc,double width,LiveCache& cache) noexcept {
+  const double p=(phase-std::floor(phase))*n;
+  const double pw=std::clamp(width,0.,1.)*n;
+  const auto& t=integrals()[model][wave-5];
+  const double half=std::clamp(std::abs(inc)*n*.5,.0001,n*.5);
+  const double raw=gated(t.sum,p-half,p+half,pw,false)/(2*half);
+  const auto& c=cache.correction.get({double(wave),double(model),pw},[&]{
+   const double mean=range(t.sum,pw,n,false)/n;
+   const double energy=range(t.square,pw,n,false)/n;
+   const double rms=std::sqrt(std::max(0.,energy-mean*mean));
+   const double fullMean=t.sum[n]/n;
+   const double fullRms=std::sqrt(std::max(0.,t.square[n]/n-fullMean*fullMean));
+   const double gain=std::clamp(fullRms/std::max(.000001,rms),1.,4.);
+   return LiveCache::Correction{mean,gain};
+  });
+  return (raw-c.mean)*c.gain;
+ }
  static void prepare(){(void)integrals();}
  static unsigned code(int wave,bool model,unsigned phase,unsigned pw,bool flip=false) noexcept {
   phase&=4095;return phase>=pw?samples[model][wave-5][phase^(flip?2048:0)]:0;

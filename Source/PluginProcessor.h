@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "ParameterCatalog.h"
 #include "DualSidSynth.h"
+#include "SidLiveParamAccess.h"
 #include "TrackerPatternBank.h"
 #include "TrackerSongBank.h"
 #include "TrackerPatternPlayback.h"
@@ -616,12 +617,13 @@ private:
  std::array<bool,16> pedalDown{};
  std::array<SidLiveFilterCore,2> filters{};
  std::array<SidLiveFilterCore::CoefficientCache,2> liveFilterCoefficients{};
- std::array<SidExactMemo<double,2>,3> livePitchMemo{};
+ std::array<SidLiveTuningMemo,3> livePitchMemo{};
+ std::array<SidResidPulseTables::LiveCache,3> livePulseCaches{};
  std::array<SidExactMemo<float,1>,3> liveGainMemo{};
  std::array<SidExactMemo<double,2>,3> livePortamentoMemo{};
  std::array<unsigned,2> lastFilterEngine{99,99};
  std::array<SidResidFilter,2> residFilters{};
- SidWaveCore waveCore;
+ std::shared_ptr<const SidWaveCore> liveWaveTables;
  SidIdleSleep idleSleep{};
  std::array<bool,3> lfoUsedCached{};
  // Mix L/R and the four optional stereo stems use independent JSFX output circuits.
@@ -652,12 +654,19 @@ private:
  void triggerFilterAndLfos(int,bool,int);
  void onMidi(const juce::MidiMessage&);
  void releasePedalLatches();
- void renderOne(float&,float&,std::array<float,12>&);
+ // Dispatch once per sample, outside the oscillator/LFO/filter parameter reads.
+ // True means Main only: auxiliary scratch is not an output and need not be written.
+ bool renderSynthSample(float&,float&,std::array<float,12>&);
+ template<SynthParamPath Path> float renderParam(int i) const noexcept {
+  if constexpr(Path==SynthParamPath::generic)return param(i);
+  else return readLiveSynthParam<Path>(parameters,i,dualRenderMode);
+ }
+ template<SynthParamPath Path> bool renderOne(float&,float&,std::array<float,12>&);
  void advanceIdleLfos(int samples) noexcept;
  void enterColdIdle() noexcept;
- float processFilter(float,float,int,float);
- std::array<float,2> processFilterPair(const float*,float,float);
- float processLfo(int,const std::array<float,3>&);
+ template<SynthParamPath Path> float processFilter(float,float,int,float);
+ template<SynthParamPath Path> std::array<float,2> processFilterPair(const float*,float,float);
+ template<SynthParamPath Path> float processLfo(int,const std::array<float,3>&);
  float pulse(double,float,double) const;
  static float polyBlep(double,double);
  static float saturate(float);

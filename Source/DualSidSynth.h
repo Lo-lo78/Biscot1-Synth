@@ -1,5 +1,6 @@
 #pragma once
 #include "ParameterCatalog.h"
+#include "SidIdleSleep.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -57,6 +58,30 @@ inline std::array<float,2> dualSidPan(float l,float r,float percent) noexcept {
  if(p<0.f)return {l-r*p,r*(1.f+p)};
  if(p>0.f)return {l*(1.f-p),r+l*p};
  return {l,r};
+}
+// Pan is already a block snapshot in renderDualSynth. Prepare its pure
+// coefficients once, keeping the original arithmetic and channel sum.
+struct DualSidPanCoefficients {
+ float p=0.f,scale=1.f;
+ static DualSidPanCoefficients prepare(float percent) noexcept {
+  const float p=std::clamp(percent*.01f,-1.f,1.f);
+  return {p,p<0.f?1.f+p:1.f-p};
+ }
+ std::array<float,2> apply(float l,float r) const noexcept {
+  if(p<0.f)return {l-r*p,r*scale};
+  if(p>0.f)return {l*scale,r+l*p};
+  return {l,r};
+ }
+};
+// A held physical key, gate or pedal latch prevents sleep regardless of
+// output level or envelope stage. Do not scan other voices or compute peak
+// until all such blockers are absent. The exact quiet counter is unchanged.
+template<class Voices>
+inline bool observeDualSidIdle(SidIdleSleep& idle,bool held,const Voices& voices,float l,float r) noexcept {
+ if(held)return idle.observe(false,false,0.f);
+ for(const auto& v:voices)if(v.gate||v.pedalLatched)return idle.observe(false,false,0.f);
+ for(const auto& v:voices)if(v.amp.stage!=0||!(v.amp.level<=.0001f))return idle.observe(true,false,0.f);
+ return idle.observe(true,true,std::max(std::abs(l),std::abs(r)));
 }
 // Physical key allocation for Chord 6. Alternate chip, then next operator.
 // A stolen note is explicitly released before its slot is reused.

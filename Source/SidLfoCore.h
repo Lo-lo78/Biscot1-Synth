@@ -3,6 +3,7 @@
 // Kept JUCE-independent so the audio-rate logic can be regression-tested.
 #include <algorithm>
 #include <cmath>
+#include "SidExactMemo.h"
 
 namespace biscot {
 struct SidLfoCore {
@@ -11,6 +12,20 @@ struct SidLfoCore {
  double seed=7654321.;
  unsigned long long cycles=0;
  bool active=true;
+ SidExactMemo<double,4> liveRateMemo;
+ SidExactMemo<double,2> liveSmoothMemo;
+
+ // Exact arithmetic order of processLfo; only reuse identical effective inputs.
+ double liveIncrement(double tempo,float rate,double oct,double sampleRate) noexcept {
+  const double bpm=std::max(0.001,tempo);
+  const float r=std::max(0.125f,rate);
+  const double o=std::clamp(oct,-8.,8.);
+  return liveRateMemo.get({bpm,r,o,sampleRate},[&]{
+   const double hz=bpm/240.*r*std::pow(2.,o);
+   return hz/sampleRate;
+  });
+ }
+
 
  void reset(int index) noexcept {
   phase=0.;age=2.;delayAge=1000000.;cycles=0;
@@ -29,7 +44,7 @@ struct SidLfoCore {
   active=true;
  }
 
- float tick(double phaseInc, int wave, double delaySec, double smoothAmount,
+ template<bool Live=false> float tick(double phaseInc, int wave, double delaySec, double smoothAmount,
             bool oneShot, double oneShotLength, double upperSquash,
             double lowerSquash, double sampleRate, double squarePwm=0.5,
             double driftAmount=0., int driftCycle=5) noexcept {
@@ -86,8 +101,11 @@ struct SidLfoCore {
   // independent upper and lower attenuation to the *smoothed* output.
   const double amt=std::clamp(smoothAmount,0.,1.);
   const double effective=(wave==6)?std::max(0.12,amt):amt;
-  const double coefficient=effective<=0. ? 1. :
-     1.-std::exp(-1./std::max(1.,(0.001+effective*effective*0.249)*sr));
+  const double coefficient=effective<=0. ? 1. : [&]{
+   const auto compute=[&]{return 1.-std::exp(-1./std::max(1.,(0.001+effective*effective*0.249)*sr));};
+   if constexpr(Live)return liveSmoothMemo.get({effective,sr},compute);
+   else return compute();
+  }();
   smoothed=(float)(coefficient>=1. ? raw : smoothed+(raw-smoothed)*coefficient);
   const double squash=smoothed>=0. ? upperSquash:lowerSquash;
   output=(float)(smoothed*(1.-std::clamp(squash,0.,1.)));

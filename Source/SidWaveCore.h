@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include "SidResidPulseTables.h"
 
 namespace biscot {
@@ -37,6 +38,11 @@ public:
    square[(size_t)lev*tableStride+i]=saw[(size_t)lev*tableStride+shifted]-saw[(size_t)lev*tableStride+i];
   }
   SidResidPulseTables::prepare();
+ }
+ // One immutable prepared table bank may be used by both live chips.
+ // Construction stays in prepareToPlay, never in the sample loop.
+ static std::shared_ptr<const SidWaveCore> makeLiveTables(){
+  auto tables=std::make_shared<SidWaveCore>();tables->prepare();return tables;
  }
  static double clamp(double v,double lo,double hi){return std::max(lo,std::min(hi,v));}
  static int mip(double increment){
@@ -87,6 +93,26 @@ public:
    return .85*tonal+noise*(.60+.25*gate);
   }
   return and2(clamp(tonal,-1.,1.),noise);
+ }
+ // Specialized table path for live 1x rendering, with the same arithmetic
+ // and wrap/interpolation order as render(..., false, false).
+ double render1x(int wave,double ph,double inc,double pw,double noise,bool r4,
+                 SidResidPulseTables::LiveCache& cache)const{
+  wave=std::clamp(wave,0,7);ph=wrap(ph);
+  if(wave>=5)return SidResidPulseTables::renderLive1x(wave,r4,ph,inc,pw,cache);
+  if(wave==3)return noise;
+  const int lev=mip(std::max(1e-7,inc*(wave>=4?2:1)));
+  switch(wave){
+   case 0:return triMip(lev,ph);
+   case 1:return sawMip(lev,ph);
+   case 2:return pulseMip(lev,ph,pw);
+   default:{
+    const double t=triMip(lev,ph),s=sawMip(lev,ph);
+    double v=r4?(0.45*t+0.55*s+0.34*t*s):(0.40*t+0.60*s+0.28*t*s);
+    v*=1.412537545;v*=1.258925412;
+    return v;
+   }
+  }
  }
  double render(int wave,double ph,double inc,double pw,double noise,bool r4,
                bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0,bool musicalPulse=true)const{

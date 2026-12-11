@@ -21,7 +21,7 @@ assert release_cmake in (r/'CMakeLists.txt').read_text()
 assert release_test in w
 # Byte-for-byte regression: JSFX-derived DSP and the complete MIDI event
 # dispatch are unchanged from the audible TEST0.2.15 reference.
-dsp=p[p.index('void BiscotProcessor::renderOne('):p.index('void BiscotProcessor::advanceIdleLfos(')]
+dsp=p[p.index('bool BiscotProcessor::renderOne('):p.index('void BiscotProcessor::advanceIdleLfos(')]
 midi=p[p.index('void BiscotProcessor::onMidi('):p.index('float BiscotProcessor::polyBlep(')]
 assert 'if(songMixActive)oscOut[(size_t)i]*=songMixer[(size_t)i];' in dsp
 # Keep the historic byte-for-byte DSP guard while allowing ONLY the audited

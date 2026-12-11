@@ -4,11 +4,23 @@
 namespace biscot {
 // Live synth specialization. The native SID player retains its original core.
 struct SidLiveFilterCore : SidFilterCore {
-    struct WarmCoefficients {double res,k,g,bodyRate;};
+    struct WarmResonance {double res,k;};
+    struct WarmCoefficients {double res,k,g,bodyRate,denominator,outputGain;};
+    struct NativeRate {double lossScale,bodyF;int steps;};
+    struct NativeCutoff {double cutoff,f0,bodyAmount;};
+    struct NativeResonance {double resNorm,damping;};
     struct NativeCoefficients {double resNorm,f,damping,lossScale,bodyF,bodyAmount,subLoss;int steps;};
     struct CoefficientCache {
         SidExactMemo<WarmCoefficients,4> warm;
         SidExactMemo<NativeCoefficients,5> native;
+        // Independent dependencies: a cutoff sweep must not invalidate resonance
+        // or sample-rate terms (and vice versa). All values are pure coefficients.
+        SidExactMemo<WarmResonance,2> warmResonance;
+        SidExactMemo<double,2> warmCutoff;
+        SidExactMemo<double,1> warmBody;
+        SidExactMemo<NativeRate,2> nativeRate;
+        SidExactMemo<NativeCutoff,3> nativeCutoff;
+        SidExactMemo<NativeResonance,3> nativeResonance;
     };
     bool sameState(const SidFilterCore& other) const noexcept {
         return sidExactKeys(std::array<double,4>{lp,bp,hp,body},std::array<double,4>{other.lp,other.bp,other.hp,other.body});
@@ -20,23 +32,30 @@ struct SidLiveFilterCore : SidFilterCore {
                           bool onLP,bool onBP,bool onHP,double lg,double bg,double hg,double ro,CoefficientCache* cache=nullptr) noexcept {
         sr=std::max(1.,sr);
         const auto compute=[&]() noexcept {
-            const double res=clamp(resonance+15.*ro,0.,15.)/15.;
-            const double q=.72*std::pow(2.56/.72,res);
-            const double k=(1.-.60*clamp(ro,0.,1.))/q;
-            const double g=std::tan(pi*std::min(cutoff8580(reg),sr*.42)/sr);
-            return WarmCoefficients{res,k,g,1.-std::exp(-2.*pi*135./sr)};
+            const auto resonanceTerms=[&]() noexcept {
+                const double res=clamp(resonance+15.*ro,0.,15.)/15.;
+                const double q=.72*std::pow(2.56/.72,res);
+                const double k=(1.-.60*clamp(ro,0.,1.))/q;
+                return WarmResonance{res,k};
+            };
+            const auto cutoffTerms=[&]() noexcept {return std::tan(pi*std::min(cutoff8580(reg),sr*.42)/sr);};
+            const auto bodyTerms=[&]() noexcept {return 1.-std::exp(-2.*pi*135./sr);};
+            const auto r=cache?cache->warmResonance.get({resonance,ro},resonanceTerms):resonanceTerms();
+            const double g=cache?cache->warmCutoff.get({reg,sr},cutoffTerms):cutoffTerms();
+            const double bodyRate=cache?cache->warmBody.get({sr},bodyTerms):bodyTerms();
+            return WarmCoefficients{r.res,r.k,g,bodyRate,1.+g*(g+r.k),1.06+.20*r.res};
         };
         const auto c=cache?cache->warm.get({reg,resonance,sr,ro},compute):compute();
-        const double res=c.res,k=c.k,g=c.g;
+        const double k=c.k,g=c.g;
         body+=c.bodyRate*(input-body);
         const double x=input+.12*body;
         // Trapezoidal integrator equivalent states (bp, lp). Keep their
         // representation in the existing snapshot fields; traces tag the engine.
-        const double v1=(bp+g*(x-lp))/(1.+g*(g+k));
+        const double v1=(bp+g*(x-lp))/c.denominator;
         const double v2=lp+g*v1;
         bp=2.*v1-bp;lp=2.*v2-lp;hp=x-k*v1-v2;
         if(!onLP&&!onBP&&!onHP)return input;
-        const double out=((onLP?v2*lg:0.)+(onBP?v1*bg:0.)+(onHP?hp*hg:0.))*(1.06+.20*res);
+        const double out=((onLP?v2*lg:0.)+(onBP?v1*bg:0.)+(onHP?hp*hg:0.))*c.outputGain;
         // Smooth odd saturation, unity small-signal gain; no DC injection.
         const double z=.35*out;
         return .82*out+.18*out/std::sqrt(1.+z*z);
@@ -47,16 +66,28 @@ struct SidLiveFilterCore : SidFilterCore {
         if(warm8580&&!model6581)return processWarm8580(input,reg,resonance,sampleRate,onLP,onBP,onHP,lpGain,bpGain,hpGain,resonanceOffset,cache);
         const double sr=std::max(1.,sampleRate);
         const auto compute=[&]() noexcept {
-            const double cutNorm=clamp(reg,0.,2047.)/2047.;
-            const double resNorm=clamp(resonance+15.*resonanceOffset,0.,15.)/15.;
-            const double cutoff=std::min((model6581?cutoff6581(reg)
-                                                      :cutoff8580(reg)),sr*0.42);
-            // Fixed per sample rate, not per cutoff: avoid coefficient jumps during sweeps.
-            // The original Euler integrators need substeps to reach ~14.3 kHz safely.
-            const int steps=std::max(1,int(std::ceil(std::min(model6581?cutoff6581(2047.):cutoff8580(2047.),sr*.42)/(sr*.13))));
-            const double f0=clamp(2.*std::sin(pi*cutoff/(sr*steps)),0.00015,0.98);
-            const double damping=(1.-0.60*clamp(resonanceOffset,0.,1.))*clamp(model6581?1.30-resNorm*0.36:1.16-resNorm*0.90,
+            const auto rateTerms=[&]() noexcept {
+                const int steps=std::max(1,int(std::ceil(std::min(model6581?cutoff6581(2047.):cutoff8580(2047.),sr*.42)/(sr*.13))));
+                return NativeRate{44100./sr,clamp(2.*std::sin(pi*135./sr),0.0001,0.20),steps};
+            };
+            const auto rate=cache?cache->nativeRate.get({sr,double(model6581)},rateTerms):rateTerms();
+            const int steps=rate.steps;
+            const auto cutoffTerms=[&]() noexcept {
+                const double cutNorm=clamp(reg,0.,2047.)/2047.;
+                const double cutoff=std::min((model6581?cutoff6581(reg):cutoff8580(reg)),sr*0.42);
+                const double f0=clamp(2.*std::sin(pi*cutoff/(sr*steps)),0.00015,0.98);
+                const double bodyAmount=model6581?0.22*std::pow(1.-cutNorm,2.35):0.;
+                return NativeCutoff{cutoff,f0,bodyAmount};
+            };
+            const auto cut=cache?cache->nativeCutoff.get({reg,sr,double(model6581)},cutoffTerms):cutoffTerms();
+            const auto resonanceTerms=[&]() noexcept {
+                const double resNorm=clamp(resonance+15.*resonanceOffset,0.,15.)/15.;
+                const double damping=(1.-0.60*clamp(resonanceOffset,0.,1.))*clamp(model6581?1.30-resNorm*0.36:1.16-resNorm*0.90,
                                        model6581?1.06:0.62,1.55);
+                return NativeResonance{resNorm,damping};
+            };
+            const auto r=cache?cache->nativeResonance.get({resonance,resonanceOffset,double(model6581)},resonanceTerms):resonanceTerms();
+            const double resNorm=r.resNorm,damping=r.damping,cutoff=cut.cutoff,f0=cut.f0;
             // Prewarp the native Euler BP centre, whose digital peak otherwise
             // drifts upward with frequency and damping. Solve r^4+d*f0*r=1
             // (f=f0*r) using three fixed Newton steps. Both retain native Euler states.
@@ -65,10 +96,10 @@ struct SidLiveFilterCore : SidFilterCore {
             // Correct the held-input substep response near Nyquist. The fitted
             // quadratic approximates the linear two-integrator BP peak correction.
             if(model6581&&steps>1){const double u=cutoff/sr;f*=1.-(steps==2?.76:1.04)*u*u;}
-            const double lossScale=44100./sr;
+            const double lossScale=rate.lossScale;
             const double stateLoss=model6581?1.-(0.00220+resNorm*0.00055)*lossScale:0.99980;
-            const double bodyF=clamp(2.*std::sin(pi*135./sr),0.0001,0.20);
-            const double bodyAmount=model6581?0.22*std::pow(1.-cutNorm,2.35):0.;
+            const double bodyF=rate.bodyF;
+            const double bodyAmount=cut.bodyAmount;
             // Update order is essential: hp from previous lp/bp, then bp, then lp.
             const double subLoss=model6581?1.-(1.-stateLoss)/steps:steps==1?0.99980:steps==2?0.9998999949994999:steps==3?0.999933328888395:0.9999499962495624;
             return NativeCoefficients{resNorm,f,damping,lossScale,bodyF,bodyAmount,subLoss,steps};
