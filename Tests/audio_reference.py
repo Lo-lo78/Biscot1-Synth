@@ -3,6 +3,12 @@ with the known byte-for-byte original SID DSP reference (TEST0.2.15).
 This preserves the historical protection of synth core equations.
 """
 def without_native_song_fx(dsp):
+    # TEST31.78.1: only live Dual mode 2 extends the historical Chord
+    # normalization. DualSidSynthTest checks all legacy and Dual mode values.
+    current = ' const double normTotal=0.0001+(synthChordNormalization(integer(param(3)),dualRenderOwner==this)?3.0:1.0);'
+    legacy = ' const double normTotal=0.0001+(integer(param(3))==1?3.0:1.0);'
+    assert dsp.count(current)==1, 'Unreviewed Dual SID normalization change'
+    dsp=dsp.replace(current,legacy,1)
     patches={
        '  if(songMixActive)oscOut[(size_t)i]*=songMixer[(size_t)i];\n':'',
        '''  if(songFxModeActive && songFx[(size_t)i].sidechainSource>0){

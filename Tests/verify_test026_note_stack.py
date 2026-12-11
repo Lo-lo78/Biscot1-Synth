@@ -6,7 +6,8 @@ st=(r/'Source/SidMidiNoteState.h').read_text()
 assert 'SidMidiNoteState heldNotes;' in h
 assert 'heldNotes.noteOn(mode,ch,note,filterLegato)' in c
 assert 'heldNotes.noteOff(midiMode,channel,note)' in c
-assert 'param((mode==1)?10:10+i)' in c
+# Legacy Chord shares Op1 legato; Dual Chord 6 does so only with Op1 Master.
+assert 'param((mode==1||(dualRenderOwner==this&&mode==2&&chordMaster()))?10:10+i)' in c
 assert 'filterEnvelope.noteOn(false);' in c
 assert 'pressedCounts' in c
 assert 'static constexpr int capacity = 16' in st
