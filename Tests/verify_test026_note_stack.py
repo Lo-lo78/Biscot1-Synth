@@ -15,4 +15,11 @@ assert 'removeNewest(int note)' in st
 assert 'for(int i=count-1;i>=0;--i)' in st
 assert 'Source/SidMidiNoteState.h' in (r/'CMakeLists.txt').read_text()
 assert 'SidMidiNoteStateTest' in (r/'.github/workflows/build-windows.yml').read_text()
-print('MIDI note-stack and routing structural checks passed')
+# The Dual mode is a single shared control; both chips receive it, but retain their channels.
+ed=(r/'Source/PluginEditor.cpp').read_text()
+assert 'controls.push_back(dualMode1);' in ed
+assert 'controls.push_back(dualMode2);' not in ed
+assert 'dualRenderMode=mode1;second.dualRenderMode=mode1;' in c
+assert 'const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,mode1}};' in c
+assert c.count('liveSynthVoiceSeed(i,synthOnlyEngine)')==2
+print('MIDI note-stack, shared Dual mode and seed wiring checks passed')

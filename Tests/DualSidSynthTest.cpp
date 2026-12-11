@@ -1,4 +1,5 @@
 #include "../Source/DualSidSynth.h"
+#include "../Source/SidMidiNoteState.h"
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
@@ -6,6 +7,15 @@
 using namespace biscot;
 int main(){
  static_assert(dualControls[0].initial==0);
+ static_assert(dualSharedMode(-1)==0&&dualSharedMode(0)==0&&dualSharedMode(1)==1&&dualSharedMode(2)==2&&dualSharedMode(3)==2);
+ // The first drift draw differs from the first note, even after Full Reset.
+ auto draw=[](uint32_t x){x^=x<<13;x^=x>>17;x^=x<<5;return x&0xffffffu;};
+ for(int op=0;op<3;++op){
+  const auto a=liveSynthVoiceSeed(op,false),b=liveSynthVoiceSeed(op,true);
+  assert(a==(0x12345678u^(uint32_t(op)*0x9e3779b9u)));
+  assert(a!=0&&b!=0&&draw(a)!=draw(b));
+ }
+
  static_assert(dualControls[2].initial==1&&dualControls[3].initial==1);
  static_assert(dualControls[6].initial==-100&&dualControls[7].initial==100);
  static_assert(dualControls[8].initial==1&&dualControls[9].initial==1);
@@ -22,6 +32,14 @@ int main(){
   assert(catalog[size_t(index-2)].initial==1.f);
  }
  assert(catalog[17-2].initial==0.f&&catalog[18-2].initial==0.f);
+ // Same Chord mode, separate note stacks: three notes on each chip.
+ std::array<SidMidiNoteState,2> engines{};
+ for(int note=0;note<3;++note)for(auto& engine:engines){
+  const auto event=engine.noteOn(dualSharedMode(1),1,60+note,false);
+  for(int op=0;op<3;++op)assert(event.trigger[size_t(op)]==(op==note));
+ }
+ for(auto& engine:engines)for(int op=0;op<3;++op)assert(engine.voices[size_t(op)].top()==60+op);
+
  static_assert(!dualCopiesParameter(2)&&!dualCopiesParameter(3)&&!dualCopiesParameter(265)&&!dualCopiesParameter(273));
  static_assert(dualCopiesParameter(5)&&dualCopiesParameter(108)&&dualCopiesParameter(295));
  assert((dualSidPan(.25f,.75f,-100)==std::array<float,2>{1.f,0.f}));

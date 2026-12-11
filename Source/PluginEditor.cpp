@@ -441,9 +441,8 @@ bool BiscotEditor::updateDualGroups(){
   auto& global=groups[0];
   for(auto& id:global)if(id==230)id=synthChip?dualChordMaster2:dualChordMaster1;
   std::vector<int> controls{dualOutput};
-  if(!synthChip){controls.push_back(dualChannel1);controls.push_back(dualMode1);}
-  else if(!six){controls.push_back(dualChannel2);controls.push_back(dualMode2);}
-  else{controls.push_back(dualChannel1);controls.push_back(dualMode1);}
+  controls.push_back(synthChip&&!six?dualChannel2:dualChannel1);
+  controls.push_back(dualMode1); // shared mode, identical from either chip grid
   controls.push_back(dualPan1);controls.push_back(dualPan2);
   global.insert(global.begin()+1,controls.begin(),controls.end());
  }
@@ -1574,7 +1573,11 @@ void BiscotEditor::rememberLocation(){
  proc.state.state.setProperty(juce::Identifier("editorLastParameter"),index,nullptr);
 }
 void BiscotEditor::restoreLocation(){
- const int previous=(int)proc.state.state.getProperty(juce::Identifier("editorLastParameter"),2);
+ // A fresh instance starts at the first row of the first synth section,
+ // regardless of the catalog ID or any future reordering.
+ const int first=groups[0].front();
+ const int previous=(int)proc.state.state.getProperty(juce::Identifier("editorLastParameter"),first);
+ group=0;synthReturnGroup=0;selected=0;lastSelected.fill(0);
  for(int g=0;g<(int)groups.size();++g){
   const auto& entries=groups[(size_t)g];
   const bool synth=isSynthGroup(g);

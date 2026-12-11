@@ -24,6 +24,14 @@ inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecon
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
 }
+// Both chips share the live MIDI mode; their physical MIDI channels remain independent.
+// The former SID 2 mode ID stays in the host catalog for project compatibility.
+inline constexpr int dualSharedMode(int mode) noexcept {return std::clamp(mode,0,2);}
+// Preserve every legacy seed, but decorrelate the second engine from its very
+// first note. Also used for Full Reset, so the streams never re-lock there.
+inline constexpr uint32_t liveSynthVoiceSeed(int op,bool second) noexcept {
+ return 0x12345678u ^ (uint32_t(op)*0x9e3779b9u) ^ (second?0xa511e9b3u:0u);
+}
 // Internal MIDI mode 2 is Chord 6 ONLY in the live Dual render context.
 // Legacy MIDI Channels 1-3 must retain independent controls and unity mix.
 inline constexpr bool dualChordSharing(int mode,bool master) noexcept {

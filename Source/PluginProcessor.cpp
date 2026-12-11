@@ -325,7 +325,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  for(size_t i=sidDelaySendFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  if(!synthOnly){
-  for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("SID 1 "):d.index==dualMode2?juce::String("SID 2 "):juce::String{});
+  for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("Dual SID "):d.index==dualMode2?juce::String("Legacy SID 2 "):juce::String{});
   for(auto d:catalog)if(dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
   // Append after the complete TEST31.78 bank, preserving host parameter positions.
   for(const auto& d:dualControls)if(d.index>dualPan2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
@@ -2022,7 +2022,7 @@ void BiscotProcessor::prepareSynthEngine(double sr){
  for(auto& seq:sidSeq)seq.clearAll();
  for(auto& s:outputStages)s.prepare(sampleRateHz);
  waveCore.prepare();
- for(int i=0;i<3;++i){voices[(size_t)i].noiseSeed^=(uint32_t)(i*0x9e3779b9u);
+ for(int i=0;i<3;++i){voices[(size_t)i].noiseSeed=liveSynthVoiceSeed(i,synthOnlyEngine);
   voices[(size_t)i].cleanNoiseSeed=1234567ULL+(uint64_t)i*1111111ULL;
   voices[(size_t)i].sidNoiseSeed=i==0?5930003ULL:i==1?3592873ULL:7281093ULL;
   lfos[(size_t)i].reset(i);
@@ -2077,7 +2077,7 @@ void BiscotProcessor::noteOn(int i,int note,int channel,bool wasHeld,bool pedalP
   v.amp.noteOn(resetAmp);
   v.mod.noteOn(resetAmp);
   if(param(4)>=1){v.phase=0;v.oldPhase=0;}
-  if(param(4)>=3){v.noiseSeed=0x12345678u ^ (uint32_t)(i*0x9e3779b9u);v.noise=0.f;}
+  if(param(4)>=3){v.noiseSeed=liveSynthVoiceSeed(i,synthOnlyEngine);v.noise=0.f;}
   // JSFX restarts the arp clock only on the first key of a phrase.
   if(!soundingAlready){v.arpStep=0;v.arpPhase=0;v.arpPitch=0;
    v.quantizedArp.reset();sidSeq[(size_t)i].resetClock();}
@@ -3191,12 +3191,12 @@ void BiscotProcessor::resetDualRuntime() noexcept{
 }
 void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
  auto& second=*dualEngine;
- const int mode1=std::clamp(integer(param(dualMode1)),0,2),mode2=std::clamp(integer(param(dualMode2)),0,1);
+ const int mode1=dualSharedMode(integer(param(dualMode1)));
  const int ch1=std::clamp(integer(param(dualChannel1)),1,16),ch2=std::clamp(integer(param(dualChannel2)),1,16);
  const bool six=mode1==2;
- const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,six?2:mode2}};
+ const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,mode1}};
  if(!dualRuntimeActive||dualLastRouting!=routing){resetDualRuntime();dualLastRouting=routing;dualRuntimeActive=true;}
- dualRenderMode=mode1;second.dualRenderMode=six?2:mode2;
+ dualRenderMode=mode1;second.dualRenderMode=mode1;
  dualRenderMaster=param(dualChordMaster1)>.5f;second.dualRenderMaster=param(dualChordMaster2)>.5f;
  struct ContextReset{const BiscotProcessor*& p;~ContextReset(){p=nullptr;}} contextReset{dualRenderOwner};
  double bpm=tempoBpm;bool playing=lastPlaying;
