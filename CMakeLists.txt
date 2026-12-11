@@ -273,6 +273,15 @@ target_link_libraries(SidSingleCoreTest PRIVATE BiscotResidFilter)
 # Bundled C64 execution core, compiled with the same compiler and CRT as the plugin.
 option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)
 if(BISCOT_NATIVE_SID_PLAYER)
+  find_package(LibArchive REQUIRED)
+  target_link_libraries(Biscot1 PRIVATE LibArchive::LibArchive)
+  add_executable(HvscArchiveTest Tests/HvscArchiveTest.cpp)
+  target_compile_features(HvscArchiveTest PRIVATE cxx_std_20)
+  target_link_libraries(HvscArchiveTest PRIVATE LibArchive::LibArchive)
+  if(WIN32)
+    target_compile_definitions(Biscot1 PRIVATE LIBARCHIVE_STATIC)
+    target_compile_definitions(HvscArchiveTest PRIVATE LIBARCHIVE_STATIC)
+  endif()
   add_subdirectory(ThirdParty/libsidplayfp)
   target_link_libraries(BiscotC64 PUBLIC BiscotResidFilter)
   target_compile_definitions(Biscot1 PRIVATE BISCOT_NATIVE_SID_PLAYER=1 JUCE_PLUGINHOST_VST3=1)
@@ -339,9 +348,9 @@ if(WIN32 AND BISCOT_NATIVE_SID_PLAYER)
   target_sources(Biscot1Player PRIVATE Source/PortablePlayerMain.cpp Source/PortableFfmpegInstaller.h
     Source/PluginProcessor.cpp Source/ScreenReaderAnnouncer.cpp)
   target_compile_features(Biscot1Player PRIVATE cxx_std_20)
-  target_compile_definitions(Biscot1Player PRIVATE BISCOT_PORTABLE_PLAYER=1 BISCOT_NATIVE_SID_PLAYER=1
+  target_compile_definitions(Biscot1Player PRIVATE LIBARCHIVE_STATIC BISCOT_PORTABLE_PLAYER=1 BISCOT_NATIVE_SID_PLAYER=1
     JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_WASAPI=1 JUCE_ASIO=0 JUCE_DIRECTSOUND=0)
-  target_link_libraries(Biscot1Player PRIVATE BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
+  target_link_libraries(Biscot1Player PRIVATE LibArchive::LibArchive BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags Uiautomationcore OleAut32 Comctl32)
 endif()
 

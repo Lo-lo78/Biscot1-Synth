@@ -22,5 +22,7 @@ int main(){
  check(sidStilNotes(stil,"/MUSICIANS/A/Test.sid",3)=="COMMENT: Global comment","no comment for current subsong");
  check(sidStilNotes(stil,"/absent.sid",1).empty(),"no invented STIL entry");
  check(sidMetaUtf8("\xf6")=="\xc3\xb6"&&sidMetaUtf8("\xc3\xb6")=="\xc3\xb6","ISO-8859-1 and UTF-8 conversion");
+ check(sidHvscMusicianRecord("Hubbard | Rob Hubbard | United Kingdom\nOther | Other Name | Germany\n","/MUSICIANS/H/Hubbard_Rob/Commando.sid","Rob Hubbard").find("United Kingdom")!=std::string::npos,"exact musician record");
+ check(sidHvscMusicianRecord("Test | Rob Hubbard | UK\nTest2 | Rob Hubbard | Germany\n","/MUSICIANS/H/Hubbard_Rob/Commando.sid","Rob Hubbard").empty(),"ambiguous musician omitted");
  std::cout<<"SID metadata failures: "<<failures<<'\n';return failures?1:0;
 }

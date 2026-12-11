@@ -444,7 +444,7 @@ print('OK TEST24: independent row settings, grid hold, non-destructive Original/
 
 # TEST25.1: concise row speech and separate numeric metadata.
 assert "sidEntryColumns(juce::StringArray* shortNames)" in p
-assert 'shortNames->add(label+", "+duration)' in p
+assert 'shortNames->add(label+", "+duration+(mode==SidLengthMode::manual' in p
 assert 'if(count>1)label+=", Subsong "' in p
 assert 'fields.joinIntoString(", ")' not in s
 assert 'auto columns=proc.sidEntryColumns(&songs)' in s

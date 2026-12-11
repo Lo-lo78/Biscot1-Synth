@@ -250,6 +250,8 @@ public:
  juce::String importSidStil(const juce::File&);
  SidLengthMode sidLengthMode() const;
  void setSidLengthMode(SidLengthMode);
+ int sidManualLength() const;
+ juce::String setSidManualLength(int);
  int sidSubsongLength(unsigned) const;
  std::array<int,2> sidTrim() const;
  juce::String setSidTrim(int start,int end);
@@ -350,7 +352,7 @@ private:
  std::atomic<bool> digiHasSamples{false};
  juce::ValueTree serializeDigiBank() const;
  void restoreDigiBank(juce::ValueTree);
- void renderDigiBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ void renderDigiBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&,bool* auxiliaryRenderNeeded=nullptr);
  bool digiConsumes(const juce::MidiMessage&)const noexcept;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  struct DigiJob {juce::File file;unsigned song=0,epoch=0;int seconds=180;};
@@ -385,7 +387,7 @@ private:
  bool fragmentReleased=false;
  void requestFragment(int,int) noexcept;
  void fragmentWorkerLoop();
- void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&,bool* auxiliaryRenderNeeded=nullptr);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;
  SidSliceClipboard sidSettingsClipboard; // separate settings-only clipboard, guarded by sidMutex
  SidCaptureRegions captureRegions; // source timeline, guarded by sidMutex
@@ -458,6 +460,8 @@ private:
  void applySidRenderControls(const SidMixSnapshot* mix=nullptr);
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;
+ juce::File sidLengthsSource;
+ juce::String sidHvscLengthVersion;
  void timerCallback() override;
  void restoreSidPlaylist();
  int lookupSidDuration(const std::string&,unsigned,int embeddedLength=-1);
@@ -514,7 +518,7 @@ private:
  DualSidChord dualChord;
  void prepareSynthEngine(double sr);
  void resetDualRuntime() noexcept;
- void renderDualSynth(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ void renderDualSynth(juce::AudioBuffer<float>&,const juce::MidiBuffer&,double bpm,bool playing);
  bool dualTrackerMidi(const juce::MidiBuffer&) const noexcept;
  struct Voice {
   int note=-1,channel=1;bool gate=false;

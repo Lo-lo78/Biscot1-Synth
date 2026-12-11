@@ -121,4 +121,34 @@ inline std::string sidStilNotes(const SidStilIndex& index,const std::string& pat
  if(sub!=it->second.songs.end())sidMetaAppend(out,"Subsong "+std::to_string(song)+":\n"+sub->second);
  return out;
 }
+// Match only exact normalized names in explicit table fields. Unknown or
+// ambiguous records are omitted; preserve source text rather than infer a country.
+inline std::string sidMusicianKey(std::string_view s){
+ std::string out;for(unsigned char c:s){if(c=='_'||c==','||c==' '||c=='\t'){if(!out.empty()&&out.back()!=' ')out+=' ';}else out+=char(c);}
+ return sidMetaLower(sidMetaTrim(out));
+}
+inline std::string sidHvscMusicianFolder(std::string_view path){
+ if(sidMetaLower(path.substr(0,11))!="/musicians/")return {};
+ path.remove_prefix(11);const auto first=path.find('/');if(first==path.npos)return {};path.remove_prefix(first+1);const auto end=path.find('/');return end==path.npos?std::string():std::string(path.substr(0,end));
+}
+inline std::vector<std::string> sidMusicianFields(std::string_view line){
+ std::vector<std::string> fields;size_t start=0;
+ const bool explicitDelimiter=line.find('|')!=line.npos||line.find('\t')!=line.npos;
+ for(size_t i=0;i<line.size();){size_t end=i;
+  if(explicitDelimiter){if(line[i]=='|'||line[i]=='\t')end=i+1;}
+  else if(line[i]==' '){while(end<line.size()&&line[end]==' ')++end;if(end-i<2)end=i;}
+  if(end>i){auto field=sidMetaTrim(line.substr(start,i-start));if(!field.empty())fields.push_back(field);start=end;i=end;}else ++i;
+ }
+ auto field=sidMetaTrim(line.substr(start));if(!field.empty())fields.push_back(field);return fields;
+}
+inline std::string sidHvscMusicianRecord(std::string_view contents,std::string_view path,std::string_view author){
+ const auto folder=sidHvscMusicianFolder(path);const auto f=sidMusicianKey(folder),a=sidMusicianKey(author);
+ std::string reversed;const auto split=folder.find('_');if(split!=folder.npos)reversed=sidMusicianKey(folder.substr(split+1)+" "+folder.substr(0,split));
+ std::istringstream input{std::string(contents)};std::string line,match;
+ while(std::getline(input,line)){const auto fields=sidMusicianFields(line);if(fields.size()<2)continue;
+  bool found=false;for(size_t i=0;i<std::min<size_t>(2,fields.size());++i){auto k=sidMusicianKey(fields[i]);if(!k.empty()&&((!f.empty()&&k==f)||(!a.empty()&&k==a)||(!reversed.empty()&&k==reversed)))found=true;}
+  if(found){auto record=sidMetaTrim(line);if(!match.empty()&&match!=record)return {};match=std::move(record);}
+ }return match;
+}
+
 }

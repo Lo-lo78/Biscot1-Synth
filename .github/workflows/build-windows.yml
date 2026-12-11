@@ -176,6 +176,9 @@ jobs:
       - name: Verify TEST0.2.18 idle and arp pool optimization
         shell: pwsh
         run: python Tests/verify_test0216_deep_idle.py
+      - name: Verify idle callback reduction and Dual SID silence
+        shell: pwsh
+        run: python Tests/verify_idle_callback_reduction.py
       - name: Verify LB-303-style silent accessible editor root
         shell: pwsh
         run: python Tests/verify_test0217_nvda_entry.py
@@ -267,14 +270,21 @@ jobs:
         run: python Tests/verify_portable_player.py
       - name: Verify portable FFmpeg bootstrap
         run: python Tests/verify_portable_ffmpeg.py
+      - name: Verify HVSC player wiring
+        run: python Tests/verify_hvsc_integration.py
+      - name: Install static HVSC 7z decoder
+        shell: pwsh
+        run: vcpkg install libarchive[lzma]:x64-windows-static-md
       - name: Configure
         shell: pwsh
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
       - name: Verify monitor volume and embedded export wiring
         run: python Tests/verify_monitor_volume.py
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel 4
+      - name: Verify HVSC archive installation
+        run: .\build\Release\HvscArchiveTest.exe
       - name: Verify final monitoring gain
         run: .\build\Release\MonitorVolumeTest.exe
       - name: Verify Keyboard theme mapping
