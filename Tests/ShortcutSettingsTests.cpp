@@ -289,8 +289,8 @@ static int testShortcutSettings()
 #else
     check(counts[0]==41&&counts[1]==8&&counts[2]==0);
 #endif
-    check(settings.get("synthPageGlobal")==disabledChord);
-    check(settings.get("synthPageLfoCross")==disabledChord);
+    check(settings.get("synthPageGlobal")==Chord{K::F1Key,0});
+    check(settings.get("synthPageLfoCross")==Chord{K::F12Key,0});
     check(settings.change(indexOf("synthPageGlobal"),{K::F1Key,0}).isEmpty());
     check(settings.assigned({K::F1Key,0})==indexOf("synthPageGlobal"));
     check(settings.assigned({K::F1Key,0},patternScope)==indexOf("trackerPagePattern"));
@@ -334,9 +334,9 @@ static int testShortcutSettings()
     check (settings.change (theme, defaultTheme).isEmpty());
     check (settings.change (theme, {'A', 0}).isNotEmpty());
     check (settings.get (theme) == defaultTheme);
-    check (settings.change (theme, {K::F4Key, 0}).isEmpty());
+    check (settings.change (theme, {K::F4Key, ctrl}).isEmpty());
     check (settings.assigned (defaultTheme) < 0 && settings.original (defaultTheme) == theme);
-    check (settings.assigned ({K::F4Key, 0}) == theme);
+    check (settings.assigned ({K::F4Key, ctrl}) == theme);
     check (settings.change (grid, defaultTheme).isEmpty());
     check (settings.change (theme, defaultTheme).isNotEmpty());
     check (fromKey (toKey (defaultTheme)) == defaultTheme);
@@ -359,10 +359,10 @@ static int testShortcutSettings()
 #endif
     check(restored.get("patSave")==Chord{'S',ctrl|shift});
     check(restored.get("songSave")==Chord{'S',ctrl});
-    check (restored.get (theme) == Chord {K::F4Key, 0});
+    check (restored.get (theme) == Chord {K::F4Key, ctrl});
     check (restored.get (grid) == defaultTheme);
     check (restored.hint ("grid") == name (defaultTheme));
-    check (restored.hint ("theme") == name ({K::F4Key, 0}));
+    check (restored.hint ("theme") == name ({K::F4Key, ctrl}));
     check (settings.hint ("grid") == name (defaultTheme));
     const auto value = indexOf ("tracker");
     check (settings.change (value, {'J', alt}).isEmpty());

@@ -193,7 +193,9 @@ print('OK TEST29.1: tracker library defaults and scoped customizable shortcuts')
 # TEST30: page shortcuts and a three-group, row-safe shortcut editor.
 import re
 panel=(r/'Source'/'ShortcutEditorPanel.h').read_text()
-main_pages=re.findall(r'Definition \{"(synthPage\w+)", "[^"]+", disabledChord\}', shortcuts)
+main_pages_with_keys=re.findall(r'Definition \{"(synthPage\w+)", "[^"]+", \{K::F(\d+)Key, 0\}\}', shortcuts)
+main_pages=[cmd for cmd,key in main_pages_with_keys]
+assert [int(key) for cmd,key in main_pages_with_keys]==list(range(1,13))
 assert len(main_pages)==12 and len(set(main_pages))==12
 assert all(f'matches("{cmd}")' in e for cmd in main_pages)
 for i in range(1,9):

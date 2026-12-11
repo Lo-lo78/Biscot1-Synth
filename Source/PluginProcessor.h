@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "ParameterCatalog.h"
+#include "DualSidSynth.h"
 #include "TrackerPatternBank.h"
 #include "TrackerSongBank.h"
 #include "TrackerPatternPlayback.h"
@@ -66,6 +67,7 @@ class BiscotProcessor final : public juce::AudioProcessor
  {
 public:
  BiscotProcessor();
+ explicit BiscotProcessor(bool synthOnly);
  ~BiscotProcessor() override;
  // REAPER native VST3 extension: toggle the ACTIVE flag, never just lane visibility.
  juce::VST3ClientExtensions* getVST3ClientExtensions() override;
@@ -157,7 +159,11 @@ public:
  bool requestLibraryPatternPreview(const TrackerPattern&,int,int);
  std::atomic<int> trackerAudibleStep{-1}; // audio-clock position for accessible pause
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
+ bool dualSidEnabled() const noexcept {return param(dualConfig)>.5f;}
  float param(int i) const noexcept {
+  if(dualLocalControl(i)){auto* p=dualControlValues[size_t(i-dualConfig)];return p?p->load(std::memory_order_relaxed):dualControls[size_t(i-dualConfig)].initial;}
+  if(dualSecondParameter(i)){auto* p=dualSecondValues[size_t(i-dualSecondBase)];return p?p->load(std::memory_order_relaxed):catalog[size_t(i-dualSecondBase-2)].initial;}
+  if(dualRenderOwner==this){if(i==3)return float(dualRenderMode);if(i==2||(i>=265&&i<=268))return 0.f;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(i>=1000)return fragmentValue(i);
 #endif
@@ -493,7 +499,20 @@ private:
  std::atomic<double> sidHostRate{44100.};
 #endif
  std::unique_ptr<BiscotReaperHostExtension> reaperHostExtension;
- static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+ static juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool synthOnly);
+ bool synthOnlyEngine=false;
+ std::unique_ptr<BiscotProcessor> dualEngine;
+ std::array<std::atomic<float>*,8> dualControlValues{};
+ std::array<std::atomic<float>*,313> dualSecondValues{};
+ inline static thread_local const BiscotProcessor* dualRenderOwner=nullptr;
+ int dualRenderMode=0;
+ bool dualRuntimeActive=false;
+ std::array<int,4> dualLastRouting{{-1,-1,-1,-1}};
+ DualSidChord dualChord;
+ void prepareSynthEngine(double sr);
+ void resetDualRuntime() noexcept;
+ void renderDualSynth(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
+ bool dualTrackerMidi(const juce::MidiBuffer&) const noexcept;
  struct Voice {
   int note=-1,channel=1;bool gate=false;
   double phase=0,oldPhase=0,noteSmooth=-1,arpPhase=0;
@@ -616,7 +635,7 @@ private:
  std::array<int,3> arpReleaseCounts{};
  // Chord Op1 Controls shares only ADSR, Portamento, Sustain Pedal,
  // Level and PWM. Other sources (waves, pitch, pan, LFO, etc.) stay independent.
- bool chordMaster() const noexcept {return chordMasterEnabled((int)param(3),param(230)>0.5f);}
+ bool chordMaster() const noexcept {const int mode=(int)param(3);return chordMasterEnabled(dualRenderOwner==this&&mode==2?1:mode,param(230)>0.5f);}
  float opSharedParam(int base,int op) const noexcept {return param(base+(chordMaster()?0:op));}
  bool opPedalEnabled(int op) const noexcept {return opSharedParam(227,op)>0.5f;}
  void rebuildArpPools(bool captureRelease=false);

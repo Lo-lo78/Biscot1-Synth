@@ -51,18 +51,18 @@ inline const std::array definitions {
     Definition {"last", "Last parameter", {K::endKey, ctrl}},
     Definition {"reset", "Reset parameter", {K::backspaceKey, 0}},
     Definition {"digiLearn", "Digi: learn sample note", {'M', alt}},
-    Definition {"synthPageGlobal", "Synth page: Global / MIDI", disabledChord},
-    Definition {"synthPageOp1", "Synth page: Operator 1", disabledChord},
-    Definition {"synthPageOp2", "Synth page: Operator 2", disabledChord},
-    Definition {"synthPageOp3", "Synth page: Operator 3", disabledChord},
-    Definition {"synthPageFilter", "Synth page: Filter", disabledChord},
-    Definition {"synthPageLfo1", "Synth page: LFO 1", disabledChord},
-    Definition {"synthPageLfo2", "Synth page: LFO 2", disabledChord},
-    Definition {"synthPageLfo3", "Synth page: LFO 3", disabledChord},
-    Definition {"synthPageArp", "Synth page: Arpeggiators", disabledChord},
-    Definition {"synthPageRing", "Synth page: Ring / Sync", disabledChord},
-    Definition {"synthPageOscEnv", "Synth page: OSC / ENV Cross", disabledChord},
-    Definition {"synthPageLfoCross", "Synth page: LFO Cross / Rate", disabledChord},
+    Definition {"synthPageGlobal", "Synth page: Global / MIDI", {K::F1Key, 0}},
+    Definition {"synthPageOp1", "Synth page: Operator 1", {K::F2Key, 0}},
+    Definition {"synthPageOp2", "Synth page: Operator 2", {K::F3Key, 0}},
+    Definition {"synthPageOp3", "Synth page: Operator 3", {K::F4Key, 0}},
+    Definition {"synthPageFilter", "Synth page: Filter", {K::F5Key, 0}},
+    Definition {"synthPageLfo1", "Synth page: LFO 1", {K::F6Key, 0}},
+    Definition {"synthPageLfo2", "Synth page: LFO 2", {K::F7Key, 0}},
+    Definition {"synthPageLfo3", "Synth page: LFO 3", {K::F8Key, 0}},
+    Definition {"synthPageArp", "Synth page: Arpeggiators", {K::F9Key, 0}},
+    Definition {"synthPageRing", "Synth page: Ring / Sync", {K::F10Key, 0}},
+    Definition {"synthPageOscEnv", "Synth page: OSC / ENV Cross", {K::F11Key, 0}},
+    Definition {"synthPageLfoCross", "Synth page: LFO Cross / Rate", {K::F12Key, 0}},
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     Definition {"fragmentPage", "Open SID Fragments", {'S', alt}},
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
@@ -147,7 +147,7 @@ inline const std::array definitions {
     Definition {"sidCtlPage6", "SID Player page: Filter", {K::F6Key, 0}},
     Definition {"sidCtlPage7", "SID Player page: Effects", {K::F7Key, 0}},
     Definition {"sidCtlPage8", "SID Player page: Master", {K::F8Key, 0}},
-    Definition {"sidCtlChipSelector", "SID Player / Fragments: Select SID chip", {'H', alt}},
+    Definition {"sidCtlChipSelector", "Synth / SID Player / Fragments: Select SID chip", {'H', alt}},
     Definition {"sidCtlPagePrevious", "SID Player: Previous section", {K::leftKey, alt | shift}},
     Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
     Definition {"sidCtlPlayerBack", "SID Player List / Controls: Seek backward", {K::leftKey, 0}},
@@ -505,6 +505,16 @@ public:
                 for(size_t i=0;i<result.values.size();++i)if(i!=idx&&commandScope(i)==synthScope&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
             }
         }
+        // F1–F12 become factory synth pages. Keep explicit user custom keys,
+        // and migrate the former disabled defaults only when the new key is free.
+        for(size_t row=0;row<definitions.size();++row){
+            if(!std::string_view(definitions[row].id).starts_with("synthPage"))continue;
+            bool explicitKey=false;for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==definitions[row].id)explicitKey=true;
+            if(explicitKey&&(xml->hasAttribute("synthFunctionPages")||result.values[row]!=disabledChord))continue;
+            const auto candidate=definitions[row].original;bool used=false;
+            for(size_t j=0;j<result.values.size();++j)if(j!=row&&scopesOverlap(commandScope(row),commandScope(j))&&result.values[j]==candidate){used=true;break;}
+            result.values[row]=used?disabledChord:candidate;
+        }
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
@@ -515,6 +525,7 @@ public:
     {
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("globalMonitorKeys",1);
+        xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);
         xml.setAttribute("sidMarkerKeys",1);
         xml.setAttribute("sidFxSharedKeys",1);

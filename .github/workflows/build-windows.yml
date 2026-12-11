@@ -375,6 +375,9 @@ jobs:
       - name: Test JSFX SID filter and wavetable core
         shell: pwsh
         run: .\build\Release\SidCoreStandaloneTest.exe
+      - name: Test Dual SID pan and six-voice allocation
+        shell: pwsh
+        run: .\build\Release\DualSidSynthTest.exe
       - name: Test MIDI Pitch Bend routing
         shell: pwsh
         run: .\build\Release\PitchBendRoutingTest.exe

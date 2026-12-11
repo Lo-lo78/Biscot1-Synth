@@ -121,6 +121,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  } info{*this};
  bool durationDialog=false;
  juce::Component::SafePointer<SidChipSelector> chipSelector;
+ juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;
  bool metronomePressPending=false;
  unsigned metronomePressSerial=0;
 
@@ -516,9 +517,10 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(!proc.sidPlaylistDirty()){closePlaylistNow();return;}
   if(durationDialog)return;rememberFocus(canonicalFocus(juce::Component::getCurrentlyFocusedComponent()));durationDialog=true;returningFromDialog=true;
   auto* dialog=new KeyboardAlertWindow("Save playlist?",playlistTitle(),juce::MessageBoxIconType::NoIcon,this);
+  playlistCloseDialog=dialog;dialogResult.clear();conciseDialogResult=false;
   dialog->addButton("Save",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Discard",2);dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
   juce::Component::SafePointer<SidPlayerPanel> safe(this);
-  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe](int result){if(!safe)return;safe->durationDialog=false;if(result==0){safe->restoreFocus();return;}safe->returningFromDialog=false;
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe](int result){if(!safe)return;safe->playlistCloseDialog=nullptr;safe->durationDialog=false;if(result==0){safe->restoreFocus();return;}safe->returningFromDialog=false;
    if(result==2){safe->closePlaylistNow();return;}const auto file=safe->proc.currentSidPlaylistFile();if(file==juce::File()){safe->choose(Dialog::playlistSave,true);return;}const auto error=safe->proc.saveSidPlaylist(file);if(error.isEmpty())safe->closePlaylistNow();else{safe->dialogResult=error;safe->restoreFocus();}}),true);
  }
  void savePlaylistNow(){const auto file=proc.currentSidPlaylistFile();
@@ -599,7 +601,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  void selectChip(int next){if(next<0||next>=int(availableChips())||(next==chip&&grid.hasKeyboardFocus(true)))return;if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}chip=next;proc.sidPlayerUi.chip=chip;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,"SID "+juce::String(chip+1)+". "+labelFor(selected));}
  void openChipSelector(juce::Component* source){
   if(durationDialog||chooser||exportNameDialog||!proc.sidActive.load())return;
-  if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}
+  if(proc.sidEntryLocked()||availableChips()<=1)return;
   const auto rows=proc.sidPlaylistRows();const auto row=proc.currentSidEntry();if(!juce::isPositiveAndBelow(row,int(rows.size())))return;
   const auto entry=rows[size_t(row)];const auto song=proc.sidSong.load();
   durationDialog=true;returningFromDialog=true;rememberFocus(source);dialogResult.clear();conciseDialogResult=false;
@@ -729,10 +731,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  void moveGrid(int row,int col){
   select(gridLayout().move(selected,row,col));
  }
- void selectPage(int n){
+ juce::String chipSpeechPrefix()const{return gridOpen&&!proc.sidEntryLocked()&&availableChips()>1?"SID "+juce::String(chip+1)+". ":juce::String();}
+ void selectPage(int n,bool announceChip=false){
   if(proc.sidEntryLocked()){report("SID locked. Grid unavailable");return;}
   if(n<1||n>8||n==page)return; // no wrap or speech at section edges
-  syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,juce::String(names[page-1])+(keyboardTheme()?", Keyboard. ":". ")+(n>=2&&sliceNumber>0&&!sliceMode?juce::String("Global. Slice ")+juce::String(sliceNumber)+" automation available. ":juce::String())+labelFor(selected));
+  syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,juce::String(names[page-1])+(keyboardTheme()?", Keyboard. ":". ")+(n>=2&&sliceNumber>0&&!sliceMode?juce::String("Global. Slice ")+juce::String(sliceNumber)+" automation available. ":juce::String())+(announceChip?chipSpeechPrefix():juce::String())+labelFor(selected));
  }
  double stepAmount()const{const auto& d=gridParameter(index());return index()==sidTriggerIndex?.5:((curveRow(index())||index()==compareGridIndex||sidPlayerChoices(d))?1.:double(d.step)*steps[size_t(stepIndex)]);}
  void setValue(double n,bool speak=true,bool explicitRequest=false){
@@ -1060,6 +1063,7 @@ public:
   hints.setText("SID: "+shortcutSettings->hint("sidCtlChipSelector")+" | Sections: "+shortcutSettings->hint("sidCtlPagePrevious")+" / "+shortcutSettings->hint("sidCtlPageNext")+" | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlPause")+": Play/Pause",juce::dontSendNotification);
  }
  bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false){
+  if(playlistCloseDialog&&playlistCloseDialog->isCurrentlyModal()){if(isPlainEscape(k)){playlistCloseDialog->exitModalState(0);return true;}return false;}
   if(chipSelector&&chipSelector->isCurrentlyModal())return chipSelector->dispatchKey(k);
   const auto volumeChord=shortcuts::fromKey(k);
   if(!chooser&&!durationDialog&&!exportNameDialog&&(!fxOpen()||fromFx)){
@@ -1224,7 +1228,7 @@ public:
     if(adjacent)directPage=page+(matches("sidCtlPagePrevious")?-1:1);
     if(directPage<1||directPage>8)return true;
     if(source==&edit&&!commitEdit(false))return true;
-    if(directPage!=page)selectPage(directPage);else if(!adjacent&&source!=&grid)grid.grabKeyboardFocus();
+    if(directPage!=page)selectPage(directPage,!adjacent);else if(!adjacent){if(source!=&grid)grid.grabKeyboardFocus();announceToActiveScreenReader(grid,chipSpeechPrefix()+labelFor(selected));}
     return true;
    }
 
@@ -1293,7 +1297,7 @@ public:
   if(source==&lengthMode&&m==0&&(code==K::upKey||code==K::downKey||code==K::leftKey||code==K::rightKey)){int old=lengthMode.getSelectedId();int next=std::clamp(old+(code==K::upKey||code==K::leftKey?-1:1),1,3);if(next!=old)lengthMode.setSelectedId(next,juce::sendNotificationSync);return true;}
   if(source==&lengthMode&&m==0&&code==K::returnKey){lengthMode.showPopup();return true;}
   if(proc.sidEntryLocked()&&((!shortcutSettings&&((code>=K::F1Key&&code<=K::F8Key)||(alt&&shift&&(code==K::leftKey||code==K::rightKey))))||(code=='E'&&alt))){report("SID locked. Grid unavailable");return true;}
-  if(!shortcutSettings&&code>=K::F1Key&&code<=K::F8Key&&m==0){if(!gridOpen)return true;const int n=code-K::F1Key+1;if(n==page){if(source!=&grid&&(source!=&edit||commitEdit(false)))grid.grabKeyboardFocus();return true;}if(source!=&edit||commitEdit(false))selectPage(n);return true;}
+  if(!shortcutSettings&&code>=K::F1Key&&code<=K::F8Key&&m==0){if(!gridOpen)return true;const int n=code-K::F1Key+1;if(n==page){if(source==&edit&&!commitEdit(false))return true;if(source!=&grid)grid.grabKeyboardFocus();announceToActiveScreenReader(grid,chipSpeechPrefix()+labelFor(selected));return true;}if(source!=&edit||commitEdit(false))selectPage(n,true);return true;}
   if(code==K::tabKey&&ctrl&&!alt)return true;
   if(!shortcutSettings&&alt&&shift&&!ctrl&&(code==K::leftKey||code==K::rightKey)){if(!gridOpen)return true;const int n=page+(code==K::leftKey?-1:1);if(n>=1&&n<=8&&(source!=&edit||commitEdit(false)))selectPage(n);return true;}
   if(code==K::tabKey&&(m==0||m==shortcuts::shift)){if(source!=&edit||commitEdit(false))moveFocus(source,shift?-1:1);return true;}

@@ -37,3 +37,20 @@ assert 'if(matches("sidCtlFxLargeUp")||matches("sidCtlFxLargeDown"))' in fx
 assert 'if(m==0&&code==K::returnKey){beginDurationEdit(&playlist);return true;}' in panel
 assert 'matches("sidCtlPauseRow"))beginPauseEdit' in panel
 print('OK: editor fallback, Escape, Tab, modal edit cancellation and Alt+Page FX adjustments')
+
+# TEST31.77: an empty recall must never modify the playlist, and the host
+# forwarding path must cancel the close dialog before generic modal handling.
+proc=read('PluginProcessor.cpp')
+cue=proc.split('juce::String BiscotProcessor::sidCueMarker(int number,bool replace)',1)[1].split('juce::String BiscotProcessor::sidNumberedInfo',1)[0]
+assert 'if(replace){if(sidEntryLocked())' in cue
+assert 'if(replace||' not in cue
+assert cue.index('entry.setProperty(key,') < cue.index('if(!sidCuePositionValid(value))return') < cue.index('jumpNativeSid(value)')
+close=panel.split('void requestClosePlaylist(){',1)[1].split('void savePlaylistNow()',1)[0]
+assert 'playlistCloseDialog=dialog;' in close and 'safe->playlistCloseDialog=nullptr;' in close
+assert 'if(result==0){safe->restoreFocus();return;}' in close
+key=panel.split('bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false){',1)[1]
+assert key.index('playlistCloseDialog->exitModalState(0)') < key.index('if(durationDialog)return false;')
+assert 'gridOpen&&!proc.sidEntryLocked()&&availableChips()>1?' in panel
+assert 'selectPage(directPage,!adjacent)' in panel
+assert 'chipSpeechPrefix()+labelFor(selected)' in panel
+print('OK TEST31.77: recall-only digits, forwarded Escape, conditional chip announcements')

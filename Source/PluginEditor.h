@@ -188,7 +188,10 @@ private:
  ,"SID Fragments"
 #endif
  }};
- std::array<std::vector<int>,mainGroupCount> groups;
+ std::array<std::vector<int>,mainGroupCount> groups,baseGroups;
+ int synthChip=0,dualGridMode=-1;
+ bool updateDualGroups();
+ juce::String synthChipPrefix() const;
  int group=0, selected=0, synthReturnGroup=0;
  bool samplerPage()const noexcept{return group==4||fragmentPage();}
  static constexpr bool isSynthGroup(int g) noexcept{return isSynthSection(g);}

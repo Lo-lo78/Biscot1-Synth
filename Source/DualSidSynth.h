@@ -1,0 +1,54 @@
+#pragma once
+#include "ParameterCatalog.h"
+#include <algorithm>
+#include <array>
+#include <cstdint>
+namespace biscot {
+// Append-only IDs, disjoint from native player and fragment editor IDs.
+inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualChannel2=3003,
+ dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualSecondBase=4000;
+inline constexpr std::array<ParameterDef,8> dualControls{{
+ {dualConfig,"SID Configuration",0,1,1,0,"Single SID|Dual SID"},
+ {dualOutput,"SID Audio Output",0,1,1,0,"Stereo Mix|Separate SID Outputs"},
+ {dualChannel1,"SID 1 MIDI Channel",1,16,1,1,""},
+ {dualChannel2,"SID 2 MIDI Channel",1,16,1,1,""},
+ {dualMode1,"MIDI Mode",0,2,1,0,"Unison|Chord|Chord 6"},
+ {dualMode2,"MIDI Mode",0,1,1,0,"Unison|Chord"},
+ {dualPan1,"SID 1 Pan",-100,100,1,-100,""},
+ {dualPan2,"SID 2 Pan",-100,100,1,100,""}
+}};
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=dualPan2;}
+inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
+inline constexpr bool dualCopiesParameter(int id) noexcept {
+ return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
+}
+// Stereo field translation: no source channel is discarded at hard pan.
+// The two-channel sum is unchanged; center is exactly identity.
+inline std::array<float,2> dualSidPan(float l,float r,float percent) noexcept {
+ const float p=std::clamp(percent*.01f,-1.f,1.f);
+ if(p<0.f)return {l-r*p,r*(1.f+p)};
+ if(p>0.f)return {l*(1.f-p),r+l*p};
+ return {l,r};
+}
+// Physical key allocation for Chord 6. Alternate chip, then next operator.
+// A stolen note is explicitly released before its slot is reused.
+struct DualSidChord {
+ struct Slot {int note=-1;std::uint64_t stamp=0;};
+ std::array<Slot,6> slots{};
+ std::uint64_t clock=0;
+ struct Assignment{int slot=-1,stolen=-1;};
+ static constexpr int chip(int slot) noexcept{return slot%2;}
+ static constexpr int channel(int slot) noexcept{return slot/2+1;}
+ void clear() noexcept{slots={};clock=0;}
+ Assignment noteOn(int note) noexcept {
+  int selected=-1;
+  for(int i=0;i<6;++i)if(slots[i].note<0){selected=i;break;}
+  if(selected<0){selected=0;for(int i=1;i<6;++i)if(slots[i].stamp<slots[selected].stamp)selected=i;}
+  const int stolen=slots[selected].note;slots[selected]={note,++clock};return {selected,stolen};
+ }
+ int noteOff(int note) noexcept {
+  int selected=-1;for(int i=0;i<6;++i)if(slots[i].note==note&&(selected<0||slots[i].stamp>slots[selected].stamp))selected=i;
+  if(selected>=0)slots[selected]={};return selected;
+ }
+};
+}
