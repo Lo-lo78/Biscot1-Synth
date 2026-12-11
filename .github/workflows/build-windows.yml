@@ -274,17 +274,20 @@ jobs:
         run: python Tests/verify_hvsc_integration.py
       - name: Install static HVSC 7z decoder
         shell: pwsh
-        run: vcpkg install libarchive[lzma]:x64-windows-static-md
+        run: vcpkg install libarchive[lzma]:x64-windows-static
       - name: Configure
         shell: pwsh
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
       - name: Verify monitor volume and embedded export wiring
         run: python Tests/verify_monitor_volume.py
+      - name: Build HVSC archive link smoke test
+        shell: pwsh
+        run: cmake --build build --config Release --target HvscArchiveTest --parallel 4
+      - name: Verify HVSC archive installation
+        run: .\build\Release\HvscArchiveTest.exe
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel 4
-      - name: Verify HVSC archive installation
-        run: .\build\Release\HvscArchiveTest.exe
       - name: Verify final monitoring gain
         run: .\build\Release\MonitorVolumeTest.exe
       - name: Verify Keyboard theme mapping

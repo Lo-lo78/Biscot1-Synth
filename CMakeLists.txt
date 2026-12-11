@@ -273,11 +273,23 @@ target_link_libraries(SidSingleCoreTest PRIVATE BiscotResidFilter)
 # Bundled C64 execution core, compiled with the same compiler and CRT as the plugin.
 option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)
 if(BISCOT_NATIVE_SID_PLAYER)
+  # Match Biscot's /MT CRT with the static vcpkg dependencies.
+  # static-md uses /MD and causes unresolved __imp_ CRT symbols at link time.
+  if(MSVC AND DEFINED VCPKG_TARGET_TRIPLET AND VCPKG_TARGET_TRIPLET MATCHES "-static-md$")
+    message(FATAL_ERROR "HVSC requires the x64-windows-static triplet (static CRT), not static-md.")
+  endif()
   find_package(LibArchive REQUIRED)
-  target_link_libraries(Biscot1 PRIVATE LibArchive::LibArchive)
+  # CMake's LibArchive imported target may omit the Windows system dependency
+  # used by archive_util.c for secure temporary names.
+  add_library(BiscotHvscArchive INTERFACE)
+  target_link_libraries(BiscotHvscArchive INTERFACE LibArchive::LibArchive)
+  if(WIN32)
+    target_link_libraries(BiscotHvscArchive INTERFACE bcrypt)
+  endif()
+  target_link_libraries(Biscot1 PRIVATE BiscotHvscArchive)
   add_executable(HvscArchiveTest Tests/HvscArchiveTest.cpp)
   target_compile_features(HvscArchiveTest PRIVATE cxx_std_20)
-  target_link_libraries(HvscArchiveTest PRIVATE LibArchive::LibArchive)
+  target_link_libraries(HvscArchiveTest PRIVATE BiscotHvscArchive)
   if(WIN32)
     target_compile_definitions(Biscot1 PRIVATE LIBARCHIVE_STATIC)
     target_compile_definitions(HvscArchiveTest PRIVATE LIBARCHIVE_STATIC)
@@ -350,7 +362,7 @@ if(WIN32 AND BISCOT_NATIVE_SID_PLAYER)
   target_compile_features(Biscot1Player PRIVATE cxx_std_20)
   target_compile_definitions(Biscot1Player PRIVATE LIBARCHIVE_STATIC BISCOT_PORTABLE_PLAYER=1 BISCOT_NATIVE_SID_PLAYER=1
     JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_WASAPI=1 JUCE_ASIO=0 JUCE_DIRECTSOUND=0)
-  target_link_libraries(Biscot1Player PRIVATE LibArchive::LibArchive BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
+  target_link_libraries(Biscot1Player PRIVATE BiscotHvscArchive BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags Uiautomationcore OleAut32 Comctl32)
 endif()
 

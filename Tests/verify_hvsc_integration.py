@@ -9,3 +9,14 @@ assert 'protectFiles(source)' in a and 'fs::rename(source,root)' in a
 assert 'hvsc::publish(source,root,remote.version)' in h and 'hvsc::recover(root)' in h
 assert 'juce::InterProcessLock' in h and 'hvscPath(directory.getChildFile("HVSC"))' in h
 print('OK HVSC activation, menu, independent root, staged update and database integration')
+
+# Windows static CRT and system library link regression (TEST31.98).
+cm=Path('CMakeLists.txt').read_text(); workflow=Path('.github/workflows/build-windows.yml').read_text()
+assert 'MultiThreaded$<$<CONFIG:Debug>:Debug>' in cm
+assert 'libarchive[lzma]:x64-windows-static\n' in workflow
+assert '-DVCPKG_TARGET_TRIPLET=x64-windows-static\n' in workflow
+assert 'target_link_libraries(BiscotHvscArchive INTERFACE bcrypt)' in cm
+for target in ('Biscot1','Biscot1Player','HvscArchiveTest'):
+    assert f'target_link_libraries({target} PRIVATE BiscotHvscArchive' in cm
+assert workflow.index('--target HvscArchiveTest') < workflow.index('cmake --build build --config Release --parallel 4')
+print('OK HVSC static CRT, BCrypt linkage and early Windows link test wiring')
