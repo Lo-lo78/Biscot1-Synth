@@ -9,7 +9,7 @@ sus=(r/'Source/SidArpSustain.h').read_text()
 w=(r/'.github/workflows/build-windows.yml').read_text()
 assert 'std::array<ParameterDef,311>' in cat
 assert len(re.findall(r'^  \{\d+, "',cat,re.M))==311
-assert '{230, "Chord Op1 Controls", 0.0f, 1.0f, 1.0f, 0.0f, "Independent|Op1 Master"}' in cat
+assert '{230, "Chord Op1 Controls", 0.0f, 1.0f, 1.0f, 1.0f, "Independent|Op1 Master"}' in cat
 assert 'global.insert(pos,{226,230});' in ed
 assert 'std::array<std::atomic<float>*,313>' in h
 for base in (16,31,34,37,40,43,46):
@@ -28,4 +28,4 @@ assert 'seq.record(note); // continue the held CC64 phrase' in p
 assert 'sidArpClockActive(v.gate,v.amp.stage) && seq.length>0' in p
 assert 'SidArpSustainTest.exe' in w
 assert 'std::array<Channels,3>' in sus
-print('OK: independent defaults, scoped Chord master, Trigger and CC64 arp retention')
+print('OK: Op1 Master factory default, scoped Chord master, Trigger and CC64 arp retention')

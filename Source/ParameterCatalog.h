@@ -236,7 +236,7 @@ inline constexpr std::array<ParameterDef,311> catalog {{
   {227, "Op1 Sustain Pedal", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
   {228, "Op2 Sustain Pedal", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
   {229, "Op3 Sustain Pedal", 0.0f, 1.0f, 1.0f, 0.0f, "Off|On"},
-  {230, "Chord Op1 Controls", 0.0f, 1.0f, 1.0f, 0.0f, "Independent|Op1 Master"},
+  {230, "Chord Op1 Controls", 0.0f, 1.0f, 1.0f, 1.0f, "Independent|Op1 Master"},
   {231, "LFO1 Square PWM", 0.05f, 0.95f, 0.001f, 0.5f, ""},
   {232, "LFO2 Square PWM", 0.05f, 0.95f, 0.001f, 0.5f, ""},
   {233, "LFO3 Square PWM", 0.05f, 0.95f, 0.001f, 0.5f, ""},

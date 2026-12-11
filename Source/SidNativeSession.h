@@ -26,9 +26,6 @@ class NativeSidDevice final : public libsidplayfp::sidemu {
  SidTraceRecorder* traceRecorder=nullptr;
  bool silentScan=false;
  std::uint64_t scanCycles=0;
- // libsidplayfp only needs a non-null buffer and sample count for play(cycles).
- // Biscot never calls its PCM mixer: the real signal is in frames, below.
- // Retain the compatibility buffer but do not quantize unused samples.
  std::array<short,8192> pcm{};
  std::array<std::array<float,sidAudioFrameChannels>,8192> frames{};
 public:
@@ -42,7 +39,7 @@ public:
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
   for(auto* c:thcmCapture)if(c)c->advance(static_cast<std::uint64_t>(now));
   if(silentScan){if(traceRecorder)traceRecorder->clockSilent(chip,static_cast<unsigned>(elapsed));else chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
-  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);++m_bufferpos;}};
+  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
@@ -207,12 +204,6 @@ public:
   if(captured){resetCapturedIfNeeded();return captured->render(l,r,n,gain,stems,advanced,send,taps);}
   if(advanced)*advanced=0.;
   if(n>0)hasRendered=true;
-  const bool direct=chips==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0;
-  // Routing changes happen between render calls; the matrix is identical
-  // for every generated burst in this call. Queued audio is left intact.
-  std::array<SidStereoMatrix,sidMaxChips> matrix{};
-  if(!direct){const auto authorGain=sidAuthorMixGain(chips,authorPositions);
-   for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain);}
   for(int i=0;i<n;++i){
    if(readPos==writePos){readPos=writePos=0;int count=0;
     for(int tries=0;tries<8&&count==0;++tries){
@@ -221,8 +212,11 @@ public:
     }
     if(count<=0||count>int(pending.size()))return false;
     short* buffers[sidMaxChips]{};player.buffers(buffers);if(!buffers[0])return false;
-    if(direct){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
+    if(chips==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
     else {
+     std::array<SidStereoMatrix,sidMaxChips> matrix{};
+     const auto authorGain=sidAuthorMixGain(chips,authorPositions);
+     for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain);
      for(int k=0;k<count;++k){auto& out=pending[k];out.fill(0.f);
       for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);
        for(unsigned j=0;j<sidAudioFrameChannels;j+=2)matrix[c].add(out[j],out[j+1],frame[j],frame[j+1]);}

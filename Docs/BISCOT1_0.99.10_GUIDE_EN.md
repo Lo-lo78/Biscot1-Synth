@@ -487,3 +487,7 @@ F1 SID Configuration: Single SID (default, legacy engine and routing) or Dual SI
 
 ### TEST31.79 — Player Escape and CPU
 Ctrl+F4 on an edited playlist opens Save/Discard/Cancel; Escape cancels without writing or closing. The filter memoizes only proven exact equilibrium states with unchanged inputs and coefficients. Native rendering avoids unused PCM16 conversion and reuses the routing matrix for each render. No quality, latency or Dual SID parameter changes.
+
+
+### TEST31.80 — Synth Chord and CPU
+Single SID Chord defaults to Op1 Master; saved Independent presets remain unchanged. Exact pitch, gain, portamento and filter coefficient reuse; stereo filter sharing only for identical input and history. Player DSP restored to 31.78.5, Escape fix retained.

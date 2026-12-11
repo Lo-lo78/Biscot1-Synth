@@ -98,8 +98,6 @@ jobs:
         shell: pwsh
         run: python Tests/verify_dual_pan_controls.py
 
-      - name: Verify exact SID work reduction
-        run: python Tests/verify_sid_exact_work_reduction.py
       - name: Guard mixed-type preset controls (MSVC C3535 / C2440 / C2665)
         shell: pwsh
         run: python Tests/verify_test0241_preset_browser_msvc_buttons.py
@@ -384,6 +382,8 @@ jobs:
       - name: Test Dual SID pan and six-voice allocation
         shell: pwsh
         run: .\build\Release\DualSidSynthTest.exe
+      - name: Test exact live synth coefficient memo and stereo sharing
+        run: .\build\Release\SidLiveMemoTest.exe
       - name: Test MIDI Pitch Bend routing
         shell: pwsh
         run: .\build\Release\PitchBendRoutingTest.exe

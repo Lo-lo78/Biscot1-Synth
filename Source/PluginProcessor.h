@@ -16,7 +16,7 @@
 #include "SidPingPongPan.h"
 #include "SidEventPan.h"
 #include "SidPitchGlideMotion.h"
-#include "SidFilterCore.h"
+#include "SidLiveFilterCore.h"
 #include "SidWaveCore.h"
 #include "SidMidiNoteState.h"
 #include "SidSynthMidiRouting.h"
@@ -163,7 +163,7 @@ public:
  float param(int i) const noexcept {
   if(dualLocalControl(i)){auto* p=dualControlValues[size_t(i-dualConfig)];return p?p->load(std::memory_order_relaxed):dualControls[size_t(i-dualConfig)].initial;}
   if(dualSecondParameter(i)){auto* p=dualSecondValues[size_t(i-dualSecondBase)];return p?p->load(std::memory_order_relaxed):catalog[size_t(i-dualSecondBase-2)].initial;}
-  if(dualRenderOwner==this){if(i==3)return float(dualRenderMode);if(i==2||(i>=265&&i<=268))return 0.f;}
+  if((i==3||i==2||(i>=265&&i<=268))&&dualRenderOwner==this){if(i==3)return float(dualRenderMode);return 0.f;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(i>=1000)return fragmentValue(i);
 #endif
@@ -614,7 +614,11 @@ private:
  std::array<Lfo,3> lfos{};
  SidAmpEnvelope filterEnvelope;
  std::array<bool,16> pedalDown{};
- std::array<SidFilterCore,2> filters{};
+ std::array<SidLiveFilterCore,2> filters{};
+ std::array<SidLiveFilterCore::CoefficientCache,2> liveFilterCoefficients{};
+ std::array<SidExactMemo<double,2>,3> livePitchMemo{};
+ std::array<SidExactMemo<float,1>,3> liveGainMemo{};
+ std::array<SidExactMemo<double,2>,3> livePortamentoMemo{};
  std::array<unsigned,2> lastFilterEngine{99,99};
  std::array<SidResidFilter,2> residFilters{};
  SidWaveCore waveCore;
@@ -637,7 +641,7 @@ private:
  // Chord Op1 Controls shares only ADSR, Portamento, Sustain Pedal,
  // Level and PWM. Other sources (waves, pitch, pan, LFO, etc.) stay independent.
  bool chordMaster() const noexcept {const int mode=(int)param(3);return dualRenderOwner==this?dualChordSharing(mode,dualRenderMaster):chordMasterEnabled(mode,param(230)>0.5f);}
- float opSharedParam(int base,int op) const noexcept {return param(base+(chordMaster()?0:op));}
+ float opSharedParam(int base,int op) const noexcept {return param(base+((op==0||chordMaster())?0:op));}
  bool opPedalEnabled(int op) const noexcept {return opSharedParam(227,op)>0.5f;}
  void rebuildArpPools(bool captureRelease=false);
  void refreshArpPoolsIfNeeded();
@@ -652,6 +656,7 @@ private:
  void advanceIdleLfos(int samples) noexcept;
  void enterColdIdle() noexcept;
  float processFilter(float,float,int,float);
+ std::array<float,2> processFilterPair(const float*,float,float);
  float processLfo(int,const std::array<float,3>&);
  float pulse(double,float,double) const;
  static float polyBlep(double,double);

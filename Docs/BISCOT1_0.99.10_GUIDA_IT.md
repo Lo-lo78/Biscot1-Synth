@@ -489,3 +489,7 @@ In F1, SID Configuration: Single SID (default, motore e routing precedenti) o Du
 
 ### TEST31.79 — Player: Esc e CPU
 Ctrl+F4 su una playlist modificata apre Salva/Scarta/Annulla; Esc annulla senza scrivere o chiudere. Il filtro conserva un punto di equilibrio solo quando è dimostrato identico in tutti gli stati interni e gli ingressi/controlli restano identici. Il player nativo non converte più in PCM16 i buffer inutilizzati e riusa la matrice di routing per ogni render. Nessuna modifica alla qualità, alla latenza o ai parametri del Dual SID.
+
+
+### TEST31.80 — Synth: Chord e CPU
+Single SID Chord usa Op1 Master come default; i preset esistenti conservano la scelta salvata. Cache esatta di frequenza, guadagni, portamento e coefficienti filtro; con ingressi e storie identici, elaborazione filtro stereo condivisa. Player DSP ripristinato alla 31.78.5, correzione Esc conservata.

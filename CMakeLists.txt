@@ -37,6 +37,8 @@ target_compile_features(SidCoreStandaloneTest PRIVATE cxx_std_20)
 
 add_executable(DualSidSynthTest Tests/DualSidSynthTest.cpp)
 target_compile_features(DualSidSynthTest PRIVATE cxx_std_20)
+add_executable(SidLiveMemoTest Tests/SidLiveMemoTest.cpp)
+target_compile_features(SidLiveMemoTest PRIVATE cxx_std_20)
 
 add_executable(MonitorVolumeTest Tests/MonitorVolumeTest.cpp)
 target_compile_features(MonitorVolumeTest PRIVATE cxx_std_20)

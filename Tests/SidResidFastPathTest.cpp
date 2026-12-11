@@ -24,9 +24,7 @@ int main() try {
    const unsigned clocks=i%3==0?10:20;
    const double rate=clock/clocks;
    const auto a=fast.process(x,fc,res,rate,clock,old,engine,routed,mode&1,mode&2,mode&4);
-   // Restoring the numerical state clears the derived fixed-point memo.
-   // Each reference clock must evaluate the circuit, even at equilibrium.
-   double b=0.;for(unsigned j=0;j<clocks;++j){ref.restore(ref.snapshot());b=ref.process(x,fc,res,clock,clock,old,engine,routed,mode&1,mode&2,mode&4);}
+   double b=0.;for(unsigned j=0;j<clocks;++j)b=ref.process(x,fc,res,clock,clock,old,engine,routed,mode&1,mode&2,mode&4);
    check(std::bit_cast<uint64_t>(a)==std::bit_cast<uint64_t>(b),"filter output differs from single-clock reference");
    check(fast.snapshot()==ref.snapshot(),"filter state differs from single-clock reference");
    if(i%1279==0){auto state=fast.snapshot();fast.restore(state);ref.restore(state);}

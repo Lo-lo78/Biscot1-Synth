@@ -48,3 +48,6 @@ Shared rounded default 6581 current table (128 KiB once), original formula for n
 
 ## TEST31.79 — Exact redundant work reduction
 Reuse a proven fixed point across samples only for identical quantized circuit input and controls; preserve fractional clock advancement, reset/restore semantics and all voltage taps. No non-default 6581 range caching. Avoid unused libsidplayfp PCM16 conversion (native float frames only), and compute the same author mix matrix once per render. No C64 or stereo matrix arithmetic changes. See the release notes for matched-output offline benchmarks.
+
+## TEST31.80
+Restore TEST31.78.5 native render and reSID solver paths after Windows CPU feedback. Retain TEST31.79 Escape fix. Live synth optimization is separate.

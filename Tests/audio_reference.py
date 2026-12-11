@@ -2,6 +2,24 @@
 with the known byte-for-byte original SID DSP reference (TEST0.2.15).
 This preserves the historical protection of synth core equations.
 """
+def restore_test3180_live_memo(dsp):
+    # TEST31.80 exact live coefficient memoization and equivalent stereo filter pair.
+    assert dsp.count('for(int j=0;j<3;++j){if(!lfoUsedCached[size_t(j)])continue;const int base=122+j*23;\n  cutoffMod+=')==1
+    dsp=dsp.replace('for(int j=0;j<3;++j){if(!lfoUsedCached[size_t(j)])continue;const int base=122+j*23;\n  cutoffMod+=','for(int j=0;j<3;++j){const int base=122+j*23;\n  cutoffMod+=')
+    assert dsp.count('const double smoothing=port<=0?1.:livePortamentoMemo[size_t(i)].get({port,sampleRateHz},[&]{return 1.-std::exp(-1./(sampleRateHz*port));});')==1
+    dsp=dsp.replace('const double smoothing=port<=0?1.:livePortamentoMemo[size_t(i)].get({port,sampleRateHz},[&]{return 1.-std::exp(-1./(sampleRateHz*port));});','const double smoothing=port<=0?1.:1.-std::exp(-1./(sampleRateHz*port));')
+    assert dsp.count('frequencies[(size_t)i]=livePitchMemo[size_t(i)].get({pitch,sampleRateHz},[&]{return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));});')==1
+    dsp=dsp.replace('frequencies[(size_t)i]=livePitchMemo[size_t(i)].get({pitch,sampleRateHz},[&]{return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));});','frequencies[(size_t)i]=std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));')
+    assert dsp.count('const float inputDb=param(6);\n const float filterInputGain=liveGainMemo[0].get({inputDb},[&]{return gain(inputDb);});')==1
+    dsp=dsp.replace('const float inputDb=param(6);\n const float filterInputGain=liveGainMemo[0].get({inputDb},[&]{return gain(inputDb);});','const float filterInputGain=gain(param(6));')
+    assert dsp.count('const float filterDb=param(7),masterDb=param(8);\n const float filterGain=liveGainMemo[1].get({filterDb},[&]{return gain(filterDb);});\n const double masterGain=liveGainMemo[2].get({masterDb},[&]{return gain(masterDb);});')==1
+    dsp=dsp.replace('const float filterDb=param(7),masterDb=param(8);\n const float filterGain=liveGainMemo[1].get({filterDb},[&]{return gain(filterDb);});\n const double masterGain=liveGainMemo[2].get({masterDb},[&]{return gain(masterDb);});','const float filterGain=gain(param(7));\n const double masterGain=gain(param(8));')
+    assert dsp.count(' const auto filterPair=processFilterPair(filterInput,filterRegister,resMod);\n if(!multichannel){\n  std::array<float,8> sources{};')==1
+    dsp=dsp.replace(' const auto filterPair=processFilterPair(filterInput,filterRegister,resMod);\n if(!multichannel){\n  std::array<float,8> sources{};',' if(!multichannel){\n  std::array<float,8> sources{};')
+    assert dsp.count('filterPair[size_t(ch)]*filterGain')==2
+    dsp=dsp.replace('filterPair[size_t(ch)]*filterGain','processFilter(filterInput[ch],filterRegister,ch,resMod)*filterGain')
+    return dsp
+
 def without_native_song_fx(dsp):
     # TEST31.78.1: only live Dual mode 2 extends the historical Chord
     # normalization. DualSidSynthTest checks all legacy and Dual mode values.

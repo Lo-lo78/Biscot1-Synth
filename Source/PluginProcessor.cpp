@@ -2407,11 +2407,27 @@ float BiscotProcessor::processFilter(float input,float registerCutoff,int channe
  if(last!=engine){filters[size_t(channel)].reset();residFilters[size_t(channel)].reset();last=engine;}
  if(sidUsesResidFilter(engine)){const unsigned routed=unsigned(param(114)>.5f)+unsigned(param(115)>.5f)+unsigned(param(116)>.5f);
   return float(residFilters[size_t(channel)].process(input,registerCutoff,param(109)+resonanceMod,sampleRateHz,1000000.,param(5)>.5f,engine,routed,param(110)>.5f,param(111)>.5f,param(112)>.5f,param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.));}
- residFilters[size_t(channel)].reset();
+ // The engine-transition branch already reset the inactive reSID history.
  return (float)filters[(size_t)channel].process(input,registerCutoff,
    param(109)+resonanceMod,sampleRateHz,param(5)>0.5f,
    param(110)>0.5f,param(111)>0.5f,param(112)>0.5f,
-   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.,engine==sidBiscotWarm8580);
+   param(262)/100.,param(263)/100.,param(264)/100.,param(269)/100.,engine==sidBiscotWarm8580,&liveFilterCoefficients[size_t(channel)]);
+}
+std::array<float,2> BiscotProcessor::processFilterPair(const float* input,float reg,float resonanceMod){
+ // Share only identical histories and exact inputs. The second channel's
+ // full state is copied, so subsequent pan automation can split immediately.
+ const bool sameInput=sidExactKeys(std::array<double,1>{input[0]},std::array<double,1>{input[1]});
+ const bool shared=sameInput&&lastFilterEngine[0]==lastFilterEngine[1]&&
+  filters[0].sameState(filters[1])&&
+  (!sidUsesResidFilter(lastFilterEngine[0])||residFilters[0].sameState(residFilters[1]));
+ const float l=processFilter(input[0],reg,0,resonanceMod);
+ if(shared){
+  filters[1]=filters[0];
+  if(sidUsesResidFilter(lastFilterEngine[0]))residFilters[1].copyStateFrom(residFilters[0]);
+  else if(lastFilterEngine[0]!=lastFilterEngine[1])residFilters[1].reset();
+  lastFilterEngine[1]=lastFilterEngine[0];return {l,l};
+ }
+ return {l,processFilter(input[1],reg,1,resonanceMod)};
 }
 void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& stems){
  // All parameter groups are used by this intermediate DSP. Exact JSFX parity,
@@ -2450,7 +2466,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  for(int i=0;i<3;++i)previous[(size_t)i]=lfoUsedCached[(size_t)i]?lfos[(size_t)i].previous:0.f;
  for(int i=0;i<3;++i)lfo[(size_t)i]=lfoUsedCached[(size_t)i]?processLfo(i,previous):0.f;
  for(int i=0;i<3;++i)lfos[(size_t)i].previous=lfo[(size_t)i];
- for(int j=0;j<3;++j){const int base=122+j*23;
+ for(int j=0;j<3;++j){if(!lfoUsedCached[size_t(j)])continue;const int base=122+j*23;
   cutoffMod+=lfo[(size_t)j]*param(base+10)*2047.f;
   for(int i=0;i<3;++i){
    pitchMod[(size_t)i]+=lfo[(size_t)j]*param(base+11+i);
@@ -2544,7 +2560,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  for(int i=0;i<3;++i){auto& v=voices[(size_t)i];
   if(v.note<0 && v.amp.stage==0 && v.mod.stage==0){frequencies[(size_t)i]=0;continue;}
   if(v.note>=0){const float port=opSharedParam(46,i);
-   const double smoothing=port<=0?1.:1.-std::exp(-1./(sampleRateHz*port));
+   const double smoothing=port<=0?1.:livePortamentoMemo[size_t(i)].get({port,sampleRateHz},[&]{return 1.-std::exp(-1./(sampleRateHz*port));});
    const double noteBefore=v.noteSmooth;
    v.noteSmooth+=(v.note-v.noteSmooth)*smoothing;
    // SID Seq uses its own latched root instead of noteSmooth; in all other
@@ -2563,7 +2579,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   const float pitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)
     +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch
     +v.drift*param(13+i)*0.50f;
-  frequencies[(size_t)i]=std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));
+  frequencies[(size_t)i]=livePitchMemo[size_t(i)].get({pitch,sampleRateHz},[&]{return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));});
   if(panPitchSyncActive[(size_t)i])panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();
   if(pingPongEvent[(size_t)i]){
    v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
@@ -2686,7 +2702,8 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   xfade[(size_t)i]=limit((autoAmount!=0.f||envAmount!=0.f)?v.eventPan.tick(autoAmount,param(299+i),envAmount,param(305+i),amp[size_t(i)],v.gate,sampleRateHz):legacyPan,-1.f,1.f);
  }
  float filterInput[2]{},dry[2]{};
- const float filterInputGain=gain(param(6));
+ const float inputDb=param(6);
+ const float filterInputGain=liveGainMemo[0].get({inputDb},[&]{return gain(inputDb);});
  for(int i=0;i<3;++i){
   const float x=oscOut[(size_t)i];
   // JSFX center pan is unity in BOTH channels. Previous equal-power pan
@@ -2703,8 +2720,9 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  }
  const float keyFollow=(filterKeyNote-60.f)*param(113)*32.f;
  const float filterRegister=limit(param(108)+filterEnv*param(117)+cutoffMod+keyFollow,0.f,2047.f);
- const float filterGain=gain(param(7));
- const double masterGain=gain(param(8));
+ const float filterDb=param(7),masterDb=param(8);
+ const float filterGain=liveGainMemo[1].get({filterDb},[&]{return gain(filterDb);});
+ const double masterGain=liveGainMemo[2].get({masterDb},[&]{return gain(masterDb);});
  const bool model6581=param(5)>0.5f;
  // JSFX 2.38 normalizes three automatically allocated chord voices, but not
  // single-note or separately addressed MIDI-channel modes.
@@ -2715,10 +2733,11 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   if(lastSynthRoutes[0]>=0)for(auto& stage:outputStages)stage.reset();
   lastSynthRoutes=routes;lastSynthLegacy=multichannel;
  }
+ const auto filterPair=processFilterPair(filterInput,filterRegister,resMod);
  if(!multichannel){
   std::array<float,8> sources{};
   std::copy_n(stems.begin(),6,sources.begin());
-  for(int ch=0;ch<2;++ch)sources[6+ch]=processFilter(filterInput[ch],filterRegister,ch,resMod)*filterGain;
+  for(int ch=0;ch<2;++ch)sources[6+ch]=filterPair[size_t(ch)]*filterGain;
   const auto routed=synthBusMix(routes,sources);
   stems.fill(0.f);
   for(int bus=0;bus<7;++bus){
@@ -2735,7 +2754,7 @@ void BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  }
  // Explicit legacy mode preserves the original duplicated stem routing.
  for(int ch=0;ch<2;++ch){
-  const float filtered=processFilter(filterInput[ch],filterRegister,ch,resMod)*filterGain;
+  const float filtered=filterPair[size_t(ch)]*filterGain;
   double mix=(dry[ch]*(model6581?1.122018454:1.0)+filtered)/normTotal;
   // The JSFX post-mix 6581 parallel rounding precedes the analogue output amp.
   if(model6581){

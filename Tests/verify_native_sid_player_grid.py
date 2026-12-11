@@ -118,7 +118,7 @@ assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
 assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
     assert f'{{{i}, "{name}",' in cat
-assert 'param(269)/100.,engine==sidBiscotWarm8580)' in p
+assert 'param(269)/100.,engine==sidBiscotWarm8580,&liveFilterCoefficients[size_t(channel)])' in p
 assert 'resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain' in register
 assert 'sidUsesResidFilter(engine)' in p and 'sidUsesResidFilter(filterEngine)' in register
 assert '{295, "Filter Engine", 0.0f, 6.0f' in cat

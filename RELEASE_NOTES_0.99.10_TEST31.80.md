@@ -1,0 +1,5 @@
+# 0.99.10 TEST31.80 — Live synth CPU and Chord default
+- Restore TEST31.78.5 native SID render and reSID solver after reported Windows regression; keep playlist Escape repair.
+- Single SID Chord Op1 Controls factory default is Op1 Master, matching Dual defaults. Explicit saved Independent values remain valid; no parameter IDs or oscillator levels are overwritten.
+- Memoize identical pitch, gain, portamento and Biscot filter coefficients (exact argument bit patterns, no quantization). Share stereo filter only for matching input and full histories; copy state to the other channel. Skip repeated reset of inactive reSID history. Avoid checking the thread-local Dual context for unrelated parameter IDs; skip modulation depth arithmetic for LFOs already disabled by the existing usage gate.
+- Keep original synthesis equations and automation at sample granularity. No changes to oversampling, envelope rates, drift, model or output gain law. Tests cover exact memo and split stereo state and legacy filter fixtures; full Windows VST3 and REAPER performance not verified here.
