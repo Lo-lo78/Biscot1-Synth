@@ -28,6 +28,7 @@ class NativeSidDevice final : public libsidplayfp::sidemu {
  std::uint64_t scanCycles=0;
  std::array<short,8192> pcm{};
  std::array<std::array<float,sidAudioFrameChannels>,8192> frames{};
+ std::array<bool,8192> mainOnlyFrames{};
 public:
  explicit NativeSidDevice(sidbuilder* b):sidemu(b){m_buffer=pcm.data();}
  void reset(std::uint8_t v) override {m_accessClk=0;m_bufferpos=0;chip.reset(v);}
@@ -39,7 +40,7 @@ public:
   if(capture)capture->advance(static_cast<std::uint64_t>(now));
   for(auto* c:thcmCapture)if(c)c->advance(static_cast<std::uint64_t>(now));
   if(silentScan){if(traceRecorder)traceRecorder->clockSilent(chip,static_cast<unsigned>(elapsed));else chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
-  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
+  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){mainOnlyFrames[m_bufferpos]=chip.mainOnlyRouting();for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
  std::uint8_t read(uint_least8_t a) override {clock();return chip.read(a);}
@@ -66,6 +67,7 @@ public:
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes){return chip.setOutputRouting(routes);}
  const std::array<float,sidAudioFrameChannels>& frame(unsigned i)const{return frames[i];}
+ bool frameMainOnly(unsigned i)const noexcept{return mainOnlyFrames[i];}
  double systemClock()const{return chip.systemClock();}
  void setPlaybackRate(double r,double tempo=1.){chip.setPlaybackRate(r,tempo);}
 };
@@ -219,7 +221,7 @@ public:
      for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain);
      for(int k=0;k<count;++k){auto& out=pending[k];out.fill(0.f);
       for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);
-       for(unsigned j=0;j<sidAudioFrameChannels;j+=2)matrix[c].add(out[j],out[j+1],frame[j],frame[j+1]);}
+       sidMixNativeFrame(out,frame,matrix[c],builder.devices[c]->frameMainOnly(k));}
      }
     }
     writePos=static_cast<unsigned>(count);pendingSpeed=speed;

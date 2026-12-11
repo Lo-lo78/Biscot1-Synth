@@ -24,7 +24,7 @@ juce_add_plugin(Biscot1
 target_sources(Biscot1 PRIVATE Source/PluginProcessor.cpp Source/PluginProcessor.h Source/SidMidiNoteState.h Source/SidDigiSampler.h Source/SidSeqMemory.h Source/SidAmpEnvelope.h Source/SidPingPongPan.h Source/SidPitchGlideMotion.h Source/SidLfoCore.h Source/SidIdleSleep.h Source/SidLfoUsage.h Source/SidArpPoolCache.h Source/SidFilterLfoTrigger.h Source/SidArpSustain.h Source/SidArpReleasePool.h Source/SidQuantizedArp.h Source/SidArpTransport.h Source/PluginEditor.cpp Source/PluginEditor.h Source/ParameterCatalog.h Source/PitchBendRouting.h Source/SidOutputStage.h Source/SidFilterCore.h Source/SidWaveCore.h Source/IncrementalParameterSearch.h Source/ParameterSearchKey.h Source/PresetBrowser.cpp Source/PresetBrowser.h Source/PresetManager.cpp Source/PresetManager.h Source/PresetBrowserMemory.h Source/ScreenReaderAnnouncer.cpp Source/ScreenReaderAnnouncer.h Source/TrackerPatternBank.h Source/TrackerPatternText.h Source/TrackerPatternPlayback.h Source/TrackerShortcutKey.h Source/TrackerHeaderNavigation.h Source/TrackerCellPresentation.h Source/TrackerCellNavigation.h Source/TrackerParameterCatalog.h Source/TrackerPatternAutomation.h Source/TrackerPatternInsert.h Source/TrackerManualNumeric.h Source/TrackerPatternPanel.h Source/TrackerPatternPanel.cpp Source/TrackerSongBank.h Source/TrackerSongPackage.h Source/TrackerLibraryFileNames.h Source/TrackerSongPlayback.h Source/TrackerSongFxCore.h Source/TrackerSongParameters.h Source/TrackerSongPanel.h Source/TrackerSongPanel.cpp Source/BrowserIncrementalSearch.h Source/TrackerLibraryBrowser.h Source/TrackerLibraryBrowser.cpp Source/TrackerMidiRouting.h Source/TrackerStepRecording.h)
 target_compile_features(Biscot1 PRIVATE cxx_std_20)
 target_compile_definitions(Biscot1 PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(Biscot1 PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+target_link_libraries(Biscot1 PRIVATE juce::juce_audio_utils juce::juce_cryptography juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # NVDA/UI Automation notifications, as in the user-provided LB-303 reference.
 if(WIN32)
@@ -304,10 +304,16 @@ if(BISCOT_NATIVE_SID_PLAYER)
   target_link_libraries(SidMultiDigiTest PRIVATE BiscotC64)
   add_executable(SidTraceTest Tests/SidTraceTest.cpp)
   target_link_libraries(SidTraceTest PRIVATE BiscotC64)
+  add_executable(SidPlayerTraceCacheTest Tests/SidPlayerTraceCacheTest.cpp)
+  target_compile_features(SidPlayerTraceCacheTest PRIVATE cxx_std_20)
+  target_link_libraries(SidPlayerTraceCacheTest PRIVATE BiscotC64)
 endif()
 add_executable(SidRegisterSynthTest Tests/SidRegisterSynthTest.cpp)
 target_compile_features(SidRegisterSynthTest PRIVATE cxx_std_20)
 target_link_libraries(SidRegisterSynthTest PRIVATE BiscotResidFilter)
+add_executable(SidPlayerOscillatorTest Tests/SidPlayerOscillatorTest.cpp)
+target_compile_features(SidPlayerOscillatorTest PRIVATE cxx_std_20)
+target_link_libraries(SidPlayerOscillatorTest PRIVATE BiscotResidFilter)
 add_executable(SidPersonalLengthsTest Tests/SidPersonalLengthsTest.cpp)
 target_compile_features(SidPersonalLengthsTest PRIVATE cxx_std_20)
 add_executable(SynthOutputRoutingTest Tests/SynthOutputRoutingTest.cpp)
@@ -338,3 +344,12 @@ if(WIN32 AND BISCOT_NATIVE_SID_PLAYER)
   target_link_libraries(Biscot1Player PRIVATE BiscotC64 BiscotResidFilter juce::juce_audio_utils juce::juce_cryptography
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags Uiautomationcore OleAut32 Comctl32)
 endif()
+
+add_executable(SidPlayerClockTest Tests/SidPlayerClockTest.cpp)
+target_compile_features(SidPlayerClockTest PRIVATE cxx_std_20)
+target_link_libraries(SidPlayerClockTest PRIVATE BiscotResidFilter)
+
+add_executable(SidPlayerFilterTest Tests/SidPlayerFilterTest.cpp)
+target_compile_features(SidPlayerFilterTest PRIVATE cxx_std_20)
+target_link_libraries(SidPlayerFilterTest PRIVATE BiscotResidFilter)
+

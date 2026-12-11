@@ -99,11 +99,40 @@ public:
  void setDigiBoost(bool on){chip.setDigiBoost(on);}
  bool setOutputRouting(SidBusRouting routes,bool=false){return chip.setOutputRouting(routes);}
  std::uint64_t framesUntil(double frames)const noexcept{if(frames<=0)return 0;const auto queued=write-read;const double q=queued*pendingSpeed;if(frames<=q)return std::uint64_t(std::llround(frames/pendingSpeed));return queued+std::uint64_t(std::llround((frames-q)/speed));}
+ // The immutable register list is already the cache: keep a local deadline,
+ // and build the requested output list once per call. No PCM is cached and
+ // no clock interval or same-cycle register write is reordered.
+ template<bool Fast=true>
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,sidFxTapChannels>& taps={})noexcept{
+  if constexpr(!Fast){
   if(advanced)*advanced=0.;for(int i=0;i<n;++i){if(read==write){read=write=0;pendingSpeed=speed;
    while(!write){while(next<trace->events.size()&&trace->events[next].cycle<=cycle){auto e=trace->events[next++];if(recorder)recorder->write(chip,e.address,e.value);chip.write(e.address,e.value);}unsigned count=chip.cyclesUntilFrame();if(next<trace->events.size())count=unsigned(std::min<std::uint64_t>(count,trace->events[next].cycle-cycle));auto emit=[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;};if(recorder)recorder->clock(chip,count,emit);else chip.clockFrame(count,emit);cycle+=count;}}
    const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=float(frame[14+c])*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=float(frame[sidFxTapFirst+c])*gain;
   }return true;
+  }else{
+   struct Output {float* dest;unsigned channel;};
+   std::array<Output,sidAudioFrameChannels> outputs;unsigned used=0;
+   const auto add=[&](float* dest,unsigned channel){if(dest)outputs[used++]={dest,channel};};
+   add(l,0);add(r,1);for(unsigned c=0;c<stems.size();++c)add(stems[c],c+2);
+   for(unsigned c=0;c<send.size();++c)add(send[c],14+c);for(unsigned c=0;c<taps.size();++c)add(taps[c],sidFxTapFirst+c);
+   const auto& events=trace->events;const auto deadline=[&](){return next<events.size()?events[next].cycle:UINT64_MAX;};
+   auto nextCycle=deadline();
+   if(advanced)*advanced=0.;
+   for(int i=0;i<n;++i){
+    if(read==write){read=write=0;pendingSpeed=speed;
+     while(!write){
+      if(cycle>=nextCycle){while(next<events.size()&&events[next].cycle<=cycle){const auto e=events[next++];if(recorder)recorder->write(chip,e.address,e.value);chip.write(e.address,e.value);}nextCycle=deadline();}
+      unsigned count=chip.cyclesUntilFrame();if(nextCycle-cycle<count)count=unsigned(nextCycle-cycle);
+      auto emit=[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;};
+      if(recorder)recorder->clock(chip,count,emit);else chip.clockFrame(count,emit);cycle+=count;
+     }
+    }
+    const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;
+    for(unsigned c=0;c<used;++c)outputs[c].dest[i]=float(frame[outputs[c].channel])*gain;
+   }
+   return true;
+  }
  }
+
 };
 }

@@ -51,3 +51,7 @@ Reuse a proven fixed point across samples only for identical quantized circuit i
 
 ## TEST31.80
 Restore TEST31.78.5 native render and reSID solver paths after Windows CPU feedback. Retain TEST31.79 Escape fix. Live synth optimization is separate.
+
+## TEST31.93 — conservative trace reuse
+
+No format or native execution changes. The bounded prepared slice bank uses full-file identity and effective tempo, with worker-side reuse on a region-cache miss. The autonomous sequencer caches event deadlines and requested output destinations per call; preserve all register writes, snapshots, clock intervals and output channels. Do not automatically promote native songs to register-only playback without evidence of equivalence for actual music and control changes.

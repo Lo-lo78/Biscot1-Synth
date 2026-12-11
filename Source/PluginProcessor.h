@@ -454,6 +454,7 @@ private:
  double historyStride=0.; // worker-owned
  SidSeekKey sidCheckpointKey() const noexcept;
  SidSeekKey sidCheckpointKey(bool original) const noexcept;
+ SidPlayerPitchMemo sidPlayerPitchMemo{}; // pure conversion cache, guarded by sidMutex
  void applySidRenderControls(const SidMixSnapshot* mix=nullptr);
  std::unique_ptr<SidDatabase> sidLengths;
  juce::Time sidLengthsModified;
@@ -467,7 +468,7 @@ private:
  void expandSidPlaylistRows(juce::ValueTree);
  bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false);
  void updateSidDuration();
- std::string sidCurrentHash;
+ std::string sidCurrentHash,sidCurrentTraceHash;
  struct SidMetadataCache;
  std::unique_ptr<SidMetadataCache> sidMetadataCache; // UI-only, never used by processBlock.
  std::uint64_t sidFxCapturedRevision=0;

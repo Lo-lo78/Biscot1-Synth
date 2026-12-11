@@ -66,6 +66,14 @@ struct SidStereoMatrix {
  float ll=1,lr=0,rl=0,rr=1;
  template<class T> void add(T& l,T& r,T a,T b)const noexcept {l+=a*ll+b*lr;r+=a*rl+b*rr;}
 };
+// A native frame tagged Main-only has six exactly zero auxiliary dry pairs.
+// Delay and FX taps are independent and are always retained in the queue.
+template<size_t N> inline void sidMixNativeFrame(std::array<float,N>& out,const std::array<float,N>& frame,const SidStereoMatrix& matrix,bool mainOnly) noexcept {
+ static_assert(N>=14 && N%2==0);
+ matrix.add(out[0],out[1],frame[0],frame[1]);
+ if(!mainOnly)for(size_t j=2;j<14;j+=2)matrix.add(out[j],out[j+1],frame[j],frame[j+1]);
+ for(size_t j=14;j<N;j+=2)matrix.add(out[j],out[j+1],frame[j],frame[j+1]);
+}
 inline constexpr SidStereoMatrix sidStereoMatrix(unsigned count,unsigned chip,SidChipPosition position,SidAuthorGains authorGain) noexcept {
  if(position==SidChipPosition::legacy)return {sidChipMixGain(count,chip,false),0,0,sidChipMixGain(count,chip,true)};
  if(position==SidChipPosition::left)return {authorGain.left*.5f,authorGain.left*.5f,0,0};

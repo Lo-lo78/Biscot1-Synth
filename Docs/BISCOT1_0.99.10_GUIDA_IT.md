@@ -514,3 +514,27 @@ I filtri Biscot separano le dipendenze di Cutoff, risonanza e sample rate; il pe
 
 ### TEST31.87 — Synth: ottimizzazione CPU, fase 7
 I due motori live condividono un solo banco immutabile di tabelle d’onda preparato prima del rendering. Gli stati di voci, noise, LFO, inviluppi, filtri e amplificatori rimangono indipendenti. Il mixer Dual prepara i coefficienti di pan una volta per blocco, come già previsto per i valori di pan, e usa puntatori diretti ai bus. SID 2 usa il percorso Dual dedicato; SID 1 mantiene il fallback generico. Il controllo di inattività evita le verifiche ridondanti quando esistono note tenute, gate o latch del pedale. Nessuna modifica al routing MIDI, ai preset, al player o al tracker; il costo CPU va misurato in REAPER.
+
+### TEST31.88 — SID Player CPU, phase 1
+
+Il routing esclusivo Main usa un mixer diretto. I frame nativi conservano una marcatura del routing per evitare la somma dei sei bus ausiliari sicuramente a zero, mantenendo delay e tap FX in coda. Il motore multitraccia salta le coppie non richieste.
+
+### TEST31.89 — SID Player CPU, phase 2
+
+Cache a chiave esatta per chip e voce per rapporti di pitch e noise e conversioni gain del filtro. Il rapporto di intonazione invariato non ricalcola la frequenza digitale. Routing, registri, seek e automazioni degli slice mantengono il comportamento originale.
+
+### TEST31.90 — SID Player CPU, fase 3
+
+Percorso audio specializzato per forma d’onda: calcola noise, Pulse e sorgente Ring solo se necessari; riutilizza l’incremento di fase e i coefficienti delle forme combinate Pulse senza Ring/Sync. Il clock digitale, i registri OSC3, Digi e gli stati di seek rimangono invariati. Nessuna modifica al synth MIDI o al tracker; il risparmio CPU va misurato in REAPER.
+
+### TEST31.91 — SID Player
+
+Il clock mantiene ogni ciclo digitale e l’ordine delle somme DAC non nulle. Il percorso diretto si attiva solo per fasi e passi interi esatti; negli altri casi rimane il percorso originale. Synth e tracker invariati.
+
+### TEST31.92 — SID Player
+
+Cache condivisa dei coefficienti Biscot per ciascun chip, stati stereo indipendenti. reSIDfp nel player evita iterazioni solo per stati stazionari verificati e controlli digitali invariati; reset e ripristino invalidano la prova. Synth e tracker invariati.
+
+### TEST31.93 — SID Player, fase 6: riutilizzo esatto delle tracce di registri
+
+La cache RAM limitata degli slice viene consultata anche quando occorre preparare nuovamente un intervallo. La chiave distingue il file originale completo, il subsong, il sample rate, i confini dello slice, il mix di base e il tempo effettivo. Il sequencer autonomo memorizza il prossimo evento e le destinazioni audio richieste per ogni chiamata di rendering, preservando tutte le scritture temporizzate e gli stati audio. I brani PSID/RSID nativi continuano a eseguire il vero programma C64: nessuna sostituzione automatica con una traccia di registri e nessuna cache PCM. Le sei fasi sono cumulative. Restano da verificare la compilazione Windows e le prestazioni in REAPER.

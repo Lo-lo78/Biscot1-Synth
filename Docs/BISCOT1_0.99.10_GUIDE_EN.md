@@ -512,3 +512,27 @@ Biscot filters cache cutoff, resonance and sample-rate dependencies separately; 
 
 ### TEST31.87 — Synth CPU optimization, phase 7
 Both live engines share a single immutable prepared waveform bank. Voice, noise, LFO, envelope, filter and output-stage histories remain independent. The Dual mixer prepares pan coefficients once per block (the existing pan snapshot cadence) and uses direct bus pointers. SID 2 uses the dedicated Dual path; SID 1 retains the generic fallback. Idle detection short-circuits held-key, gate and pedal-latch blockers. MIDI routing, presets, native player and tracker remain unchanged; host CPU still requires REAPER measurement.
+
+### TEST31.88 — SID Player CPU, phase 1
+
+Main-only exclusive routing bypasses the seven-bus mixer; native frames carry an exact routing tag so six known-zero auxiliary pairs can skip matrix summing, while delay and FX taps remain in the queue. Multi-trace rendering skips unrequested pairs, retaining both sides when needed for stereo panning.
+
+### TEST31.89 — SID Player CPU, phase 2
+
+Per-chip and per-voice exact-key caches reuse pitch ratios, noise ratios and filter I/O gain conversions. Unchanged voice ratios no longer recalculate digital frequency. All routing, register writes, seek restores and slice control application remain active.
+
+### TEST31.90 — SID Player CPU, phase 3
+
+Waveform-specific audio paths compute noise, pulse width and Ring source only when needed; cache audio phase increments and combined Pulse correction without Ring/Sync. Digital stepping, OSC3 readback, Digi and seek state remain unchanged. Live MIDI synth and tracker unchanged; CPU savings require REAPER measurement.
+
+### TEST31.91 — SID Player exact digital clock phase 4
+
+Skip unused Hard Sync edge calculations for short non-sync intervals. Jump integral sample phases directly between frame boundaries when exact; preserve the original order of nonzero DAC additions and use the original loop for fractional phases. No digital clock is skipped. Synth and tracker unchanged.
+
+### TEST31.92 — SID Player exact filter optimization phase 5
+
+Use shared pure Biscot filter coefficient caches with independent stereo integrator histories. For reSIDfp, the player alone may remember a proved stationary state while the quantized input, cutoff, model, engine, resonance and routing are unchanged. Keep fractional filter clocks and all snapshot fields; invalidate stationary proofs on reset and restore. The live synth retains its existing DSP path. Local parity: 240,000 direct reSIDfp channel cases and 72,908 full player frames.
+
+### TEST31.93 — SID Player phase 6: exact register trace reuse
+
+The existing bounded RAM slice bank can now be consulted again when an interval must be prepared. Its key distinguishes the full original file, subsong, host sample rate, slice bounds, base mix and effective tempo. Autonomous register playback caches the next event deadline and requested output pointers per render call, preserving all timed writes and audio states. Full-song native PSID/RSID execution remains the authoritative playback path; no automatic register-only replacement or PCM cache. All six player optimization releases are cumulative. Windows/host CPU measurements are still required.

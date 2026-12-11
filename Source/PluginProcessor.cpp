@@ -1,3 +1,4 @@
+#include <juce_cryptography/juce_cryptography.h>
 #include "SidV5Metadata.h"
 #include "PlayerPortablePaths.h"
 #include "SynthOutputRouting.h"
@@ -679,7 +680,7 @@ void BiscotProcessor::restoreSidRegionsLocked(juce::ValueTree entry){
  captureRegions.restoreMarkers(memory,int(markers.getProperty("selected",-1)),double(markers.getProperty("draft",-1.)));
  captureRegions.restoreRecall({int(markers.getProperty("recallSlice",-1)),int(markers.getProperty("recallMode",0)),bool(markers.getProperty("recallLoop",false))});
  if(mix){captureRegions.selectMixPosition(0.);}
- if(sidSession&&!sidSession->isCaptured()){SidMixSnapshot mix{};for(size_t i=0;i<mix.size();++i)mix[i]=sidValue(i);for(auto& r:captureRegions.regions){r.previewTraces=sidPreparedSliceBank.find(sidCurrentHash,sidSong.load(),sidHostRate.load(),r.start,r.end,mix);if(!r.previewTraces.empty()){r.previewGeneration=sidCheckpointGeneration;r.previewRate=sidHostRate.load();}}}
+ if(sidSession&&!sidSession->isCaptured()){SidMixSnapshot mix{};for(size_t i=0;i<mix.size();++i)mix[i]=sidValue(i);for(auto& r:captureRegions.regions){r.previewTraces=sidPreparedSliceBank.find(sidCurrentTraceHash,sidSong.load(),sidHostRate.load(),r.start,r.end,mix,sidCurrentBpm.load());if(!r.previewTraces.empty()){r.previewGeneration=sidCheckpointGeneration;r.previewRate=sidHostRate.load();}}}
 }
 // Legacy playlists shared topology; materialise it once, with distinct identities per song.
 static void migrateSidSongFx(juce::ValueTree tree){
@@ -1417,7 +1418,7 @@ void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
     device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
-     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,std::exp2(semitones/12.),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));}
+     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));}
     device.setVoice(3,sidPlayerDigiLevel(sidValue(28),unsigned(sidValue(sidFilterEngineIndex))),sidValue(29)>0||(solo&&sidValue(30)==0),sidValue(31)/100.);
     device.setDigiBoost(sidValue(32)>0);device.setNoise(sidValue(sidNoiseCharacterIndex),sidValue(sidNoisePitchFor(0)),sidValue(sidNoisePitchFor(1)),sidValue(sidNoisePitchFor(2)));
     device.setDelaySends(sidValue(sidDelaySendFirst)/100.,sidValue(sidDelaySendFirst+1)/100.,sidValue(sidDelaySendFirst+2)/100.,sidValue(sidDelaySendFirst+3)/100.);
@@ -1603,7 +1604,7 @@ void BiscotProcessor::sidSeekLoop(){
  };
  Cache::Point building;SidSeekParallel<SidNativeSession> archiveLane;SidSeekKey buildKey{};double buildTarget=0.;bool failed=false,buildingHistory=false;unsigned prefetchCount=0;
  std::vector<std::uint8_t> source;SidTraceSet sourceTraces;unsigned sourceSong=0;std::uint64_t sourceGeneration=0;
- std::unique_ptr<SidLoopPreparation> loopBuild;SidLoopKey loopBuildKey{};SidMixSnapshot loopBuildMix{};
+ std::unique_ptr<SidLoopPreparation> loopBuild;SidLoopKey loopBuildKey{};SidMixSnapshot loopBuildMix{};double loopBuildBpm=120.;
  // One scanner, one sequential pass. Its immutable states can be restored
  // indefinitely. No executable machine or audio buffer per archive point.
  std::unique_ptr<SidNativeSession> indexMachine;SidSeekKey indexKey{};double indexPosition=0.;
@@ -1720,6 +1721,7 @@ void BiscotProcessor::sidSeekLoop(){
         if(!sourceTraces.empty()&&r->start==0.&&std::abs(r->end-sidCapturedSeconds.load())<.001)cachedTraces=sourceTraces;
         else if(r->previewGeneration==wanted.generation&&r->previewRate==wanted.rate)cachedTraces=r->previewTraces;
         else if(r->trace&&sidSession->chipCount()==1&&std::abs(double(r->trace->cycles)/r->trace->initial.clock-(r->end-r->start))<1.e-5)cachedTraces={r->trace};
+        if(cachedTraces.empty()&&!sidSession->isCaptured())cachedTraces=sidPreparedSliceBank.find(sidCurrentTraceHash,sourceSong,wanted.rate,r->start,r->end,loopMix,loopBpm);
        }}
      }
     }
@@ -1747,7 +1749,7 @@ void BiscotProcessor::sidSeekLoop(){
        auto candidate=std::make_unique<SidNativeSession>(source,key.rate,sourceSong);double frame=0.;
        if(sidSnapshotIndex.restore(*candidate,before,seed.session?seed.frame:-1.,frame))seed={frame,std::move(candidate)};
       }
-      if(sourceTraces.empty())loopBuild=std::make_unique<SidLoopPreparation>(source,sourceSong,loopKey,loopMix,loopBpm,std::move(seed.session),seed.frame);else loopBuild=std::make_unique<SidLoopPreparation>(sourceTraces,sourceSong,loopKey,loopMix,loopBpm);loopBuildKey=loopKey;loopBuildMix=loopMix;
+      if(sourceTraces.empty())loopBuild=std::make_unique<SidLoopPreparation>(source,sourceSong,loopKey,loopMix,loopBpm,std::move(seed.session),seed.frame);else loopBuild=std::make_unique<SidLoopPreparation>(sourceTraces,sourceSong,loopKey,loopMix,loopBpm);loopBuildKey=loopKey;loopBuildMix=loopMix;loopBuildBpm=loopBpm;
      }
      const auto started=std::chrono::steady_clock::now();const auto requestedTarget=sidSeekTarget.load();
      do{complete=loopBuild->step();}while(!complete&&sidSeekTarget.load()==requestedTarget&&!sidSeekExit.load()&&std::chrono::steady_clock::now()-started<std::chrono::milliseconds(loopSeek?10:playing?5:12));
@@ -1755,7 +1757,7 @@ void BiscotProcessor::sidSeekLoop(){
     if(complete){const bool newlyCaptured=cachedTraces.empty();auto traces=newlyCaptured?loopBuild->finish():std::move(cachedTraces);auto prepared=std::make_unique<MultiSidTraceSession>(traces,loopKey.rate,sourceSong);loopBuild.reset();loopBuildKey={};
      std::lock_guard<std::mutex> lock(sidMutex);
      if(sidLoopKeyLocked()==loopKey&&!playerTrace){
-      if(newlyCaptured&&!sidSession->isCaptured())sidPreparedSliceBank.put(sidCurrentHash,sourceSong,loopKey.rate,loopKey.start,loopKey.end,loopBuildMix,traces);
+      if(newlyCaptured&&!sidSession->isCaptured())sidPreparedSliceBank.put(sidCurrentTraceHash,sourceSong,loopKey.rate,loopKey.start,loopKey.end,loopBuildMix,traces,loopBuildBpm);
       // Keep reusable sources in the slices, bounded to 32 MiB for the song.
       const auto bytes=[](const SidTraceSet& set){size_t n=0;for(const auto& t:set)if(t)n+=700+t->events.capacity()*sizeof(SidTraceEvent);return n;};
       auto* region=captureRegions.current();const size_t own=bytes(traces);size_t total=own;
@@ -1975,12 +1977,13 @@ juce::String BiscotProcessor::loadNativeSidData(const juce::MemoryBlock& data,co
 }
 juce::String BiscotProcessor::installSidSession(std::unique_ptr<SidNativeSession> next,const juce::String& name,const std::string& hash,int duration,double seconds,double sr,bool keepTransport){
  try{
+  const auto& raw=next->sourceBytes();const auto traceHash=raw.empty()?std::string{}:juce::SHA256(raw.data(),raw.size()).toHexString().toStdString();
   {std::lock_guard<std::mutex> lock(sidMutex);
    if(sidHostRate.load()!=sr)return "Host sample rate changed; reopen SID";
    const int oldCommand=sidCommand.load();const bool resume=keepTransport&&sidTransportPlaying();const bool engaged=keepTransport&&sidTransportEngaged.load();
    const bool owned=keepTransport&&oldCommand==0&&sidTriggerOwns, hostWasPlaying=keepTransport&&sidHostWasPlaying;const int triggerLast=keepTransport?sidTriggerLast:0;
    cancelLiveCaptureLocked();dropPlayerTraceLocked();captureRegions.clear();
-   sidSongFade={};sidIntroMs=0;sidIntroFrames=0;sidPreparingStart=false;sidCurrentHash=hash;sidCapturedSeconds.store(seconds);sidStartMs.store(0);sidDurationMs.store(duration);sidRendered=0;sidSeekTarget=-1;sidAdvance.store(false);sidSong.store(next->song());sidSongs.store(next->songs());sidChipCount.store(next->chipCount());sidSession.swap(next);++sidCheckpointGeneration;sidError.store(false);sidPlaying.store(resume);sidActive.store(true);
+   sidSongFade={};sidIntroMs=0;sidIntroFrames=0;sidPreparingStart=false;sidCurrentHash=hash;sidCurrentTraceHash=traceHash;sidCapturedSeconds.store(seconds);sidStartMs.store(0);sidDurationMs.store(duration);sidRendered=0;sidSeekTarget=-1;sidAdvance.store(false);sidSong.store(next->song());sidSongs.store(next->songs());sidChipCount.store(next->chipCount());sidSession.swap(next);++sidCheckpointGeneration;sidError.store(false);sidPlaying.store(resume);sidActive.store(true);
    sidTriggerLast=triggerLast;sidHostWasPlaying=hostWasPlaying;sidTriggerOwns=owned;sidTransportEngaged.store(engaged||resume);sidStopped=!resume;sidPauseFrames=0;sidTailStarted=false;sidCommand.store(0);sidDelay.clearDelay();}
   // The playlist references the managed copy, not embedded SID data.
   state.state.removeProperty("nativeSidData",nullptr);

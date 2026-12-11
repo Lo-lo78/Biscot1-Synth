@@ -33,19 +33,20 @@ inline bool sidPlaylistTraceMatches(const SidTraceSet& traces,double duration,un
 // includes the base mix because a trace snapshot also contains DSP history.
 // This bank survives song and playlist switches without writing to disk.
 class SidPreparedSliceBank {
- struct Item {std::string hash;unsigned song;double rate,start,end;SidMixSnapshot mix;SidTraceSet traces;size_t bytes;};
+ struct Item {std::string hash;unsigned song;double rate,start,end,tempo;SidMixSnapshot mix;SidTraceSet traces;size_t bytes;};
  std::vector<Item> items;size_t used=0;
  static bool sameMix(const SidMixSnapshot& a,const SidMixSnapshot& b)noexcept{for(size_t i=0;i<a.size();++i)if(sidIsMixParameter(i)&&a[i]!=b[i])return false;return true;}
+ static double tempoFor(const SidMixSnapshot& mix,double bpm)noexcept{return sidPlaybackRates(mix[sidSpeedIndex],mix[sidTempoIndex],mix[sidTempoSyncIndex]>0,bpm,mix[sidSourceBpmIndex]).tempo;}
 public:
  static constexpr size_t limit=SidTrace::maxBytes;
- SidTraceSet find(const std::string& hash,unsigned song,double rate,double start,double end,const SidMixSnapshot& mix)const{
-  if(hash.empty())return {};for(const auto& item:items)if(item.hash==hash&&item.song==song&&item.rate==rate&&item.start==start&&item.end==end&&sameMix(item.mix,mix))return item.traces;return {};
+ SidTraceSet find(const std::string& hash,unsigned song,double rate,double start,double end,const SidMixSnapshot& mix,double bpm=120.)const{
+  if(hash.empty())return {};const auto tempo=tempoFor(mix,bpm);for(const auto& item:items)if(item.hash==hash&&item.song==song&&item.rate==rate&&item.start==start&&item.end==end&&item.tempo==tempo&&sameMix(item.mix,mix))return item.traces;return {};
  }
- void put(const std::string& hash,unsigned song,double rate,double start,double end,const SidMixSnapshot& mix,const SidTraceSet& traces){
-  if(hash.empty()||!sidPlaylistTraceMatches(traces,end-start,unsigned(traces.size()))||!find(hash,song,rate,start,end,mix).empty())return;
+ void put(const std::string& hash,unsigned song,double rate,double start,double end,const SidMixSnapshot& mix,const SidTraceSet& traces,double bpm=120.){
+  if(hash.empty()||!sidPlaylistTraceMatches(traces,end-start,unsigned(traces.size()))||!find(hash,song,rate,start,end,mix,bpm).empty())return;
   size_t bytes=0;for(const auto& trace:traces){const auto n=sizeof(SidTrace)+trace->events.capacity()*sizeof(SidTraceEvent);if(n>limit-bytes)return;bytes+=n;}
   while(!items.empty()&&(used>limit-bytes||items.size()>=256)){used-=items.front().bytes;items.erase(items.begin());}
-  items.push_back({hash,song,rate,start,end,mix,traces,bytes});used+=bytes;
+  items.push_back({hash,song,rate,start,end,tempoFor(mix,bpm),mix,traces,bytes});used+=bytes;
  }
 };
 // Same C64 / register recorder as Alt+S. Apply the song's existing automation

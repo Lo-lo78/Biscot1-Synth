@@ -33,14 +33,17 @@ struct SidResidFilter::Impl {
  Integrator6581 hOld{t.old},bOld{t.old};
  Integrator8580 hNew{t.modern},bNew{t.modern};
  unsigned engine=0;bool old=false;int fc=-1,hp=0,bp=0,lp=0;double phase=0.;
- void reset() noexcept {engine=0;fc=-1;hp=bp=lp=0;phase=0.;}
+ // Optional player-only proof of an exact stationary integrator state.
+ // Not serialized; cleared on reset/restore or a changed cutoff.
+ bool fixed=false;int fixedVi=0;unsigned fixedRes=0,fixedCount=0;
+ void reset() noexcept {engine=0;fc=-1;hp=bp=lp=0;phase=0.;fixed=false;}
  void init(bool model,unsigned e) noexcept {
-  old=model;engine=e;fc=-1;phase=0.;hp=bp=lp=t.zero[old];
+  old=model;engine=e;fc=-1;phase=0.;fixed=false;hp=bp=lp=t.zero[old];
   if(old){hOld.biscotRestore(hp,0);bOld.biscotRestore(hp,0);}
   else{hNew.biscotRestore(hp,0);bNew.biscotRestore(hp,0);}
  }
  void cutoff(int v) noexcept {
-  if(fc==v)return;fc=v;
+  if(fc==v)return;fc=v;fixed=false;
   if(old){hOld.setVw(t.dac[engine][v]);bOld.setVw(t.dac[engine][v]);}
   else{hNew.biscotSetCoefficients(t.gate[engine],t.cutoff8580[v]);bNew.biscotSetCoefficients(t.gate[engine],t.cutoff8580[v]);}
  }
@@ -85,10 +88,11 @@ void SidResidFilter::copyStateFrom(const SidResidFilter& other) noexcept {
  if(a.engine!=b.engine||a.old!=b.old)a.init(b.old,b.engine);
  if(b.fc>=0)a.cutoff(b.fc);else a.fc=-1;
  a.hp=b.hp;a.bp=b.bp;a.lp=b.lp;a.phase=b.phase;
+ a.fixed=b.fixed;a.fixedVi=b.fixedVi;a.fixedRes=b.fixedRes;a.fixedCount=b.fixedCount;
  const auto copy=[](auto& x,const auto& y){x.biscotRestore(y.biscotVx(),y.biscotVc());};
  if(b.old){copy(a.hOld,b.hOld);copy(a.bOld,b.bOld);}else{copy(a.hNew,b.hNew);copy(a.bNew,b.bNew);}
 }
-double SidResidFilter::process(double input,double reg,double resonance,double rate,double clock,bool model,unsigned engine,unsigned routed,bool onLP,bool onBP,bool onHP,double lg,double bg,double hg,double ro) noexcept {
+double SidResidFilter::process(double input,double reg,double resonance,double rate,double clock,bool model,unsigned engine,unsigned routed,bool onLP,bool onBP,bool onHP,double lg,double bg,double hg,double ro,bool playerFast) noexcept {
  if(!impl||engine<1||engine>5)return input;
  auto& p=*impl;if(p.engine!=engine||p.old!=model)p.init(model,engine);
  p.cutoff(int(std::clamp(reg,0.,2047.)+.5));
@@ -102,6 +106,10 @@ double SidResidFilter::process(double input,double reg,double resonance,double r
  const int vi=count?int(std::clamp(count*p.t.voiceDC[model]+std::clamp(input,-double(count)*2.,double(count)*2.)*.5*scale,0.,double(count)*65535.)):0;
  const unsigned res=unsigned(std::clamp(resonance+15.*ro,0.,15.)+.5);
  const auto* summer=m.getSummer()+summerOffsets[count];const auto* q=m.getResonance()+(res<<16);
+ // The old-model configuration can be changed externally; only reuse a
+ // stationary proof in the calibrated default range (or the 8580).
+ const bool canRemember=playerFast&&(!model||p.t.old.biscotDefaultRange());
+ if(!canRemember||p.fixedVi!=vi||p.fixedRes!=res||p.fixedCount!=count)p.fixed=false;
  p.phase+=std::clamp(clock/std::max(1.,rate),0.,256.);const int n=int(p.phase);p.phase-=n;
  // The input and coefficients are constant for this audio sample. If a
  // complete clock leaves both integrators and both feedback voltages
@@ -113,10 +121,13 @@ double SidResidFilter::process(double input,double reg,double resonance,double r
    p.bp=h.solve(p.hp);p.lp=b.solve(p.bp);
    p.bp=std::clamp(p.bp,0,65535);p.lp=std::clamp(p.lp,0,65535);
   };
-  if(n<=0)return;
+  if(n<=0||p.fixed)return;
   const int bp=p.bp,lp=p.lp,hx=h.biscotVx(),hc=h.biscotVc(),bx=b.biscotVx(),bc=b.biscotVc();
   step();
-  if(p.bp==bp&&p.lp==lp&&h.biscotVx()==hx&&h.biscotVc()==hc&&b.biscotVx()==bx&&b.biscotVc()==bc)return;
+  if(p.bp==bp&&p.lp==lp&&h.biscotVx()==hx&&h.biscotVc()==hc&&b.biscotVx()==bx&&b.biscotVc()==bc){
+   if(canRemember){p.fixed=true;p.fixedVi=vi;p.fixedRes=res;p.fixedCount=count;}
+   return;
+  }
   for(int i=1;i<n;++i)step();
  };
  if(model)advance(p.hOld,p.bOld);else advance(p.hNew,p.bNew);

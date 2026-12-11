@@ -119,7 +119,9 @@ assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.ind
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):
     assert f'{{{i}, "{name}",' in cat
 assert 'param(269)/100.,engine==sidBiscotWarm8580,&liveFilterCoefficients[Path==SynthParamPath::generic?size_t(channel):0u])' in p
-assert 'resonanceOffset,filterEngine==sidBiscotWarm8580))*filterOutputGain' in register
+assert 'resonanceOffset,filterEngine==sidBiscotWarm8580,&playerFilterCoefficients)*filterOutputGain' in register
+assert 'static_cast<SidFilterCore&>(filters[c]).process' in register
+assert 'resonanceOffset,filterEngine==sidBiscotWarm8580)*filterOutputGain' in register
 assert 'sidUsesResidFilter(engine)' in p and 'sidUsesResidFilter(filterEngine)' in register
 assert '{295, "Filter Engine", 0.0f, 6.0f' in cat
 for name in ('SID Filter Engine','SID 2 Filter Engine','SID 3 Filter Engine'):

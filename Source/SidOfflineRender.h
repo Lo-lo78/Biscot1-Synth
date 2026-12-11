@@ -21,6 +21,7 @@ template<class Session> class BasicSidOfflineRender {
  bool multitrack;
  bool playerDigiCalibration;
  double pitchRatio=1.;
+ SidPlayerPitchMemo pitchMemo{};
  SidBusRouting originalRoutes{};
 public:
  static constexpr int blockSize=256;
@@ -42,7 +43,7 @@ public:
   if constexpr(requires {session.setChipStereoPosition(0u);})session.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));
   const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=v(j+1)>0||(solo&&v(j+2)==0);
-   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,std::exp2(semitones/12.)*pitch,unsigned(v(j+7)),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));}}
+   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,sidPlayerPitchRatio(pitchMemo,chip,i,semitones)*pitch,unsigned(v(j+7)),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));}}
    else session.setVoice(3,playerDigiCalibration?sidPlayerDigiLevel(v(j),unsigned(v(sidFilterEngineIndex))):v(j)/100.,muted,v(j+3)/100.);
   }
   if constexpr(requires {session.setNoise(1.,0.,0.,0.);})session.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));

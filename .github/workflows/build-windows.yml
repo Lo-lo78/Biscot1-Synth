@@ -345,6 +345,14 @@ jobs:
         run: .\build\Release\SidResidFastPathTest.exe
       - name: Test native register DSP and digi mixer
         run: .\build\Release\SidRegisterSynthTest.exe
+      - name: Test exact SID Player oscillator fast paths
+        run: .\build\Release\SidPlayerOscillatorTest.exe
+      - name: Test SID Player exact digital clock phase 4
+        run: .\build\Release\SidPlayerClockTest.exe
+      - name: Test SID Player exact filter optimization phase 5
+        run: .\build\Release\SidPlayerFilterTest.exe
+      - name: Test SID Player register trace cache phase 6
+        run: .\build\Release\SidPlayerTraceCacheTest.exe
       - name: Verify native synth output routing and exact Main-only fast path
         run: .\build\Release\SynthOutputRoutingTest.exe
       - name: Test personal SID song lengths and manual duration editing
