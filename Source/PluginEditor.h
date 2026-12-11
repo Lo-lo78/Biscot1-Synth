@@ -230,7 +230,7 @@ private:
  bool handleFactoryResetKey(const juce::KeyPress&);
  void finishFactoryReset(bool approved);
  bool updating=false, initialFocusPending=false;
- int focusRetries=0, stepScaleIndex=0, fragmentBoundaryStepIndex=2;
+ int focusRetries=0, stepScaleIndex=0, fragmentBoundaryStepIndex=2, dualPanStepIndex=0;
  std::array<double,9> stepScales {{0.001,0.01,0.1,0.5,1,2,5,10,20}};
  IncrementalParameterSearch parameterSearch;
  juce::Rectangle<int> drawingArea;

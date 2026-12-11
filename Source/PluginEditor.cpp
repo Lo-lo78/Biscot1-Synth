@@ -140,6 +140,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
+  +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 centers both chips without overwriting their saved pans; operator panning remains independent."
   +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: 103 configurable commands with the native SID player enabled; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H selects a chip in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
@@ -443,7 +444,7 @@ bool BiscotEditor::updateDualGroups(){
   std::vector<int> controls{dualOutput};
   controls.push_back(synthChip&&!six?dualChannel2:dualChannel1);
   controls.push_back(dualMode1); // shared mode, identical from either chip grid
-  controls.push_back(dualPan1);controls.push_back(dualPan2);
+  if(!six){controls.push_back(dualPan1);controls.push_back(dualPan2);}
   global.insert(global.begin()+1,controls.begin(),controls.end());
  }
  auto& rows=groups[size_t(group)];auto at=std::find(rows.begin(),rows.end(),previous);
@@ -960,7 +961,8 @@ void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
  const bool fragmentBoundary=d.index==1007||d.index==1008;
  const int stepIndex=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
- const double step=(d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
+ const double step=dualPanControl(d.index)?dualPanSteps[size_t(dualPanStepIndex)]:
+  (d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
  const double next=juce::jlimit((double)d.low,(double)d.high,(double)proc.param(d.index)+step*multiplier*direction);
  if(std::abs(next-proc.param(d.index))<0.0000001)return;
  if(samplerPage()){const auto before=proc.param(d.index);setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));}
@@ -972,6 +974,11 @@ void BiscotEditor::boundary(bool maximum){
  else setValue(next);
 }
 void BiscotEditor::changeStep(int direction){
+ if(dualPanControl(currentIndex())){
+  const int n=nextDualPanStep(dualPanStepIndex,direction);
+  if(n==dualPanStepIndex)return;
+  dualPanStepIndex=n;announce(grid,"Step "+juce::String(int(dualPanSteps[size_t(n)])));return;
+ }
  const bool fragmentBoundary=currentIndex()==1007||currentIndex()==1008;
  auto& index=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
  const int n=juce::jlimit(0,(int)stepScales.size()-1,index+direction);

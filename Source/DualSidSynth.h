@@ -40,6 +40,14 @@ inline constexpr bool dualChordSharing(int mode,bool master) noexcept {
 inline constexpr bool synthChordNormalization(int mode,bool liveDual) noexcept {
  return mode==1||(liveDual&&mode==2);
 }
+// Chord 6 has no chip-wide stereo spread. Preserve the stored pan for other modes.
+inline constexpr float dualEffectivePan(int mode,float stored) noexcept {return mode==2?0.f:stored;}
+inline constexpr bool dualPanControl(int id) noexcept {return id==dualPan1||id==dualPan2;}
+// Integer percentage controls use only meaningful steps, not fractional increments.
+inline constexpr std::array<double,5> dualPanSteps{{1.,2.,5.,10.,20.}};
+inline constexpr int nextDualPanStep(int index,int direction) noexcept {
+ return std::clamp(index+direction,0,int(dualPanSteps.size())-1);
+}
 // Stereo field translation: no source channel is discarded at hard pan.
 // The two-channel sum is unchanged; center is exactly identity.
 inline std::array<float,2> dualSidPan(float l,float r,float percent) noexcept {

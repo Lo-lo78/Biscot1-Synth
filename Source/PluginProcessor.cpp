@@ -3256,7 +3256,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
  dualRenderOwner=nullptr;
  auto mainOut=getBusBuffer(buffer,false,0);auto aux=getBusBuffer(buffer,false,1);
  const bool separate=param(dualOutput)>.5f&&aux.getNumChannels()==2;
- const float pan1=param(dualPan1),pan2=param(dualPan2);
+ const float pan1=dualEffectivePan(mode1,param(dualPan1)),pan2=dualEffectivePan(mode1,param(dualPan2));
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage m;int pos=0;bool more=it.getNextEvent(m,pos);
  for(int i=0;i<buffer.getNumSamples();){
   while(more&&pos<=i){dispatch(m);more=it.getNextEvent(m,pos);}
