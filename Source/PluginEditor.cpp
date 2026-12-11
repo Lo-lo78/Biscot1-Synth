@@ -138,9 +138,10 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
+  +"\nDevelopment build: TEST31.78.5"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
-  +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 centers both chips without overwriting their saved pans; operator panning remains independent."
+  +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
   +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: 103 configurable commands with the native SID player enabled; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H selects a chip in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
@@ -444,7 +445,7 @@ bool BiscotEditor::updateDualGroups(){
   std::vector<int> controls{dualOutput};
   controls.push_back(synthChip&&!six?dualChannel2:dualChannel1);
   controls.push_back(dualMode1); // shared mode, identical from either chip grid
-  if(!six){controls.push_back(dualPan1);controls.push_back(dualPan2);}
+  controls.push_back(dualPanParameter(six?2:0,0));controls.push_back(dualPanParameter(six?2:0,1));
   global.insert(global.begin()+1,controls.begin(),controls.end());
  }
  auto& rows=groups[size_t(group)];auto at=std::find(rows.begin(),rows.end(),previous);
@@ -591,7 +592,7 @@ const ParameterDef& BiscotEditor::editorDef(int id){
 const ParameterDef& BiscotEditor::currentDef() const {return editorDef(currentIndex());}
 juce::String BiscotEditor::formatValue(int i) const{
  const auto& d=editorDef(i);const auto v=proc.param(i);
- if(i==dualPan1||i==dualPan2){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");}
+ if(dualPanControl(i)){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");}
  if(d.choices && d.choices[0]){
   juce::StringArray a;a.addTokens(juce::String(d.choices),"|","");
   const int index=juce::jlimit(0,a.size()-1,juce::roundToInt(v));
@@ -819,7 +820,7 @@ void BiscotEditor::selectedFromGrid(){
  const auto& d=currentDef();
  value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.high,d.step>0?d.step:0.001);
  // Native Value announces the same four-decimal duty cycle as Grid.
- if(d.index==dualPan1||d.index==dualPan2)value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
+ if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
  else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
  else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
@@ -1002,7 +1003,7 @@ bool BiscotEditor::commitEdit(bool announceChange){
   setValue(n,announceChange);return true;
  }
  auto text=edit.getText().trim();
- if(d.index==dualPan1||d.index==dualPan2){if(text.equalsIgnoreCase("Center")){setValue(0,announceChange);return true;}if(text.endsWithIgnoreCase("L")){text="-"+text.dropLastCharacters(1);}else if(text.endsWithIgnoreCase("R"))text=text.dropLastCharacters(1);}
+ if(dualPanControl(d.index)){if(text.equalsIgnoreCase("Center")){setValue(0,announceChange);return true;}if(text.endsWithIgnoreCase("L")){text="-"+text.dropLastCharacters(1);}else if(text.endsWithIgnoreCase("R"))text=text.dropLastCharacters(1);}
  if(text.isEmpty())return false;
  bool valid=true;
  for(int i=0;i<text.length();++i){const auto c=text[i];if(!juce::CharacterFunctions::isDigit(c) && c!='-' && c!='+' && c!='.' && c!=','){valid=false;break;}}

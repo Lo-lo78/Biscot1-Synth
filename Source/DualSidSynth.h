@@ -6,8 +6,8 @@
 namespace biscot {
 // Append-only IDs, disjoint from native player and fragment editor IDs.
 inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualChannel2=3003,
- dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualChordMaster1=3008, dualChordMaster2=3009, dualSecondBase=4000;
-inline constexpr std::array<ParameterDef,10> dualControls{{
+ dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualChordMaster1=3008, dualChordMaster2=3009, dualChordPan1=3010, dualChordPan2=3011, dualSecondBase=4000;
+inline constexpr std::array<ParameterDef,12> dualControls{{
  {dualConfig,"SID Configuration",0,1,1,0,"Single SID|Dual SID"},
  {dualOutput,"SID Audio Output",0,1,1,0,"Stereo Mix|Separate SID Outputs"},
  {dualChannel1,"SID 1 MIDI Channel",1,16,1,1,""},
@@ -17,9 +17,11 @@ inline constexpr std::array<ParameterDef,10> dualControls{{
  {dualPan1,"SID 1 Pan",-100,100,1,-100,""},
  {dualPan2,"SID 2 Pan",-100,100,1,100,""},
  {dualChordMaster1,"Chord Op1 Controls",0,1,1,1,"Independent|Op1 Master"},
- {dualChordMaster2,"Chord Op1 Controls",0,1,1,1,"Independent|Op1 Master"}
+ {dualChordMaster2,"Chord Op1 Controls",0,1,1,1,"Independent|Op1 Master"},
+ {dualChordPan1,"SID 1 Pan",-100,100,1,0,""},
+ {dualChordPan2,"SID 2 Pan",-100,100,1,0,""}
 }};
-inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=dualChordMaster2;}
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=dualChordPan2;}
 inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
@@ -40,9 +42,9 @@ inline constexpr bool dualChordSharing(int mode,bool master) noexcept {
 inline constexpr bool synthChordNormalization(int mode,bool liveDual) noexcept {
  return mode==1||(liveDual&&mode==2);
 }
-// Chord 6 has no chip-wide stereo spread. Preserve the stored pan for other modes.
-inline constexpr float dualEffectivePan(int mode,float stored) noexcept {return mode==2?0.f:stored;}
-inline constexpr bool dualPanControl(int id) noexcept {return id==dualPan1||id==dualPan2;}
+// Use the very same parameter IDs in the grid and mixer; Chord 6 has its own centered default bank.
+inline constexpr int dualPanParameter(int mode,int chip) noexcept {return (mode==2?dualChordPan1:dualPan1)+chip;}
+inline constexpr bool dualPanControl(int id) noexcept {return id==dualPan1||id==dualPan2||id==dualChordPan1||id==dualChordPan2;}
 // Integer percentage controls use only meaningful steps, not fractional increments.
 inline constexpr std::array<double,5> dualPanSteps{{1.,2.,5.,10.,20.}};
 inline constexpr int nextDualPanStep(int index,int direction) noexcept {

@@ -328,7 +328,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
   for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("Dual SID "):d.index==dualMode2?juce::String("Legacy SID 2 "):juce::String{});
   for(auto d:catalog)if(dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
   // Append after the complete TEST31.78 bank, preserving host parameter positions.
-  for(const auto& d:dualControls)if(d.index>dualPan2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
+  for(const auto& d:dualControls)if(d.index>dualPan2&&d.index<=dualChordMaster2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
+  for(const auto& d:dualControls)if(d.index>=dualChordPan1)addCatalogParameter(d,"Chord 6 ");
  }
  return layout;
 }
@@ -3256,7 +3257,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
  dualRenderOwner=nullptr;
  auto mainOut=getBusBuffer(buffer,false,0);auto aux=getBusBuffer(buffer,false,1);
  const bool separate=param(dualOutput)>.5f&&aux.getNumChannels()==2;
- const float pan1=dualEffectivePan(mode1,param(dualPan1)),pan2=dualEffectivePan(mode1,param(dualPan2));
+ const float pan1=param(dualPanParameter(mode1,0)),pan2=param(dualPanParameter(mode1,1));
  juce::MidiBuffer::Iterator it(midi);juce::MidiMessage m;int pos=0;bool more=it.getNextEvent(m,pos);
  for(int i=0;i<buffer.getNumSamples();){
   while(more&&pos<=i){dispatch(m);more=it.getNextEvent(m,pos);}

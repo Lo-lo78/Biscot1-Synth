@@ -46,13 +46,15 @@ int main(){
  assert((dualSidPan(.25f,.75f,0)==std::array<float,2>{.25f,.75f}));
  assert((dualSidPan(.25f,.75f,100)==std::array<float,2>{0.f,1.f}));
  for(int p=-100;p<=100;++p){auto v=dualSidPan(.125f,-.3f,float(p));assert(std::abs(v[0]+v[1]-(.125f-.3f))<1e-6f);}
- // Chip pans are centered only in Chord 6; the saved positions remain usable.
- for(int mode=0;mode<=2;++mode)for(int pan=-100;pan<=100;++pan){
-  const auto effective=dualEffectivePan(mode,float(pan));
-  assert(effective==(mode==2?0.f:float(pan)));
-  if(mode==2)assert((dualSidPan(.25f,.75f,effective)==std::array<float,2>{.25f,.75f}));
+ // The same mode-specific parameter IDs select the grid rows and the DSP inputs.
+ for(int mode=0;mode<=2;++mode)for(int chip=0;chip<2;++chip){
+  const auto id=dualPanParameter(mode,chip);
+  assert(dualPanControl(id)&&dualLocalControl(id));
+  const auto initial=dualControls[size_t(id-dualConfig)].initial;
+  assert(initial==(mode==2?0.f:(chip==0?-100.f:100.f)));
+  if(mode==2){const auto stereo=dualSidPan(.25f,.25f,initial);assert(stereo[0]==stereo[1]);}
  }
- static_assert(dualPanControl(dualPan1)&&dualPanControl(dualPan2)&&!dualPanControl(dualMode1));
+ static_assert(dualPanControl(dualPan1)&&dualPanControl(dualPan2)&&dualPanControl(dualChordPan1)&&dualPanControl(dualChordPan2)&&!dualPanControl(dualMode1));
  static_assert(dualPanSteps==std::array<double,5>{1.,2.,5.,10.,20.});
  for(int i=0;i<5;++i){assert(nextDualPanStep(i,1)==std::min(i+1,4));assert(nextDualPanStep(i,-1)==std::max(i-1,0));}
  DualSidChord chord;
