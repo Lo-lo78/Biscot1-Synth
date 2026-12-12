@@ -575,3 +575,7 @@ Normal imports refresh durations only for newly added rows. A new HVSC version o
 ### TEST32.01 — Edit-driven portable history
 
 The idle timer no longer copies every playlist once per 250 ms. A workspace observer marks relevant playlist tree changes, including row insertion/removal/reordering, mixer, slice and FX edits; notifications coalesce into history updates only when needed. Cursor and selection changes do not create undo entries. Ctrl+Z, Ctrl+Shift+Z, 24 in-memory snapshots, private session restore and explicit saves remain available. Host undo and musical DSP are unchanged. The local gate test verifies 18,000 idle ticks with no captures and coalescing of 60,000 notifications. Windows portable performance still requires runtime verification.
+
+
+### TEST32.02
+Windows compile fix for the portable Undo observer; behavior unchanged from TEST32.01.

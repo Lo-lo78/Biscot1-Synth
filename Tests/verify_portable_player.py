@@ -3,6 +3,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 def read(p): return (root / p).read_text(encoding='utf-8')
 app = read('Source/PortablePlayerMain.cpp')
+observer = read('Source/PortableWorkspaceObserver.h')
 cmake = read('CMakeLists.txt')
 workflow = read('.github/workflows/build-windows.yml')
 paths = read('Source/PlayerPortablePaths.h')
@@ -69,10 +70,17 @@ print('OK explicit shared playlist disk reload, non-destructive divergent copy a
 
 # TEST32.01: idle UI ticks must not copy any playlist or acquire the audio lock.
 assert 'PortableWorkspaceObserver workspaceChanges{processor.state.state}' in app
-assert 'root.addListener(this)' in app and 'root.removeListener(this)' in app
-assert 'valueTreeChildRemoved' in app and 'valueTreeChildOrderChanged' in app
+assert 'root.addListener(this)' in observer and 'root.removeListener(this)' in observer
+assert 'valueTreeChildRemoved' in observer and 'valueTreeChildOrderChanged' in observer
 assert 'if(!changed&&!force)return;' in app and 'lastHistoryTick' not in app
 assert app.index('if(!changed&&!force)return;') < app.index('history.checkpoint(processor.snapshotSidWorkspace()')
 assert 'checkpointHistory(true,true);' in app and 'workspaceChanges.take();restoringHistory=false' in app
 assert 'if(!explicitBoundary&&sidPlayerFx.revision()==sidFxCapturedRevision)return;' in processor
 print('OK portable edit-driven undo; no periodic workspace copy when clean')
+
+# TEST32.02: explicit JUCE StringRef resolves the MSVC C2593 overloads.
+assert 'property=="' not in observer and observer.count('property==juce::StringRef(') == 8
+assert '#include "PortableWorkspaceObserver.h"' in app
+assert 'target_link_libraries(PortableWorkspaceObserverTest PRIVATE juce::juce_data_structures)' in cmake
+assert workflow.index('name: Build portable workspace observer smoke test') < workflow.index('name: Build\n')
+print('OK portable observer overload and early Windows smoke-test wiring')

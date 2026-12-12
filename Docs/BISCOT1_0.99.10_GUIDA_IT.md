@@ -577,3 +577,7 @@ Le importazioni ordinarie aggiornano i minutaggi soltanto delle nuove righe. Un 
 ### TEST32.01 — Cronologia del portable su modifica effettiva
 
 Il timer non crea più copie complete delle playlist ogni 250 ms quando non ci sono modifiche. Un osservatore dei dati delle playlist segnala inserimenti, rimozioni, spostamenti, modifiche del mix, slice e FX; le notifiche multiple vengono raggruppate e la cronologia viene aggiornata soltanto quando necessario. Il cursore e la selezione non generano nuove voci Undo. Ctrl+Z e Ctrl+Shift+Z, 24 stati in RAM, ripristino della sessione e salvataggio esplicito rimangono disponibili. Non cambia l'Undo della DAW né il DSP. Il test locale verifica l'assenza di acquisizioni durante 18.000 tick senza modifiche e il raggruppamento di 60.000 notifiche. Le prestazioni effettive del portable su Windows devono ancora essere verificate.
+
+
+### TEST32.02
+Correzione di compilazione Windows del rilevatore Undo del portable; comportamento invariato rispetto a TEST32.01.

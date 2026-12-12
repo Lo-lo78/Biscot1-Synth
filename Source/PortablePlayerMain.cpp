@@ -6,6 +6,7 @@
 #include "PlayerPortablePaths.h"
 #include "PortableFfmpegInstaller.h"
 #include "SidWorkspaceHistory.h"
+#include "PortableWorkspaceObserver.h"
 
 namespace biscot {
 // No alternate backend can be selected, not even by an old settings file.
@@ -40,34 +41,6 @@ public:
    offset+=count;
   }
  }
-};
-// Observe only the playlist subtree, not APVTS synth/transport properties.
-// A bulk append triggers a single pending capture, not one per added row.
-class PortableWorkspaceObserver final : private juce::ValueTree::Listener {
- juce::ValueTree root;
- SidWorkspaceChangeGate gate;
- static bool workspaceNode(const juce::ValueTree& node){return node.hasType("SIDPlaylist")||node.hasType("SIDPlaylistTabs");}
- static bool inWorkspace(juce::ValueTree node){for(;node.isValid();node=node.getParent())if(workspaceNode(node))return true;return false;}
- void structureChanged(const juce::ValueTree& parent,const juce::ValueTree& child){if(!gate.pending()&&(workspaceNode(child)||inWorkspace(parent)))gate.mark();}
- void valueTreePropertyChanged(juce::ValueTree& node,const juce::Identifier& property) override {
-  if(gate.pending())return;
-  // Playback cursor and editing selection are not musical changes. They are
-  // captured on explicit undo/redo and normal session save, not during playback.
-  if(node.hasType("SIDPlaylist")&&(property=="selected"||property=="autosave"))return;
-  if(node.hasType("SID")&&property=="resumeSeconds")return;
-  if(node.hasType("SIDRegions")&&(property=="selected"||property=="recallSlice"||property=="recallMode"||property=="recallLoop"))return;
-  if(node.hasType("Region")&&property=="saved")return;
-  if(inWorkspace(node))gate.mark();
- }
- void valueTreeChildAdded(juce::ValueTree& parent,juce::ValueTree& child) override {structureChanged(parent,child);}
- void valueTreeChildRemoved(juce::ValueTree& parent,juce::ValueTree& child,int) override {structureChanged(parent,child);}
- void valueTreeChildOrderChanged(juce::ValueTree& parent,int,int) override {if(!gate.pending()&&inWorkspace(parent))gate.mark();}
- void valueTreeRedirected(juce::ValueTree&) override {gate.mark();}
-public:
- explicit PortableWorkspaceObserver(juce::ValueTree& tree):root(tree){root.addListener(this);}
- ~PortableWorkspaceObserver() override {root.removeListener(this);}
- bool pending() const noexcept {return gate.pending();}
- bool take() noexcept {return gate.take();}
 };
 class PlayerContent final : public juce::Component, private juce::Timer {
  BiscotProcessor processor;
@@ -199,7 +172,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.01";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.02";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}
