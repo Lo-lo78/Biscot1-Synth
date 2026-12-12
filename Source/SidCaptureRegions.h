@@ -59,6 +59,8 @@ inline std::int64_t sidSliceAuditionFrame(std::int64_t first,std::int64_t last,s
 struct SidCaptureRegions {
  std::vector<SidCaptureRegion> regions;
  int selected=-1;
+ int mergeAnchor=-1; // transient keyboard range, never serialized
+ void clearMergeSelection() noexcept {mergeAnchor=-1;}
  double draft=-1;
  double scrubAnchor=-1; // session-only manual seek return point, in source seconds
  double sliceScrubCursor=-1; // fixed manual cursor; independent of audible loop wrapping
@@ -71,11 +73,11 @@ struct SidCaptureRegions {
   if(!current()||draft>=0||editMode<0||(!loop&&editMode<=0))return {};
   return {selected,editMode==2?2:1,loop&&current()->content!=SidSliceContent::ripple};
  }
- void restoreRecall(Recall memory)noexcept {
+ void restoreRecall(Recall memory)noexcept {clearMergeSelection();
   if(memory.mode<=0||memory.selection<0||memory.selection>=int(regions.size())||draft>=0){editMode=0;editPinned=false;loop=false;return;}
   selected=memory.selection;editMode=memory.mode==2?2:1;editPinned=true;loop=memory.loop&&current()->content!=SidSliceContent::ripple;
  }
- void clear(){regions.clear();selected=-1;draft=-1;scrubAnchor=-1;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;}
+ void clear(){clearMergeSelection();regions.clear();selected=-1;draft=-1;scrubAnchor=-1;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;}
  SidCaptureRegion* current() noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  const SidCaptureRegion* current()const noexcept{return selected>=0&&selected<int(regions.size())?&regions[size_t(selected)]:nullptr;}
  void restoreMarkers(const std::vector<SidCaptureMarker>& markers,int selection,double unfinished){
@@ -88,7 +90,7 @@ struct SidCaptureRegions {
   if(std::isfinite(unfinished)&&unfinished>=0&&unfinished<sidCaptureMaxSeconds&&containing(unfinished)<0)draft=unfinished;
  }
  // Delete only the confirmed region; playback can have changed selection meanwhile.
- bool erase(int index,double start,double end){
+ bool erase(int index,double start,double end){clearMergeSelection();
   if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end)return false;
   regions.erase(regions.begin()+index);selected=std::min(index,int(regions.size())-1);sliceScrubCursor=-1;loop=false;editMode=-1;editPinned=false;endCursor=-1;return true;
  }
@@ -108,7 +110,7 @@ struct SidCaptureRegions {
  }
  // Split only the selected completed region. Crop the automation and fade
  // domains so a structural edit does not restart a curve at the new boundary.
- bool splitSelected(double position){
+ bool splitSelected(double position){clearMergeSelection();
   const auto* original=clipboardRegion();
   if(!original||draft>=0||!std::isfinite(position)||regions.size()>=65535)return false;
   const double at=std::round(position*1000.)/1000.;
@@ -139,7 +141,7 @@ struct SidCaptureRegions {
   }
   return distance<tolerance?nearest:std::round(position*1000.)/1000.;
  }
- PasteResult paste(const SidSliceClipboard& clip,double start){
+ PasteResult paste(const SidSliceClipboard& clip,double start){clearMergeSelection();
   if(clip.duration<sidCaptureMinSeconds-1.e-9||!std::isfinite(clip.duration))return PasteResult::empty;
   if(!std::isfinite(start)||start<0)return PasteResult::invalid;
   if(regions.size()>=65535)return PasteResult::capacity;
@@ -155,7 +157,7 @@ struct SidCaptureRegions {
  }
  // Overlay the settings on existing Mix material without moving any source audio.
  // A physical source boundary is always a marker boundary; never merge it.
- PasteResult pasteMixSettings(const SidSliceClipboard& clip,double start){
+ PasteResult pasteMixSettings(const SidSliceClipboard& clip,double start){clearMergeSelection();
   if(!std::isfinite(clip.duration)||clip.duration<sidCaptureMinSeconds-1.e-9)return PasteResult::empty;
   if(!std::isfinite(start)||start<0)return PasteResult::invalid;
   for(const auto& r:regions)if(std::abs(start-r.start)<1.e-9){start=r.start;break;}
@@ -172,13 +174,13 @@ struct SidCaptureRegions {
   auto next=regions;auto at=next.erase(next.begin()+index);next.insert(at,replacement.begin(),replacement.end());regions.swap(next);
   selected=index+int(left);draft=-1;sliceScrubCursor=-1;endCursor=-1;loop=true;editMode=1;editPinned=true;return PasteResult::ok;
  }
- bool setContent(int index,double start,double end,SidSliceContent mode){
+ bool setContent(int index,double start,double end,SidSliceContent mode){clearMergeSelection();
   if(draft>=0||index<0||index>=int(regions.size())||regions[size_t(index)].start!=start||regions[size_t(index)].end!=end||mode==SidSliceContent::normal)return false;
   selected=index;sliceScrubCursor=-1;auto& r=regions[size_t(index)];
   if(mode==SidSliceContent::silence){r.content=SidSliceContent::normal;sidPutSliceLane(r.lanes,{sidMasterVolumeIndex,0.f,0.f,0});editMode=1;editPinned=true;loop=true;}
   else{r.content=mode;leaveSlice();}endCursor=-1;return true;
  }
- bool editRange(int index,double oldStart,double oldEnd,double start,double end){
+ bool editRange(int index,double oldStart,double oldEnd,double start,double end){clearMergeSelection();
   if(!std::isfinite(start)||!std::isfinite(end))return false;
   if(start!=oldStart){
    // A previous slice can have an exact legacy sub-millisecond End.
@@ -241,9 +243,9 @@ struct SidCaptureRegions {
   if(it!=regions.end()&&std::abs(it->start-seconds)<=.0005)return it->start;
   return std::round(seconds*1000.)/1000.;
  }
- double jumpEnd() noexcept {const auto* r=current();if(!r)return -1.;sliceScrubCursor=-1;loop=false;editMode=0;editPinned=false;endCursor=r->end;return endCursor;}
- bool begin(double pos){if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;return true;}
- bool finish(double pos){
+ double jumpEnd() noexcept {clearMergeSelection();const auto* r=current();if(!r)return -1.;sliceScrubCursor=-1;loop=false;editMode=0;editPinned=false;endCursor=r->end;return endCursor;}
+ bool begin(double pos){clearMergeSelection();if(!std::isfinite(pos)||pos<0||pos>=sidCaptureMaxSeconds||containing(pos)>=0)return false;draft=pos;sliceScrubCursor=-1;endCursor=-1;loop=false;editMode=0;editPinned=false;return true;}
+ bool finish(double pos){clearMergeSelection();
   if(draft<0||!std::isfinite(pos)||pos-draft<sidCaptureMinSeconds-1.e-9||pos>sidCaptureMaxSeconds||regions.size()>=65535)return false;
   for(const auto& r:regions)if(draft<r.end&&pos>r.start)return false;
   auto it=std::lower_bound(regions.begin(),regions.end(),draft,[](const auto& r,double t){return r.start<t;});
@@ -252,7 +254,35 @@ struct SidCaptureRegions {
  // Navigation is not cancellation of an unfinished slice. Pin the exact
  // destination Start for a pending capture, independently of audio playback.
  void selectForNavigation(int index) noexcept {
-  selected=index;sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.;endCursor=-1;
+  clearMergeSelection();selected=index;sliceScrubCursor=draft>=0?regions[size_t(index)].start:-1.;endCursor=-1;
+ }
+ // Shift navigation extends (or contracts) an anchored contiguous range.
+ bool extendMergeSelection(int direction) noexcept {
+  if(!clipboardRegion()||draft>=0||direction==0)return false;
+  const int next=selected+(direction<0?-1:1);
+  if(next<0||next>=int(regions.size()))return false;
+  const int left=std::min(selected,next),right=std::max(selected,next);
+  if(std::abs(regions[size_t(left)].end-regions[size_t(right)].start)>1.e-9)return false;
+  const int anchor=mergeAnchor>=0?mergeAnchor:selected;
+  selectForNavigation(next);mergeAnchor=anchor;
+  loop=loop&&current()->content!=SidSliceContent::ripple;editMode=1;editPinned=true;scrubAnchor=current()->start;
+  return true;
+ }
+ std::pair<int,int> mergeRange() const noexcept {
+  if(!clipboardRegion()||draft>=0||mergeAnchor<0||mergeAnchor>=int(regions.size()))return {-1,-1};
+  return {std::min(mergeAnchor,selected),std::max(mergeAnchor,selected)};
+ }
+ bool mergeSelected() {
+  const auto [first,last]=mergeRange();if(first<0||last<=first)return false;
+  const auto content=regions[size_t(first)].content;
+  for(int i=first+1;i<=last;++i)if(std::abs(regions[size_t(i-1)].end-regions[size_t(i)].start)>1.e-9||regions[size_t(i)].content!=content)return false;
+  auto& left=regions[size_t(first)];left.end=regions[size_t(last)].end;
+  left.saved=false;left.trace.reset();left.previewTraces.clear();left.previewGeneration=0;left.previewRate=0.;
+  // Retain the left automation lanes and fade unchanged; their normalized
+  // curve domain now spans the new duration. Right-side settings are removed.
+  regions.erase(regions.begin()+first+1,regions.begin()+last+1);
+  selected=first;clearMergeSelection();editMode=1;editPinned=true;loop=loop&&current()->content!=SidSliceContent::ripple;
+  scrubAnchor=current()->start;sliceScrubCursor=-1;endCursor=-1;return true;
  }
  // Explicit UI navigation must not depend on an asynchronously prepared playhead.
  bool navigate(double position,int direction,bool exactEnd=false) noexcept {
@@ -300,10 +330,10 @@ struct SidCaptureRegions {
   const int index=containing(pos);selected=index>=0?index:(pos>=regions.back().end?int(regions.size())-1:0);
   editMode=1;editPinned=false;
  }
- void leaveSlice() noexcept {loop=false;editMode=-1;editPinned=false;sliceScrubCursor=-1;endCursor=-1;}
- void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {loop=false;editMode=0;editPinned=false;}}
+ void leaveSlice() noexcept {clearMergeSelection();loop=false;editMode=-1;editPinned=false;sliceScrubCursor=-1;endCursor=-1;}
+ void seek(double pos)noexcept{sliceScrubCursor=-1;endCursor=-1;const int i=containing(pos);if(i>=0){if(i!=selected){clearMergeSelection();editPinned=false;editMode=1;}else if(editMode==0)editMode=1;selected=i;}else {clearMergeSelection();loop=false;editMode=0;editPinned=false;}}
  bool hasAutomation()const noexcept{return std::any_of(regions.begin(),regions.end(),[](const auto& r){return !r.lanes.empty();});}
- bool changeBoundary(bool end,double pos){auto* r=current();if(!r||!std::isfinite(pos))return false;pos=end?adjacentEnd(pos):std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){sliceScrubCursor=-1;r->start=a;r->end=b;r->saved=false;r->trace.reset();r->previewTraces.clear();r->previewGeneration=0;r->previewRate=0.;}return true;}
+ bool changeBoundary(bool end,double pos){clearMergeSelection();auto* r=current();if(!r||!std::isfinite(pos))return false;pos=end?adjacentEnd(pos):std::round(pos*1000.)/1000.;const double a=end?r->start:pos,b=end?pos:r->end;if(a<0||b>sidCaptureMaxSeconds||b-a<sidCaptureMinSeconds-1.e-9)return false;if(selected>0&&a<regions[size_t(selected-1)].end)return false;if(size_t(selected+1)<regions.size()&&b>regions[size_t(selected+1)].start)return false;if(a!=r->start||b!=r->end){sliceScrubCursor=-1;r->start=a;r->end=b;r->saved=false;r->trace.reset();r->previewTraces.clear();r->previewGeneration=0;r->previewRate=0.;}return true;}
  void markSaved()noexcept{for(auto& r:regions)r.saved=true;}
 };
 }

@@ -30,7 +30,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  bool isTransportHistoryKey(const juce::KeyPress& key)const{
   const auto chord=shortcuts::fromKey(key);const auto& settings=shortcutSettings;
   if(!settings)return false;
-  const auto navigation=[](int command){for(const auto* id:{"sidCtlBack","sidCtlForward","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlSliceBack","sidCtlSliceForward","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlPrevFile","sidCtlNextFile","sidCtlPrevSong","sidCtlNextSong","sidCtlCaptureLoop","sidCtlSliceGlobal","sidCtlToggle","sidCtlList"})if(command==shortcuts::indexOf(id))return true;return false;};
+  const auto navigation=[](int command){for(const auto* id:{"sidCtlBack","sidCtlForward","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlSliceBack","sidCtlSliceForward","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceInfo","sidCtlPrevFile","sidCtlNextFile","sidCtlPrevSong","sidCtlNextSong","sidCtlCaptureLoop","sidCtlSliceGlobal","sidCtlToggle","sidCtlList"})if(command==shortcuts::indexOf(id))return true;return false;};
   bool found=false;
   for(const auto scope:{shortcuts::sidGridScope,shortcuts::sidPlayerAreaScope,shortcuts::sidListScope}){const int command=settings->assigned(chord,scope);if(command>=0){if(!navigation(command))return false;found=true;}}
   return found;
@@ -65,6 +65,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const std::string_view commandId=shortcuts::definitions[size_t(assigned)].id;
   if(commandId.starts_with("sidCtlMarker")||commandId.starts_with("sidCtlInfo")&&commandId!="sidCtlInfo"||is("sidCtlPlaylistName")||is("sidCtlPositionInfo")||is("sidCtlRememberPosition"))return handleKey(key,&playlist,true);
   if(is("sidCtlSplitSlice")&&typing)return false;
+  if(is("sidCtlSliceInfo")){report(proc.sidSliceInformation());return true;}
+  if(is("sidCtlSliceSelectPrev")||is("sidCtlSliceSelectNext")||is("sidCtlSliceMerge")){return handleKey(key,&playlist,true);}
   if(is("sidCtlSliceGlobal")){toggleSliceContextWithSpeech();return true;}
   if(is("sidCtlSeekInterval")||is("sidCtlSliceSeekInterval")){closePlayerFx();beginSeekInterval(juce::Component::getCurrentlyFocusedComponent(),is("sidCtlSliceSeekInterval"));return true;}
   if(is("sidCtlMetronome")){handleMetronomeShortcut(juce::Component::getCurrentlyFocusedComponent());return true;}
@@ -1348,6 +1350,12 @@ public:
   // The settings clipboard is a player command even in the numeric Edit
   // control. Handle it before native text editing can consume Ctrl+Shift+C/V.
   const auto settingsMatch=[&](const char* id){return shortcutSettings?shortcutSettings->matches(id,chord):shortcuts::Settings{}.matches(id,chord);};
+  if(!chooser&&!exportNameDialog&&(settingsMatch("sidCtlSliceInfo")||settingsMatch("sidCtlSliceSelectPrev")||settingsMatch("sidCtlSliceSelectNext")||settingsMatch("sidCtlSliceMerge"))){
+   if(settingsMatch("sidCtlSliceInfo")){report(proc.sidSliceInformation());return true;}
+   if(source==&edit&&!commitEdit(false))return true;
+   const auto message=settingsMatch("sidCtlSliceMerge")?proc.mergeSidSlices():proc.extendSidSliceSelection(settingsMatch("sidCtlSliceSelectPrev")?-1:1);
+   syncSliceMode();refreshLabels();if(message.isNotEmpty())report(message);return true;
+  }
   if(!fromFx&&!fxOpen()&&!chooser&&!exportNameDialog&&source!=&info&&settingsMatch("sidCtlSplitSlice")){
    if(source==&edit&&!commitEdit(false))return true;
    const auto message=proc.splitSidSlice();syncSliceMode();refreshLabels();report(message);return true;
@@ -1442,14 +1450,14 @@ public:
    if(matches("sidCtlCaptureStart"))markSlice(false,source);
    else if(matches("sidCtlCaptureEnd"))markSlice(true,source);
    else if(matches("sidCtlSliceGlobal")){toggleSliceContextWithSpeech();}
-   else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")){const int mode=matches("sidCtlSliceStart")?1:2;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(gridOpen&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();report(message);}
+   else if(matches("sidCtlSliceStart")||matches("sidCtlSliceEnd")){const int mode=matches("sidCtlSliceStart")?1:2;const auto message=proc.setSidSliceEditMode(mode);syncSliceMode();if(gridOpen&&sliceMode){if(page==1)selectPage(2);grid.grabKeyboardFocus();}refreshLabels();if(gridOpen&&!proc.sidEntryLocked()&&message.startsWith("Slice ")&&sliceMode==mode)report(message+". "+gridName(index())+", "+formatted(index(),gridValue(index())));else report(message);}
    else if(matches("sidCtlDeleteSlice"))deleteSliceDialog(source);
    else if(matches("sidCtlDeleteSliceContent"))deleteSliceContentDialog(source);
    else if(matches("sidCtlSliceCopy")||matches("sidCtlSliceCut")||matches("sidCtlSlicePaste")){if(matches("sidCtlSlicePaste")){const auto error=proc.pasteSidSlice();syncPlaylist();syncSongs();report(error.isEmpty()?juce::String("Slice pasted. ")+currentRowTitle():error);}else if(matches("sidCtlSliceCut"))report(proc.copySidSlice(true));else report(proc.copySidSelection());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlRewind")){report(proc.rewindSidSong());syncSliceMode();refreshLabels();}
    else if(matches("sidCtlJumpSliceStart")||matches("sidCtlJumpSliceEnd")){report(proc.jumpSidSliceBoundary(matches("sidCtlJumpSliceEnd")));syncSliceMode();refreshLabels();}
    else if(matches("sidCtlCaptureLoop")){const auto message=proc.toggleFragmentLoop();syncSliceMode();refreshLabels();report(message);}
-   else if(matches("sidCtlCapturePrev")||matches("sidCtlCaptureNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCapturePrev")?-1:1);if(message.isNotEmpty()){syncSliceMode();refreshLabels();report(message);}}
+   else if(matches("sidCtlCapturePrev")||matches("sidCtlCaptureNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCapturePrev")?-1:1);if(message.isNotEmpty()){syncSliceMode();refreshLabels();if(!fromFx&&param&&gridOpen&&!proc.sidEntryLocked()&&sliceMode>0)report(message+(sliceMode==1?" Start. ":" End. ")+gridName(index())+", "+formatted(index(),gridValue(index())));else report(message);}}
    else if(matches("sidCtlCaptureNearestPrev")||matches("sidCtlCaptureNearestNext")){const auto message=proc.navigateCaptureRegion(matches("sidCtlCaptureNearestPrev")?-1:1,true);if(message.isNotEmpty()){syncPlaylist(true);syncSongs();report(message);}}
    else if(matches("sidCtlOpen"))choose();
    else if(matches("sidCtlList")){if(gridOpen){closeGrid();return true;}rememberFocus(&playlist);if(source!=&playlist){lastAreaFocus=nullptr;updateCurrentRowAccessibility(true);playlist.grabKeyboardFocus();announceArea(&playlist);}else announceToActiveScreenReader(playlist,"List. "+currentRowTitle(),true);}

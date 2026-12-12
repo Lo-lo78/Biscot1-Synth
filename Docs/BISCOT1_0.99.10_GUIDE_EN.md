@@ -593,3 +593,11 @@ The Dual SID pan check derives the development build ID from the portable entry 
 Filter Input and Filter Output now span -36 to +36 dB (steps 0.1 and 0.01 dB respectively), for the live synth (both chips), tracker catalog, player (all 15 chips) and captured/printed SID audio. Parameter IDs and default 0 dB remain unchanged. Existing absolute dB values remain valid; host automation stored as normalized positions may change its effective gain and should be checked.
 
 Alt+L opens or focuses the parameter grid only for unlocked songs; Ctrl+G returns to the list and closes the grid. Alt+G toggles Global/Slice without opening the grid. When unlocked, it announces the context followed by the selected parameter and its value, e.g. Global song. Op2 Volume, 303 %. Locked items announce only the listening context, with the grid and FX editing unavailable. Ctrl+Alt+Left/Right navigates existing slices without turning on loop playback; Ctrl+L toggles loop and the choice is retained on horizontal navigation. With loop off, slices act as markers and their saved automation/fades still play. Alt+G to Global or whole-song seek leaves the loop. Mix retains its local-only context. Musical edits remain forbidden while locked.
+
+### TEST32.06 — Slice speech and merge
+
+- Ctrl+Alt+Left/Right: slice number in List, Start context and current parameter/value in Grid.
+- Alt+Q/W: Start/End context with current parameter/value in Grid; Ctrl+Alt+I: full slice number, count, boundaries, loop and content mode.
+- Ctrl+Alt+Shift+Left/Right: extend or contract contiguous slice selection (silent at gaps); Ctrl+H: merge into leftmost slice, retaining its automation lanes, curve domains and fades. No source audio is removed by the merge; no later lanes are retained. The loop retains its current state.
+- Locked or Original items cannot be merged. Merging across distinct Mix trace source boundaries or between different content modes is rejected to preserve capture and ripple semantics. Selection is transient and not saved.
+- Shared player implementation; no synth or tracker DSP, playlist schema or portable history changes.

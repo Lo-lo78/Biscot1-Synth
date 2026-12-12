@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() == 216);
+    check (definitions.size() == 220);
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -206,10 +206,14 @@ static int testShortcutSettings()
     std::array<int,3> counts{};
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    // 216 definitions minus eight retired commands = 208 editor rows.
-    check(counts[0]==43&&counts[1]==8&&counts[2]==157);
+    // 220 definitions minus eight retired commands = 212 editor rows.
+    check(counts[0]==43&&counts[1]==8&&counts[2]==161);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
+        check(settings.assigned({K::leftKey,ctrl|alt|shift},scope)==indexOf("sidCtlSliceSelectPrev"));
+        check(settings.assigned({K::rightKey,ctrl|alt|shift},scope)==indexOf("sidCtlSliceSelectNext"));
+        check(settings.assigned({'H',ctrl},scope)==indexOf("sidCtlSliceMerge"));
+        check(settings.assigned({'I',ctrl|alt},scope)==indexOf("sidCtlSliceInfo"));
         check(settings.assigned({',',ctrl},scope)==indexOf("sidCtlJumpSliceStart"));
         check(settings.assigned({'.',ctrl},scope)==indexOf("sidCtlJumpSliceEnd"));
         check(settings.assigned({K::backspaceKey,ctrl|alt},scope)==indexOf("sidCtlDeleteSlice"));

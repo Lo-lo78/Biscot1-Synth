@@ -103,6 +103,24 @@ int main(){
  listen.loop=false;check(listen.navigate(0.,-1)&&listen.selected==0&&!listen.loop);
  check(!listen.navigate(0.,-1)&&listen.selected==0);check(listen.regions[0].lanes.size()==source.current()->lanes.size());
  listen.leaveSlice();check(!listen.loop&&listen.editMode<0);
+ // TEST32.06: contiguous selection and merge retain only the left-hand
+ // automation, no matter which direction the user selects.
+ for(int direction:{-1,1}){
+  SidCaptureRegions m;
+  m.restoreMarkers({{0.,1.,true,{{4,-100,100,4}}},{1.,2.,true,{{4,0,0,0}}},{2.,3.,true,{{sidMasterVolumeIndex,0,0,0}}},{4.,5.,true,{}}},direction>0?0:2,-1.);
+  m.editMode=1;m.editPinned=true;m.loop=false;
+  check(m.extendMergeSelection(direction));check(m.extendMergeSelection(direction));
+  check(m.mergeRange()==std::make_pair(0,2));
+  if(direction>0)check(!m.extendMergeSelection(1));else check(!m.extendMergeSelection(-1));
+  check(m.mergeSelected()&&m.regions.size()==2&&m.selected==0);
+  check(m.current()->start==0.&&m.current()->end==3.&&!m.current()->saved&&!m.loop);
+  check(m.current()->lanes.size()==1&&m.current()->lanes[0].start==-100&&m.current()->lanes[0].end==100&&m.current()->lanes[0].curve==4);
+  check(!m.mergeSelected()&&!m.extendMergeSelection(1));
+ }
+ SidCaptureRegions mergeGuard;mergeGuard.restoreMarkers({{0.,1.,false,{}},{1.,2.,false,{},SidSliceContent::ripple},{2.,3.,false,{}}},0,-1.);
+ mergeGuard.editMode=1;check(mergeGuard.extendMergeSelection(1));check(!mergeGuard.mergeSelected()&&mergeGuard.regions.size()==3);
+ check(mergeGuard.extendMergeSelection(-1));check(mergeGuard.mergeRange()==std::make_pair(0,0));check(!mergeGuard.mergeSelected());
+ check(mergeGuard.extendMergeSelection(1));check(mergeGuard.navigate(0.,1));check(!mergeGuard.mergeSelected());
  // The synth, tracker and each player chip share the extended gain range.
  for(const auto& d:catalog)if(d.index==6||d.index==7)check(d.low==-36.f&&d.high==36.f&&d.initial==0.f);
  for(const auto& d:trackerCatalog)if(d.id==1006||d.id==1007)check(d.min==-36.&&d.max==36.&&d.initial==0.);
