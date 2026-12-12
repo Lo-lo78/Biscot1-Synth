@@ -201,7 +201,7 @@ public:
  static juce::File sidPlaylistSetFolder(){return sidRoot().getChildFile("MultiPlaylists");}
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
- struct SidImportResult {std::vector<juce::ValueTree> rows;int lastAdded=-1,failed=0;juce::String lastError;};
+ struct SidImportResult {std::vector<juce::ValueTree> rows;std::vector<int> embeddedLengths;int lastAdded=-1,failed=0;juce::String lastError;};
  static SidImportResult prepareSidFiles(const juce::Array<juce::File>&,const std::function<bool(int,int)>& progress={});
  juce::String commitSidFiles(SidImportResult);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
@@ -237,6 +237,7 @@ public:
  juce::String saveSidPlaylistSet(const juce::File&);
  juce::String openSidPlaylistSet(const juce::File&);
 #if defined(BISCOT_PORTABLE_PLAYER)
+ void flushPortableWorkspaceChanges(bool explicitBoundary);
  juce::ValueTree snapshotSidWorkspace(bool forSession=false);
  static bool sameSidWorkspaceEdits(const juce::ValueTree&,const juce::ValueTree&);
  juce::String restoreSidWorkspace(const juce::ValueTree&,bool fromSession=false);
@@ -474,12 +475,13 @@ private:
  void restoreSidPlaylist();
  int lookupSidDuration(const std::string&,unsigned,int embeddedLength=-1);
  void prepareHvscDurationDatabase();
+ void refreshSidLengths(int firstAdded,const std::vector<int>* embeddedLengths);
  int lookupHvscDuration(const std::string&,unsigned);
  SidPersonalLengths personalSidLengths;
  void readPersonalSidLengths();
  bool writePersonalSidLengths();
  void expandSidPlaylistRows(juce::ValueTree);
- bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false);
+ bool cacheSidEntryLengths(juce::ValueTree, bool refreshExisting=false,int embeddedHint=-2);
  void updateSidDuration();
  std::string sidCurrentHash,sidCurrentTraceHash;
  struct SidMetadataCache;

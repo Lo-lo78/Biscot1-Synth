@@ -66,3 +66,13 @@ assert 'processor.snapshotSidWorkspace(true)' in app and 'processor.restoreSidWo
 assert 'processor.restoreSidWorkspace(*target)' in app
 assert 'Slices: "+juce::String(int(captureRegions.regions.size()))' in processor
 print('OK explicit shared playlist disk reload, non-destructive divergent copy and startup-only clean refresh')
+
+# TEST32.01: idle UI ticks must not copy any playlist or acquire the audio lock.
+assert 'PortableWorkspaceObserver workspaceChanges{processor.state.state}' in app
+assert 'root.addListener(this)' in app and 'root.removeListener(this)' in app
+assert 'valueTreeChildRemoved' in app and 'valueTreeChildOrderChanged' in app
+assert 'if(!changed&&!force)return;' in app and 'lastHistoryTick' not in app
+assert app.index('if(!changed&&!force)return;') < app.index('history.checkpoint(processor.snapshotSidWorkspace()')
+assert 'checkpointHistory(true,true);' in app and 'workspaceChanges.take();restoringHistory=false' in app
+assert 'if(!explicitBoundary&&sidPlayerFx.revision()==sidFxCapturedRevision)return;' in processor
+print('OK portable edit-driven undo; no periodic workspace copy when clean')

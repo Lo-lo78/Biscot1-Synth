@@ -44,6 +44,16 @@ int main(){
  // History stores musical edits, not the current selection or playhead.
  struct Snapshot{int music=0,cursor=0;};SidWorkspaceHistory<Snapshot> history(2);
  const auto same=[](const Snapshot& a,const Snapshot& b){return a.music==b.music;};
+ // A 30 Hz timer services changes, but even a very large idle workspace
+ // must never invoke its snapshot builder. Bulk row notifications coalesce.
+ SidWorkspaceChangeGate gate;int captures=0;
+ auto service=[&](bool force=false){const bool changed=gate.take();if(changed||force)++captures;};
+ for(int i=0;i<18000;++i)service();if(captures!=0)return 45;
+ for(int i=0;i<60000;++i)gate.mark();service();if(captures!=1||gate.pending())return 46;
+ for(int i=0;i<18000;++i)service();if(captures!=1)return 47;
+ service(true);if(captures!=2)return 48;
+ gate.mark();service();if(captures!=3)return 49;
+
  history.reset({0,0});history.checkpoint({0,28},same);if(history.target(false))return 32;
  history.checkpoint({1,28},same);history.checkpoint({2,29},same);history.checkpoint({3,30},same);
  if(!history.target(false)||history.target(false)->music!=2)return 33;

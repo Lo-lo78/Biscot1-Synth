@@ -1614,6 +1614,7 @@ public:
   serviceHostFocus();
   if(!hvscJob){try{hvscLocal=hvsc::installed(hvscPath(proc.sidRoot().getChildFile("HVSC")));}catch(...){}startHvsc();}
  }
+ bool bulkImportInProgress()const{return sidImportJob!=nullptr;}
  void refresh(){serviceHostFocus();if(!isShowing())return;pollHvsc();pollSidImport();if(collectionInstalling()||sidImportJob)return;syncGlobalVolume();
 #if !defined(BISCOT_PORTABLE_PLAYER)
   if(embeddedExport)return; // keep the underlying controls hidden and focus stable

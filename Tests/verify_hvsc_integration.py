@@ -46,3 +46,18 @@ assert refresh.count('prepareHvscDurationDatabase()')==1
 lookup=p.split('int BiscotProcessor::lookupHvscDuration(',1)[1].split('void BiscotProcessor::leaveSidMode',1)[0]
 assert 'getLastModificationTime' not in lookup
 print('OK modal download, completion cue, detached bulk SID import and database reuse')
+
+# TEST32.00: append only new rows, without a second file read for absent lengths.
+assert 'refreshSidLengths(firstAdded,&result.embeddedLengths)' in p
+assert 'const bool fullRefresh=!embeddedLengths||newVersion;' in p
+assert 'for(int i=first;i<tree.getNumChildren();++i)' in refresh
+assert 'if(fullRefresh){' in refresh and 'expandSidPlaylistRows(tree)' in refresh
+assert 'result.embeddedLengths.push_back(sidV5EmbeddedLengthMs' in prep
+assert 'ms<=0&&embeddedHint!=-2' in p
+assert 'copySidToPreparedFolder(folder,data,f.getFileName())' in prep
+assert 'if(!panel.bulkImportInProgress())checkpointHistory();' in f
+assert 'if(!changed&&!force)return;' in f
+assert 'lastHistoryTick' not in f
+assert 'if(left.isEquivalentTo(right))continue;' in p
+assert 'if(left.getNumChildren()!=right.getNumChildren())return false;' in p
+print('OK incremental import, embedded length reuse and sparse history checks')

@@ -41,6 +41,34 @@ public:
   }
  }
 };
+// Observe only the playlist subtree, not APVTS synth/transport properties.
+// A bulk append triggers a single pending capture, not one per added row.
+class PortableWorkspaceObserver final : private juce::ValueTree::Listener {
+ juce::ValueTree root;
+ SidWorkspaceChangeGate gate;
+ static bool workspaceNode(const juce::ValueTree& node){return node.hasType("SIDPlaylist")||node.hasType("SIDPlaylistTabs");}
+ static bool inWorkspace(juce::ValueTree node){for(;node.isValid();node=node.getParent())if(workspaceNode(node))return true;return false;}
+ void structureChanged(const juce::ValueTree& parent,const juce::ValueTree& child){if(!gate.pending()&&(workspaceNode(child)||inWorkspace(parent)))gate.mark();}
+ void valueTreePropertyChanged(juce::ValueTree& node,const juce::Identifier& property) override {
+  if(gate.pending())return;
+  // Playback cursor and editing selection are not musical changes. They are
+  // captured on explicit undo/redo and normal session save, not during playback.
+  if(node.hasType("SIDPlaylist")&&(property=="selected"||property=="autosave"))return;
+  if(node.hasType("SID")&&property=="resumeSeconds")return;
+  if(node.hasType("SIDRegions")&&(property=="selected"||property=="recallSlice"||property=="recallMode"||property=="recallLoop"))return;
+  if(node.hasType("Region")&&property=="saved")return;
+  if(inWorkspace(node))gate.mark();
+ }
+ void valueTreeChildAdded(juce::ValueTree& parent,juce::ValueTree& child) override {structureChanged(parent,child);}
+ void valueTreeChildRemoved(juce::ValueTree& parent,juce::ValueTree& child,int) override {structureChanged(parent,child);}
+ void valueTreeChildOrderChanged(juce::ValueTree& parent,int,int) override {if(!gate.pending()&&inWorkspace(parent))gate.mark();}
+ void valueTreeRedirected(juce::ValueTree&) override {gate.mark();}
+public:
+ explicit PortableWorkspaceObserver(juce::ValueTree& tree):root(tree){root.addListener(this);}
+ ~PortableWorkspaceObserver() override {root.removeListener(this);}
+ bool pending() const noexcept {return gate.pending();}
+ bool take() noexcept {return gate.take();}
+};
 class PlayerContent final : public juce::Component, private juce::Timer {
  BiscotProcessor processor;
  SharedWasapiManager devices;
@@ -52,18 +80,33 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  bool audioAttached=false;
  SidWorkspaceHistory<juce::ValueTree> history{24};
  bool restoringHistory=false;
- std::uint32_t lastHistoryTick=0;
+ PortableWorkspaceObserver workspaceChanges{processor.state.state};
+ std::uint32_t lastHistoryCapture=0;
  static juce::File sessionFile(){return portableSettings().getChildFile("LastSession.xml");}
- void checkpointHistory(){
-  if(restoringHistory)return;lastHistoryTick=juce::Time::getMillisecondCounter();history.checkpoint(processor.snapshotSidWorkspace(),BiscotProcessor::sameSidWorkspaceEdits);
+ void checkpointHistory(bool explicitBoundary=false,bool force=false){
+  if(restoringHistory||panel.bulkImportInProgress())return;
+  // The processor timer already flushes ordinary mixer and region changes.
+  // Explicit boundaries also flush the active row for consecutive fast edits;
+  // hosted FX need a cheap revision check even if no player key was pressed.
+  processor.flushPortableWorkspaceChanges(explicitBoundary);
+  // Coalesce mouse drags and async edits; this is a rate limit on actual
+  // changes, never an instruction to copy an unchanged playlist.
+  if(!force&&!workspaceChanges.pending())return;
+  const auto now=juce::Time::getMillisecondCounter();
+  if(!explicitBoundary&&now-lastHistoryCapture<250)return;
+  const bool changed=workspaceChanges.take();
+  if(!changed&&!force)return;
+  history.checkpoint(processor.snapshotSidWorkspace(),BiscotProcessor::sameSidWorkspaceEdits);
+  lastHistoryCapture=juce::Time::getMillisecondCounter();
  }
  void undoRedo(bool redo){
-  checkpointHistory();const auto* target=history.target(redo);
+  if(panel.bulkImportInProgress())return;
+  checkpointHistory(true,true);const auto* target=history.target(redo);
   if(!target){announceToActiveScreenReader(panel,redo?"Nothing to redo":"Nothing to undo");return;}
   restoringHistory=true;const auto before=history.latest();const auto error=processor.restoreSidWorkspace(*target);
   if(error.isEmpty())history.applied(redo,processor.snapshotSidWorkspace());
   else{processor.restoreSidWorkspace(before);history.refresh(processor.snapshotSidWorkspace());}
-  restoringHistory=false;panel.refreshAfterHistory();
+  workspaceChanges.take();restoringHistory=false;panel.refreshAfterHistory();
   announceToActiveScreenReader(panel,error.isEmpty()?(redo?"Redo":"Undo"):error);
  }
  juce::String loadSession(){
@@ -103,7 +146,7 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  }
  void timerCallback() override {
   if(panel.isVisible())panel.refresh();
-  const auto now=juce::Time::getMillisecondCounter();if(now-lastHistoryTick>=250){lastHistoryTick=now;checkpointHistory();}
+  if(!panel.bulkImportInProgress())checkpointHistory();
   if(ffmpegSetup && ffmpegSetup->completed.load(std::memory_order_acquire) && !ffmpegSetup->isThreadRunning()){
    const auto error=ffmpegSetup->error;ffmpegSetup.reset();
    finishFfmpegDialog();
@@ -120,8 +163,8 @@ public:
   if(xml)xml->setAttribute("deviceType","Windows Audio");
   auto error=devices.initialise(0,2,xml.get(),true);if(error.isNotEmpty())error=devices.initialise(0,2,nullptr,true);
   devices.addAudioCallback(&audio);audioAttached=true;
-  const auto sessionError=loadSession();history.reset(processor.snapshotSidWorkspace());
-  panel.onHistoryCheckpoint=[this]{checkpointHistory();};panel.onHistoryUndo=[this](bool redo){undoRedo(redo);};
+  const auto sessionError=loadSession();history.reset(processor.snapshotSidWorkspace());workspaceChanges.take();
+  panel.onHistoryCheckpoint=[this]{checkpointHistory(true);};panel.onHistoryUndo=[this](bool redo){undoRedo(redo);};
   panel.shortcutSettings=&shortcutsState;panel.onHostClose=[this]{requestQuit();};panel.onAudioSettings=[this]{audioSettings();};
   panel.onShortcutEdit=[this]{panel.setVisible(false);shortcutEditor.open(shortcutsState);};
   shortcutEditor.onSave=[this](const shortcuts::Settings& next){if(!next.save())return false;shortcutsState=next;panel.updateShortcutHints();return true;};
@@ -156,7 +199,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST31.99";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.01";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}
