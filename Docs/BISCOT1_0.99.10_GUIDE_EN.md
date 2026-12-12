@@ -579,3 +579,8 @@ The idle timer no longer copies every playlist once per 250 ms. A workspace obse
 
 ### TEST32.02
 Windows compile fix for the portable Undo observer; behavior unchanged from TEST32.01.
+
+
+### TEST32.03 — Shared playlist source recovery
+
+Both products keep independent SID libraries and HVSC collections. If a normal playlist SID cannot be read, Biscot tries related names (including collision-numbered copies) in the current library, then the current collection's Songlengths.md5 path. The candidate must match the saved SID MD5 and subsong. The original source is copied into the current private library; no existing different file is overwritten and no other installation is searched. Mix, FX, slices and manual lengths are preserved. Normal readable files use the previous path. If recovery is impossible, restore the original SID in the corresponding SID folder; the playlist itself does not contain ordinary SID binaries. No change to Undo/Redo or the DSP.

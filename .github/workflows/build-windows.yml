@@ -290,6 +290,11 @@ jobs:
         run: cmake --build build --config Release --target HvscArchiveTest --parallel 4
       - name: Verify HVSC archive installation
         run: .\build\Release\HvscArchiveTest.exe
+      - name: Build playlist source recovery smoke test
+        shell: pwsh
+        run: cmake --build build --config Release --target SidPlaylistSourceRecoveryTest --parallel 4
+      - name: Test playlist source recovery with real SID MD5
+        run: .\build\Release\SidPlaylistSourceRecoveryTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel 4

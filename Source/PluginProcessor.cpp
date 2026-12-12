@@ -6,6 +6,7 @@
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidEmbeddedDigi.h"
 #include "SidMetadata.h"
+#include "SidPlaylistSourceRecovery.h"
 #include "SidAudioLock.h"
 #include "SidSeekParallel.h"
 #endif
@@ -608,6 +609,18 @@ juce::File BiscotProcessor::copySidToLibrary(const juce::MemoryBlock& data,const
  auto folder=sidLibrary();if(folder.createDirectory().failed())return {};
  return copySidToPreparedFolder(folder,data,name);
 }
+// Only used for a missing/unreadable ordinary SID, never for a healthy row,
+// captured trace or the bulk import path. A recovered source becomes a normal
+// private library copy. Never overwrite an existing different file.
+static juce::File recoverSidPlaylistFile(const juce::ValueTree& entry){
+ const auto name=entry.getProperty("file").toString();
+ if(!name.endsWithIgnoreCase(".sid")||name!=juce::File::createLegalFileName(name))return {};
+ const auto root=BiscotProcessor::sidRoot();
+ const auto data=sidRecoverPlaylistSource(sidRecoveryPath(root.getFullPathName().toStdString()),name.toStdString(),entry.getProperty("title",name).toString().toStdString(),entry.getProperty("md5").toString().toStdString(),unsigned(std::max(1,int(entry.getProperty("song",1)))));
+ if(data.empty())return {};
+ const auto folder=BiscotProcessor::sidLibrary();if(folder.createDirectory().failed())return {};
+ return copySidToPreparedFolder(folder,juce::MemoryBlock(data.data(),data.size()),name);
+}
 // Save marker coordinates, not large trace/audio buffers, in each playlist row.
 bool BiscotProcessor::flushCompletedSidRegions(){
  juce::ValueTree entry;std::vector<std::pair<double,double>> ranges;std::vector<SidTracePtr> traces;unsigned epoch=0;
@@ -1192,7 +1205,17 @@ juce::String BiscotProcessor::selectSidEntry(int index,bool keepTransport,bool r
  juce::String err;
  if(sidIsMix(entry)){try{auto sequence=readSidMix(entry);if(sequence.empty())throw std::runtime_error("Invalid Mix source");const auto seconds=sidMixTraceSeconds(sequence),rate=sidHostRate.load();auto next=std::make_unique<SidNativeSession>(sequence,rate,1);err=installSidSession(std::move(next),sidLibrary().getChildFile(name).getFullPathName(),{},int(entry.getProperty("capturedMs")),seconds,rate,keepTransport);}catch(const std::exception& e){err=juce::String::fromUTF8(e.what());}}
  else if(sidIsClip(entry)){try{auto traces=readSidClip(entry);if(traces.empty())throw std::runtime_error("Invalid captured SID source");const double seconds=double(traces.front()->cycles)/traces.front()->initial.clock;const double rate=sidHostRate.load();auto next=std::make_unique<SidNativeSession>(std::move(traces),rate,1);err=installSidSession(std::move(next),sidLibrary().getChildFile(name).getFullPathName(),{},int(entry.getProperty("capturedMs")),seconds,rate,keepTransport);}catch(const std::exception& e){err=juce::String::fromUTF8(e.what());}}
- else err=loadNativeSid(sidLibrary().getChildFile(name),unsigned(int(entry.getProperty("song",0))),keepTransport);
+ else {
+  const auto song=unsigned(int(entry.getProperty("song",0)));
+  err=loadNativeSid(sidLibrary().getChildFile(name),song,keepTransport);
+  if(err==juce::String("Cannot read SID file")){
+   const auto recovered=recoverSidPlaylistFile(entry);
+   if(recovered.existsAsFile()){
+    err=loadNativeSid(recovered,song,keepTransport);
+    if(err.isEmpty())entry.setProperty("file",recovered.getFileName(),nullptr);
+   }else err="Cannot read SID file: "+name+". Not found in this SID library or HVSC.";
+  }
+ }
  tree.setProperty("selected",index,nullptr);
  if(err.isEmpty()){restoreSidFx(tree,entry);restoreSidMix(entry);entry.setProperty("song",int(sidSong.load()),nullptr);entry.setProperty("md5",juce::String(sidCurrentHash),nullptr);entry.setProperty("songs",int(sidSongs.load()),nullptr);
   {std::lock_guard<std::mutex> audio(sidMutex);restoreSidRegionsLocked(entry);if(!recallPosition||sidEntryLocked()){captureRegions.leaveSlice();if(sidSession->isMix())captureRegions.selectMixPosition(0.);}sidSongFade=readSidSongFade(entry);sidIntroMs=std::max<std::int64_t>(0,juce::int64(entry.getProperty("introMs",0)));sidIntroFrames=sidRealtimePauseFrames(sidIntroMs,sidHostRate.load());updateSidDuration();const auto start=std::llround(sidStartMs.load()*sidHostRate.load()/1000.);
@@ -1237,7 +1260,13 @@ juce::String BiscotProcessor::makeSidExportPlan(const std::vector<int>& rows,std
  for(int i:rows){if(i<0||i>=tree.getNumChildren())return "Playlist selection changed";auto e=tree.getChild(i);const auto mode=sidRowMode(e,tree);SidExportTrack t;t.positionPrefix=sidExportPositionPrefix(i,tree.getNumChildren());auto file=e.getProperty("file").toString();
   if(!sidValidLink(e))return "Invalid SID link at row "+juce::String(i+1);
   if(sidIsMix(e)){t.sequence=readSidMix(e);if(t.sequence.empty())return "Invalid Mix source";}else if(sidIsClip(e))t.traces=readSidClip(e);
-  t.source=sidLibrary().getChildFile(file);t.title=e.getProperty("title",file).toString();t.song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
+  t.source=sidLibrary().getChildFile(file);
+  if(!sidIsClip(e)&&(!t.source.existsAsFile()||t.source.getSize()<4||t.source.getSize()>1024*1024)){
+   const auto recovered=recoverSidPlaylistFile(e);
+   if(!recovered.existsAsFile())return "Cannot read SID file: "+file+". Not found in this SID library or HVSC.";
+   t.source=recovered;e.setProperty("file",recovered.getFileName(),nullptr);
+  }
+  t.title=e.getProperty("title",file).toString();t.song=unsigned(std::max(1,int(e.getProperty("song",e.getProperty("startSong",1)))));
   t.fade=readSidSongFade(e);t.introMs=std::max<std::int64_t>(0,juce::int64(e.getProperty("introMs",0)));t.pauseMs=std::max<std::int64_t>(0,juce::int64(e.getProperty("pauseAfterMs",e.getProperty("pauseBeforeMs",0))));
   t.startMs=std::max(0,int(e.getProperty("trimStart",0)));t.endMs=sidEntryEnd(e,personalSidLengths,e.getProperty("md5").toString().toStdString(),t.song,mode);
   const bool live=i==current&&sidActive.load()&&sidLoadedRow.load()==i&&sidSong.load()==t.song;
