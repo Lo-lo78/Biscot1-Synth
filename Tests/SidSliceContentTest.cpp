@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidCaptureRegions.h"
+#include "../Source/SidPlayerControlMemo.h"
+#include "../Source/ParameterCatalog.h"
+#include "../Source/TrackerParameterCatalog.h"
 #include <iostream>
 #include <stdexcept>
 using namespace biscot;
@@ -91,6 +94,23 @@ int main(){
   check(mixed.pasteMixSettings(settings,8.)==SidCaptureRegions::PasteResult::noMixSlice);
   check(mixed.pasteMixSettings(settings,0.0005)==SidCaptureRegions::PasteResult::shortRemainder);
  }
+ // TEST32.05: marker navigation never turns on a listening loop by itself.
+ SidCaptureRegions listen;listen.restoreMarkers({{1.,2.,false,source.current()->lanes},{3.,4.,false,{}},{5.,6.,false,{}}},-1,-1.);
+ check(listen.navigate(0.,1)&&listen.selected==0&&!listen.loop&&listen.editPinned);
+ check(listen.navigate(0.,1)&&listen.selected==1&&!listen.loop);
+ listen.loop=true;check(listen.navigate(0.,1)&&listen.selected==2&&listen.loop);
+ check(listen.navigate(0.,-1)&&listen.selected==1&&listen.loop);
+ listen.loop=false;check(listen.navigate(0.,-1)&&listen.selected==0&&!listen.loop);
+ check(!listen.navigate(0.,-1)&&listen.selected==0);check(listen.regions[0].lanes.size()==source.current()->lanes.size());
+ listen.leaveSlice();check(!listen.loop&&listen.editMode<0);
+ // The synth, tracker and each player chip share the extended gain range.
+ for(const auto& d:catalog)if(d.index==6||d.index==7)check(d.low==-36.f&&d.high==36.f&&d.initial==0.f);
+ for(const auto& d:trackerCatalog)if(d.id==1006||d.id==1007)check(d.min==-36.&&d.max==36.&&d.initial==0.);
+ for(unsigned chip=0;chip<sidMaxChips;++chip)for(auto base:{sidFilterInputGainIndex,sidFilterOutputGainIndex}){
+  const auto i=sidChipParameter(base,chip);const auto& d=sidPlayerParameters[i];check(d.min==-36.f&&d.max==36.f&&d.initial==0.f);
+  std::vector<SidSliceLane> gains;sidPutSliceLane(gains,{i,-36.f,36.f,1});check(sidValidSliceLane(gains.front()));check(sidSliceLaneValue(gains.front(),.5)==0.f);
+ }
+ SidExactMemo<double,1> gainMemo;for(double db:{-48.,-36.,-30.,-24.,0.,24.,30.,36.,48.})check(sidPlayerFilterGain(gainMemo,db)==std::pow(10.,std::clamp(db,-36.,36.)/20.));
  // Repeated navigation while the audio cursor is still at zero or stale.
  SidCaptureRegions nav;check(nav.begin(0.)&&nav.finish(1.)&&nav.begin(1.)&&nav.finish(2.)&&nav.begin(4.)&&nav.finish(5.));
  nav.leaveSlice();check(nav.navigate(0.,1)&&nav.selected==0);check(nav.navigate(0.,1,true)&&nav.selected==1);check(nav.navigate(0.,1)&&nav.selected==2);check(!nav.navigate(0.,1));

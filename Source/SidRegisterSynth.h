@@ -455,7 +455,7 @@ public:
  void setFilterEngine(unsigned e)noexcept{e=std::min(e,sidBiscotWarm8580);if(e==filterEngine)return;filterEngine=e;for(auto& f:residFilters)f.reset();for(auto& f:filters)f.reset();}
  template<bool Memo=true> void setFilterIO(double inputDb,double outputDb)noexcept{
   if constexpr(Memo){filterInputGain=sidPlayerFilterGain(filterInputMemo,inputDb);filterOutputGain=sidPlayerFilterGain(filterOutputMemo,outputDb);}
-  else{filterInputGain=std::pow(10.,std::clamp(inputDb,-24.,24.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-24.,24.)/20.);}
+  else{filterInputGain=std::pow(10.,std::clamp(inputDb,-36.,36.)/20.);filterOutputGain=std::pow(10.,std::clamp(outputDb,-36.,36.)/20.);}
  }
  void setFilterGains(double lp,double bp,double hp)noexcept{filterGains={std::clamp(lp,0.,4.),std::clamp(bp,0.,4.),std::clamp(hp,0.,4.)};}
  std::array<double,4> delaySends{};

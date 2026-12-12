@@ -257,7 +257,7 @@ struct SidCaptureRegions {
  // Explicit UI navigation must not depend on an asynchronously prepared playhead.
  bool navigate(double position,int direction,bool exactEnd=false) noexcept {
   if(!moveFromPlayhead(position,direction,exactEnd))return false;
-  loop=current()->content!=SidSliceContent::ripple;editMode=1;editPinned=true; scrubAnchor=current()->start;return true;
+  loop=loop&&current()->content!=SidSliceContent::ripple;editMode=1;editPinned=true; scrubAnchor=current()->start;return true;
  }
  bool move(int direction){const int next=selected+direction;if(next<0||next>=int(regions.size())||direction==0)return false;selectForNavigation(next);return true;}
  // Vertical navigation is relative to the real (or pending seek) playhead,

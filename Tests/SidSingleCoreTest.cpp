@@ -69,7 +69,7 @@ int main(){
    // Apply the same control set every iteration, as a host would do for
    // dense slice automation. The reference always recomputes conversions.
    const double ratio=std::exp2((double((k/157)%9)-4.)/12.);
-   const double noise=double((k/113)%51)-25.,db=double((k/97)%53)-26.;
+   const double noise=double((k/113)%51)-25.,db=double((k/73)%81)-40.;
    for(unsigned v=0;v<3;++v){const auto level=.8+v*.1;const auto pan=(v==1?.3:-.2);const bool muted=(k/173)%5==v;
     reference.setVoice<false>(v,level,muted,pan,ratio,0,0.);fast.setVoice(v,level,muted,pan,ratio,0,0.);}
    reference.setNoise<false>(.65,noise,noise*.5,-noise);fast.setNoise(.65,noise,noise*.5,-noise);

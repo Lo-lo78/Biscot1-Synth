@@ -80,7 +80,7 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {'S', ctrl|alt|shift}},
     Definition {"sidCtlPauseRow", "SID Player: Edit intro / tail", {'P', ctrl}},
     Definition {"sidCtlPlayerFx", "SID Player: Open playlist VST3 FX", {'F', alt}},
-    Definition {"sidCtlToggle", "SID Player: Toggle Grid / Player", {'L', alt}},
+    Definition {"sidCtlToggle", "SID Player: Focus parameter grid", {'L', alt}},
     Definition {"sidCtlPrevFile", "SID Player Grid: Previous SID (optional)", disabledChord},
     Definition {"sidCtlNextFile", "SID Player Grid: Next SID (optional)", disabledChord},
     Definition {"sidCtlPrevSong", "SID Player: Previous track (alternate)", {K::upKey, ctrl | shift}},

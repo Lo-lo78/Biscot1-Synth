@@ -132,7 +132,7 @@ GitHub tag `v0.99.10`; Windows archive `Biscot1-0.99.10-Windows-x64.zip`. If nee
 
 ## TEST03 — Filter gain and sampler entry
 
-SID Player F6 now includes Filter Input (-24 to +24 dB, 0.1 dB step) before the shared filter and Filter Output (-24 to +24 dB, 0.01 dB step) after the combined LP/BP/HP signal. Both default to 0 dB. Filter Output Routing remains the stereo destination selector. The new gains are host-automatable, stored per song and applied in fragment playback and WAV export. Existing presets and playlists without the new fields use neutral gain.
+SID Player F6 now includes Filter Input (-36 to +36 dB, 0.1 dB step) before the shared filter and Filter Output (-36 to +36 dB, 0.01 dB step) after the combined LP/BP/HP signal. Both default to 0 dB. Filter Output Routing remains the stereo destination selector. The new gains are host-automatable, stored per song and applied in fragment playback and WAV export. Existing presets and playlists without the new fields use neutral gain.
 
 Alt+S with an empty library stays closed. Alt+D with an empty library opens Open SID Samples directly; cancelling or importing no samples does not open Digi Tune. A populated library with no MIDI mapping shows the list only, hiding Grid, Value and Edit (Open SID Samples and Edit Shortcuts remain available as appropriate). Completing a mapping enables the grid. Normal entry with existing mappings retains the last parameter selection. All three mapping fields, Original Key, Low Key and High Key, accept a played MIDI note while focused. Enter commits; Escape cancels.
 
@@ -360,7 +360,7 @@ Extract the complete Biscot1-Player folder and launch Biscot1-Player.exe. The pl
 
 ## TEST31.53 — Player and portable session
 
-The parameter grid starts closed in both products. Alt+L opens it; Alt+L or Escape closes it and focuses the playlist. Alt+P returns to the synth in the VST3. With the grid closed, Tab traverses the list, information, Open SID (Ctrl+O), Open Playlist (Alt+O), Open Multi Playlist (Ctrl+Alt+O), Save Playlist As (Ctrl+Shift+S), Export Audio (Alt+Shift+W), Play exported audio, Database and the remaining controls. The open grid adds its parameter controls to the cycle. Ctrl+Alt+Space replaces Ctrl+Backspace for rewind.
+The parameter grid starts closed in both products. Alt+L opens/focuses it; Ctrl+G or Escape closes it and focuses the playlist (since TEST32.05). Alt+P returns to the synth in the VST3. With the grid closed, Tab traverses the list, information, Open SID (Ctrl+O), Open Playlist (Alt+O), Open Multi Playlist (Ctrl+Alt+O), Save Playlist As (Ctrl+Shift+S), Export Audio (Alt+Shift+W), Play exported audio, Database and the remaining controls. The open grid adds its parameter controls to the cycle. Ctrl+Alt+Space replaces Ctrl+Backspace for rewind.
 
 Single playlists use SIDPlayer/Playlists and .biscot-sidplaylist. Ctrl+Alt+Shift+S saves all open lists to SIDPlayer/MultiPlaylists as .biscot-sidmultiplaylist; Ctrl+Alt+O opens a group, adding its lists to the existing workspace. Legacy .biscot-sidset files can still be opened by browsing to their old location.
 
@@ -588,3 +588,8 @@ Both products keep independent SID libraries and HVSC collections. If a normal p
 ### TEST32.04 — CI guard fix
 
 The Dual SID pan check derives the development build ID from the portable entry point and verifies the About label. No functional changes from TEST32.03.
+
+### TEST32.05 — Extended filter gains and listening to locked slices
+Filter Input and Filter Output now span -36 to +36 dB (steps 0.1 and 0.01 dB respectively), for the live synth (both chips), tracker catalog, player (all 15 chips) and captured/printed SID audio. Parameter IDs and default 0 dB remain unchanged. Existing absolute dB values remain valid; host automation stored as normalized positions may change its effective gain and should be checked.
+
+Alt+L opens or focuses the parameter grid only for unlocked songs; Ctrl+G returns to the list and closes the grid. Alt+G toggles Global/Slice without opening the grid. When unlocked, it announces the context followed by the selected parameter and its value, e.g. Global song. Op2 Volume, 303 %. Locked items announce only the listening context, with the grid and FX editing unavailable. Ctrl+Alt+Left/Right navigates existing slices without turning on loop playback; Ctrl+L toggles loop and the choice is retained on horizontal navigation. With loop off, slices act as markers and their saved automation/fades still play. Alt+G to Global or whole-song seek leaves the loop. Mix retains its local-only context. Musical edits remain forbidden while locked.

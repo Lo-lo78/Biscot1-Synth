@@ -285,8 +285,8 @@ assert 'safe->playlist.scrollToEnsureRowIsOnscreen(row)' in s
 print('OK: newest successful SID selects its first track and dialog focuses playlist')
 
 # 0.99.10 TEST03: neutral-default dB gains appended without moving old host parameters.
-assert '"sidFilterInputGain","Filter Input",6,-24,24,0.1f,0' in params
-assert '"sidFilterOutputGain","Filter Output",6,-24,24,0.01f,0' in params
+assert '"sidFilterInputGain","Filter Input",6,-36,36,0.1f,0' in params
+assert '"sidFilterOutputGain","Filter Output",6,-36,36,0.01f,0' in params
 assert p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)') < p.index('for(size_t i=sidFilterInputGainIndex;')
 assert 'wet[c]*filterInputGain' in register
 assert 'device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterOutputGainIndex))' in p

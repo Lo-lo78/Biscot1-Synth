@@ -32,3 +32,19 @@ assert 'const bool sliceFades=!sidComparingOriginal()&&sidHasSliceFades(captureR
 assert 'sidPlayerFx.processLocked(fxView,&fxRouting,silence,sidComparingOriginal())' in p
 assert 'sidLocked.load()&&sidIsSongSetting(i)?sidLockedMix[i].load' in h
 print('OK TEST31.69: read-only playback, guarded timing/slices/FX, complete locked song clipboard and protected Delete')
+
+# TEST32.05: locking removes editing, not navigation or listening.
+context=body('setSidSliceEditMode','sidSliceUiSnapshot')
+assert 'const bool contextToggle=mode<0;' in context
+assert 'if((sidEntryLocked()&&!contextToggle)||sidComparingOriginal())' in context
+nav=body('navigateCaptureRegion','captureReady')
+assert 'if(nearest&&sidEntryLocked())' in nav and 'captureRegions.navigate(position,direction,exact)' in nav
+assert 'sidEntryLocked()' not in nav.split('std::lock_guard<std::mutex> lock(sidMutex);',1)[1]
+assert 'grid.setEnabled(!locked);value.setEnabled(!locked);edit.setEnabled(!locked)' in ui
+assert 'if(proc.sidEntryLocked()){playlist.grabKeyboardFocus();report("SID locked. Grid unavailable");return;}' in ui
+assert 'report(message+". "+gridName(i)+", "+formatted(i,gridValue(i)))' in ui
+assert 'else if(matches("sidCtlList")){if(gridOpen){closeGrid();return true;}' in ui
+assert 'sidEntryLocked()' in body('setSidSliceEditValue','clearSidSliceLane')
+assert 'sidEntryLocked()' in body('clearSidSliceLane','rewindSidSong')
+assert 'captureRegions.leaveSlice();' in body('seekNativeSid','requestSidSliceSeekLocked')
+print('OK TEST32.05: listening context with lock, open-only grid, explicit list focus and guarded editing')

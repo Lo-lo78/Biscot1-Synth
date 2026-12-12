@@ -33,7 +33,9 @@ assert 'loadSession();history.reset' in app and 'if(!saveSession())' in app
 assert 'history.applied(redo' in app and 'sameSidWorkspaceEdits' in processor
 assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
 assert '&playlist,&globalVolume,&info,&openButton,&loadPlaylistButton,&loadPlaylistSetButton,&savePlaylistButton,&exportButton,&listenExportButton' in panel
-assert 'gridOpen=false' in panel and 'if(gridOpen){closeGrid();return;}' in panel
+assert 'gridOpen=false' in panel and 'if(gridOpen){closeGrid();return true;}' in panel
+open_grid=panel.split('void openGrid(',1)[1].split('void toggleAutomation(',1)[0]
+assert 'if(gridOpen&&source==&grid)return;' in open_grid and 'closeGrid()' not in open_grid
 assert 'SIDPlayer/MultiPlaylists' in app
 
 # TEST31.55.1: both windows dispatch the settings clipboard ahead of text editing.

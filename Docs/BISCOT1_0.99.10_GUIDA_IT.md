@@ -132,7 +132,7 @@ Tag GitHub `v0.99.10`, archivio Windows `Biscot1-0.99.10-Windows-x64.zip`; se ne
 
 ## TEST03 — Gain del filtro e accesso ai campionatori
 
-In F6 del SID Player, Filter Input (da -24 a +24 dB, step 0,1 dB) regola il livello inviato al filtro; Filter Output (da -24 a +24 dB, step 0,01 dB) regola il livello complessivo del filtro dopo LP, BP e HP. Entrambi partono da 0 dB. Filter Output Routing rimane il selettore della coppia stereo. I gain sono automatizzabili e salvati per brano, applicati anche ai frammenti e all'export. Le impostazioni dei vecchi preset e playlist mancanti dei nuovi campi usano 0 dB.
+In F6 del SID Player, Filter Input (da -36 a +36 dB, step 0,1 dB) regola il livello inviato al filtro; Filter Output (da -36 a +36 dB, step 0,01 dB) regola il livello complessivo del filtro dopo LP, BP e HP. Entrambi partono da 0 dB. Filter Output Routing rimane il selettore della coppia stereo. I gain sono automatizzabili e salvati per brano, applicati anche ai frammenti e all'export. Le impostazioni dei vecchi preset e playlist mancanti dei nuovi campi usano 0 dB.
 
 Alt+S con libreria vuota non apre la pagina. Alt+D con libreria vuota apre direttamente Open SID Samples; l'annullamento o un'importazione senza risultati non apre Digi Tune. Se esistono elementi ma nessuno è mappato, la griglia, Value ed Edit restano nascosti: si usa l'elenco, con Open SID Samples disponibile per Digi e Edit Shortcuts. Dopo una mappatura valida la griglia torna disponibile. Se esistono già mappature, l'accesso normale conserva la posizione. Original Key, Low Key e High Key accettano tutte una nota MIDI suonata mentre la rispettiva riga ha il focus. Invio conferma, Escape annulla.
 
@@ -590,3 +590,8 @@ Portable e VST3 conservano librerie SID e raccolte HVSC indipendenti. Se un norm
 ### TEST32.04 — Correzione del controllo CI
 
 Il controllo del pan Dual SID ricava la versione di sviluppo dal portable e verifica che coincida con About. Nessuna modifica funzionale rispetto a TEST32.03.
+
+### TEST32.05 — Gain estesi e ascolto degli slice protetti
+Filter Input e Filter Output vanno ora da -36 a +36 dB (step rispettivamente 0,1 e 0,01 dB), nel synth (entrambi i chip), nel catalogo tracker, nel player (tutti i 15 chip) e nella riproduzione/esportazione dei SID catturati. ID e default 0 dB invariati. I valori assoluti in dB rimangono validi; verificare le automazioni DAW memorizzate in forma normalizzata, perché il range è cambiato.
+
+Alt+L apre o focalizza solo la griglia, quando il brano è sbloccato; Ctrl+G torna alla lista e chiude la griglia. Alt+G alterna Global/Slice senza aprire la griglia. A brano sbloccato annuncia il contesto, il parametro selezionato e il suo valore (esempio: Global song. Op2 Volume, 303 %). Con lucchetto annuncia solo il contesto di ascolto: griglia e modifica degli effetti non accessibili. Ctrl+Alt+Sinistra/Destra naviga negli slice già presenti senza attivare automaticamente il loop; Ctrl+L alterna il loop e la scelta viene conservata negli spostamenti orizzontali. Con loop Off gli slice sono marker, con le automazioni e i fade salvati attivi. Alt+G verso Global e lo scrub del brano escono dal loop. I Mix restano locali senza Global. Le modifiche musicali rimangono protette dal lucchetto.

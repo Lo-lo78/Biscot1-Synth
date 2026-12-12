@@ -15,7 +15,7 @@ inline double sidPlayerNoiseRatio(SidExactMemo<double,1>& memo,double pitch) noe
  return memo.get({clamped},[&]{return std::exp2(clamped/12.);});
 }
 inline double sidPlayerFilterGain(SidExactMemo<double,1>& memo,double db) noexcept {
- const double clamped=std::clamp(db,-24.,24.);
+ const double clamped=std::clamp(db,-36.,36.);
  return memo.get({clamped},[&]{return std::pow(10.,clamped/20.);});
 }
 }
