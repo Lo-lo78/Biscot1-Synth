@@ -78,6 +78,10 @@ class PlayerContent final : public juce::Component, private juce::Timer {
   return sessionFile().getParentDirectory().createDirectory().wasOk()&&sessionFile().replaceWithText(text);
  }
  std::unique_ptr<PortableFfmpegInstaller> ffmpegSetup;
+ juce::Component::SafePointer<PlayerOperationDialog> ffmpegDialog;
+ int ffmpegProgress=-2;
+ void finishFfmpegDialog(){if(ffmpegDialog){auto* window=ffmpegDialog.getComponent();ffmpegDialog=nullptr;window->exitModalState(1);}}
+
  void savePreferences(){
   const auto dir=portableSettings();if(dir.createDirectory().failed())return;
   if(auto xml=devices.createStateXml())dir.getChildFile("Audio.xml").replaceWithText(xml->toString());
@@ -102,9 +106,12 @@ class PlayerContent final : public juce::Component, private juce::Timer {
   const auto now=juce::Time::getMillisecondCounter();if(now-lastHistoryTick>=250){lastHistoryTick=now;checkpointHistory();}
   if(ffmpegSetup && ffmpegSetup->completed.load(std::memory_order_acquire) && !ffmpegSetup->isThreadRunning()){
    const auto error=ffmpegSetup->error;ffmpegSetup.reset();
-   if(error.isEmpty() && portableFfmpegFile().existsAsFile())announceToActiveScreenReader(panel,"FFmpeg ready. All audio export formats available.");
+   finishFfmpegDialog();
+   if(error.isEmpty() && portableFfmpegFile().existsAsFile()){processor.signalDownloadComplete();announceToActiveScreenReader(panel,"FFmpeg ready. All audio export formats available.",true);}
    else juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"FFmpeg setup",(error.isNotEmpty()?error:juce::String("FFmpeg not available."))+"\nWAV and AIFF remain available. Restart the Player to retry.","OK",this);
-  }
+  }else if(ffmpegSetup){const int progress=ffmpegSetup->progress.load();if(progress!=ffmpegProgress){const bool speak=ffmpegProgress==-2||progress>=100||progress/10!=ffmpegProgress/10;ffmpegProgress=progress;
+    if(ffmpegDialog)ffmpegDialog->updateProgress(progress>=100?-1:progress,progress>=100?juce::String("Verifying and extracting FFmpeg"):progress<0?juce::String("Connecting to FFmpeg server"):"Downloading FFmpeg, "+juce::String(progress)+" percent",speak);
+   }}
  }
 public:
  explicit PlayerContent(std::function<void()> quit):quitAction(std::move(quit)){
@@ -126,10 +133,14 @@ public:
  void startFfmpegSetup(){
   if(portableFfmpegFile().existsAsFile()||ffmpegSetup)return;
   ffmpegSetup=std::make_unique<PortableFfmpegInstaller>();
-  if(ffmpegSetup->startThread())announceToActiveScreenReader(panel,"Downloading portable FFmpeg. You can continue using the Player.");
+  if(ffmpegSetup->startThread()){
+   juce::Component::SafePointer<PlayerContent> safe(this);
+   auto* dialog=new PlayerOperationDialog("FFmpeg setup","Downloading FFmpeg",this,[safe]{if(safe&&safe->ffmpegSetup)safe->ffmpegSetup->signalThreadShouldExit();});
+   ffmpegDialog=dialog;dialog->enterModalState(true,nullptr,true);
+  }
   else{ffmpegSetup.reset();juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"FFmpeg setup","Cannot start download. Restart the Player to retry.");}
  }
- ~PlayerContent() override {stopTimer();if(ffmpegSetup)ffmpegSetup->signalThreadShouldExit();savePreferences();if(audioAttached)devices.removeAudioCallback(&audio);devices.closeAudioDevice();}
+ ~PlayerContent() override {stopTimer();if(ffmpegSetup)ffmpegSetup->signalThreadShouldExit();finishFfmpegDialog();savePreferences();if(audioAttached)devices.removeAudioCallback(&audio);devices.closeAudioDevice();}
  void resized() override {panel.setBounds(getLocalBounds());shortcutEditor.setBounds(getLocalBounds());}
  void requestQuit(){
   if(!saveSession()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Close Biscot1 Player","Cannot save the local session. Free space or check write permissions, then close again.","OK",this);return;}
@@ -145,7 +156,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST31.98";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST31.99";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

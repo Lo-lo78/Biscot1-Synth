@@ -66,7 +66,7 @@ inline void protectFiles(const fs::path& root){
 inline bool headerContains(const fs::path& file,const char* text){
  std::ifstream in(file,std::ios::binary);char buf[8192];in.read(buf,sizeof buf);return std::string(buf,static_cast<size_t>(in.gcount())).find(text)!=std::string::npos;
 }
-inline fs::path unpack(const fs::path& archiveFile,const fs::path& stage,const std::function<void()>& check){
+inline fs::path unpack(const fs::path& archiveFile,const fs::path& stage,const std::function<void()>& check,const std::function<void(int)>& report={}){
  require(fs::create_directory(stage),"Cannot create HVSC extraction directory");
  std::unique_ptr<archive,decltype(&archive_read_free)> reader(archive_read_new(),archive_read_free);
  require(bool(reader),"Cannot initialize archive reader");
@@ -79,6 +79,7 @@ inline fs::path unpack(const fs::path& archiveFile,const fs::path& stage,const s
  std::set<std::string> paths;archive_entry* e=nullptr;int entries=0, sidCount=0;std::uint64_t total=0;char buf[65536];
  for(;;){check();const auto result=archive_read_next_header(reader.get(),&e);if(result==ARCHIVE_EOF)break;require(result==ARCHIVE_OK,"Damaged HVSC archive");
   require(++entries<=150000,"HVSC archive has too many entries");
+  if(report)report(entries-1);
   const auto* name=archive_entry_pathname_utf8(e);if(!name)name=archive_entry_pathname(e);require(name!=nullptr,"Invalid HVSC filename");
   std::string path(name);require(safeRelative(path),"Unsafe HVSC filename");if(path.back()=='/')path.pop_back();
   require(paths.insert(lower(path)).second,"Duplicate HVSC archive path");
@@ -91,6 +92,7 @@ inline fs::path unpack(const fs::path& archiveFile,const fs::path& stage,const s
   std::uint64_t written=0;for(;;){check();const auto n=archive_read_data(reader.get(),buf,sizeof buf);require(n>=0,"HVSC archive CRC or data error");if(!n)break;written+=std::uint64_t(n);require(written<=std::uint64_t(size),"HVSC entry size mismatch");out.write(buf,n);require(bool(out),"Cannot write HVSC file");}
   out.close();require(bool(out)&&written==std::uint64_t(size),"Incomplete HVSC file");if(lower(dest.extension().string())==".sid")++sidCount;
  }
+ if(report)report(entries);
  require(sidCount>0,"HVSC contains no SID files");
  if(validCorpus(stage))return stage;
  fs::path root;for(const auto& item:fs::directory_iterator(stage))if(item.is_directory()&&validCorpus(item.path())){require(root.empty(),"Multiple HVSC collections in archive");root=item.path();}

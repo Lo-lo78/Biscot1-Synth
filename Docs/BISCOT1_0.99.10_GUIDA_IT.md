@@ -562,3 +562,10 @@ Ctrl+T and the existing Length Database button are now HVSC: status, download/in
 ### TEST31.98 — HVSC Windows linker fix
 
 Correzione del collegamento Windows: libarchive e dipendenze compilate con runtime statico /MT, libreria BCrypt esplicita, test di collegamento HVSC prima della compilazione completa. Nessun cambiamento alle funzioni del player o al DSP.
+
+
+### TEST31.99 — Download modali e importazione multipla SID
+
+Download e aggiornamenti HVSC aprono una finestra modale accessibile con percentuale reale quando il server comunica la dimensione. Durante la decompressione vengono indicate le voci estratte, poi installazione e preparazione dei database. Escape o Cancel richiedono l'annullamento, senza chiudere la finestra prima della fine della pulizia. Open HVSC non compare prima di un'installazione valida né durante installazione o aggiornamento. Al successo, un breve segnale a due note usa la forma d'onda Pulse antialias del core Biscot, indipendente dallo stato musicale, e NVDA annuncia il completamento. Il download FFmpeg del portable usa la stessa finestra e lo stesso segnale. Il suono richiede il callback audio attivo e non viene inserito nel rendering offline.
+
+Ctrl+O e la finestra nativa Windows restano invariati. Dopo la chiusura della finestra, un worker separato legge e copia i SID selezionati e prepara le righe delle subsong; l'interfaccia inserisce le righe e aggiorna il database una sola volta. Selezione, lucchetto e copie di riferimento rimangono invariati. I file non validi vengono saltati. Annullando l'importazione non vengono inserite righe; eventuali copie già create nella libreria restano sul disco. La correzione affronta il crash segnalato con Ctrl+A, non ancora riprodotto su Windows; occorre verificare GUI e NVDA nella compilazione reale.

@@ -9,6 +9,7 @@
 #include "TrackerSongPlayback.h"
 #include "TrackerSongFxCore.h"
 #include <memory>
+#include <functional>
 #include <optional>
 #include "SidOutputStage.h"
 #include "MonitorVolume.h"
@@ -19,6 +20,7 @@
 #include "SidPitchGlideMotion.h"
 #include "SidLiveFilterCore.h"
 #include "SidWaveCore.h"
+#include "SidDownloadNotice.h"
 #include "SidMidiNoteState.h"
 #include "SidSynthMidiRouting.h"
 #include "SidSeqMemory.h"
@@ -199,7 +201,13 @@ public:
  static juce::File sidPlaylistSetFolder(){return sidRoot().getChildFile("MultiPlaylists");}
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
+ struct SidImportResult {std::vector<juce::ValueTree> rows;int lastAdded=-1,failed=0;juce::String lastError;};
+ static SidImportResult prepareSidFiles(const juce::Array<juce::File>&,const std::function<bool(int,int)>& progress={});
+ juce::String commitSidFiles(SidImportResult);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
+ void signalDownloadComplete() noexcept {downloadNoticeRequested.store(true,std::memory_order_release);}
+ std::atomic<bool> downloadNoticeRequested{false};
+ SidDownloadNotice downloadNotice;
  juce::String selectSidEntry(int,bool keepTransport=false,bool recallPosition=true,bool restoreSession=false);
  juce::String toggleSidRememberPosition();
  juce::String sidCueMarker(int number,bool replace);
@@ -465,6 +473,7 @@ private:
  void timerCallback() override;
  void restoreSidPlaylist();
  int lookupSidDuration(const std::string&,unsigned,int embeddedLength=-1);
+ void prepareHvscDurationDatabase();
  int lookupHvscDuration(const std::string&,unsigned);
  SidPersonalLengths personalSidLengths;
  void readPersonalSidLengths();
@@ -488,7 +497,7 @@ private:
  void rememberSavedSidPlaylist();
  std::vector<std::pair<juce::ValueTree,juce::ValueTree>> sidSavedPlaylists;
  juce::ValueTree sidPlaylistSongClipboard; // independent snapshot, per instance
- juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
+ static juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 
  juce::String installSidSession(std::unique_ptr<SidNativeSession>,const juce::String&,const std::string&,int,double,double,bool);
  std::unique_ptr<SidNativeSession> sidSession;

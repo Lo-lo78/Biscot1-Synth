@@ -264,14 +264,14 @@ assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in short
 print('OK: scoped Page seek and Alt+Page parameter adjustment; Ctrl+Page player-only; Ctrl+Space toggles Play/Pause')
 
 # 0.99.10 TEST02: open SID files selects the final successfully appended row.
-append=p[p.index('juce::String BiscotProcessor::appendSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
-assert 'lastAdded=tree.getNumChildren();' in append
-assert 'for(int song=1;song<=count;++song)' in append and 'tree.addChild(entry,-1,nullptr);' in append
+append=p[p.index('BiscotProcessor::SidImportResult BiscotProcessor::prepareSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
+assert 'lastAdded=int(rows.size());' in append and 'const int lastAdded=tree.getNumChildren()+result.lastAdded;' in append
+assert 'for(int song=1;song<=count;++song)' in append and 'rows.push_back(std::move(entry));' in append and 'tree.addChild(entry,-1,nullptr);' in append
 assert 'if(lastAdded>=0){refreshSidLengths();' in append
 assert 'selectSidEntry(lastAdded,sidActive.load())' in append
 assert 'selectSidEntry(first)' not in append
 # TEST31.68: lock only freshly imported rows; preserve normal filter engines.
-assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('tree.addChild(entry,-1,nullptr)')
+assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('rows.push_back(std::move(entry))')
 assert 'for(size_t i=sidFilterEngineIndex;i<sidPlayerParameters.size();++i)' in append
 assert 'entry.setProperty(juce::Identifier(juce::String("mix_")+d.id),d.initial,nullptr)' in append
 assert 'sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))' in p

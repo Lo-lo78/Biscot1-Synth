@@ -15,7 +15,7 @@ class PortableFfmpegInstaller final : public juce::Thread {
  static constexpr juce::int64 maxExpanded = 1024ll * 1024 * 1024;
  void check() { if (threadShouldExit()) throw std::runtime_error("FFmpeg download cancelled"); }
  static void require(bool good, const char* message) { if (!good) throw std::runtime_error(message); }
- void copyStream(juce::InputStream& in, const juce::File& destination, juce::int64 limit, juce::int64 expected = -1) {
+ void copyStream(juce::InputStream& in, const juce::File& destination, juce::int64 limit, juce::int64 expected = -1, bool showProgress = false) {
   require(destination.getParentDirectory().createDirectory().wasOk(), "Cannot create FFmpeg directory");
   require(!destination.exists(), "Duplicate FFmpeg file");
   juce::FileOutputStream out(destination);
@@ -29,11 +29,12 @@ class PortableFfmpegInstaller final : public juce::Thread {
    total += count;
    require(total <= limit, "FFmpeg file exceeds size limit");
    require(out.write(buffer.data(), static_cast<size_t>(count)), "Cannot write FFmpeg file");
+   if(showProgress&&expected>0)progress.store(int(std::min<juce::int64>(99,total*100/expected)));
   }
   out.flush();
   require(out.getStatus().wasOk() && total > 0 && (expected < 0 || total == expected), "Incomplete FFmpeg file");
  }
- void download(const juce::String& address, const juce::File& destination, juce::int64 limit) {
+ void download(const juce::String& address, const juce::File& destination, juce::int64 limit, bool showProgress = false) {
   check();
   int status = 0;
   auto in = juce::URL(address).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
@@ -41,7 +42,7 @@ class PortableFfmpegInstaller final : public juce::Thread {
   require(in != nullptr && status == 200, "FFmpeg server unavailable");
   const auto expected = in->getTotalLength();
   require(expected < 0 || expected <= limit, "FFmpeg download exceeds size limit");
-  copyStream(*in, destination, limit, expected);
+  copyStream(*in, destination, limit, expected, showProgress);
  }
  void install() {
   if (portableFfmpegFile().existsAsFile()) return;
@@ -56,7 +57,8 @@ class PortableFfmpegInstaller final : public juce::Thread {
   download(juce::String(packageUrl) + ".sha256", checksum, 4096);
   const auto hash = checksum.loadFileAsString().trim().substring(0, 64).toLowerCase();
   require(hash.length() == 64 && hash.containsOnly("0123456789abcdef"), "Invalid FFmpeg SHA-256 checksum");
-  download(packageUrl, archive, maxArchive);
+  download(packageUrl, archive, maxArchive, true);
+  progress.store(100);
   check();
   require(juce::SHA256(archive).toHexString().equalsIgnoreCase(hash), "FFmpeg SHA-256 verification failed");
   check();
@@ -102,6 +104,7 @@ class PortableFfmpegInstaller final : public juce::Thread {
 public:
  juce::String error;
  std::atomic<bool> completed{false};
+ std::atomic<int> progress{-1};
  PortableFfmpegInstaller() : juce::Thread("Portable FFmpeg setup") {}
  ~PortableFfmpegInstaller() override { signalThreadShouldExit(); stopThread(-1); }
  void run() override { try { install(); } catch (const std::exception& e) { error = juce::String::fromUTF8(e.what()); } completed.store(true, std::memory_order_release); }

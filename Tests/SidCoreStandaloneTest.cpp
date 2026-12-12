@@ -1,4 +1,5 @@
 #include "../Source/SidWaveCore.h"
+#include "../Source/SidDownloadNotice.h"
 #include "../Source/SidFilterCore.h"
 #include <array>
 #include <cmath>
@@ -11,6 +12,12 @@ static bool close(double x,double y,double delta=1.e-9){return std::abs(x-y)<del
 int main(){
  using namespace biscot;
  SidWaveCore waves;waves.prepare();
+ for(double rate:{44100.,48000.,96000.,192000.}){
+  SidDownloadNotice cue;require(cue.next(waves,rate)==0.f&&!cue.active(),"download notice idle");cue.start();
+  double energy=0.;unsigned frames=0;while(cue.active()){const float y=cue.next(waves,rate);require(std::isfinite(y)&&std::abs(y)<.2f,"download notice level");energy+=double(y)*y;++frames;require(frames<=unsigned(rate*.33),"download notice stuck");}
+  require(energy>1.&&frames>=unsigned(rate*.31),"download notice duration and sound");require(cue.next(waves,rate)==0.f,"download notice ended");cue.start();require(cue.active()&&cue.next(waves,rate)==0.f,"download notice retrigger");
+ }
+
  require(close(waves.sawMip(9,0.),0.),"mip9 saw first sample");
  require(close(waves.triMip(9,0.),-1.,0.002),"mip9 triangle first sample");
  require(SidWaveCore::mip(.00087890625)==9,"top mip boundary");

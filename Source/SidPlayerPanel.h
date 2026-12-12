@@ -4,6 +4,7 @@
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "PluginProcessor.h"
 #include "HvscManager.h"
+#include "PlayerOperationDialog.h"
 #include "ScreenReaderAnnouncer.h"
 #include "EditorKeyboardBoundary.h"
 #include "ShortcutPreferences.h"
@@ -558,8 +559,53 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  // HVSC jobs belong to the UI, never the audio callback. The job holds a
  // per-root interprocess lock and publishes only fully extracted collections.
  std::unique_ptr<HvscJob> hvscJob;
+ juce::Component::SafePointer<PlayerOperationDialog> hvscDialog;
+ class SidImportJob final:public juce::Thread {
+  juce::Array<juce::File> files;
+ public:
+  explicit SidImportJob(juce::Array<juce::File> input):juce::Thread("SID folder import"),files(std::move(input)){}
+  ~SidImportJob()override{signalThreadShouldExit();stopThread(-1);}
+  std::atomic<bool> completed{false};std::atomic<int> progress{0};
+  BiscotProcessor::SidImportResult result;juce::String error;
+  void run()override{
+   try{result=BiscotProcessor::prepareSidFiles(files,[this](int done,int total){progress.store(total>0?done*100/total:0);return !threadShouldExit();});}
+   catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}catch(...){error="Cannot prepare SID files";}
+   completed.store(true,std::memory_order_release);
+  }
+ };
+ std::unique_ptr<SidImportJob> sidImportJob;
+ juce::Component::SafePointer<PlayerOperationDialog> sidImportDialog;
+ int sidImportProgress=-1;
+ bool collectionInstalling()const{return hvscInstallJob&&hvscJob!=nullptr;}
+ void finishOperationDialog(juce::Component::SafePointer<PlayerOperationDialog>& dialog){
+  if(dialog){auto* window=dialog.getComponent();dialog=nullptr;window->exitModalState(1);}
+  durationDialog=false;
+ }
+ void startSidImport(juce::Array<juce::File> files){
+  if(sidImportJob||collectionInstalling()||files.isEmpty()){restoreFocus();return;}
+  proc.rememberSidBrowseFolder(files[0].getParentDirectory());
+  sidImportProgress=-1;sidImportJob=std::make_unique<SidImportJob>(std::move(files));
+  if(!sidImportJob->startThread()){sidImportJob.reset();dialogResult="Cannot start SID import";restoreFocus();return;}
+  durationDialog=true;returningFromDialog=true;
+  juce::Component::SafePointer<SidPlayerPanel> safe(this);
+  auto* dialog=new PlayerOperationDialog("Open SID files","Preparing SID files, 0 percent",this,[safe]{if(safe&&safe->sidImportJob)safe->sidImportJob->signalThreadShouldExit();});
+  sidImportDialog=dialog;dialog->enterModalState(true,nullptr,true);
+ }
+ void pollSidImport(){
+  if(!sidImportJob)return;
+  if(!sidImportJob->completed.load(std::memory_order_acquire)||sidImportJob->isThreadRunning()){
+   const int progress=sidImportJob->progress.load();if(progress!=sidImportProgress){const bool speak=sidImportProgress<0||progress/10!=sidImportProgress/10;sidImportProgress=progress;if(sidImportDialog)sidImportDialog->updateProgress(progress,"Preparing SID files, "+juce::String(progress)+" percent",speak);}return;
+  }
+  auto error=sidImportJob->error;const bool cancelled=sidImportJob->threadShouldExit();const auto previousCount=playlistNames.size();
+  if(error.isEmpty()&&!cancelled){if(sidImportDialog)sidImportDialog->updateProgress(-1,"Updating playlist and song lengths",true);try{error=proc.commitSidFiles(std::move(sidImportJob->result));}catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}catch(...){error="Cannot update SID playlist";}}
+  sidImportJob.reset();syncPlaylist();syncSongs();
+  if(playlistNames.size()>previousCount){const int row=playlist.getSelectedRow();if(juce::isPositiveAndBelow(row,playlistNames.size()))playlist.scrollToEnsureRowIsOnscreen(row);lastFocus=&playlist;playerFocus=&playlist;}
+  dialogResult=cancelled?juce::String("SID import cancelled"):error.isNotEmpty()?error:juce::String("SID opened");status.setText(dialogResult,juce::dontSendNotification);
+  finishOperationDialog(sidImportDialog);restoreFocus();
+ }
+
  hvsc::Release hvscRemote;
- int hvscLocal=0,hvscProgress=-2;
+ int hvscLocal=0,hvscProgress=-2,hvscExtracted=0;
  bool hvscInstallJob=false,hvscExplicitCheck=false,hvscAsk=false,hvscMenuOpen=false;
  juce::String hvscStatus() const {
   if(hvscJob)return hvscInstallJob?"HVSC - Installing":"HVSC - Checking";
@@ -573,13 +619,20 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   lengthButton.setButtonText(label+(key.isEmpty()?juce::String():"  "+key));lengthButton.setName(label);lengthButton.setTitle(label);
  }
  void startHvsc(bool install=false,bool explicitCheck=false){
-  if(hvscJob){if(explicitCheck)report("HVSC operation in progress");return;}
-  hvscAsk=false;hvscInstallJob=install;hvscExplicitCheck=explicitCheck;hvscProgress=-2;
+  if(hvscJob||sidImportJob){if(explicitCheck)report("HVSC operation in progress");return;}
+  hvscAsk=false;hvscInstallJob=install;hvscExplicitCheck=explicitCheck;hvscProgress=-2;hvscExtracted=0;
   hvscJob=std::make_unique<HvscJob>(proc.sidRoot(),install,install?hvscRemote:hvsc::Release{});
-  if(!hvscJob->startThread()){hvscJob.reset();if(explicitCheck||install)report("Cannot start HVSC operation");}updateHvscButton();
+  if(!hvscJob->startThread()){hvscJob.reset();if(explicitCheck||install)report("Cannot start HVSC operation");}
+  else if(install){
+   durationDialog=true;returningFromDialog=true;dialogResult.clear();
+   juce::Component::SafePointer<SidPlayerPanel> safe(this);
+   auto* dialog=new PlayerOperationDialog("HVSC","Downloading HVSC",this,[safe]{if(safe&&safe->hvscJob)safe->hvscJob->signalThreadShouldExit();});
+   hvscDialog=dialog;dialog->enterModalState(true,nullptr,true);
+  }
+  updateHvscButton();
  }
  void askHvsc(){
-  if(hvscJob||hvscRemote.version<=hvscLocal)return;
+  if(hvscJob||sidImportJob||hvscRemote.version<=hvscLocal)return;
   hvscAsk=false;const bool update=hvscLocal>0;
   auto* dialog=new KeyboardAlertWindow("HVSC",(update?juce::String("Install HVSC update "):juce::String("Download and install HVSC "))+juce::String(hvscRemote.version)+"?\nThe complete archive will be downloaded. Your SID copies and playlists are not changed.",juce::MessageBoxIconType::NoIcon,this);
   dialog->addButton("Yes",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("No",0,juce::KeyPress(juce::KeyPress::escapeKey));
@@ -589,29 +642,41 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  void pollHvsc(){
   if(hvscJob){
-   if(hvscJob->completed.load(std::memory_order_acquire)){
+   if(hvscJob->completed.load(std::memory_order_acquire)&&!hvscJob->isThreadRunning()){
     const bool install=hvscInstallJob,explicitCheck=hvscExplicitCheck,done=hvscJob->installedNow;const auto err=hvscJob->error;
     if(err.isEmpty()){hvscLocal=hvscJob->localVersion;hvscRemote=hvscJob->remote;}
     else{try{hvscLocal=hvsc::installed(hvscPath(proc.sidRoot().getChildFile("HVSC")));}catch(...){}hvscRemote={};}
     hvscJob.reset();updateHvscButton();
-    if(err.isNotEmpty()){if(install||explicitCheck)report(err);}
-    else if(done){proc.refreshSidLengths();syncPlaylist();syncSongs();report("HVSC "+juce::String(hvscLocal)+" installed. Databases ready");}
+    if(install){
+     juce::String message=err;
+     if(err.isEmpty()&&done){if(hvscDialog)hvscDialog->updateProgress(-1,"Loading HVSC databases",true);try{proc.refreshSidLengths();syncPlaylist();syncSongs();message="HVSC "+juce::String(hvscLocal)+" installed. Databases ready";proc.signalDownloadComplete();}catch(const std::exception& e){message="HVSC installed. Database error: "+juce::String::fromUTF8(e.what());}catch(...){message="HVSC installed. Database error";}}
+     if(message.isEmpty())message=hvscStatus();dialogResult=message;conciseDialogResult=true;status.setText(message,juce::dontSendNotification);
+     finishOperationDialog(hvscDialog);restoreFocus();
+    }else if(err.isNotEmpty()){if(explicitCheck)report(err);}
     else if(hvscRemote.version>hvscLocal)hvscAsk=true;
     else if(explicitCheck)report(hvscStatus());
-   }else if(hvscInstallJob){const int progress=hvscJob->progress.load();if(progress>=0&&(hvscProgress<0||progress==100||(progress/10!=hvscProgress/10))&&progress!=hvscProgress){hvscProgress=progress;report(progress==100?juce::String("Extracting HVSC"):"Downloading HVSC, "+juce::String(progress)+" percent");}}
+   }else if(hvscInstallJob){
+    const int progress=hvscJob->progress.load(),extracted=hvscJob->extractedEntries.load(std::memory_order_relaxed);
+    if(progress!=hvscProgress||(progress==100&&extracted/500!=hvscExtracted/500)){
+     const bool speak=hvscProgress==-2||progress!=hvscProgress&&(progress>=100||progress/10!=hvscProgress/10)||progress==100&&extracted/5000!=hvscExtracted/5000;
+     hvscProgress=progress;hvscExtracted=extracted;
+     const auto message=progress>=101?juce::String("Installing HVSC"):progress==100?"Extracting HVSC, "+juce::String(extracted)+" entries":progress>=0?"Downloading HVSC, "+juce::String(progress)+" percent":juce::String("Connecting to HVSC");
+     if(hvscDialog)hvscDialog->updateProgress(progress>=100?-1:progress,message,speak);
+    }
+   }
   }
-  if(hvscAsk&&!hvscMenuOpen&&!chooser&&!durationDialog&&!exportNameDialog&&!returningFromDialog&&!hostRestorePending&&!fxOpen()&&hasKeyboardFocus(true))askHvsc();
+  if(hvscAsk&&!hvscMenuOpen&&!chooser&&!durationDialog&&!exportNameDialog&&!returningFromDialog&&!hostRestorePending&&!fxOpen()&&!juce::Component::getCurrentlyModalComponent()&&hasKeyboardFocus(true))askHvsc();
  }
  void hvscMenu(){
-  if(hvscMenuOpen)return;
+  if(hvscMenuOpen||collectionInstalling()||sidImportJob||durationDialog)return;
   juce::PopupMenu menu;menu.addSectionHeader(hvscStatus());
-  if(hvscLocal>0)menu.addItem(1,"Open HVSC",!hvscInstallJob||!hvscJob);
+  if(hvscLocal>0&&!collectionInstalling())menu.addItem(1,"Open HVSC");
   if(!hvscJob&&(hvscLocal==0||hvscRemote.version>hvscLocal))menu.addItem(2,hvscLocal==0?"Download HVSC":"Download update");
   if(!hvscJob)menu.addItem(3,"Check for updates");else menu.addItem(4,"Cancel HVSC operation");
   hvscMenuOpen=true;returningFromDialog=true;rememberFocus(canonicalFocus(juce::Component::getCurrentlyFocusedComponent()));
   juce::Component::SafePointer<SidPlayerPanel> safe(this);
   menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&lengthButton),[safe](int id){if(!safe)return;safe->hvscMenuOpen=false;safe->restoreFocus();
-   if(id==1)safe->choose(Dialog::sid,false,safe->proc.sidRoot().getChildFile("HVSC"));
+   if(id==1&&!safe->collectionInstalling()&&safe->hvscLocal>0)safe->choose(Dialog::sid,false,safe->proc.sidRoot().getChildFile("HVSC"));
    else if(id==2){if(safe->hvscRemote.version>safe->hvscLocal)safe->hvscAsk=true;else safe->startHvsc(false,true);}
    else if(id==3)safe->startHvsc(false,true);else if(id==4&&safe->hvscJob)safe->hvscJob->signalThreadShouldExit();
   });
@@ -650,7 +715,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(auto* field=dialog->getTextEditor("name")){field->grabKeyboardFocus();field->selectAll();}
  }
  void choose(Dialog kind=Dialog::sid,bool closeAfterSave=false,juce::File startFolder={}){
-  if(chooser)return;
+  if(chooser||collectionInstalling()||sidImportJob||durationDialog)return;
   const bool save=kind==Dialog::playlistSave;
   auto initial=kind==Dialog::sid?proc.sidBrowseFolder():(kind==Dialog::playlistSetOpen?proc.sidPlaylistSetFolder():proc.sidPlaylistFolder());
   if(kind==Dialog::sid&&startFolder.isDirectory())initial=startFolder;
@@ -674,11 +739,15 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const int flags=(save?juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::warnAboutOverwriting:juce::FileBrowserComponent::openMode)|juce::FileBrowserComponent::canSelectFiles|(kind==Dialog::sid?juce::FileBrowserComponent::canSelectMultipleItems:0);
   chooser->launchAsync(flags,[safe=juce::Component::SafePointer<SidPlayerPanel>(this),kind](const juce::FileChooser& fc){
    if(!safe)return;auto results=fc.getResults();
+   if(kind==Dialog::sid&&!results.isEmpty()){
+    // Never import inside the native multi-selection callback. Close and
+    // destroy the chooser first, then prepare files on a dedicated worker.
+    juce::MessageManager::callAsync([safe,results=std::move(results)]()mutable{if(safe){safe->chooser.reset();safe->startSidImport(std::move(results));}});return;
+   }
    if(!results.isEmpty()){
     juce::String error;
     const auto previousCount=safe->playlistNames.size();
-    if(kind==Dialog::sid){safe->proc.rememberSidBrowseFolder(results[0].getParentDirectory());error=safe->proc.appendSidFiles(results);}
-    else if(kind==Dialog::playlistOpen||kind==Dialog::playlistSetOpen){safe->rememberTabMarks();error=kind==Dialog::playlistSetOpen?safe->proc.openSidPlaylistSet(results[0]):safe->proc.openSidPlaylist(results[0]);}
+    if(kind==Dialog::playlistOpen||kind==Dialog::playlistSetOpen){safe->rememberTabMarks();error=kind==Dialog::playlistSetOpen?safe->proc.openSidPlaylistSet(results[0]):safe->proc.openSidPlaylist(results[0]);}
     else error=safe->proc.saveSidPlaylist(results[0]);
     if(error.isEmpty()&&(kind==Dialog::playlistSave||kind==Dialog::playlistOpen||kind==Dialog::playlistSetOpen))safe->marks.clear();
     safe->syncPlaylist();if(kind==Dialog::playlistOpen||kind==Dialog::playlistSetOpen)safe->restoreTabMarks();safe->syncSongs();
@@ -1171,6 +1240,7 @@ public:
   hints.setText("SID: "+shortcutSettings->hint("sidCtlChipSelector")+" | Sections: "+shortcutSettings->hint("sidCtlPagePrevious")+" / "+shortcutSettings->hint("sidCtlPageNext")+" | "+shortcutSettings->hint("sidCtlToggle")+": Grid / Player | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlPause")+": Play/Pause",juce::dontSendNotification);
  }
  bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false){
+  if(collectionInstalling()||sidImportJob){if(isPlainEscape(k)){if(hvscDialog)hvscDialog->requestCancel();if(sidImportDialog)sidImportDialog->requestCancel();}return true;}
   if(playlistCloseDialog&&playlistCloseDialog->isCurrentlyModal()){if(isPlainEscape(k)){playlistCloseDialog->exitModalState(0);return true;}return false;}
   if(chipSelector&&chipSelector->isCurrentlyModal())return chipSelector->dispatchKey(k);
   const auto volumeChord=shortcuts::fromKey(k);
@@ -1502,7 +1572,7 @@ public:
   hostClose.setExplicitFocusOrder(tabOrder++);
   fxPanel=std::make_unique<SidPlayerFxPanel>(proc.sidPlayerFx,proc.sidPlayerUi.fxSlot,proc.sidPlayerUi.fxFocus);addChildComponent(*fxPanel);fxPanel->onTopologyEdit=[this](const std::function<juce::String()>& action){return proc.editSidFxTopology(action);};fxPanel->onCopySlot=[this](int slot){if(!proc.sidPlayerFx.isReady())return juce::String("Player FX not ready");const auto saved=proc.sidPlayerFx.snapshot()[size_t(slot)];if(!saved.occupied)return juce::String("Empty FX slot");proc.sidFxClipboard=saved;return juce::String("FX copied. ")+saved.description.name;};fxPanel->onPasteSlot=[this](int slot){if(!proc.sidFxClipboard)return juce::String("No copied FX");const auto error=proc.editSidFxTopology([&]{return proc.sidPlayerFx.paste(slot,*proc.sidFxClipboard);});return error.isEmpty()?juce::String("FX pasted. ")+proc.sidPlayerFx.name(slot):error;};fxPanel->onSharedMessage=[this](const juce::String& message){report(message);};fxPanel->onClose=[this]{closePlayerFx();};fxPanel->onHostClose=[this]{if(onHostClose)onHostClose();};fxPanel->fxShortcut=[this](shortcuts::Chord c){return shortcutSettings?shortcutSettings->assigned(c,shortcuts::sidFxScope):shortcuts::Settings{}.assigned(c,shortcuts::sidFxScope);};fxPanel->onPlayerKey=[this](const juce::KeyPress& key,bool typing){return sharedFxKey(key,typing);};fxPanel->keyboardMode=[this]{return keyboardTheme();};fxPanel->onPlay=[this]{playStop();};fxPanel->onPause=[this]{playPause();};
  }
- ~SidPlayerPanel() override {proc.setSidGridEditing(false);playlist.setModel(nullptr);}
+ ~SidPlayerPanel() override {if(hvscJob)hvscJob->signalThreadShouldExit();if(sidImportJob)sidImportJob->signalThreadShouldExit();finishOperationDialog(hvscDialog);finishOperationDialog(sidImportDialog);proc.setSidGridEditing(false);playlist.setModel(nullptr);}
  bool keyPressed(const juce::KeyPress& k)override{return handleKey(k,juce::Component::getCurrentlyFocusedComponent());}
  void rememberHostLocation(){
 #if !defined(BISCOT_PORTABLE_PLAYER)
@@ -1527,6 +1597,7 @@ public:
   if(!hostClosing&&hostRestorePending)restoreAfterHostFocus();
  }
  void activate(){
+  if(collectionInstalling()||sidImportJob){setVisible(true);return;}
 #if !defined(BISCOT_PORTABLE_PLAYER)
   if(embeddedExport){restoreEmbeddedExport();exportNameDialog=false;}
 #endif
@@ -1543,7 +1614,7 @@ public:
   serviceHostFocus();
   if(!hvscJob){try{hvscLocal=hvsc::installed(hvscPath(proc.sidRoot().getChildFile("HVSC")));}catch(...){}startHvsc();}
  }
- void refresh(){serviceHostFocus();if(!isShowing())return;pollHvsc();syncGlobalVolume();
+ void refresh(){serviceHostFocus();if(!isShowing())return;pollHvsc();pollSidImport();if(collectionInstalling()||sidImportJob)return;syncGlobalVolume();
 #if !defined(BISCOT_PORTABLE_PLAYER)
   if(embeddedExport)return; // keep the underlying controls hidden and focus stable
 #endif

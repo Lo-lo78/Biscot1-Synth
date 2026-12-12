@@ -560,3 +560,10 @@ Ctrl+T and the existing Length Database button are now HVSC: status, download/in
 ### TEST31.98 — HVSC Windows linker fix
 
 Windows linker fix: libarchive and dependencies use the static /MT CRT, explicit BCrypt linkage, and an early HVSC archive link test before the full build. No player or DSP behavior changes.
+
+
+### TEST31.99 — Modal downloads and bulk SID import
+
+HVSC downloads and updates open an accessible modal progress dialog. The percentage is based on the actual HTTP Content-Length when available; extraction reports completed archive entries, then installation and database preparation. Escape or Cancel requests cancellation; the dialog remains until cleanup finishes. Open HVSC is not offered before a validated installation or while an installation/update is running. On success a short two-note cue uses Biscot's own band-limited Pulse waveform, independent of the musical state, and the screen reader announces completion. The portable FFmpeg installer uses the same progress and completion notification. The cue requires an active audio callback and is excluded from offline rendering.
+
+Ctrl+O and the Windows native chooser remain unchanged. After the chooser closes, a separate worker reads and copies selected SID files and prepares independent subsong rows. The UI publishes the rows and refreshes the database once; selection and lock behavior are unchanged. Invalid files are skipped. Cancelling an import does not add rows; already created SID library copies are retained. The candidate fix targets the reported Ctrl+A multi-file crash; the exact Windows crash has not been reproduced. Full native Windows GUI and NVDA verification remains necessary.

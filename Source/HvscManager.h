@@ -28,7 +28,7 @@ class HvscJob final:public juce::Thread {
   out.flush();hvsc::require(out.getStatus().wasOk()&&total>0&&(expected<0||expected==total),"Incomplete HVSC download");
  }
 public:
- std::atomic<bool> completed{false};std::atomic<int> progress{-1};int localVersion=0;hvsc::Release remote;juce::String error;bool installedNow=false;
+ std::atomic<bool> completed{false};std::atomic<int> progress{-1},extractedEntries{0};int localVersion=0;hvsc::Release remote;juce::String error;bool installedNow=false;
  HvscJob(juce::File root,bool install=false,hvsc::Release release={}):juce::Thread("HVSC collection"),directory(std::move(root)),installRequested(install),requested(std::move(release)){}
  ~HvscJob() override{signalThreadShouldExit();stopThread(-1);}
  void run() override{
@@ -45,8 +45,8 @@ public:
     const auto stage=directory.getNonexistentChildFile(".hvsc-download","",false);hvsc::require(stage.createDirectory().wasOk(),"Cannot create HVSC staging directory");
     struct Cleanup{std::filesystem::path p;~Cleanup(){hvsc::removeStage(p);}} cleanup{hvscPath(stage)};
     const auto archive=stage.getChildFile("collection.7z");download(remote,archive);progress.store(100);
-    const auto source=hvsc::unpack(hvscPath(archive),hvscPath(stage.getChildFile("extracted")),[this]{check();});
-    check();hvsc::publish(source,root,remote.version);localVersion=remote.version;installedNow=true;
+    const auto source=hvsc::unpack(hvscPath(archive),hvscPath(stage.getChildFile("extracted")),[this]{check();},[this](int entries){extractedEntries.store(entries,std::memory_order_relaxed);});
+    check();progress.store(101);hvsc::publish(source,root,remote.version);localVersion=remote.version;installedNow=true;
    }
   }catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}
   completed.store(true,std::memory_order_release);
