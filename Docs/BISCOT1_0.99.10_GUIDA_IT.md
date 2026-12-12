@@ -586,3 +586,7 @@ Correzione di compilazione Windows del rilevatore Undo del portable; comportamen
 ### TEST32.03 — Recupero condiviso dei sorgenti delle playlist
 
 Portable e VST3 conservano librerie SID e raccolte HVSC indipendenti. Se un normale SID della playlist non è leggibile, Biscot cerca nomi correlati (comprese copie numerate) nella libreria corrente, poi il percorso indicato da Songlengths.md5 nella propria HVSC. Il candidato deve corrispondere all'MD5 salvato e contenere la subsong richiesta. Il sorgente viene ripristinato nella libreria privata, senza sovrascrivere file differenti né cercare nell'altra installazione. Mix, effetti, slice e minutaggi Manual restano invariati. I file già leggibili seguono il percorso precedente. Se il recupero non è possibile, ripristinare il SID originale nella cartella SID del prodotto: la playlist non incorpora i normali file SID. Undo/Redo e DSP invariati.
+
+### TEST32.04 — Correzione del controllo CI
+
+Il controllo del pan Dual SID ricava la versione di sviluppo dal portable e verifica che coincida con About. Nessuna modifica funzionale rispetto a TEST32.03.
