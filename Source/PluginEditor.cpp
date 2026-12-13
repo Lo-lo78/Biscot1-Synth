@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.16"
+  +"\nDevelopment build: TEST32.17"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -320,6 +320,7 @@ void BiscotEditor::createGroups(){
  for(const auto& d:catalog){
   int i=d.index,g=0;
   if(i==295)g=0;
+  else if(i>=313)g=1+(i-313)%3;
   else if(i>=308)g=12;
   else if(i>=296)g=1+(i-296)%3;
   else if(i>=273)g=12;
@@ -341,6 +342,9 @@ void BiscotEditor::createGroups(){
   page.erase(std::remove(page.begin(),page.end(),extra),page.end());
   const auto pos=std::find(page.begin(),page.end(),22+op);
   page.insert(pos==page.end()?pos:pos+1,extra);
+  for(int id:{313+op,316+op})page.erase(std::remove(page.begin(),page.end(),id),page.end());
+  const auto wave=std::find(page.begin(),page.end(),22+op);
+  page.insert(wave==page.end()?wave:wave+1,{313+op,316+op});
  }
  // Append-only LFO Square PWM parameters belong beside each LFO Wave,
  // not at the end of the Global page. Existing IDs and presets stay stable.

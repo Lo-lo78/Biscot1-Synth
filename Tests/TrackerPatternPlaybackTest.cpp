@@ -14,6 +14,14 @@ int main(){
   const auto& row=waveSnapshot.rows[size_t(i)];
   require(row.automation.size()==1&&row.automation[0].synthIndex==22&&row.automation[0].from==double(i),"all wave choices compiled unchanged");
  }
+ TrackerPattern noise(false);noise.length=3;
+ noise.cells(0,0)={{4,50},{3020,-24},{3021,1}};
+ noise.cells(2,0)={{3020,24},{3021,0}};
+ const auto noiseSnapshot=compileTrackerPattern(noise);
+ require(noiseSnapshot.rows[0].automation.size()==2,"noise controls compiled");
+ require(noiseSnapshot.rows[0].automation[0].synthIndex==313&&noiseSnapshot.rows[0].automation[0].from==-24&&noiseSnapshot.rows[0].automation[0].to==24,"noise pitch curve");
+ require(noiseSnapshot.rows[0].automation[1].synthIndex==316&&noiseSnapshot.rows[0].automation[1].from==1,"fixed mode compiled");
+ require(!noiseSnapshot.rows[1].automation.empty(),"noise curve persists across empty row");
  TrackerPattern p; p.length=4;p.repeat=2;p.repeatSpeeds={1.,2.};p.repeatTransposes={0,12};
  p.steps[0].tabs[0]={{1,60},{2,0.92},{2004,1},{2002,0.8}};
  p.steps[1].tabs[0]={{1,62},{2,0.5}};

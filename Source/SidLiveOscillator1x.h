@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include "SidWaveCore.h"
+#include "SidLiveNoisePitch.h"
 
 namespace biscot {
 // No effective Ring or Sync on ANY operator. Each voice is independent here.
@@ -13,7 +14,8 @@ inline std::array<double,3> renderLiveOscillators1x(
     Voices& voices,const SidWaveCore& waveCore,
     const std::array<double,3>& increments,const std::array<double,3>& widths,
     float noiseCharacter,bool noiseCharacterChanged,Param param,Round integer,
-    std::array<SidResidPulseTables::LiveCache,3>& pulseCaches){
+    std::array<SidResidPulseTables::LiveCache,3>& pulseCaches,
+    const std::array<double,3>& noiseIncrements){
  std::array<double,3> accumulated{};
  for(int i=0;i<3;++i){
   auto& v=voices[(size_t)i];
@@ -26,7 +28,7 @@ inline std::array<double,3> renderLiveOscillators1x(
     // The clean noise retains its original 4 updates per oscillator cycle.
     // SID's 23-bit shift register is clocked at the rising edge of phase
     // accumulator bit 19: 16 rises per 24-bit oscillator cycle.
-    const double clockDelta=increments[(size_t)i];
+    const double clockDelta=noiseIncrements[(size_t)i];
     v.cleanNoiseClock+=clockDelta*4.;
     v.noiseClock+=clockDelta*16.;
     bool updated=false;

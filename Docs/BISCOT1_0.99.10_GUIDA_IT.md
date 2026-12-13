@@ -633,3 +633,6 @@ F2–F4: il parametro Wave esistente aggiunge sette combinazioni con Noise, per 
 
 ## TEST32.16: precisione cutoff nel player
 F6: SID Cutoff Offset e Filter Cutoff Depth hanno passo minimo 0,001% e tre decimali, anche negli slice. I passi più grandi restano selezionabili con i comandi consueti. Intervalli, valori iniziali e ID invariati. I filtri Biscot accettano il cutoff frazionario; reSIDfp mantiene la quantizzazione del registro SID a 11 bit.
+
+## TEST32.17: Noise Pitch e Noise Key Follow nel synth
+Nelle pagine F2/F3/F4, subito dopo Wave, ogni operatore dei due SID ha Noise Pitch (-48.0 a +48.0 semitoni, passo 0.1, default 0) e Noise Key Follow (Chromatic, Fixed; default Chromatic). Chromatic segue il pitch effettivo dell'oscillatore, incluse le modulazioni; Fixed usa C4 come riferimento e ignora note, bend e modulazioni tonali. Noise Pitch modifica entrambi i clock del rumore senza cambiare la fase tonale. L'incremento è limitato a 0.45 della frequenza di campionamento, come per gli oscillatori. Noise Character resta globale per chip. Il vecchio Noise Combine resta disponibile per i preset precedenti. Nel tracker (6, Invio) scegliere OP Noise Pitch e OP Noise Key Follow; funzionano anche nei Pattern del Sound Tracker e nelle lane del Song Editor. Il player resta invariato.

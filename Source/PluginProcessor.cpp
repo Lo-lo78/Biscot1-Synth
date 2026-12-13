@@ -342,13 +342,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  // Append only: existing host parameter indices and normalized values remain stable.
  // Channel retains its TEST05 position; exclusive mode is appended next.
  #endif
- for(const auto& d:catalog)if(d.index>=295&&!isDigiLocalParameter(d.index))addCatalogParameter(d); // preserve prior host indices
+ for(const auto& d:catalog)if(d.index>=295&&d.index<=312&&!isDigiLocalParameter(d.index))addCatalogParameter(d); // preserve prior host indices
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(size_t i=sidDelaySendFirst;i<sidShapeFirst;++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  if(!synthOnly){
   for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("Dual SID "):d.index==dualMode2?juce::String("Legacy SID 2 "):juce::String{});
-  for(auto d:catalog)if(dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+  for(auto d:catalog)if(d.index<=312&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
   // Append after the complete TEST31.78 bank, preserving host parameter positions.
   for(const auto& d:dualControls)if(d.index>dualPan2&&d.index<=dualChordMaster2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
   for(const auto& d:dualControls)if(d.index>=dualChordPan1&&d.index<=dualChordPan2)addCatalogParameter(d,"Chord 6 ");
@@ -363,6 +363,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(size_t i=sidShapeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
 #endif
+ // TEST32.17: append both banks after every pre-existing host parameter.
+ for(const auto& d:catalog)if(d.index>=313)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=313&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
  return layout;
 }
 namespace {
@@ -2754,7 +2757,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    v.quantizedArp.reset();v.arpPitch=0;
   } // Through Release, keep the clocked frequency arp; never retrigger the ADSR.
  }
- std::array<double,3> frequencies{},increments{};
+ std::array<double,3> frequencies{},increments{},noiseIncrements{};
  for(int i=0;i<3;++i){auto& v=voices[(size_t)i];
   if(v.note<0 && v.amp.stage==0 && v.mod.stage==0){frequencies[(size_t)i]=0;continue;}
   if(v.note>=0){const float port=opSharedParam(46,i);
@@ -2781,6 +2784,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));
   });
   frequencies[(size_t)i]=tuning[0];increments[(size_t)i]=tuning[1];
+  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],pitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f);
   if(panPitchSyncActive[(size_t)i])panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();
   if(pingPongEvent[(size_t)i]){
    v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
@@ -2811,7 +2815,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  std::array<double,3> accumulated{};
  const bool direct1x=Path!=SynthParamPath::generic && !hot;
  if(direct1x)accumulated=renderLiveOscillators1x(voices,waveCore,increments,widths,
-     noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);},livePulseCaches);
+     noiseCharacter,noiseCharacterChanged,param,[](float value){return integer(value);},livePulseCaches,noiseIncrements);
  else for(int sub=0;sub<oversample;++sub){
   std::array<bool,3> msb{};
   for(int i=0;i<3;++i){
@@ -2827,7 +2831,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
     // The clean noise retains its original 4 updates per oscillator cycle.
     // SID's 23-bit shift register is clocked at the rising edge of phase
     // accumulator bit 19: 16 rises per 24-bit oscillator cycle.
-    const double clockDelta=increments[(size_t)i]/oversample;
+    const double clockDelta=noiseIncrements[(size_t)i]/oversample;
     v.cleanNoiseClock+=clockDelta*4.;
     v.noiseClock+=clockDelta*16.;
     bool updated=false;
@@ -3287,6 +3291,7 @@ void BiscotProcessor::songStopAudio(bool pause) noexcept {
  songPlayingNumber.store(-1,std::memory_order_relaxed);
 }
 int BiscotProcessor::songMapSlider(int idx,int lane,const TrackerSongClip&) const noexcept {
+ if(idx==313||idx==316)return idx+lane;
  if(idx<0||idx>=262)return -1;
  // Song Patterns use the generic Op1 columns, never the stored live MIDI mode.
  if(idx>=10&&idx<=102){return ((idx-10)%3)==0?idx+lane:-1;}

@@ -92,7 +92,7 @@ inline int soundTrackerTranspose(int note,int root,int offset) noexcept{return n
 inline constexpr int soundTrackerOperatorParameter(int id,int op) noexcept {
  if(op<0||op>=3)return -1;
  if(id>=10&&id<=102)return (id-10)%3==0?id+op:-1;
- if(id==227||id==249||id==252||id==256||id==259)return id+op;
+ if(id==227||id==249||id==252||id==256||id==259||id==313||id==316)return id+op;
  for(int lfo=0;lfo<3;++lfo){const int base=133+23*lfo;
   if(id>=base&&id<base+12)return (id-base)%3==0?id+op:-1;}
  return id; // explicit shared filter/LFO/global parameters
@@ -111,8 +111,8 @@ struct SoundTrackerLane {
  SoundTrackerKeys keys;
  std::array<int,128> curves{};
  std::array<bool,15> subNotes{};
- std::array<bool,313> overrideMask{};
- std::array<float,313> overrideValues{};
+ std::array<bool,319> overrideMask{};
+ std::array<float,319> overrideValues{};
  int resourceFlags=0;
  int velocity=100;
  float pitchTarget=0.f;

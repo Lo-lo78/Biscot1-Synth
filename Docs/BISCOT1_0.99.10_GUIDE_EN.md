@@ -635,3 +635,6 @@ F2–F4: the existing Wave control has seven appended combinations with Noise, f
 
 ## TEST32.16: fine player cutoff controls
 F6: SID Cutoff Offset and Filter Cutoff Depth use 0.001% minimum steps and three decimal digits, including slice edits. Coarser steps remain selectable using the existing keyboard commands. Ranges, defaults and IDs are unchanged. Biscot filters accept fractional cutoff; reSIDfp retains 11-bit SID register quantization.
+
+## TEST32.17: synth Noise Pitch and Noise Key Follow
+In F2/F3/F4, immediately after Wave, every operator of both SIDs has Noise Pitch (-48.0 to +48.0 semitones, 0.1 step, default 0) and Noise Key Follow (Chromatic, Fixed; default Chromatic). Chromatic follows the effective oscillator pitch including modulation; Fixed uses C4 as its reference and ignores played notes, bend and tonal modulation. Noise Pitch affects both noise clocks without changing tonal phase. The increment is capped at 0.45 of sample rate, as for the tonal oscillators. Noise Character remains global to each chip. Legacy Noise Combine remains available for older patches. In the tracker (6, Enter) select OP Noise Pitch and OP Noise Key Follow; these work in Sound Tracker Patterns and Song Editor lanes. No player changes.

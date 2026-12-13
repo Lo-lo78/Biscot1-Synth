@@ -3,6 +3,15 @@ with the known byte-for-byte original SID DSP reference (TEST0.2.15).
 This preserves the historical protection of synth core equations.
 """
 def restore_test3180_live_memo(dsp):
+    # TEST32.17: remove only the independently tested noise tuning dispatch.
+    for new, old in {
+        " std::array<double,3> frequencies{},increments{},noiseIncrements{};": " std::array<double,3> frequencies{},increments{};",
+        "  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],pitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f);\n": "",
+        "livePulseCaches,noiseIncrements);": "livePulseCaches);",
+        "const double clockDelta=noiseIncrements[(size_t)i]/oversample;": "const double clockDelta=increments[(size_t)i]/oversample;",
+    }.items():
+        assert dsp.count(new)==1, "Unreviewed TEST32.17 noise tuning change"
+        dsp=dsp.replace(new,old,1)
     # TEST31.87: alias to the same immutable prepared waveform tables.
     alias=' const auto& waveCore=*liveWaveTables;\n'
     assert dsp.count(alias)==1, "Unreviewed live wavetable alias"

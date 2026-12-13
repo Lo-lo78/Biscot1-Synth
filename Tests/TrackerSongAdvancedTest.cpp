@@ -14,7 +14,7 @@ int main(){
   auto& p=patterns.at(id);p.length=2;p.repeat=1;
   // A genuine Filter or LFO use must appear in the compiled Pattern automation.
   p.insert(0,1,0,{1108,1200}); // Filter Cutoff
-  if(id==0)p.insert(0,2,0,{1133,1}); // LFO1 Op1 Pitch Depth
+  if(id==0){p.insert(0,0,0,{3020,-17.5});p.insert(0,0,1,{3021,1});p.insert(0,2,0,{1133,1});} // LFO1 Op1 Pitch Depth
  }
  TrackerSongBank bank;
  auto& a=bank.at(0);a.name="Intro";a.songEnd=1;a.laneLengths={2,2,2};
@@ -32,12 +32,14 @@ int main(){
  check(intro.clips[2].empty());
  check((intro.clips[0][0].resourceFlags&3)==3);
  check(intro.clips[0][0].patternStart==1);
- bool primedFilter=false,primedLfo=false;
+ bool primedFilter=false,primedLfo=false,primedNoise=false,primedFixed=false;
  for(const auto& [idx,value]:intro.clips[0][0].initialParams){
   if(idx==108)primedFilter=true;
   if(idx==133)primedLfo=true;
+  if(idx==313&&value==-17.5f)primedNoise=true;
+  if(idx==316&&value==1.f)primedFixed=true;
  }
- check(primedFilter&&primedLfo);
+ check(primedFilter&&primedLfo&&primedNoise&&primedFixed);
  check(intro.fxRows[2].size()==1);
  check(intro.fxRows[2].at(0).value[15]==1);
  TrackerSongTransport tr;tr.start(0,intro);

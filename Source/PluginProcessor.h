@@ -525,7 +525,7 @@ private:
  bool synthOnlyEngine=false;
  std::unique_ptr<BiscotProcessor> dualEngine;
  std::array<std::atomic<float>*,dualControls.size()> dualControlValues{};
- std::array<std::atomic<float>*,313> dualSecondValues{};
+ std::array<std::atomic<float>*,319> dualSecondValues{};
  inline static thread_local const BiscotProcessor* dualRenderOwner=nullptr;
  int dualRenderMode=0;
  bool dualRenderMaster=true;
@@ -623,7 +623,7 @@ private:
  // MIDI-instrument transport is separate from the editor and Song transports.
  std::atomic<std::shared_ptr<const SoundTrackerBank>> soundTrackerBank{};
  std::array<SoundTrackerLane,3> soundTrackerLanes{};
- std::array<int,313> soundTrackerOverrideOwner{}; // -1 none
+ std::array<int,319> soundTrackerOverrideOwner{}; // -1 none
  std::array<int,4> soundTrackerOwners{}; // zero-based Filter, LFO1/2/3
  void resolveSoundTrackerResources(bool preserveTail=true) noexcept;
  int soundTrackerActiveMode=0; // per engine: 0 off, 1 Single, 2 Dual
@@ -664,8 +664,8 @@ private:
   dualRenderOwner=soundTrackerActiveMode==2?this:nullptr;soundTrackerRenderOwner=this;f(*this);
   dualRenderOwner=oldDual;soundTrackerRenderOwner=oldSound;
  }
- std::array<std::atomic<float>,313> trackerOverrideValues{};
- std::array<std::atomic<bool>,313> trackerOverrideMask{};
+ std::array<std::atomic<float>,319> trackerOverrideValues{};
+ std::array<std::atomic<bool>,319> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -682,7 +682,7 @@ private:
  std::array<bool,16> pedalDown{};
  std::array<SidLiveFilterCore,2> filters{};
  std::array<SidLiveFilterCore::CoefficientCache,2> liveFilterCoefficients{};
- std::array<SidLiveTuningMemo,3> livePitchMemo{};
+ std::array<SidLiveTuningMemo,3> livePitchMemo{},liveNoisePitchMemo{};
  std::array<SidResidPulseTables::LiveCache,3> livePulseCaches{};
  std::array<SidExactMemo<float,1>,3> liveGainMemo{};
  std::array<SidExactMemo<double,2>,3> livePortamentoMemo{};
@@ -695,7 +695,7 @@ private:
  std::array<SidOutputStage,14> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,313> parameters{};
+ std::array<std::atomic<float>*,319> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

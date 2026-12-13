@@ -7,10 +7,10 @@ head=(r/'Source/PluginProcessor.h').read_text()
 proc=(r/'Source/PluginProcessor.cpp').read_text()
 editor=(r/'Source/PluginEditor.cpp').read_text()
 core=(r/'Source/SidAmpEnvelope.h').read_text()
-assert len(re.findall(r'^  \{\d+, "',cat,re.M))==311
-assert 'std::array<ParameterDef,311>' in cat
-assert 'std::array<TrackerParam,126>' in tracker
-assert 'std::array<std::atomic<float>*,313>' in head
+assert len(re.findall(r'^  \{\d+, "',cat,re.M))==317
+assert 'std::array<ParameterDef,317>' in cat
+assert 'std::array<TrackerParam,128>' in tracker
+assert 'std::array<std::atomic<float>*,319>' in head
 old=(r/'Reference/ParameterCatalog.json')
 assert [x['index'] for x in json.loads(old.read_text())]==list(range(2,226))
 native=json.loads((r/'Reference/NativeParameters.json').read_text())
@@ -30,7 +30,7 @@ assert 'if(idx>=249&&idx<=251)' in proc
 assert 'if(idx>=252&&idx<=254)' in proc
 assert 'if(idx==255)' in proc
 assert 'sid==255' in (r/'Source/TrackerSongPlayback.h').read_text()
-assert '262' in (r/'Source/TrackerPatternAutomation.h').read_text()
+assert 'trackerSynthSlots' in (r/'Source/TrackerPatternAutomation.h').read_text()
 assert 'for(int index=249;index<=261;++index)' in proc
 assert 'SidAhdsrHoldTest.cpp' in (r/'CMakeLists.txt').read_text()
 print('OK: all seven AHDSR parameters, historic IDs, editor, REAPER automation, tracker and legacy presets')

@@ -7,7 +7,7 @@ inline constexpr bool isDigiLocalParameter(int i) noexcept {return (i>=275&&i<=2
 inline constexpr int digiEditIndex(int i) noexcept {return i>=308?19+i-308:i-276;}
 inline constexpr int digiEditParameter(int j) noexcept {return j>=19?308+j-19:276+j;}
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,311> catalog {{
+inline constexpr std::array<ParameterDef,317> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -322,6 +322,13 @@ inline constexpr std::array<ParameterDef,311> catalog {{
   {310, "Digi Envelope Pitch Depth", -48.0f, 48.0f, 0.1f, 0.0f, ""},
   {311, "Digi Time Stretch", 25.0f, 400.0f, 1.0f, 100.0f, ""},
   {312, "Digi Pitch Shift", -24.0f, 24.0f, 0.1f, 0.0f, ""},
+  {313, "Op1 Noise Pitch", -48.0f, 48.0f, 0.1f, 0.0f, ""},
+  {314, "Op2 Noise Pitch", -48.0f, 48.0f, 0.1f, 0.0f, ""},
+  {315, "Op3 Noise Pitch", -48.0f, 48.0f, 0.1f, 0.0f, ""},
+  {316, "Op1 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
+  {317, "Op2 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
+  {318, "Op3 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
+
 
 }};
 }

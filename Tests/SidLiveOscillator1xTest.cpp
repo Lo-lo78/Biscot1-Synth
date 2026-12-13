@@ -17,7 +17,8 @@ template<class Param>
 static std::array<double,3> reference(std::array<Voice,3>& voices,const SidWaveCore& waveCore,
  const std::array<double,3>& increments,const std::array<double,3>& widths,
  float noiseCharacter,bool noiseCharacterChanged,Param param,
- const std::array<bool,3>& ring,const std::array<bool,3>& sync,int oversample){
+ const std::array<bool,3>& ring,const std::array<bool,3>& sync,int oversample,
+ const std::array<double,3>& noiseIncrements){
  std::array<double,3> accumulated{};
  for(int sub=0;sub<oversample;++sub){
   std::array<bool,3> msb{};
@@ -34,7 +35,7 @@ static std::array<double,3> reference(std::array<Voice,3>& voices,const SidWaveC
     // The clean noise retains its original 4 updates per oscillator cycle.
     // SID's 23-bit shift register is clocked at the rising edge of phase
     // accumulator bit 19: 16 rises per 24-bit oscillator cycle.
-    const double clockDelta=increments[(size_t)i]/oversample;
+    const double clockDelta=noiseIncrements[(size_t)i]/oversample;
     v.cleanNoiseClock+=clockDelta*4.;
     v.noiseClock+=clockDelta*16.;
     bool updated=false;
@@ -90,6 +91,34 @@ static void states(const Voice& a,const Voice& b){
 }
 int main(){
  static SidWaveCore core;core.prepare();
+ // Independent tuning and exact neutral identity at multiple sample rates.
+ for(double sr:{44100.,48000.,96000.,192000.}){
+  SidLiveTuningMemo memo{};
+  const double c4=440.*std::pow(2.,-9./12.)/sr;
+  for(int n=0;n<128;++n){
+   const double tone=std::min(.45,440.*std::pow(2.,(n-69.)/12.)/sr);
+   check(eq(liveNoiseIncrement(memo,n,tone,sr,0.f,false),tone),"neutral clock not exact");
+   check(eq(liveNoiseIncrement(memo,n,tone,sr,0.f,true),c4),"fixed C4 follows tonal pitch");
+   check(std::abs(liveNoiseIncrement(memo,n,tone,sr,12.f,true)-2.*c4)<1.e-14,"fixed octave");
+   check(std::abs(liveNoiseIncrement(memo,n,tone,sr,-24.f,true)-c4*.25)<1.e-14,"fixed two octaves down");
+   const double expected=std::min(.45,440.*std::pow(2.,(n+12.-69.)/12.)/sr);
+   check(std::abs(liveNoiseIncrement(memo,n,tone,sr,12.f,false)-expected)<1.e-14,"chromatic octave");
+  }
+ }
+ // Verify actual 1x renderer: noise modulation cannot shift a pure tonal wave.
+ {
+  std::array<Voice,3> a{},b{};for(auto& v:a)v.note=60;b=a;
+  std::array<double,3> inc{.015,.02,.025},w{.3,.5,.7},noiseInc{.03,.005,.05};
+  std::array<SidResidPulseTables::LiveCache,3> ca{},cb{};
+  auto param=[](int id){return id==22?0.f:id==23?1.f:id==24?2.f:0.f;};
+  for(int i=0;i<4096;++i){
+   auto x=renderLiveOscillators1x(a,core,inc,w,.5f,i==0,param,integer,ca,inc);
+   auto y=renderLiveOscillators1x(b,core,inc,w,.5f,i==0,param,integer,cb,noiseInc);
+   for(int op=0;op<3;++op)check(eq(x[op],y[op])&&eq(a[op].phase,b[op].phase),"noise changed tonal output or phase");
+  }
+  for(int op=0;op<3;++op)check(a[op].sidNoiseSeed!=b[op].sidNoiseSeed,"noise pitch did not change noise sequence");
+ }
+
  // Two independent banks, note/release/TEST, PWM and wave/noise automation,
  // both model tables, all oversampling thresholds and transitions back to 1x.
  unsigned long long frames=0;
@@ -105,12 +134,13 @@ int main(){
   for(int n=0;n<48000;++n){
    const float character=float((n/73)%101)/100.f;
    for(int chip=0;chip<2;++chip){
-    std::array<double,3> inc{},widths{};std::array<bool,3> ring{},sync{};
+    std::array<double,3> inc{},widths{},noiseInc{};std::array<bool,3> ring{},sync{};
     for(int op=0;op<3;++op){
      auto& a=ref[chip][op];auto& b=fast[chip][op];
      a.note=b.note=(n/137+op+chip)%5==0?-1:60+op;
      a.amp.stage=b.amp.stage=(n/89+op)%4;
      inc[op]=a.note<0&&a.amp.stage==0?0.:std::min(.45, (n%20==0?18000.:40.+((n*13+op*173+chip*23)%13000))/sr);
+     noiseInc[op]=(n/3000)%2==0?inc[op]:std::min(.45,inc[op]*(op+1)*(chip+1)*.5);
      widths[op]=(n%17==0)?.5:double((n+op*19)%101)/100.;
      ring[op]=(n/509)%5==1&&op==chip;
      sync[op]=(n/509)%5==2&&op==2-chip;
@@ -125,9 +155,9 @@ int main(){
     bool hot=false;for(int op=0;op<3;++op)hot|=ring[op]||sync[op];
     const double maxInc=std::max({inc[0],inc[1],inc[2]});
     const int os=!hot?1:maxInc>.105?16:maxInc>.065?8:maxInc>.032?4:2;
-    const auto a=reference(ref[chip],core,inc,widths,character,character!=previous,param,ring,sync,os);
-    const auto b=hot?reference(fast[chip],core,inc,widths,character,character!=previous,param,ring,sync,os):
-        renderLiveOscillators1x(fast[chip],core,inc,widths,character,character!=previous,param,integer,pulseCaches[chip]);
+    const auto a=reference(ref[chip],core,inc,widths,character,character!=previous,param,ring,sync,os,noiseInc);
+    const auto b=hot?reference(fast[chip],core,inc,widths,character,character!=previous,param,ring,sync,os,noiseInc):
+        renderLiveOscillators1x(fast[chip],core,inc,widths,character,character!=previous,param,integer,pulseCaches[chip],noiseInc);
     for(int op=0;op<3;++op){check(eq(a[op],b[op]),"oscillator output mismatch");states(ref[chip][op],fast[chip][op]);}
     ++frames;
    }

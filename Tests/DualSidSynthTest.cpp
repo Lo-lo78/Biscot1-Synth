@@ -42,6 +42,7 @@ int main(){
 
  static_assert(!dualCopiesParameter(2)&&!dualCopiesParameter(3)&&!dualCopiesParameter(265)&&!dualCopiesParameter(273));
  static_assert(dualCopiesParameter(5)&&dualCopiesParameter(108)&&dualCopiesParameter(295));
+ for(int i=313;i<=318;++i){assert(dualCopiesParameter(i)&&dualSecondParameter(dualSecondBase+i));assert(catalog[size_t(i-2)].initial==0.f);}
  assert((dualSidPan(.25f,.75f,-100)==std::array<float,2>{1.f,0.f}));
  assert((dualSidPan(.25f,.75f,0)==std::array<float,2>{.25f,.75f}));
  assert((dualSidPan(.25f,.75f,100)==std::array<float,2>{0.f,1.f}));
