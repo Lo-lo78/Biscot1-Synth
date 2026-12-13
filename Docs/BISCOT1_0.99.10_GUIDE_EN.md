@@ -601,3 +601,7 @@ Alt+L opens or focuses the parameter grid only for unlocked songs; Ctrl+G return
 - Ctrl+Alt+Shift+Left/Right: extend or contract contiguous slice selection (silent at gaps); Ctrl+H: merge into leftmost slice, retaining its automation lanes, curve domains and fades. No source audio is removed by the merge; no later lanes are retained. The loop retains its current state.
 - Locked or Original items cannot be merged. Merging across distinct Mix trace source boundaries or between different content modes is rejected to preserve capture and ripple semantics. Selection is transient and not saved.
 - Shared player implementation; no synth or tracker DSP, playlist schema or portable history changes.
+
+## TEST32.07: Tracker MIDI mode
+
+In the synth F1 grid, select Tracker as the final MIDI Mode for Single or Dual SID. Select the Tracker Pattern slot, root note (60 = C4), transpose, retrigger, loop, speed, tempo sync, free BPM, OP target and sustain pedal. Play MIDI notes to start and transpose the whole pattern. Retrigger Off continues the running pattern during legato; releasing all keys stops the phrase. Dual mode uses SID 1's MIDI channel. The existing Pattern Editor supplies a generic note/operator lane plus filter/LFO controls; OP Target routes generic operator events. Song Editor lanes are not imported. Only explicitly programmed parameters override synth controls. The pattern bank is saved in plugin state.

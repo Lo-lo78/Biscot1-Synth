@@ -6,6 +6,7 @@
 #include "TrackerPatternBank.h"
 #include "TrackerSongBank.h"
 #include "TrackerPatternPlayback.h"
+#include "SoundTrackerPerformance.h"
 #include "TrackerSongPlayback.h"
 #include "TrackerSongFxCore.h"
 #include <memory>
@@ -166,6 +167,7 @@ public:
  float param(int i) const noexcept {
   if(dualLocalControl(i)){auto* p=dualControlValues[size_t(i-dualConfig)];return p?p->load(std::memory_order_relaxed):dualControls[size_t(i-dualConfig)].initial;}
   if(dualSecondParameter(i)){auto* p=dualSecondValues[size_t(i-dualSecondBase)];return p?p->load(std::memory_order_relaxed):catalog[size_t(i-dualSecondBase-2)].initial;}
+  if(i==3&&soundTrackerRenderOwner==this)return float(soundTrackerInternalMode);
   if((i==3||i==2||(i>=265&&i<=268))&&dualRenderOwner==this){if(i==3)return float(dualRenderMode);return 0.f;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(i>=1000)return fragmentValue(i);
@@ -618,6 +620,37 @@ private:
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
  TrackerPatternTransport trackerTransport{}; // audio thread only
+ // MIDI-instrument transport is separate from the editor and Song transports.
+ std::atomic<std::shared_ptr<const SoundTrackerBank>> soundTrackerBank{};
+ std::shared_ptr<const TrackerPlayablePattern> soundTrackerSnapshot;
+ SoundTrackerClock soundTrackerClock{};
+ SoundTrackerKeys soundTrackerKeys{};
+ int soundTrackerActiveMode=0; // 0 off, 1 Single, 2 Dual; audio thread only
+ int soundTrackerVelocity=100, soundTrackerTargetOp=0;
+ std::array<int,128> soundTrackerCurves{};
+ std::array<int,15> soundTrackerSubMasks{}; // per-chip actual routing at Note On
+ bool soundTrackerVoice=false,soundTrackerKeepOverrides=false;
+ int soundTrackerInternalMode=0,soundTrackerFilterBase=60;
+ float soundTrackerPitchTarget=0.f;
+ std::array<float,3> soundTrackerPitchSmooth{};
+ inline static thread_local const BiscotProcessor* soundTrackerRenderOwner=nullptr;
+ int requestedSoundTrackerMode() const noexcept;
+ void prepareSoundTrackerMode(int mode);
+ void clearSoundTracker() noexcept;
+ void releaseSoundTrackerNotes() noexcept;
+ void stopSoundTrackerPhrase() noexcept;
+ void startSoundTrackerPhrase();
+ void setSoundTrackerPitch(bool immediate) noexcept;
+ void applySoundTrackerValue(int index,float value) noexcept;
+ void tickSoundTracker(double hostBpm);
+ bool handleSoundTrackerMidi(const juce::MidiMessage&);
+ void advanceSoundTrackerPitch() noexcept;
+ template<class F> void forSoundTrackerEngines(F&& f){
+  const auto* oldDual=dualRenderOwner;const auto* oldSound=soundTrackerRenderOwner;
+  dualRenderOwner=soundTrackerActiveMode==2?this:nullptr;soundTrackerRenderOwner=this;f(*this);
+  if(soundTrackerActiveMode==2&&dualEngine){dualRenderOwner=dualEngine.get();soundTrackerRenderOwner=dualEngine.get();f(*dualEngine);}
+  dualRenderOwner=oldDual;soundTrackerRenderOwner=oldSound;
+ }
  std::array<std::atomic<float>,313> trackerOverrideValues{};
  std::array<std::atomic<bool>,313> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
@@ -661,7 +694,7 @@ private:
  std::array<int,3> arpReleaseCounts{};
  // Chord Op1 Controls shares only ADSR, Portamento, Sustain Pedal,
  // Level and PWM. Other sources (waves, pitch, pan, LFO, etc.) stay independent.
- bool chordMaster() const noexcept {const int mode=(int)param(3);return dualRenderOwner==this?dualChordSharing(mode,dualRenderMaster):chordMasterEnabled(mode,param(230)>0.5f);}
+ bool chordMaster() const noexcept {if(soundTrackerRenderOwner==this)return false;const int mode=(int)param(3);return dualRenderOwner==this?dualChordSharing(mode,dualRenderMaster):chordMasterEnabled(mode,param(230)>0.5f);}
  float opSharedParam(int base,int op) const noexcept {return param(base+((op==0||chordMaster())?0:op));}
  bool opPedalEnabled(int op) const noexcept {return opSharedParam(227,op)>0.5f;}
  void rebuildArpPools(bool captureRelease=false);
@@ -677,7 +710,10 @@ private:
  // True means Main only: auxiliary scratch is not an output and need not be written.
  bool renderSynthSample(float&,float&,std::array<float,12>&);
  template<SynthParamPath Path> float renderParam(int i) const noexcept {
-  if constexpr(Path==SynthParamPath::generic)return param(i);
+  if constexpr(Path==SynthParamPath::generic){
+   const float value=param(i);
+   return soundTrackerVoice&&i>=25&&i<=27?value+soundTrackerPitchSmooth[size_t(i-25)]:value;
+  }
   else return readLiveSynthParam<Path>(parameters,i,dualRenderMode);
  }
  template<SynthParamPath Path> bool renderOne(float&,float&,std::array<float,12>&);

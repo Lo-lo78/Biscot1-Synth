@@ -24,7 +24,7 @@ struct TrackerPlayableRow {
 };
 struct TrackerPlayablePattern {
  int length=16, repeat=1;
- bool releaseArp=false;
+ bool releaseArp=false,hasNotes=false;
  std::vector<double> repeatSpeeds;
  std::vector<int> repeatTransposes;
  std::vector<TrackerPlayableRow> rows;
@@ -49,7 +49,7 @@ inline TrackerPlayablePattern compileTrackerPattern(const TrackerPattern& patter
   for(int tab=0;tab<3;++tab)
    for(const auto& c:pattern.view(i,tab)){
     if(out.ordered.size()<128)out.ordered.push_back(c);
-    if(c.id==1)out.note=std::clamp((int)std::lround(c.value),0,127);
+    if(c.id==1){out.note=std::clamp((int)std::lround(c.value),0,127);result.hasNotes=true;}
     if(c.id==2){out.gate=(float)std::clamp(c.value,0.01,1.);out.gateExplicit=true;}
     if(c.id==6)out.pause=true;
     if(c.id==2022)arpeggiatorEnabled=c.value>0.5;
@@ -103,14 +103,14 @@ public:
   return std::max(1.,rate/((std::clamp(bpm,1.,999.)/60.)*4.*std::clamp(speed,0.25,16.)));
  }
  void gateFor(double samples,bool hold){gateRemaining=hold?-1:std::max(1.,std::floor(samples));}
- TrackerTransportTick tick(const TrackerPlayablePattern& p,double rate,double bpm){
+ TrackerTransportTick tick(const TrackerPlayablePattern& p,double rate,double bpm,bool precise=false){
   TrackerTransportTick ev;
   if(!running)return ev;
   if(gateRemaining>0){gateRemaining-=1.;if(gateRemaining<=0){ev.gateOff=true;gateRemaining=-1;}}
   if(stepRemaining<=0){
    if(nextStep<0){ev.finished=true;running=false;return ev;}
    currentStep=nextStep;ev.startStep=currentStep;
-   stepLength=stepSamples(p,rate,bpm);stepRemaining=stepLength;
+   stepLength=stepSamples(p,rate,bpm);stepRemaining=stepLength+(precise?stepRemaining:0.);
    ++nextStep;++previewPlayed;
    if(audition || (previewLimit>0 && previewPlayed>=previewLimit))nextStep=-1;
    else if(nextStep>=p.length){

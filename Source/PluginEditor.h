@@ -190,6 +190,7 @@ private:
  }};
  std::array<std::vector<int>,mainGroupCount> groups,baseGroups;
  int synthChip=0,dualGridMode=-1;
+ bool soundTrackerGridMode=false;
  bool updateDualGroups();
  juce::String synthChipPrefix() const;
  int group=0, selected=0, synthReturnGroup=0;
@@ -238,6 +239,8 @@ private:
  void createGroups();
  int currentIndex() const;
  const ParameterDef& currentDef() const;
+ float editorValue(int) const;
+ juce::String soundTrackerPatternLabel() const;
  juce::String formatValue(int) const;
  juce::String labelFor(int) const;
  void refreshLabels(bool force=false);

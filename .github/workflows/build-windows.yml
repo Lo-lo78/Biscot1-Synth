@@ -295,6 +295,10 @@ jobs:
         run: cmake --build build --config Release --target SidPlaylistSourceRecoveryTest --parallel 4
       - name: Test playlist source recovery with real SID MD5
         run: .\build\Release\SidPlaylistSourceRecoveryTest.exe Experiments/SidPlayer/TestTone.sid
+      - name: Build Sound Tracker performance smoke test
+        run: cmake --build build --config Release --target SoundTrackerPerformanceTest --parallel 4
+      - name: Test Sound Tracker before the full build
+        run: .\build\Release\SoundTrackerPerformanceTest.exe
       - name: Build
         shell: pwsh
         run: cmake --build build --config Release --parallel 4
