@@ -62,5 +62,26 @@ int main(){
  const double length=3.*1000.*60./(127.*4.);for(size_t i=0;i<times.size();++i)assert(std::abs(times[i]-std::ceil(double(i)*length-1.e-8))<=1);
  // A modulation-only Pattern is distinguishable from a note Pattern.
  TrackerPattern modulation(false);modulation.length=2;modulation.cells(0,0)={{2007,15}};assert(!compileTrackerPattern(modulation).hasNotes);
+ // The two chips share compiled patterns, not their clocks or MIDI keys.
+ static_assert(dualPerformanceModes(2,0,false,false)==std::array<int,2>{2,2});
+ static_assert(dualPerformanceModes(1,0,true,false)==std::array<int,2>{3,0});
+ static_assert(dualPerformanceModes(1,0,false,true)==std::array<int,2>{1,3});
+ static_assert(dualPerformanceModes(2,0,true,true)==std::array<int,2>{3,3});
+ static_assert(soundTrackerChipId(soundTrackerLoop,true)==soundTrackerLoop2);
+ static_assert(soundTrackerChipId(soundTrackerPattern,false)==soundTrackerPattern);
+ SoundTrackerKeys firstKeys,secondKeys;
+ SoundTrackerClock firstClock,secondClock;
+ assert(firstKeys.noteOn(36,true,false)==Action::start);
+ firstClock.start(pattern);
+ assert(secondKeys.root==-1&&!secondClock.transport.running);
+ assert(secondKeys.noteOn(48,true,false)==Action::start);
+ secondClock.start(pattern);
+ for(int i=0;i<376;++i){firstClock.tick(pattern,1000,120,true);secondClock.tick(pattern,1000,60,false);}
+ assert(firstClock.transport.running&&secondClock.transport.running);
+ assert(firstKeys.noteOff(36)==Action::stop);firstClock.stop();
+ assert(secondKeys.root==48&&secondClock.transport.running);
+ for(int i=376;i<751;++i)secondClock.tick(pattern,1000,60,false);
+ assert(!secondClock.transport.running);
+ assert(secondKeys.noteOff(48)==Action::stop);
  std::cout<<"OK: Tracker MIDI keys, retrigger/legato, sustain, repeat timing, loop, immutable bank and original Pattern parameter IDs\n";
 }

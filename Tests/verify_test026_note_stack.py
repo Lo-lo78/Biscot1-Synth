@@ -15,11 +15,19 @@ assert 'removeNewest(int note)' in st
 assert 'for(int i=count-1;i>=0;--i)' in st
 assert 'Source/SidMidiNoteState.h' in (r/'CMakeLists.txt').read_text()
 assert 'SidMidiNoteStateTest' in (r/'.github/workflows/build-windows.yml').read_text()
-# The Dual mode is a single shared control; both chips receive it, but retain their channels.
+# Normal Dual modes remain shared; Tracker can be enabled independently per chip.
 ed=(r/'Source/PluginEditor.cpp').read_text()
-assert 'controls.push_back(dualMode1);' in ed
-assert 'controls.push_back(dualMode2);' not in ed
-assert 'dualRenderMode=mode1;second.dualRenderMode=mode1;' in c
-assert 'const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,mode1}};' in c
+assert 'controls.push_back(synthChip?dualMode2:dualMode1);' in ed
+assert 'dualPerformanceModes' in c
+assert 'dualRenderMode=mode1;second.dualRenderMode=mode2;' in c
+assert 'const std::array<int,4> routing{{ch1,six?ch1:ch2,mode1,mode2}};' in c
 assert c.count('liveSynthVoiceSeed(i,synthOnlyEngine)')==2
+assert 'dispatchChip(*this,trackerMode,ch1);dispatchChip(second,trackerMode2,ch2);' in c
+assert 'second.tickSoundTracker(bpm)' in c
+assert 'dualEngine->soundTrackerParent=this;' in c
+assert 'soundTrackerChipId(id,true)' in h
+assert 'soundTrackerParent?soundTrackerParent->soundTrackerBank:soundTrackerBank' in c
+assert 'ensureDual(soundTrackerDualMode2,1.f)' in c
+assert 'dualEngine->clearSoundTrackerEngine()' in c
+assert 'soundTrackerChipId(id,dual&&synthChip==1)' in ed
 print('MIDI note-stack, shared Dual mode and seed wiring checks passed')

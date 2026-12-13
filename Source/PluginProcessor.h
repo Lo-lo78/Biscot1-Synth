@@ -625,7 +625,11 @@ private:
  std::shared_ptr<const TrackerPlayablePattern> soundTrackerSnapshot;
  SoundTrackerClock soundTrackerClock{};
  SoundTrackerKeys soundTrackerKeys{};
- int soundTrackerActiveMode=0; // 0 off, 1 Single, 2 Dual; audio thread only
+ int soundTrackerActiveMode=0; // per engine: 0 off, 1 Single, 2 Dual
+ BiscotProcessor* soundTrackerParent=nullptr; // only the private second engine
+ float soundTrackerControl(int id) const noexcept {return soundTrackerParent?soundTrackerParent->param(soundTrackerChipId(id,true)):param(id);}
+ int activeSoundTrackerModes() const noexcept {return soundTrackerActiveMode|(dualEngine&&dualEngine->soundTrackerActiveMode?4:0);}
+ bool anySoundTrackerActive() const noexcept {return activeSoundTrackerModes()!=0;}
  int soundTrackerVelocity=100;
  std::array<int,128> soundTrackerCurves{};
  std::array<int,15> soundTrackerSubMasks{}; // per-chip actual routing at Note On
@@ -637,6 +641,7 @@ private:
  int requestedSoundTrackerMode() const noexcept;
  void prepareSoundTrackerMode(int mode);
  void clearSoundTracker() noexcept;
+ void clearSoundTrackerEngine() noexcept;
  void releaseSoundTrackerNotes() noexcept;
  void stopSoundTrackerPhrase() noexcept;
  void startSoundTrackerPhrase();
@@ -645,10 +650,9 @@ private:
  void tickSoundTracker(double hostBpm);
  bool handleSoundTrackerMidi(const juce::MidiMessage&);
  void advanceSoundTrackerPitch() noexcept;
- template<class F> void forSoundTrackerEngines(F&& f){
+ template<class F> void withSoundTrackerContext(F&& f){
   const auto* oldDual=dualRenderOwner;const auto* oldSound=soundTrackerRenderOwner;
   dualRenderOwner=soundTrackerActiveMode==2?this:nullptr;soundTrackerRenderOwner=this;f(*this);
-  if(soundTrackerActiveMode==2&&dualEngine){dualRenderOwner=dualEngine.get();soundTrackerRenderOwner=dualEngine.get();f(*dualEngine);}
   dualRenderOwner=oldDual;soundTrackerRenderOwner=oldSound;
  }
  std::array<std::atomic<float>,313> trackerOverrideValues{};

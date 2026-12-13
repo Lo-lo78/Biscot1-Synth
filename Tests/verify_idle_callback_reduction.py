@@ -9,8 +9,8 @@ assert 'renderDualSynth(buffer,midi,bpm,playing)' in block
 assert 'songRequested.exchange(0' in block and 'trackerRequested.exchange(0' in block
 assert 'clockSidFx' in block and 'applyMonitorVolume(buffer)' in block
 D=p[p.index('void BiscotProcessor::renderDualSynth('):p.index('void BiscotProcessor::processBlock(')]
-assert D.index('renderDigiBlock(buffer,midi,&auxiliaryRenderNeeded)')<D.index('if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerClock.transport.running)')<D.index('auto mainOut=getBusBuffer')
-assert D.index('renderFragmentBlock(buffer,midi,&auxiliaryRenderNeeded)')<D.index('if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerClock.transport.running)')
+assert D.index('renderDigiBlock(buffer,midi,&auxiliaryRenderNeeded)')<D.index('if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerClock.transport.running&&!second.soundTrackerClock.transport.running)')<D.index('auto mainOut=getBusBuffer')
+assert D.index('renderFragmentBlock(buffer,midi,&auxiliaryRenderNeeded)')<D.index('if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerClock.transport.running&&!second.soundTrackerClock.transport.running)')
 assert 'dualRenderOwner=&second;second.advanceIdleLfos(buffer.getNumSamples());' in D
 for name in ('Digi','Fragment'):
     assert f'void render{name}Block(juce::AudioBuffer<float>&,const juce::MidiBuffer&,bool* auxiliaryRenderNeeded=nullptr);' in h

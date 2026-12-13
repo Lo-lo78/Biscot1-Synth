@@ -11,9 +11,11 @@ inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualCh
  soundTrackerPattern=3012,soundTrackerRoot=3013,soundTrackerTransposeId=3014, // 3015 retired; never reuse
  soundTrackerLoop=3016,soundTrackerSpeed=3017,soundTrackerSync=3018,soundTrackerBpm=3019,
  // 3020 and 3021 retired; never reuse.
- soundTrackerSingleMode=3022,soundTrackerDualMode=3023,dualSecondBase=4000;
+ soundTrackerSingleMode=3022,soundTrackerDualMode=3023, soundTrackerDualMode2=3024,
+ soundTrackerPattern2=3025,soundTrackerRoot2=3026,soundTrackerTranspose2=3027,soundTrackerLoop2=3028,
+ soundTrackerSpeed2=3029,soundTrackerSync2=3030,soundTrackerBpm2=3031,dualSecondBase=4000;
 inline constexpr int trackerMidiMode=3;
-inline constexpr std::array<ParameterDef,24> dualControls{{
+inline constexpr std::array<ParameterDef,32> dualControls{{
  {dualConfig,"SID Configuration",0,1,1,0,"Single SID|Dual SID"},
  {dualOutput,"SID Audio Output",0,1,1,0,"Stereo Mix|Separate SID Outputs"},
  {dualChannel1,"SID 1 MIDI Channel",1,16,1,1,""},
@@ -39,18 +41,34 @@ inline constexpr std::array<ParameterDef,24> dualControls{{
  // The grid displays Tracker as the final MIDI Mode, but old VST3 mode
  // IDs keep their original 3 choices / normalization for host automation.
  {soundTrackerSingleMode,"Single SID Tracker Mode",0,1,1,0,"Off|On"},
- {soundTrackerDualMode,"Dual SID Tracker Mode",0,1,1,0,"Off|On"}
+ {soundTrackerDualMode,"Dual SID Tracker Mode",0,1,1,0,"Off|On"},
+ {soundTrackerDualMode2,"SID 2 Tracker Mode",0,1,1,0,"Off|On"},
+ {soundTrackerPattern2,"Tracker Pattern",0,999,1,0,""},
+ {soundTrackerRoot2,"Tracker Root Note",0,127,1,60,""},
+ {soundTrackerTranspose2,"Tracker Transpose",-48,48,1,0,""},
+ {soundTrackerLoop2,"Tracker Loop",0,1,1,1,"Off|On"},
+ {soundTrackerSpeed2,"Tracker Speed",25,400,1,100,""},
+ {soundTrackerSync2,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
+ {soundTrackerBpm2,"Tracker BPM",20,240,1,120,""}
 }};
 // Empty slots keep the indexed lookup and the remaining stable parameter IDs.
 inline constexpr bool retiredSoundTrackerControl(int id) noexcept {return id==3015||id==3020||id==3021;}
-inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerDualMode&&!retiredSoundTrackerControl(id);}
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerBpm2&&!retiredSoundTrackerControl(id);}
 inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
 }
-// Both chips share the live MIDI mode; their physical MIDI channels remain independent.
-// The former SID 2 mode ID stays in the host catalog for project compatibility.
+// Normal dual modes retain shared allocation; Tracker can run independently.
 inline constexpr int dualSharedMode(int mode) noexcept {return std::clamp(mode,0,2);}
+inline constexpr std::array<int,7> soundTrackerIds{{soundTrackerPattern,soundTrackerRoot,soundTrackerTransposeId,soundTrackerLoop,soundTrackerSpeed,soundTrackerSync,soundTrackerBpm}};
+inline constexpr int soundTrackerChipId(int id,bool second) noexcept {
+ if(second)for(size_t n=0;n<soundTrackerIds.size();++n)if(soundTrackerIds[n]==id)return soundTrackerPattern2+int(n);
+ return id;
+}
+inline constexpr std::array<int,2> dualPerformanceModes(int shared,int second,bool tracker1,bool tracker2) noexcept {
+ if(!tracker1&&!tracker2)return {dualSharedMode(shared),dualSharedMode(shared)};
+ return {tracker1?trackerMidiMode:std::clamp(shared,0,1),tracker2?trackerMidiMode:(tracker1?std::clamp(second,0,1):std::clamp(shared,0,1))};
+}
 // Preserve every legacy seed, but decorrelate the second engine from its very
 // first note. Also used for Full Reset, so the streams never re-lock there.
 inline constexpr uint32_t liveSynthVoiceSeed(int op,bool second) noexcept {

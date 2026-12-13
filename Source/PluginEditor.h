@@ -240,7 +240,7 @@ private:
  int currentIndex() const;
  const ParameterDef& currentDef() const;
  float editorValue(int) const;
- juce::String soundTrackerPatternLabel() const;
+ juce::String soundTrackerPatternLabel(int id=soundTrackerPattern) const;
  juce::String formatValue(int) const;
  juce::String labelFor(int) const;
  void refreshLabels(bool force=false);

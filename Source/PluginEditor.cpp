@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.08"
+  +"\nDevelopment build: TEST32.09"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -433,7 +433,8 @@ void BiscotEditor::createGroups(){
 }
 bool BiscotEditor::updateDualGroups(){
  const bool dual=proc.dualSidEnabled(),six=dual&&juce::roundToInt(editorValue(dualMode1))==2;
- const bool tracker=juce::roundToInt(editorValue(dual?dualMode1:3))==trackerMidiMode;
+ const int modeId=dual?(synthChip?dualMode2:dualMode1):3;
+ const bool tracker=juce::roundToInt(editorValue(modeId))==trackerMidiMode;
  if(!dual)synthChip=0;
  const int next=dual?1+synthChip+(six?2:0):0;
  if(next==dualGridMode&&tracker==soundTrackerGridMode)return false;
@@ -444,14 +445,14 @@ bool BiscotEditor::updateDualGroups(){
   auto& global=groups[0];
   for(auto& id:global)if(id==230)id=synthChip?dualChordMaster2:dualChordMaster1;
   std::vector<int> controls{dualOutput};
-  controls.push_back(synthChip&&!six&&!tracker?dualChannel2:dualChannel1);
-  controls.push_back(dualMode1); // shared mode, identical from either chip grid
+  controls.push_back(synthChip&&!six?dualChannel2:dualChannel1);
+  controls.push_back(synthChip?dualMode2:dualMode1); // shared normal modes, independent Tracker
   controls.push_back(dualPanParameter(six?2:0,0));controls.push_back(dualPanParameter(six?2:0,1));
   global.insert(global.begin()+1,controls.begin(),controls.end());
  }
  if(tracker){
-  auto& global=groups[0];const auto mode=std::find(global.begin(),global.end(),dual?dualMode1:3);
-  if(mode!=global.end())global.insert(mode+1,{soundTrackerPattern,soundTrackerRoot,soundTrackerTransposeId,soundTrackerLoop,soundTrackerSpeed,soundTrackerSync,soundTrackerBpm});
+  auto& global=groups[0];const auto mode=std::find(global.begin(),global.end(),modeId);
+  if(mode!=global.end()){std::array<int,7> ids=soundTrackerIds;for(auto& id:ids)id=soundTrackerChipId(id,dual&&synthChip==1);global.insert(mode+1,ids.begin(),ids.end());}
  }
  auto& rows=groups[size_t(group)];auto at=std::find(rows.begin(),rows.end(),previous);
  if(at!=rows.end())lastSelected[size_t(group)]=int(at-rows.begin());
@@ -468,7 +469,8 @@ juce::AudioProcessorParameter* BiscotEditor::selectedAutomationParameter() const
     !juce::isPositiveAndBelow(selected,(int)groups[(size_t)group].size()))return nullptr;
  if(fragmentPage())return nullptr;
  const int id=currentIndex();
- if((id==3||id==dualMode1)&&editorValue(id)==trackerMidiMode)return proc.state.getParameter(BiscotProcessor::id(id==3?soundTrackerSingleMode:soundTrackerDualMode));
+ if((id==3||id==dualMode1||id==dualMode2)&&editorValue(id)==trackerMidiMode)return proc.state.getParameter(BiscotProcessor::id(id==3?soundTrackerSingleMode:id==dualMode1?soundTrackerDualMode:soundTrackerDualMode2));
+ if(id==dualMode2&&proc.param(soundTrackerDualMode)<=.5f)return proc.state.getParameter(BiscotProcessor::id(dualMode1));
  return proc.state.getParameter(BiscotProcessor::id(currentIndex()));
 }
 int BiscotEditor::getHostAutomationEnvelopeState(juce::AudioProcessorParameter* param) const{
@@ -588,7 +590,8 @@ const ParameterDef& BiscotEditor::editorDef(int id){
  // Virtual fourth grid choice preserves the legacy host-normalized enum.
  static constexpr ParameterDef singleMode{3,"MIDI Mode",0,3,1,0,"All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3|Tracker"};
  static constexpr ParameterDef dualMode{dualMode1,"MIDI Mode",0,3,1,0,"Unison|Chord|Chord 6|Tracker"};
- if(id==3)return singleMode;if(id==dualMode1)return dualMode;
+ static constexpr ParameterDef secondMode{dualMode2,"MIDI Mode",0,3,1,0,"Unison|Chord|Chord 6|Tracker"};
+ if(id==3)return singleMode;if(id==dualMode1)return dualMode;if(id==dualMode2)return secondMode;
  if(dualLocalControl(id))return dualControls[size_t(id-dualConfig)];
  if(dualSecondParameter(id)){static const auto second=[](){auto defs=catalog;for(auto& d:defs)d.index+=dualSecondBase;return defs;}();return second[size_t(id-dualSecondBase-2)];}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -603,11 +606,11 @@ const ParameterDef& BiscotEditor::editorDef(int id){
 const ParameterDef& BiscotEditor::currentDef() const {return editorDef(currentIndex());}
 float BiscotEditor::editorValue(int id)const{
  if(id==3&&proc.param(soundTrackerSingleMode)>.5f)return float(trackerMidiMode);
- if(id==dualMode1&&proc.param(soundTrackerDualMode)>.5f)return float(trackerMidiMode);
+ if(id==dualMode1||id==dualMode2){const auto modes=dualPerformanceModes(juce::roundToInt(proc.param(dualMode1)),juce::roundToInt(proc.param(dualMode2)),proc.param(soundTrackerDualMode)>.5f,proc.param(soundTrackerDualMode2)>.5f);return float(modes[size_t(id==dualMode2)]);}
  return proc.param(id);
 }
-juce::String BiscotEditor::soundTrackerPatternLabel()const{
- const int slot=juce::roundToInt(proc.param(soundTrackerPattern));
+juce::String BiscotEditor::soundTrackerPatternLabel(int id)const{
+ const int slot=juce::roundToInt(proc.param(id));
  if(const auto* pattern=proc.trackerPatterns.find(slot))return juce::String(slot)+(pattern->name.empty()?juce::String{}:juce::String(", ")+juce::String::fromUTF8(pattern->name.c_str()));
  return juce::String(slot)+", Empty";
 }
@@ -625,7 +628,7 @@ juce::String BiscotEditor::formatValue(int i) const{
 }
 juce::String BiscotEditor::labelFor(int row) const{
  const int index=effectiveFragmentId(groups[(size_t)group][(size_t)row]);
- return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():index==soundTrackerPattern?soundTrackerPatternLabel():formatValue(index))
+ return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():(index==soundTrackerPattern||index==soundTrackerPattern2)?soundTrackerPatternLabel(index):formatValue(index))
   +((row==selected && observedAutomationParameter==selectedAutomationParameter() && observedAutomationState==1)?", Auto":"");
 }
 void BiscotEditor::populateGroup(){
@@ -864,7 +867,7 @@ void BiscotEditor::refreshLabels(bool force){
   }
  }
  if(changed){grid.setSelectedId(selected+1,juce::dontSendNotification);repaint(drawingArea);}
- if(currentIndex()==3||currentIndex()==dualMode1){const auto current=editorValue(currentIndex());if(value.getValue()!=current)value.setValue(current,juce::dontSendNotification);}
+ if(currentIndex()==3||currentIndex()==dualMode1||currentIndex()==dualMode2){const auto current=editorValue(currentIndex());if(value.getValue()!=current)value.setValue(current,juce::dontSendNotification);}
  if(!edit.hasKeyboardFocus(true)){const auto text=formatValue(currentIndex());if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
 }
 void BiscotEditor::timerCallback(){
@@ -965,11 +968,14 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if(d.index>=1000&&d.index<dualConfig)proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
  else
 #endif
- if(d.index==3||d.index==dualMode1){
-  const int flag=d.index==3?soundTrackerSingleMode:soundTrackerDualMode;
+ if(d.index==3||d.index==dualMode1||d.index==dualMode2){
+  const int flag=d.index==3?soundTrackerSingleMode:d.index==dualMode1?soundTrackerDualMode:soundTrackerDualMode2;
   const auto write=[&](int id,float v){if(auto* p=proc.state.getParameter(BiscotProcessor::id(id))){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(v));p->endChangeGesture();}};
-  if(juce::roundToInt(val)==trackerMidiMode)write(flag,1.f);
-  else{write(d.index,val);write(flag,0.f);}
+  if(juce::roundToInt(val)==trackerMidiMode){
+   if(d.index==dualMode1&&proc.param(soundTrackerDualMode2)<=.5f)write(dualMode2,std::min(proc.param(dualMode1),1.f));
+   write(flag,1.f);
+  }else if(d.index!=3&&juce::roundToInt(val)==2){write(dualMode1,2.f);write(soundTrackerDualMode,0.f);write(soundTrackerDualMode2,0.f);}
+  else{write(d.index==dualMode2&&proc.param(soundTrackerDualMode)<=.5f?dualMode1:d.index,val);write(flag,0.f);}
  }else if(isDigiLocalParameter(d.index))proc.setDigiEditValue(d.index,val);
  else if(auto* p=proc.state.getParameter(BiscotProcessor::id(d.index))){
   p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(val));p->endChangeGesture();
@@ -983,8 +989,9 @@ void BiscotEditor::setValue(double x,bool announceChange){
  value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
  if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
+ else if(announceChange&&currentIndex()==soundTrackerPattern2)announce(grid,soundTrackerPatternLabel(soundTrackerPattern2));
  else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
- if((d.index==dualConfig||d.index==dualMode1||d.index==3)&&updateDualGroups())populateGroup();
+ if((d.index==dualConfig||d.index==dualMode1||d.index==dualMode2||d.index==3)&&updateDualGroups())populateGroup();
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
@@ -992,7 +999,10 @@ void BiscotEditor::adjustValue(int direction,double multiplier){
  const int stepIndex=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
  const double step=dualPanControl(d.index)?dualPanSteps[size_t(dualPanStepIndex)]:
   (d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
- const double next=juce::jlimit((double)d.low,(double)d.high,(double)editorValue(d.index)+step*multiplier*direction);
+ double next=juce::jlimit((double)d.low,(double)d.high,(double)editorValue(d.index)+step*multiplier*direction);
+ // Chord 6 is a shared mode; do not silently disable the other Tracker
+ // merely by traversing the choices with the arrows.
+ if((d.index==dualMode1||d.index==dualMode2)&&proc.param(d.index==dualMode1?soundTrackerDualMode2:soundTrackerDualMode)>.5f&&next==2.)next=direction>0?3.:1.;
  if(std::abs(next-editorValue(d.index))<0.0000001)return;
  if(samplerPage()){const auto before=proc.param(d.index);setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));}
  else setValue(next);
