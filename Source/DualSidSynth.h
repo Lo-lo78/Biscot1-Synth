@@ -8,9 +8,9 @@ namespace biscot {
 // Append-only IDs, disjoint from native player and fragment editor IDs.
 inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualChannel2=3003,
  dualMode1=3004, dualMode2=3005, dualPan1=3006, dualPan2=3007, dualChordMaster1=3008, dualChordMaster2=3009, dualChordPan1=3010, dualChordPan2=3011,
- soundTrackerPattern=3012,soundTrackerRoot=3013,soundTrackerTransposeId=3014,soundTrackerTrigger=3015,
+ soundTrackerPattern=3012,soundTrackerRoot=3013,soundTrackerTransposeId=3014, // 3015 retired; never reuse
  soundTrackerLoop=3016,soundTrackerSpeed=3017,soundTrackerSync=3018,soundTrackerBpm=3019,
- soundTrackerOpTarget=3020,soundTrackerSustain=3021,
+ // 3020 and 3021 retired; never reuse.
  soundTrackerSingleMode=3022,soundTrackerDualMode=3023,dualSecondBase=4000;
 inline constexpr int trackerMidiMode=3;
 inline constexpr std::array<ParameterDef,24> dualControls{{
@@ -29,19 +29,21 @@ inline constexpr std::array<ParameterDef,24> dualControls{{
  {soundTrackerPattern,"Tracker Pattern",0,999,1,0,""},
  {soundTrackerRoot,"Tracker Root Note",0,127,1,60,""},
  {soundTrackerTransposeId,"Tracker Transpose",-48,48,1,0,""},
- {soundTrackerTrigger,"Tracker Retrigger",0,1,1,1,"Off|On"},
+ {3015,"",0,1,1,0,""},
  {soundTrackerLoop,"Tracker Loop",0,1,1,1,"Off|On"},
  {soundTrackerSpeed,"Tracker Speed",25,400,1,100,""},
  {soundTrackerSync,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
  {soundTrackerBpm,"Tracker BPM",20,240,1,120,""},
- {soundTrackerOpTarget,"Tracker OP Target",0,3,1,0,"Op1|Op2|Op3|All"},
- {soundTrackerSustain,"Tracker Sustain Pedal",0,1,1,0,"Off|On"},
+ {3020,"",0,1,1,0,""},
+ {3021,"",0,1,1,0,""},
  // The grid displays Tracker as the final MIDI Mode, but old VST3 mode
  // IDs keep their original 3 choices / normalization for host automation.
  {soundTrackerSingleMode,"Single SID Tracker Mode",0,1,1,0,"Off|On"},
  {soundTrackerDualMode,"Dual SID Tracker Mode",0,1,1,0,"Off|On"}
 }};
-inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerDualMode;}
+// Empty slots keep the indexed lookup and the remaining stable parameter IDs.
+inline constexpr bool retiredSoundTrackerControl(int id) noexcept {return id==3015||id==3020||id==3021;}
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerDualMode&&!retiredSoundTrackerControl(id);}
 inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;

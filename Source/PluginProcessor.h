@@ -626,7 +626,7 @@ private:
  SoundTrackerClock soundTrackerClock{};
  SoundTrackerKeys soundTrackerKeys{};
  int soundTrackerActiveMode=0; // 0 off, 1 Single, 2 Dual; audio thread only
- int soundTrackerVelocity=100, soundTrackerTargetOp=0;
+ int soundTrackerVelocity=100;
  std::array<int,128> soundTrackerCurves{};
  std::array<int,15> soundTrackerSubMasks{}; // per-chip actual routing at Note On
  bool soundTrackerVoice=false,soundTrackerKeepOverrides=false;

@@ -70,14 +70,5 @@ struct SoundTrackerClock {
   return soundingRepeat>=0&&soundingRepeat<(int)p.repeatTransposes.size()?p.repeatTransposes[size_t(soundingRepeat)]:0;
  }
 };
-// Existing F1 Pattern OP cells address generic Op1. A performance can redirect
-// those cells, without changing the saved Pattern or the other synth controls.
-inline int soundTrackerParameterForOp(int index,int op) noexcept{
- if(index>=10&&index<=102&&(index-10)%3==0)return index+op;
- if(index==227||index==249||index==252||index==256||index==259)return index+op;
- for(int l=0;l<3;++l){const int b=122+l*23;if(index>=b+11&&index<=b+22&&(index-b-11)%3==0)return index+op;}
- return index;
-}
-inline bool soundTrackerGenericOpParameter(int index) noexcept{return soundTrackerParameterForOp(index,1)!=index;}
 inline int soundTrackerTranspose(int note,int root,int offset) noexcept{return note-root+offset;}
 }

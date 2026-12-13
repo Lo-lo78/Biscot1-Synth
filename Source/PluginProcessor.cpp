@@ -343,7 +343,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
   // Append after the complete TEST31.78 bank, preserving host parameter positions.
   for(const auto& d:dualControls)if(d.index>dualPan2&&d.index<=dualChordMaster2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
   for(const auto& d:dualControls)if(d.index>=dualChordPan1&&d.index<=dualChordPan2)addCatalogParameter(d,"Chord 6 ");
-  for(const auto& d:dualControls)if(d.index>=soundTrackerPattern)addCatalogParameter(d);
+  for(const auto& d:dualControls)if(d.index>=soundTrackerPattern&&dualLocalControl(d.index))addCatalogParameter(d);
  }
  return layout;
 }
@@ -387,7 +387,7 @@ BiscotProcessor::BiscotProcessor(bool synthOnly):AudioProcessor(BusesProperties(
 #endif
  for(const auto& d:catalog)parameters[(size_t)d.index]=state.getRawParameterValue(id(d.index));
  if(!synthOnlyEngine){
-  for(const auto& d:dualControls)dualControlValues[size_t(d.index-dualConfig)]=state.getRawParameterValue(id(d.index));
+  for(const auto& d:dualControls)if(dualLocalControl(d.index))dualControlValues[size_t(d.index-dualConfig)]=state.getRawParameterValue(id(d.index));
   for(const auto& d:catalog)if(dualCopiesParameter(d.index))dualSecondValues[size_t(d.index)]=state.getRawParameterValue(id(dualSecondBase+d.index));
  }
  hostSongTriggerParameter=state.getRawParameterValue("trackerSongTrigger");
@@ -3423,7 +3423,7 @@ void BiscotProcessor::stopSoundTrackerPhrase() noexcept{
  forSoundTrackerEngines([](BiscotProcessor& e){e.soundTrackerKeepOverrides=false;if(e.idleSleep.asleep)e.trackerClearOverrides();});
 }
 void BiscotProcessor::setSoundTrackerPitch(bool immediate) noexcept{
- if(soundTrackerKeys.pedal&&param(soundTrackerSustain)<.5f&&soundTrackerKeys.sustain(false)==SoundTrackerKeys::Action::stop){stopSoundTrackerPhrase();return;}
+ if(soundTrackerKeys.pedal&&!opPedalEnabled(0)&&soundTrackerKeys.sustain(false)==SoundTrackerKeys::Action::stop){stopSoundTrackerPhrase();return;}
  if(soundTrackerKeys.root<0)return;
  const float shift=float(soundTrackerTranspose(soundTrackerKeys.root,integer(param(soundTrackerRoot)),integer(param(soundTrackerTransposeId))));
  forSoundTrackerEngines([&](BiscotProcessor& e){
@@ -3450,17 +3450,15 @@ void BiscotProcessor::startSoundTrackerPhrase(){
  const int slot=std::clamp(integer(param(soundTrackerPattern)),0,TrackerPatternBank::maxPatterns-1);
  soundTrackerSnapshot=bank?bank->slots[size_t(slot)]:nullptr;
  if(!soundTrackerSnapshot)return;
- soundTrackerTargetOp=std::clamp(integer(param(soundTrackerOpTarget)),0,3);
  forSoundTrackerEngines([](BiscotProcessor& e){e.trackerClearOverrides();e.soundTrackerKeepOverrides=true;});
  setSoundTrackerPitch(!wasRunning);
  soundTrackerClock.start(*soundTrackerSnapshot);soundTrackerCurves.fill(1);
 }
 void BiscotProcessor::applySoundTrackerValue(int index,float value) noexcept{
- forSoundTrackerEngines([&](BiscotProcessor& e){
-  if(soundTrackerGenericOpParameter(index)&&soundTrackerTargetOp==3){
-   for(int op=0;op<3;++op)e.trackerSetOverride(soundTrackerParameterForOp(index,op),value);
-  }else e.trackerSetOverride(soundTrackerParameterForOp(index,soundTrackerTargetOp==3?0:soundTrackerTargetOp),value);
- });
+ // The compiled Pattern already contains the native synth parameter ID.
+ // As in trackerApplyStep, generic OP events address Op1; never remap or
+ // fan them out to other operators. Explicit filter/LFO IDs stay intact.
+ forSoundTrackerEngines([&](BiscotProcessor& e){e.trackerSetOverride(index,value);});
 }
 void BiscotProcessor::tickSoundTracker(double hostBpm){
  auto& t=soundTrackerClock.transport;
@@ -3520,9 +3518,9 @@ bool BiscotProcessor::handleSoundTrackerMidi(const juce::MidiMessage& m){
  auto action=SoundTrackerKeys::Action::none;
  if(m.isNoteOn()){
   soundTrackerVelocity=m.getVelocity();
-  action=soundTrackerKeys.noteOn(m.getNoteNumber(),param(soundTrackerTrigger)>.5f,soundTrackerClock.transport.running);
+  action=soundTrackerKeys.noteOn(m.getNoteNumber(),param(10)<.5f,soundTrackerClock.transport.running);
  }else if(m.isNoteOff())action=soundTrackerKeys.noteOff(m.getNoteNumber());
- else if(m.isController()&&m.getControllerNumber()==64)action=soundTrackerKeys.sustain(param(soundTrackerSustain)>.5f&&m.getControllerValue()>=64);
+ else if(m.isController()&&m.getControllerNumber()==64)action=soundTrackerKeys.sustain(opPedalEnabled(0)&&m.getControllerValue()>=64);
  switch(action){
   case SoundTrackerKeys::Action::start:startSoundTrackerPhrase();break;
   case SoundTrackerKeys::Action::retune:setSoundTrackerPitch(false);break;
@@ -4457,7 +4455,7 @@ void BiscotProcessor::resetToFactoryState(){
   if(auto* parameter=state.getParameter(id(d.index)))
    parameter->setValueNotifyingHost(parameter->convertTo0to1(d.initial));
  }
- for(const auto& d:dualControls)if(auto* p=state.getParameter(id(d.index)))p->setValueNotifyingHost(p->convertTo0to1(d.initial));
+ for(const auto& d:dualControls)if(dualLocalControl(d.index))if(auto* p=state.getParameter(id(d.index)))p->setValueNotifyingHost(p->convertTo0to1(d.initial));
  for(const auto& d:catalog)if(dualCopiesParameter(d.index))if(auto* p=state.getParameter(id(dualSecondBase+d.index)))p->setValueNotifyingHost(p->convertTo0to1(d.initial));
  if(auto* trigger=state.getParameter("trackerSongTrigger"))
   trigger->setValueNotifyingHost(trigger->convertTo0to1(0.f));
@@ -5345,7 +5343,10 @@ void BiscotProcessor::restoreStateTree(juce::ValueTree tree,bool presetOnly){
 #endif
   const auto ensureDual=[&](int index,float initial){if(!tree.getChildWithProperty(juce::Identifier("id"),id(index)).isValid()){
    juce::ValueTree node(juce::Identifier("PARAM"));node.setProperty("id",id(index),nullptr);node.setProperty("value",initial,nullptr);tree.addChild(node,-1,nullptr);}};
-  for(const auto& d:dualControls)ensureDual(d.index,d.initial);
+  for(const auto& d:dualControls){
+   if(dualLocalControl(d.index))ensureDual(d.index,d.initial);
+   else if(auto retired=tree.getChildWithProperty(juce::Identifier("id"),id(d.index));retired.isValid())tree.removeChild(retired,nullptr);
+  }
   for(const auto& d:catalog)if(dualCopiesParameter(d.index))ensureDual(dualSecondBase+d.index,d.initial);
   state.replaceState(tree);
 #if defined(BISCOT_NATIVE_SID_PLAYER)

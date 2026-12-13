@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.07"
+  +"\nDevelopment build: TEST32.08"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -451,7 +451,7 @@ bool BiscotEditor::updateDualGroups(){
  }
  if(tracker){
   auto& global=groups[0];const auto mode=std::find(global.begin(),global.end(),dual?dualMode1:3);
-  if(mode!=global.end())global.insert(mode+1,{soundTrackerPattern,soundTrackerRoot,soundTrackerTransposeId,soundTrackerTrigger,soundTrackerLoop,soundTrackerSpeed,soundTrackerSync,soundTrackerBpm,soundTrackerOpTarget,soundTrackerSustain});
+  if(mode!=global.end())global.insert(mode+1,{soundTrackerPattern,soundTrackerRoot,soundTrackerTransposeId,soundTrackerLoop,soundTrackerSpeed,soundTrackerSync,soundTrackerBpm});
  }
  auto& rows=groups[size_t(group)];auto at=std::find(rows.begin(),rows.end(),previous);
  if(at!=rows.end())lastSelected[size_t(group)]=int(at-rows.begin());
@@ -959,7 +959,7 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if(samplerPage()&&val==previous){
   // Explicit numeric commits and resets still confirm the current value.
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==soundTrackerPattern?soundTrackerPatternLabel():formatValue(currentIndex()));return;
+  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
  }
  #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(d.index>=1000&&d.index<dualConfig)proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
@@ -978,11 +978,12 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if(samplerPage()&&actual==previous){ // actual trim/parameter limit
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
   if(value.getValue()!=actual)value.setValue(actual,juce::dontSendNotification);
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==soundTrackerPattern?soundTrackerPatternLabel():formatValue(currentIndex()));return;
+  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
  }
  value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
- if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==soundTrackerPattern?soundTrackerPatternLabel():formatValue(currentIndex()));
+ if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
+ else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
  if((d.index==dualConfig||d.index==dualMode1||d.index==3)&&updateDualGroups())populateGroup();
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){

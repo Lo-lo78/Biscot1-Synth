@@ -65,3 +65,6 @@ TEST32.05: extend Filter Input/Output to -36/+36 dB in synth/tracker and all SID
 
 ## TEST32.07 Sound Tracker
 Keep Pattern and Song editors independent. The live synth MIDI mode plays a whole existing Pattern, not a Song. Preserve old MIDI mode host IDs and normalization; use appended flags 3022/3023. The generic OP lane maps to the selected target, with all oscillators available; only explicit Pattern cells override controls. Do not quantize Extended patterns for a future Native SID compiler. Keep normal render paths and Player independent.
+
+## TEST32.08 Sound Tracker correction
+Supersede TEST32.07 OP target remapping: use the exact compiled Pattern synth IDs, as in trackerApplyStep. Current generic OP cells address Op1; do not pretend the current Pattern format contains independent Song lanes. Remove redundant host/UI controls 3015, 3020, 3021, reserve IDs without exposing parameters; use existing SID 1 Op1 Mode Trigger and Sustain Pedal for the phrase transport. Retain the individual DSP controls, Pattern and Song editors, original parameter IDs and normal synth paths. Preserve silent forward Tab from numeric Edit and separate explicit Pattern-name speech.

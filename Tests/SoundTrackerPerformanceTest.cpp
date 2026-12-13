@@ -36,10 +36,16 @@ int main(){
  auto compiled=compileSoundTrackerBank(bank);assert(!compiled.slots[0]&&compiled.slots[17]);
  const auto& pattern=*compiled.slots[17];assert(pattern.hasNotes&&pattern.rows[0].note==60);
  assert(pattern.rows[0].automation.size()==4); // explicit zero is owned too
- assert(soundTrackerParameterForOp(22,2)==24&&soundTrackerParameterForOp(31,1)==32);
- assert(soundTrackerParameterForOp(249,2)==251&&soundTrackerParameterForOp(227,1)==228);
- assert(soundTrackerParameterForOp(133,2)==135&&soundTrackerParameterForOp(159,1)==160);
- assert(soundTrackerParameterForOp(108,2)==108&&soundTrackerParameterForOp(115,2)==115);
+ // The exact same synth indices are compiled for the editor and MIDI mode.
+ const auto direct=compileTrackerPattern(p);
+ for(size_t row=0;row<direct.rows.size();++row){
+  assert(direct.rows[row].automation.size()==pattern.rows[row].automation.size());
+  for(size_t a=0;a<direct.rows[row].automation.size();++a)
+   assert(direct.rows[row].automation[a].synthIndex==pattern.rows[row].automation[a].synthIndex);
+ }
+ std::vector<int> ids;for(const auto& a:pattern.rows[0].automation)ids.push_back(a.synthIndex);
+ for(int id:{22,31,108,133})assert(std::find(ids.begin(),ids.end(),id)!=ids.end());
+ static_assert(!dualLocalControl(3015)&&!dualLocalControl(3020)&&!dualLocalControl(3021));
  // Repeats retain their OWN speed and transposition on the last row.
  SoundTrackerClock clock;clock.start(pattern);
  std::vector<int> times,steps,transposes;int finished=-1;
@@ -56,5 +62,5 @@ int main(){
  const double length=3.*1000.*60./(127.*4.);for(size_t i=0;i<times.size();++i)assert(std::abs(times[i]-std::ceil(double(i)*length-1.e-8))<=1);
  // A modulation-only Pattern is distinguishable from a note Pattern.
  TrackerPattern modulation(false);modulation.length=2;modulation.cells(0,0)={{2007,15}};assert(!compileTrackerPattern(modulation).hasNotes);
- std::cout<<"OK: Tracker MIDI keys, retrigger/legato, sustain, repeat timing, loop, immutable bank and OP mapping\n";
+ std::cout<<"OK: Tracker MIDI keys, retrigger/legato, sustain, repeat timing, loop, immutable bank and original Pattern parameter IDs\n";
 }
