@@ -864,10 +864,10 @@ void BiscotEditor::selectedFromGrid(){
  const auto& d=currentDef();
  value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.high,d.step>0?d.step:0.001);
  // Native Value announces the same four-decimal duty cycle as Grid.
+ const int noiseId=dualSecondParameter(d.index)?d.index-dualSecondBase:d.index;
  if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
- else const int noiseId=dualSecondParameter(i)?i-dualSecondBase:i;
- if(noiseId>=319&&noiseId<=321)return juce::String(v,1)+" dB";
- if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
+ else if(noiseId>=319&&noiseId<=321)value.textFromValueFunction=[](double v){return juce::String(v,1)+" dB";};
+ else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
  else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
  else value.textFromValueFunction={};
