@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.17"
+  +"\nDevelopment build: TEST32.18"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -153,7 +153,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nDigi Tune: independent SID sample extraction with playable sample library, key ranges, per-sample AHDSR and sustain loops. Default MIDI channel 4. DAW playback uses mapped MIDI channels independently of the editor page. Extraction scans D418 and THCM DAC writes on all chips and subsongs; it is heuristic. Empty Digi opens the import dialog; empty Fragments stays closed. Unmapped libraries show the list only. Original, Low and High Key all accept MIDI notes. Shift+Space marks individual samples, Shift+Up/Down marks ranges, Ctrl+A marks all, Ctrl+Delete clears marks. Enter maps marked samples in list order as one concatenated PCM. Space previews from the list, Grid or Value. Open remembers the last SID folder across editor sessions. Per-sample Envelope Pan, Volume and Pitch Depth, independent Time Stretch and Pitch Shift. Traditional Tune remains resampling. Static elastic edits are baked into instrument exports; Raw WAV keeps the original PCM. Dynamic modulation is native to Biscot."
   +"\nSID Fragments: Ctrl+Q Start, Ctrl+W End, Ctrl+L loop, Ctrl+Alt+arrows navigate slices, Enter captures all new regions and opens their list at the current new capture. Alt+H selects an installed SID grid (shared with the player). New fragments contain initial chip state and timed SID writes, not audio or the full SID program. Edit sound parameters live, trim within captured boundaries and map to MIDI keys (default channel 5)."
   +"\nPresets store synth, tracker, Digi samples, fragments and MIDI mappings, including unmapped assets. Playlists separately store SID entries, mappings, per-song settings and locks; DAW projects retain both environments."
-  +"\nShared synth/player sound: original reSID combined Pulse waveform tables for 6581 and 8580, bounded gain without an added tonal carrier, Noise Combine and extended filter resonance. Pure waveforms unchanged."
+  +"\nShared synth/player sound: original reSID combined Pulse waveform tables for 6581 and 8580, bounded gain without an added tonal carrier, digital noise synthesis and extended filter resonance. Pure tonal waveforms unchanged."
   +"\nSeven stereo pairs (1/2 through 13/14). Exclusive assignable routing; SID delay has four independent sends: Op1, Op2, Op3 and Digi Tune. Its wet return is separately assignable. Playlist export writes one file per song or one subfolder of seven routed stereo outputs per song, including its trailing pause. Legacy synth routing remains available."
   +"\nCompatibility: older fragments remain readable; recapture them for autonomous playback. Earlier normalized Output automation may need adjustment. SID and Song transports are mutually exclusive. Up to 15 SID chips in the player; some RSID files require unsupported ROMs. Fragment engine is monophonic."
 #endif
@@ -337,14 +337,14 @@ void BiscotEditor::createGroups(){
   groups[(size_t)g].push_back(i);
  }
  {auto& global=groups[0];global.erase(std::remove(global.begin(),global.end(),295),global.end());const auto at=std::find(global.begin(),global.end(),5);global.insert(at==global.end()?at:at+1,295);}
- // Keep the legacy Noise Combine switch adjacent to Wave for old presets.
+ // Legacy Noise Combine remains a host ID, but explicit waves replace it in the grid.
  for(int op=0;op<3;++op){auto& page=groups[(size_t)(1+op)];const int extra=270+op;
   page.erase(std::remove(page.begin(),page.end(),extra),page.end());
-  const auto pos=std::find(page.begin(),page.end(),22+op);
-  page.insert(pos==page.end()?pos:pos+1,extra);
-  for(int id:{313+op,316+op})page.erase(std::remove(page.begin(),page.end(),id),page.end());
+  std::vector<int> noiseRows{319+op,313+op,316+op};
+  for(int f=1;f<sidNoiseFieldCount;++f)noiseRows.push_back(319+3*f+op);
+  for(int id:noiseRows)page.erase(std::remove(page.begin(),page.end(),id),page.end());
   const auto wave=std::find(page.begin(),page.end(),22+op);
-  page.insert(wave==page.end()?wave:wave+1,{313+op,316+op});
+  page.insert(wave==page.end()?wave:wave+1,noiseRows.begin(),noiseRows.end());
  }
  // Append-only LFO Square PWM parameters belong beside each LFO Wave,
  // not at the end of the Global page. Existing IDs and presets stay stable.
@@ -640,6 +640,8 @@ juce::String BiscotEditor::formatValue(int i) const{
   const int index=juce::jlimit(0,a.size()-1,juce::roundToInt(v));
   if(index<a.size())return a[index];
  }
+ const int noiseId=dualSecondParameter(i)?i-dualSecondBase:i;
+ if(noiseId>=319&&noiseId<=321)return juce::String(v,1)+" dB";
  if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))return juce::String(v,4);
  if(d.step>=1.f)return juce::String(juce::roundToInt(v));
  return juce::String(v,d.step>=0.1f?1:(d.step>=0.01f?2:3));
@@ -863,7 +865,9 @@ void BiscotEditor::selectedFromGrid(){
  value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.high,d.step>0?d.step:0.001);
  // Native Value announces the same four-decimal duty cycle as Grid.
  if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
- else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
+ else const int noiseId=dualSecondParameter(i)?i-dualSecondBase:i;
+ if(noiseId>=319&&noiseId<=321)return juce::String(v,1)+" dB";
+ if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
  else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
  else value.textFromValueFunction={};
@@ -1394,7 +1398,7 @@ bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
  if(isSynthGroup(group)&&shortcutSettings.matches("sidCtlChipSelector",shortcuts::fromKey(k))&&shortcutSettings.assigned(shortcuts::fromKey(k))<0){
   if(!proc.dualSidEnabled())return true;
   if(c==Control::edit&&!commitEdit())return true;
-  synthChip=1-synthChip;proc.state.state.setProperty("editorSynthChip",synthChip,nullptr);parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,"SID "+juce::String(synthChip+1));return true;
+  synthChip=1-synthChip;proc.state.state.setProperty("editorSynthChip",synthChip,nullptr);parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,"SID "+juce::String(synthChip+1)+". "+labelFor(selected));return true;
  }
  if(!fragmentPage())return false;
  const auto chord=shortcuts::fromKey(k);if(shortcutSettings.matches("sidCtlChipSelector",chord)){

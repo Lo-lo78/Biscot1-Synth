@@ -72,12 +72,17 @@ static std::array<double,3> reference(std::array<Voice,3>& voices,const SidWaveC
    const auto& v=voices[(size_t)i];
    if((v.note<0 && v.amp.stage==0) || param(100+i)>0.5f)continue;
    const int source=(i+2)%3;
-   const int shape=integer(param(22+i));
-   double sample=waveCore.render(shape,v.phase,
+   int shape=integer(param(22+i));
+   if(shape<8&&shape!=3&&param(270+i)>0.5f)shape=sidLiveNoiseWave(shape);
+   const int base=SidWaveCore::noiseTonalWave(shape);
+   double sample=waveCore.render(base,v.phase,
       increments[(size_t)i]/oversample,widths[(size_t)i],v.noise,
       param(5)>0.5f,ring[(size_t)i],sync[(size_t)i],
       voices[(size_t)source].phase,increments[(size_t)source]/oversample);
-   if(param(270+i)>0.5f&&shape!=3)sample=SidWaveCore::combineNoise(shape,shape==2?-sample:sample,v.noise,widths[(size_t)i]);
+   if(shape==3||shape>=8){const auto settings=sidReadNoise([&](int f){return param(sidLiveNoiseFirst+3*f+i);});
+    const double noise=settings.transform(v.noise,std::uint32_t(v.sidNoiseSeed)^std::uint32_t(v.cleanNoiseSeed),v.noiseClock);
+    sample=shape==3?noise*settings.gain():settings.fuse(sample,noise);
+   }
    accumulated[(size_t)i]+=sample;
   }
  }
@@ -150,6 +155,8 @@ int main(){
      if(id>=22&&id<=24)return float((n/61+id+chip)%15);
      if(id>=100&&id<=102)return float((n/127+id+chip)%7==0);
      if(id>=270&&id<=272)return float((n/43+id)%2);
+     if(id>=319&&id<=345){const int f=(id-319)/3;const float x=float((n/73+id)%101)/100.f;
+      if(f==0)return -60.f*x;if(f==4||f==5)return float((n/31+id)%8);if(f==6)return float((n/31+id)%256);if(f==7)return float((n/31+id)%7);if(f==8)return 98.f*x-49.f;return x;}
      return 0.f;
     };
     bool hot=false;for(int op=0;op<3;++op)hot|=ring[op]||sync[op];

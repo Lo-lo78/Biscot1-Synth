@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,1850', '"SID Cutoff Offset",6,-100,100,0.001f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,2255', '"SID Cutoff Offset",6,-100,100,0.001f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -112,8 +112,8 @@ print('OK: TEST17 seek settings, silence, focus memory, reset, preserved automat
 wave=(r/'Source/SidWaveCore.h').read_text()
 register=(r/'Source/SidRegisterSynth.h').read_text()
 assert 'bool musicalPulse=true' in wave and 'SidResidPulseTables::prepare();' in wave and 'SidResidPulseTables::render(' in wave
-assert 'double sample=waveCore.render(shape,v.phase,' in p
-assert 'SidWaveCore::combineNoise(shape,' in p and 'SidWaveCore::combineNoise(map[tonal]' in register
+assert 'double sample=waveCore.render(base,v.phase,' in p
+assert 'settings.fuse(sample,noise)' in p and 'SidWaveCore::combineNoise(map[tonal]' in register
 assert 'srcPhase,srcInc,!original&&(tonal&4)!=0' in register
 assert p.index('for(size_t i=sidLegacyCount;') < p.index('if(d.index>=269&&d.index<=274)addCatalogParameter(d)')
 for i,name in enumerate(('Filter Resonance Boost','Op1 Noise Combine','Op2 Noise Combine','Op3 Noise Combine'),269):

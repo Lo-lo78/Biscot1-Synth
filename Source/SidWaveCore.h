@@ -4,6 +4,7 @@
 #include <cmath>
 #include <memory>
 #include "SidResidPulseTables.h"
+#include "SidNoiseSynthesis.h"
 
 namespace biscot {
 // A source-level port of the 1x wavetable/AA oscillator in Biscot1 JSFX v2.38.
@@ -87,7 +88,7 @@ public:
   constexpr int tonal[]{0,1,4,2,5,6,7};
   return wave>=8&&wave<=14?tonal[wave-8]:wave;
  }
- // Noise combinations share one musical mixing law, before the envelope.
+ // Historic combination law, retained for Original SID audition.
  // Pulse-only input is in SID comparator polarity (the caller handles raw TEST).
  static double combineNoise(int wave,double tonal,double noise,double width) noexcept {
   // Explicit noise-combined Wave choices already contain noise. The legacy
@@ -110,7 +111,7 @@ public:
   if(wave>=8&&wave<=14){
    const int base=noiseTonalWave(wave);
    const double tonal=renderTonal1x(base,ph,inc,pw,noise,r4,cache);
-   return combineNoise(base,base==2?-tonal:tonal,noise,pw);
+   return SidNoiseSynthesis{}.fuse(tonal,noise);
   }
   return renderTonal1x(wave,ph,inc,pw,noise,r4,cache);
  }
@@ -139,7 +140,7 @@ public:
   if(wave>=8&&wave<=14){
    const int base=noiseTonalWave(wave);
    const double tonal=renderTonal(base,ph,inc,pw,noise,r4,ring,sync,ringPhase,ringIncrement,musicalPulse);
-   return combineNoise(base,base==2?-tonal:tonal,noise,pw);
+   return SidNoiseSynthesis{}.fuse(tonal,noise);
   }
   return renderTonal(wave,ph,inc,pw,noise,r4,ring,sync,ringPhase,ringIncrement,musicalPulse);
  }

@@ -59,10 +59,15 @@ inline std::array<double,3> renderLiveOscillators1x(
 
   // No source-oscillator reads or MSB edges in this path. Preserve the
   // original zero-initialized accumulation (including signed zero).
-  const int shape=integer(param(22+i));
-  double sample=waveCore.render1x(shape,v.phase,increments[(size_t)i],
+  int shape=integer(param(22+i));
+  if(shape<8&&shape!=3&&param(270+i)>0.5f)shape=sidLiveNoiseWave(shape);
+  const int base=SidWaveCore::noiseTonalWave(shape);
+  double sample=waveCore.render1x(base,v.phase,increments[(size_t)i],
       widths[(size_t)i],v.noise,param(5)>0.5f,pulseCaches[(size_t)i]);
-  if(param(270+i)>0.5f&&shape!=3)sample=SidWaveCore::combineNoise(shape,shape==2?-sample:sample,v.noise,widths[(size_t)i]);
+  if(shape==3||shape>=8){const auto settings=sidReadNoise([&](int f){return param(sidLiveNoiseFirst+3*f+i);});
+   const double noise=settings.transform(v.noise,std::uint32_t(v.sidNoiseSeed)^std::uint32_t(v.cleanNoiseSeed),v.noiseClock);
+   sample=shape==3?noise*settings.gain():settings.fuse(sample,noise);
+  }
   accumulated[(size_t)i]+=sample;
  }
  return accumulated;

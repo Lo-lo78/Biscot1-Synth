@@ -330,7 +330,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static size_t gridBase(size_t i){return i==compareGridIndex||curveRow(i)?i:sidBaseParameter(i);}
  static constexpr const char* names[]{"File and transport","Operator 1","Operator 2","Operator 3","Digi","Filter","Effects","Master"};
  static int maxStepIndex(size_t i){return sidIsFineCutoff(i)?13:gridParameter(i).step<1.f?8:4;}
- static juce::String numericText(size_t i,double value){return gridParameter(i).step<1.f?juce::String(value,(i==sidNoiseCharacterIndex||sidIsFineCutoff(i))?3:sidIsNoisePitch(i)?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
+ static juce::String numericText(size_t i,double value){if(i>=sidNoiseSynthesisFirst&&i<sidPlayerParameters.size()){const auto f=(i-sidNoiseSynthesisFirst)%sidNoiseFieldCount;return juce::String(value,f==0||f==8?1:f>=4&&f<=7?0:3).replaceCharacter('.',',');}return gridParameter(i).step<1.f?juce::String(value,(i==sidNoiseCharacterIndex||sidIsFineCutoff(i))?3:sidIsNoisePitch(i)?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
  static juce::String formatted(size_t i,double v){
   if(curveRow(i))return sidSliceCurveNames[std::clamp(int(std::lround(v)),0,sidSliceCurveCount-1)];
   if(i==compareGridIndex)return v<.5?"Original":"Compare";
@@ -344,6 +344,13 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(i==sidFilterInputGainIndex||i==sidFilterOutputGainIndex)return juce::String(v,i==sidFilterInputGainIndex?1:2).replaceCharacter('.',',')+" dB";
   if(i==sidNoiseCharacterIndex)return numericText(i,v);
   if(sidIsNoisePitch(i))return numericText(i,v)+" semitones";
+  if(i>=sidNoiseSynthesisFirst){const auto f=(i-sidNoiseSynthesisFirst)%sidNoiseFieldCount;
+   if(f==0)return juce::String(v,1)+" dB";
+   if(f==7){static constexpr const char* labels[]{"AND","XOR","OR","XNOR","NAND","Multiply","Bit Replace"};return labels[std::clamp(int(std::lround(v)),0,6)];}
+   if(f>=4&&f<=6)return juce::String(int(std::lround(v)));
+   if(f==8)return juce::String(v,1)+" %";
+   return juce::String(v,3);
+  }
   if(gridParameter(i).step<1.f)return numericText(i,v)+" %";
   const int n=juce::roundToInt(v);
   const juce::String id=gridParameter(i).id;
@@ -1574,7 +1581,7 @@ public:
   // commands stay in their shortcuts and retain their legacy host IDs.
   for(size_t i=sidDelaySendFirst;i<sidEventPanFirst;++i)groups[6].push_back(i);
   for(size_t i=sidFxRoutingFirst;i<sidFxRoutingEnd;++i)groups[6].push_back(i);
-  for(unsigned op=0;op<3;++op)groups[op+1].push_back(sidNoisePitchFor(op));
+  for(unsigned op=0;op<3;++op){groups[op+1].push_back(sidNoisePitchFor(op));for(unsigned f=0;f<sidNoiseFieldCount;++f)groups[op+1].push_back(sidNoiseSynthesisIndex(op,f));}
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));const auto offset=std::distance(g.begin(),at)+(at!=g.end()?1:0);for(unsigned f=0;f<4;++f)g.insert(g.begin()+offset+f,sidEventPanIndex(op,f));}
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto sh=sidShapeIndex(op);
    auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));g.insert(at+1,{sh,sh+1});

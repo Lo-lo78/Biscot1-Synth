@@ -11,6 +11,23 @@ void require(bool ok,const char* message){if(!ok){std::fprintf(stderr,"FAIL: %s\
 static bool close(double x,double y,double delta=1.e-9){return std::abs(x-y)<delta;}
 int main(){
  using namespace biscot;
+ // The neutral pure-noise transform does not quantize the Clean generator.
+ SidNoiseSynthesis digital;
+ for(int i=0;i<1000;++i){const double n=i/499.5-1.;require(digital.transform(n,i,.23)==n,"neutral pure noise identity");}
+ digital.shape=1.;require(digital.transform(.27,1,.1)==1.&&digital.transform(-.27,1,.1)==-1.,"binary noise shape");
+ digital.shape=0.;digital.periodicity=1.;require(digital.transform(.27,1,.1)==1.&&digital.transform(.27,1,.8)==-1.,"periodic square");
+ digital.duty=40.;require(digital.transform(.27,1,.8)==1.,"periodic duty");
+ digital={};digital.crush=7.;require(digital.transform(.2,1,.2)==1.&&digital.transform(-.2,1,.2)==-1.,"one bit DAC");
+ digital={};digital.rotate=1.;require(SidNoiseSynthesis::word(digital.transform(SidNoiseSynthesis::dac(128),1,0))==1,"bit rotation");
+ digital.rotate=0.;digital.xorMask=255.;require(SidNoiseSynthesis::word(digital.transform(SidNoiseSynthesis::dac(128),1,0))==127,"bit XOR");
+ digital={};digital.density=1.;unsigned sparse=0;for(unsigned i=0;i<10000;++i)if(digital.transform(.8,i,.2)==0.)++sparse;
+ require(sparse>9800&&sparse<10000,"sparse noise density");
+ digital={};const double tone=SidNoiseSynthesis::dac(0xaa),noise=SidNoiseSynthesis::dac(0x55);
+ const unsigned expectedWords[]{0,255,255,0,255,0,0xa5};
+ for(unsigned mode=0;mode<7;++mode){digital.interaction=mode;digital.volume=0.;if(mode!=5)require(SidNoiseSynthesis::word(digital.fuse(tone,noise))==expectedWords[mode],"digital logic word");
+  for(int db=-59;db<0;++db){digital.volume=db;const double x=digital.fuse(tone,noise);require(std::isfinite(x)&&std::abs(x)<=1.,"bounded fusion");if(mode!=5)require(x==SidNoiseSynthesis::dac(SidNoiseSynthesis::word(x)),"one DAC word");}
+  digital.volume=-60.;require(digital.fuse(tone,noise)==tone&&digital.gain()==0.,"noise volume bypass");}
+ std::puts("OK: neutral noise, binary/periodic shape, duty, density, bit operations, single-word fusion and bypass");
  SidWaveCore waves;waves.prepare();
  for(double rate:{44100.,48000.,96000.,192000.}){
   SidDownloadNotice cue;require(cue.next(waves,rate)==0.f&&!cue.active(),"download notice idle");cue.start();
@@ -29,7 +46,7 @@ int main(){
       const double v=waves.render(wave,phase,440./44100.,pwm,0.,model);
       require(std::isfinite(v),"bandlimited wave non-finite");
      }
- // Verify each appended choice against the existing tonal + Noise Combine law.
+ // Verify each appended choice against the shared single-word digital noise fusion.
  constexpr int bases[]{0,1,4,2,5,6,7};
  unsigned comparisons=0;
  for(int wave=8;wave<=14;++wave)for(bool model:{false,true})
@@ -39,7 +56,7 @@ int main(){
    require(SidWaveCore::noiseTonalWave(wave)==base,"mixed waveform index");
    for(bool ring:{false,true})for(bool sync:{false,true}){
     const double tonal=waves.render(base,phase,inc,pwm,noise,model,ring,sync,.3,.01);
-    const double expected=SidWaveCore::combineNoise(base,base==2?-tonal:tonal,noise,pwm);
+    const double expected=SidNoiseSynthesis{}.fuse(tonal,noise);
     const double mixed=waves.render(wave,phase,inc,pwm,noise,model,ring,sync,.3,.01);
     require(mixed==expected&&std::isfinite(mixed),"mixed waveform adaptive parity");
     require(SidWaveCore::combineNoise(wave,mixed,noise,pwm)==mixed,"no duplicate noise mix");
@@ -47,7 +64,7 @@ int main(){
    }
    SidResidPulseTables::LiveCache a,b;
    const double tonal=waves.render1x(base,phase,inc,pwm,noise,model,a);
-   const double expected=SidWaveCore::combineNoise(base,base==2?-tonal:tonal,noise,pwm);
+   const double expected=SidNoiseSynthesis{}.fuse(tonal,noise);
    require(waves.render1x(wave,phase,inc,pwm,noise,model,b)==expected,"mixed waveform 1x parity");
    ++comparisons;
   }

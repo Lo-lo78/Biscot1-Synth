@@ -6,8 +6,8 @@ using namespace biscot;
 static void check(bool b,const char* why){if(!b){std::cerr<<why<<'\n';std::exit(1);}}
 static bool exact(float a,float b){return std::bit_cast<uint32_t>(a)==std::bit_cast<uint32_t>(b);}
 int main(){
- std::array<std::atomic<float>,319> first{},second{};
- std::array<std::atomic<float>*,319> a{},b{};
+ std::array<std::atomic<float>,346> first{},second{};
+ std::array<std::atomic<float>*,346> a{},b{};
  for(const auto& d:catalog){if(isDigiLocalParameter(d.index))continue;
   a[d.index]=&first[d.index]; b[d.index]=dualCopiesParameter(d.index)?&second[d.index]:a[d.index];
  }
@@ -20,7 +20,7 @@ int main(){
   }
   first[3].store(float(frame%3));first[230].store(float((frame/3)%2));
   const int mode=(frame/7)%3;const bool master=(frame/11)%2;
-  for(int id=2;id<=318;++id){if(isDigiLocalParameter(id))continue;
+  for(int id=2;id<=345;++id){if(isDigiLocalParameter(id))continue;
    const auto legacy=[&](auto& bank,bool dual){
     if(dual&&id==3)return float(mode);
     if(dual&&(id==2||(id>=265&&id<=268)))return 0.f;
@@ -44,15 +44,15 @@ int main(){
  // The former generic Sound Tracker reader is the reference, including
  // priority of the synthetic MIDI mode, Dual routing, explicit zero,
  // absent overrides, null base pointer and per-operator pitch shifts.
- std::array<std::atomic<float>,319> overrides{};
- std::array<std::atomic<bool>,319> mask{};
+ std::array<std::atomic<float>,346> overrides{};
+ std::array<std::atomic<bool>,346> mask{};
  std::atomic<bool> enabled{false};
  unsigned comparisons=0;
  for(int frame=0;frame<512;++frame){
   enabled.store(frame%7!=0);
   const int internalMode=frame%3;
   const std::array<float,3> pitch{{float(frame%17)-8.f,-float(frame)*.03125f,.125f}};
-  for(int id=2;id<=318;++id){
+  for(int id=2;id<=345;++id){
    if(isDigiLocalParameter(id))continue;
    first[id].store(float(frame-id)*.015625f);
    second[id].store(float(frame+id)*-.0625f);

@@ -58,6 +58,7 @@ public:
  void voiceGain(unsigned i,double level,bool mute,double pan,double ratio,unsigned wave,double pw){chip.setVoice(i,level,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
+ void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){chip.setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){chip.setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){chip.setCutoffDepth(d);}
  void setEventPan(unsigned i,float a,float c,float e,float ec){chip.setEventPan(i,a,c,e,ec);}
@@ -185,6 +186,7 @@ public:
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){if(captured)captured->setVoice(i,gain,mute,pan,ratio,wave,pw);else activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){if(captured)captured->setNoise(character,pitch);else activeDevice()->setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){if(captured)captured->setNoise(character,p1,p2,p3);else activeDevice()->setNoise(character,p1,p2,p3);}
+ void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){if(captured)captured->setNoiseSynthesis(i,s,legacy);else activeDevice()->setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){if(captured)captured->setVoiceShape(i,d,p,m,w);else activeDevice()->setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){if(captured)captured->setCutoffDepth(d);else activeDevice()->setCutoffDepth(d);}
  void setEventPan(unsigned i,float a,float c,float e,float ec){if(captured)captured->setEventPan(i,a,c,e,ec);else activeDevice()->setEventPan(i,a,c,e,ec);}

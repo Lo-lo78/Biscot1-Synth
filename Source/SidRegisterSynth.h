@@ -61,6 +61,9 @@ class SidRegisterSynth {
  struct NoiseClock {std::uint64_t phase=0;std::uint32_t sid=0x7ffff8,clean=1234567;};
  std::array<NoiseClock,3> noiseClocks{};
  std::array<std::uint64_t,3> noiseIncrements{};
+ std::array<SidNoiseSynthesis,3> noiseSynthesis{};
+ bool legacyNoiseFusion=true;
+ double shapedNoise(unsigned i,double noise) const noexcept {const auto& n=noiseClocks[i];return noiseSynthesis[i].transform(noise,(noisePitchRatio[i]==1.?voice[i].noise:n.sid)^n.clean,double(n.phase&((UINT64_C(1)<<36)-1))/double(UINT64_C(1)<<36));}
  double noiseCharacter=1.;std::array<double,3> noisePitchRatio{{1.,1.,1.}};
  std::array<SidExactMemo<double,1>,3> noiseRatioMemo{};
  void advanceNoise(unsigned i,unsigned cycles)noexcept{
@@ -231,15 +234,15 @@ class SidRegisterSynth {
   const double sidNoise=noiseDac(original?v.rawNoise:noisePitchRatio[i]==1.?v.noise:noiseClocks[i].sid)/127.5-1.;
   const double noise=original?sidNoise:noiseCharacter*sidNoise+(1.-noiseCharacter)*(double(noiseClocks[i].clean)/1073741823.5-1.);const double width=original?pulse(i)/4096.:audioPulseWidth(i);
   constexpr int map[]{-1,0,1,4,2,5,6,7};
-  if(mask==8)return noise;
-  // Biscot's combined noise is not modeled as a hardware lock-up; approximate.
+  if(mask==8)return original||legacyNoiseFusion?noise:shapedNoise(i,noise)*noiseSynthesis[i].gain();
+  // CPU-visible reads retain the historic hardware approximation.
   const unsigned tonal=mask&7;
   double value=0;
   if(tonal==4&&(c&8))value=1.;
   else if(tonal==4&&(width==0))value=1.;
   else if(tonal==4)value=-waveCore().render(2,phase,inc,width,noise,original?model6581:audioModel());
   else if(tonal)value=waveCore().render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
-  if(!original&&(mask&8))value=SidWaveCore::combineNoise(map[tonal],value,noise,width);
+  if(!original&&(mask&8))value=legacyNoiseFusion?SidWaveCore::combineNoise(map[tonal],value,noise,width):noiseSynthesis[i].fuse(value,shapedNoise(i,noise));
   else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
   return value;
  }
@@ -261,7 +264,7 @@ class SidRegisterSynth {
   if(mask&8){
    const double sidNoise=noiseDac(noisePitchRatio[i]==1.?v.noise:noiseClocks[i].sid)/127.5-1.;
    noise=noiseCharacter*sidNoise+(1.-noiseCharacter)*(double(noiseClocks[i].clean)/1073741823.5-1.);
-   if(mask==8)return noise;
+   if(mask==8)return legacyNoiseFusion?noise:shapedNoise(i,noise)*noiseSynthesis[i].gain();
   }
   constexpr int map[]{-1,0,1,4,2,5,6,7};
   const unsigned tonal=mask&7;
@@ -285,7 +288,7 @@ class SidRegisterSynth {
     value=waves.render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,model,ring,sync,srcPhase,srcInc,(tonal&4)!=0);
    }
   }
-  if(mask&8)value=SidWaveCore::combineNoise(map[tonal],value,noise,width);
+  if(mask&8)value=legacyNoiseFusion?SidWaveCore::combineNoise(map[tonal],value,noise,width):noiseSynthesis[i].fuse(value,shapedNoise(i,noise));
   return value;
  }
  template<bool SharedFilter=true,bool FastRouting=true,bool FastFilter=true> SidAudioFrame synthesize() noexcept {
@@ -466,6 +469,7 @@ public:
    noisePitchRatio[i]=ratio;updateFrequency(i);}
  }
  void setNoise(double character,double semitones)noexcept{setNoise(character,semitones,semitones,semitones);}
+ void setNoiseSynthesis(unsigned i,SidNoiseSynthesis settings,bool legacy=false) noexcept {if(i<3)noiseSynthesis[i]=settings;legacyNoiseFusion=legacy;}
  void setVoiceShape(unsigned i,double depth,double pan,unsigned mode,SidWaveReplacementMap replace) noexcept {
   if(i>=3)return;for(auto& x:replace)x=std::min(x,15u);auto& sh=shape[i];
   sh.depth=std::clamp(depth,-2.,2.);sh.panScale=std::clamp(pan,-1.,1.);sh.panMode=std::min(mode,2u);

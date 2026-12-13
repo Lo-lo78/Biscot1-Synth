@@ -7,7 +7,7 @@ inline constexpr bool isDigiLocalParameter(int i) noexcept {return (i>=275&&i<=2
 inline constexpr int digiEditIndex(int i) noexcept {return i>=308?19+i-308:i-276;}
 inline constexpr int digiEditParameter(int j) noexcept {return j>=19?308+j-19:276+j;}
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,317> catalog {{
+inline constexpr std::array<ParameterDef,344> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -328,6 +328,33 @@ inline constexpr std::array<ParameterDef,317> catalog {{
   {316, "Op1 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
   {317, "Op2 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
   {318, "Op3 Noise Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
+  {319, "Op1 Noise Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {320, "Op2 Noise Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {321, "Op3 Noise Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {322, "Op1 Noise Density", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {323, "Op2 Noise Density", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {324, "Op3 Noise Density", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {325, "Op1 Noise Shape", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {326, "Op2 Noise Shape", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {327, "Op3 Noise Shape", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {328, "Op1 Noise Periodicity", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {329, "Op2 Noise Periodicity", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {330, "Op3 Noise Periodicity", 0.0f, 1.0f, 0.001f, 0.0f, ""},
+  {331, "Op1 Noise Bit Crush", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {332, "Op2 Noise Bit Crush", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {333, "Op3 Noise Bit Crush", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {334, "Op1 Noise Bit Rotate", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {335, "Op2 Noise Bit Rotate", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {336, "Op3 Noise Bit Rotate", 0.0f, 7.0f, 1.0f, 0.0f, ""},
+  {337, "Op1 Noise Bit XOR", 0.0f, 255.0f, 1.0f, 0.0f, ""},
+  {338, "Op2 Noise Bit XOR", 0.0f, 255.0f, 1.0f, 0.0f, ""},
+  {339, "Op3 Noise Bit XOR", 0.0f, 255.0f, 1.0f, 0.0f, ""},
+  {340, "Op1 Noise Interaction", 0.0f, 6.0f, 1.0f, 0.0f, "AND|XOR|OR|XNOR|NAND|Multiply|Bit Replace"},
+  {341, "Op2 Noise Interaction", 0.0f, 6.0f, 1.0f, 0.0f, "AND|XOR|OR|XNOR|NAND|Multiply|Bit Replace"},
+  {342, "Op3 Noise Interaction", 0.0f, 6.0f, 1.0f, 0.0f, "AND|XOR|OR|XNOR|NAND|Multiply|Bit Replace"},
+  {343, "Op1 Noise Duty", -49.0f, 49.0f, 0.1f, 0.0f, ""},
+  {344, "Op2 Noise Duty", -49.0f, 49.0f, 0.1f, 0.0f, ""},
+  {345, "Op3 Noise Duty", -49.0f, 49.0f, 0.1f, 0.0f, ""},
 
 
 }};

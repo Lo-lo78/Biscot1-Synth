@@ -7,10 +7,10 @@ head=(r/'Source/PluginProcessor.h').read_text()
 proc=(r/'Source/PluginProcessor.cpp').read_text()
 editor=(r/'Source/PluginEditor.cpp').read_text()
 core=(r/'Source/SidAmpEnvelope.h').read_text()
-assert len(re.findall(r'^  \{\d+, "',cat,re.M))==317
-assert 'std::array<ParameterDef,317>' in cat
-assert 'std::array<TrackerParam,128>' in tracker
-assert 'std::array<std::atomic<float>*,319>' in head
+assert len(re.findall(r'^  \{\d+, "',cat,re.M))==344
+assert 'std::array<ParameterDef,344>' in cat
+assert 'std::array<TrackerParam,137>' in tracker
+assert 'std::array<std::atomic<float>*,346>' in head
 old=(r/'Reference/ParameterCatalog.json')
 assert [x['index'] for x in json.loads(old.read_text())]==list(range(2,226))
 native=json.loads((r/'Reference/NativeParameters.json').read_text())

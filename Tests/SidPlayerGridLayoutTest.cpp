@@ -2,8 +2,17 @@
 #include "../Source/SidSliceAutomation.h"
 #include <cassert>
 #include <iostream>
+#include <set>
 using namespace biscot;
 int main(){
+ std::set<std::string_view> ids;for(const auto& d:sidPlayerParameters)assert(ids.insert(d.id).second);
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op)for(unsigned f=0;f<sidNoiseFieldCount;++f){
+  const auto base=sidNoiseSynthesisIndex(op,f),i=sidChipParameter(base,c);
+  assert(sidBaseParameter(i)==base&&sidSliceEligible(i)&&sidPlayerParameters[i].initial==0.f);
+  assert(sidPlayerParameters[i].page==int(op)+2&&sidAuditionValue(i,sidPlayerParameters[i].max,true)==0.f);
+  assert(sidSliceDiscrete(i)==(f>=4&&f<=7));
+ }
+
  for(unsigned chip=0;chip<3;++chip){for(unsigned op=0;op<3;++op){const auto& p=sidPlayerParameters[sidChipParameter(sidVoiceIndex(op),chip)];if(p.max!=400||p.initial!=100)return 1;}}
  if(sidPageSelection(2,4,9,0)!=9||sidPageSelection(4,3,7,0)!=7||sidPageSelection(4,5,9,2)!=2||sidPageSelection(5,2,9,3)!=3)return 2;
  std::vector<size_t> rows{39,40,41,42,43,44,55,168,169,170,171};for(size_t i=sidFxRoutingFirst;i<sidFxRoutingEnd;++i)rows.push_back(i);

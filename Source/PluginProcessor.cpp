@@ -361,11 +361,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
   }
  }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(size_t i=sidShapeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ for(size_t i=sidShapeFirst;i<sidNoiseSynthesisFirst;++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  // TEST32.17: append both banks after every pre-existing host parameter.
- for(const auto& d:catalog)if(d.index>=313)addCatalogParameter(d);
- if(!synthOnly)for(auto d:catalog)if(d.index>=313&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+ for(const auto& d:catalog)if(d.index>=313&&d.index<319)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=313&&d.index<319&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+ for(const auto& d:catalog)if(d.index>=319)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=319&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ for(size_t i=sidNoiseSynthesisFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+#endif
  return layout;
 }
 namespace {
@@ -1553,7 +1558,7 @@ void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
     device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
-     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));const auto sh=sidShapeIndex(i);device.setVoiceShape(i,sidValue(sh+2)/100.,sidValue(sh)/100.,unsigned(sidValue(sh+1)),sidVoiceWaveReplacements(i,sidValue));}
+     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));const auto sh=sidShapeIndex(i);device.setVoiceShape(i,sidValue(sh+2)/100.,sidValue(sh)/100.,unsigned(sidValue(sh+1)),sidVoiceWaveReplacements(i,sidValue));device.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,sidValue),sidComparingOriginal());}
     device.setVoice(3,sidPlayerDigiLevel(sidValue(28),unsigned(sidValue(sidFilterEngineIndex))),sidValue(29)>0||(solo&&sidValue(30)==0),sidValue(31)/100.);
     device.setDigiBoost(sidValue(32)>0);device.setNoise(sidValue(sidNoiseCharacterIndex),sidValue(sidNoisePitchFor(0)),sidValue(sidNoisePitchFor(1)),sidValue(sidNoisePitchFor(2)));
     device.setDelaySends(sidValue(sidDelaySendFirst)/100.,sidValue(sidDelaySendFirst+1)/100.,sidValue(sidDelaySendFirst+2)/100.,sidValue(sidDelaySendFirst+3)/100.);
@@ -2868,12 +2873,17 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    const auto& v=voices[(size_t)i];
    if((v.note<0 && v.amp.stage==0) || param(100+i)>0.5f)continue;
    const int source=(i+2)%3;
-   const int shape=integer(param(22+i));
-   double sample=waveCore.render(shape,v.phase,
+   int shape=integer(param(22+i));
+   if(shape<8&&shape!=3&&param(270+i)>0.5f)shape=sidLiveNoiseWave(shape);
+   const int base=SidWaveCore::noiseTonalWave(shape);
+   double sample=waveCore.render(base,v.phase,
       increments[(size_t)i]/oversample,widths[(size_t)i],v.noise,
       param(5)>0.5f,ring[(size_t)i],sync[(size_t)i],
       voices[(size_t)source].phase,increments[(size_t)source]/oversample);
-   if(param(270+i)>0.5f&&shape!=3)sample=SidWaveCore::combineNoise(shape,shape==2?-sample:sample,v.noise,widths[(size_t)i]);
+   if(shape==3||shape>=8){const auto settings=sidReadNoise([&](int f){return param(sidLiveNoiseFirst+3*f+i);});
+    const double noise=settings.transform(v.noise,std::uint32_t(v.sidNoiseSeed)^std::uint32_t(v.cleanNoiseSeed),v.noiseClock);
+    sample=shape==3?noise*settings.gain():settings.fuse(sample,noise);
+   }
    accumulated[(size_t)i]+=sample;
   }
  }
@@ -3291,7 +3301,7 @@ void BiscotProcessor::songStopAudio(bool pause) noexcept {
  songPlayingNumber.store(-1,std::memory_order_relaxed);
 }
 int BiscotProcessor::songMapSlider(int idx,int lane,const TrackerSongClip&) const noexcept {
- if(idx==313||idx==316)return idx+lane;
+ if(idx==313||idx==316||(idx>=319&&idx<=345&&(idx-319)%3==0))return idx+lane;
  if(idx<0||idx>=262)return -1;
  // Song Patterns use the generic Op1 columns, never the stored live MIDI mode.
  if(idx>=10&&idx<=102){return ((idx-10)%3)==0?idx+lane:-1;}
@@ -5479,6 +5489,16 @@ void BiscotProcessor::restoreStateTree(juce::ValueTree tree,bool presetOnly){
    else if(auto retired=tree.getChildWithProperty(juce::Identifier("id"),id(d.index));retired.isValid())tree.removeChild(retired,nullptr);
   }
   for(const auto& d:catalog)if(dualCopiesParameter(d.index))ensureDual(dualSecondBase+d.index,d.initial);
+  // Convert the obsolete saved switch to its equivalent explicit waveform.
+  // Its host ID remains intact for previously recorded host automation.
+  for(int bank:{0,dualSecondBase})for(int op=0;op<3;++op){
+   auto legacy=tree.getChildWithProperty(juce::Identifier("id"),id(bank+270+op));
+   auto wave=tree.getChildWithProperty(juce::Identifier("id"),id(bank+22+op));
+   if(legacy.isValid()&&wave.isValid()&&float(legacy.getProperty("value",0.f))>.5f){
+    wave.setProperty("value",sidLiveNoiseWave(integer(float(wave.getProperty("value",2.f)))),nullptr);
+    legacy.setProperty("value",0.f,nullptr);
+   }
+  }
   state.replaceState(tree);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(!presetOnly&&(sidPlaylistTree().isValid()||tree.hasProperty("nativeSidData")))restoreSidPlaylist();
