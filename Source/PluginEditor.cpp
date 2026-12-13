@@ -138,13 +138,13 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.12"
+  +"\nDevelopment build: TEST32.14"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
   +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nEdit Shortcuts: 212 configurable commands with the native SID player enabled; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H selects a chip in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
+  +"\nEdit Shortcuts: 212 configurable commands with the native SID player enabled; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H toggles SID 1/2 directly in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
   +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to the originating environment. Each environment remembers its selection. Leaving the player stops its transport unless SID Player MIDI Exclusive is On."
   +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output (-36 to +36 dB), tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and single-song and whole-playlist audio export."
   +"\nPlayer F2-F4: Auto Ping Pong Pan, Auto Pan Curve, Envelope Ping Pong Pan and Envelope Pan Curve after each operator Pan. Every rising SID Gate alternates direction globally across the three operators of that chip; individual depths and curves, per-song recall and audio export. Curve zero is immediate; nonzero Auto Curve oscillates while held. Defaults are neutral."
@@ -1390,12 +1390,7 @@ bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
  if(isSynthGroup(group)&&shortcutSettings.matches("sidCtlChipSelector",shortcuts::fromKey(k))&&shortcutSettings.assigned(shortcuts::fromKey(k))<0){
   if(!proc.dualSidEnabled())return true;
   if(c==Control::edit&&!commitEdit())return true;
-  fragmentChipSelector=SidChipSelector::open(*this,2,synthChip,[safe=juce::Component::SafePointer<BiscotEditor>(this)](int next){
-   if(!safe)return;safe->fragmentChipSelector=nullptr;
-   if(next>=0&&next<2&&safe->proc.dualSidEnabled()){
-    safe->synthChip=next;safe->proc.state.state.setProperty("editorSynthChip",next,nullptr);safe->parameterSearch.reset();safe->populateGroup();safe->focus(Control::grid,true);safe->announce(safe->grid,safe->synthChipPrefix()+safe->labelFor(safe->selected));
-   }else safe->focus(Control::grid,true);
-  });return true;
+  synthChip=1-synthChip;proc.state.state.setProperty("editorSynthChip",synthChip,nullptr);parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,"SID "+juce::String(synthChip+1));return true;
  }
  if(!fragmentPage())return false;
  const auto chord=shortcuts::fromKey(k);if(shortcutSettings.matches("sidCtlChipSelector",chord)){

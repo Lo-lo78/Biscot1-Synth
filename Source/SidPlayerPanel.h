@@ -347,7 +347,9 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const int n=juce::roundToInt(v);
   const juce::String id=gridParameter(i).id;
   if(id.endsWith("Mute")||id.endsWith("Solo")||id=="sidTempoSync"||id=="sidDigiBoost"||id=="sidBypass"||id=="sidDelaySync"||id=="sidDelayPingPong")return n?"On":"Off";
-  if(id.endsWith("Wave")){static constexpr const char* w[]{"Original SID","Triangle","Saw","Triangle + Saw","Pulse","Triangle + Pulse","Saw + Pulse","Triangle + Saw + Pulse","Noise","Noise + Triangle","Noise + Saw","Noise + Triangle + Saw","Noise + Pulse","Noise + Triangle + Pulse","Noise + Saw + Pulse","All"};return w[std::clamp(n,0,15)];}
+  if(id.endsWith("PanScaleMode")){static constexpr const char* m[]{"Gate + Pitch","Pitch","Held Pitch"};return m[std::clamp(n,0,2)];}
+  if(id.endsWith("PanScale"))return n==0?juce::String("0 %"):juce::String(std::abs(n))+(n<0?" Left":" Right");
+  if(id.endsWith("Wave")||id.endsWith("Replace")){static constexpr const char* w[]{"Original SID","Triangle","Saw","Triangle + Saw","Pulse","Triangle + Pulse","Saw + Pulse","Triangle + Saw + Pulse","Noise","Noise + Triangle","Noise + Saw","Noise + Triangle + Saw","Noise + Pulse","Noise + Triangle + Pulse","Noise + Saw + Pulse","All"};return w[std::clamp(n,0,15)];}
   if(id=="sidFilterEngine")return sidFilterEngineNames[size_t(std::clamp(n,0,int(sidBiscotWarm8580)))];
   if(id=="sidModel"){static constexpr const char* m[]{"Original SID","6581","8580"};return m[std::clamp(n,0,2)];}
   if(id=="sidFilterMode"){static constexpr const char* m[]{"Original SID","None","Low Pass","Band Pass","Low + Band","High Pass","Low + High","Band + High","Low + Band + High"};return m[std::clamp(n,0,8)];}
@@ -1573,6 +1575,15 @@ public:
   for(size_t i=sidFxRoutingFirst;i<sidFxRoutingEnd;++i)groups[6].push_back(i);
   for(unsigned op=0;op<3;++op)groups[op+1].push_back(sidNoisePitchFor(op));
   for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));const auto offset=std::distance(g.begin(),at)+(at!=g.end()?1:0);for(unsigned f=0;f<4;++f)g.insert(g.begin()+offset+f,sidEventPanIndex(op,f));}
+  for(unsigned op=0;op<3;++op){auto& g=groups[op+1];const auto sh=sidShapeIndex(op);
+   auto at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+3));g.insert(at+1,{sh,sh+1});
+   at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+7));
+   // Natural SID mask order, with all fifteen original waveforms adjacent.
+   const auto waveOffset=std::distance(g.begin(),at)+1;
+   for(unsigned mask=1;mask<16;++mask)g.insert(g.begin()+waveOffset+mask-1,sidWaveReplaceIndex(op,mask));
+   at=std::find(g.begin(),g.end(),size_t(sidVoiceIndex(op)+8));g.insert(at+1,sh+2);
+  }
+  {auto& g=groups[5];auto at=std::find(g.begin(),g.end(),size_t(33));g.insert(at+1,sidCutoffDepthIndex);}
   groups[7].push_back(sidStereoPositionIndex);
   groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,sidTempoIndex,sidTempoSyncIndex,sidSourceBpmIndex,sidNoiseCharacterIndex};
   for(unsigned c=1;c<sidMaxChips;++c)for(size_t pg=0;pg<groups.size();++pg)for(auto i:groups[pg])extraGroups[c-1][pg].push_back(i==compareGridIndex?i:sidChipParameter(i,c));

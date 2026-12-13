@@ -335,7 +335,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  #endif
  for(const auto& d:catalog)if(d.index>=295&&!isDigiLocalParameter(d.index))addCatalogParameter(d); // preserve prior host indices
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(size_t i=sidDelaySendFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ for(size_t i=sidDelaySendFirst;i<sidShapeFirst;++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  if(!synthOnly){
   for(const auto& d:dualControls)if(d.index<=dualPan2)addCatalogParameter(d,d.index==dualMode1?juce::String("Dual SID "):d.index==dualMode2?juce::String("Legacy SID 2 "):juce::String{});
@@ -351,6 +351,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
    addCatalogParameter(d,prefix);
   }
  }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ for(size_t i=sidShapeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+#endif
  return layout;
 }
 namespace {
@@ -1538,11 +1541,11 @@ void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
     device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
-     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));}
+     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0),sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(sidValue(j+7)),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));const auto sh=sidShapeIndex(i);device.setVoiceShape(i,sidValue(sh+2)/100.,sidValue(sh)/100.,unsigned(sidValue(sh+1)),sidVoiceWaveReplacements(i,sidValue));}
     device.setVoice(3,sidPlayerDigiLevel(sidValue(28),unsigned(sidValue(sidFilterEngineIndex))),sidValue(29)>0||(solo&&sidValue(30)==0),sidValue(31)/100.);
     device.setDigiBoost(sidValue(32)>0);device.setNoise(sidValue(sidNoiseCharacterIndex),sidValue(sidNoisePitchFor(0)),sidValue(sidNoisePitchFor(1)),sidValue(sidNoisePitchFor(2)));
     device.setDelaySends(sidValue(sidDelaySendFirst)/100.,sidValue(sidDelaySendFirst+1)/100.,sidValue(sidDelaySendFirst+2)/100.,sidValue(sidDelaySendFirst+3)/100.);
-    device.setFilter(sidValue(33)/100.,sidValue(34)/100.,unsigned(sidValue(35)),unsigned(sidValue(36)),unsigned(sidValue(37)),sidValue(38)>0);
+    device.setCutoffDepth(sidValue(sidCutoffDepthIndex)/100.);device.setFilter(sidValue(33)/100.,sidValue(34)/100.,unsigned(sidValue(35)),unsigned(sidValue(36)),unsigned(sidValue(37)),sidValue(38)>0);
     device.setFilterEngine(unsigned(sidValue(sidFilterEngineIndex)));
     device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.);
     device.setFilterIO(sidValue(sidFilterInputGainIndex),sidValue(sidFilterOutputGainIndex));

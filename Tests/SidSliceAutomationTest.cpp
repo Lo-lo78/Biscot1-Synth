@@ -26,7 +26,7 @@ int main(int argc,char** argv)try{
   if(sidSliceCurveRowsVisible(0)||sidSliceCanEdit(0,mode,true)||!sidSliceCurveRowsVisible(1)||sidSliceCanEdit(1,mode,true)!=(mode>0)||sidSliceCanEdit(1,mode,false)!=(mode>0))return 43;
  }
  // Every audio page has an adjacent curve row for each eligible parameter.
- for(unsigned chip=0;chip<3;++chip)for(int page=2;page<=8;++page){std::vector<size_t> base;for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidPlayerParameters[i].page==page&&sidChipParameter(i,chip)==i&&sidSliceEligible(i))base.push_back(i);const auto rows=sidSliceGridRows(base,1000);if(base.empty()||rows.size()!=base.size()*2)return 34;for(size_t i=0;i<base.size();++i)if(rows[2*i]!=base[i]||rows[2*i+1]!=1000+base[i])return 35;}
+ for(unsigned chip=0;chip<3;++chip)for(int page=2;page<=8;++page){std::vector<size_t> base;for(size_t i=0;i<sidPlayerParameters.size();++i)if(sidPlayerParameters[i].page==page&&sidChipParameter(i,chip)==i&&sidSliceEligible(i))base.push_back(i);const auto rows=sidSliceGridRows(base,sidPlayerParameters.size()+1);if(base.empty()||rows.size()!=base.size()*2)return 34;for(size_t i=0;i<base.size();++i)if(rows[2*i]!=base[i]||rows[2*i+1]!=sidPlayerParameters.size()+1+base[i])return 35;}
  for(unsigned chip=0;chip<3;++chip)for(size_t i:{size_t(33),size_t(34),size_t(35),size_t(36),size_t(37),size_t(38),size_t(47),size_t(48),size_t(49),sidFilterEngineIndex,sidFilterInputGainIndex,sidFilterOutputGainIndex})if(!sidSliceEligible(sidChipParameter(i,chip)))return 36;
  // Exercise actual Digi and Filter parameter IDs, including every physical chip.
  for(unsigned chip=0;chip<3;++chip){

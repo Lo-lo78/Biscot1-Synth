@@ -374,6 +374,8 @@ jobs:
         run: .\build\Release\SidRegisterSynthTest.exe
       - name: Test exact SID Player oscillator fast paths
         run: .\build\Release\SidPlayerOscillatorTest.exe
+      - name: SID player shape controls
+        run: .\build\Release\SidPlayerShapeTest.exe
       - name: Test SID Player exact digital clock phase 4
         run: .\build\Release\SidPlayerClockTest.exe
       - name: Test SID Player exact filter optimization phase 5
