@@ -10,7 +10,7 @@ int main(){
  original.cells(0,0)={{1,60},{2,0.92},{2004,2}};
  original.cells(0,1)={{1108,-200.125},{4,100},{8,1024}};
  original.cells(42,2)={{1123,1.125},{1150,0.002}};
- original.cells(1023,0)={{1,127}};
+ original.cells(1023,0)={{1,127},{2004,14}};
  const auto text=serializeTrackerPattern(original,4);
  CHECK(text.find("pattern=4\n")!=std::string::npos);
  CHECK(text.find("step\t1023\t1\n")!=std::string::npos);

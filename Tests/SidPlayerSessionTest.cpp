@@ -16,7 +16,20 @@ int main(){
  static_assert(sidPlaylistMidiChannelIndex==67&&sidPlaylistMidiExclusiveIndex==68);
  static_assert(!sidIsMixParameter(sidPlaylistMidiChannelIndex)&&!sidIsMixParameter(sidPlaylistMidiExclusiveIndex));
  for(int ch=1;ch<=16;++ch)if(sidSynthAcceptsChannel(0,ch)!=(ch==1)||sidSynthAcceptsChannel(1,ch)!=(ch==1)||sidSynthAcceptsChannel(2,ch)!=(ch<=3))return 1;
- // Test every parameter, including all 3 SID chips, signed and fractional ranges.
+ // TEST32.16: fine cutoff editing, raw float storage, slice endpoints and Original on all chips.
+ for(unsigned chip=0;chip<sidMaxChips;++chip)for(size_t base:{size_t(33),sidCutoffDepthIndex}){
+  const size_t i=sidChipParameter(base,chip);const auto& d=sidPlayerParameters[i];
+  if(!sidIsFineCutoff(i)||d.step!=.001f||!sidSliceEligible(i)||sidSliceDiscrete(i)||sidPlayerChoices(d)!=nullptr)return 21;
+  if(d.initial!=(base==33?0.f:100.f)||d.min!=(base==33?-100.f:-200.f)||d.max!=(base==33?100.f:200.f))return 22;
+  const double start=double(d.initial)+.001,end=double(d.initial)+.003;
+  if(std::abs(sidGridQuantize(d,start)-start)>1.e-9||std::abs(sidGridQuantize(d,-.001)+.001)>1.e-9)return 23;
+  if(!sidGridSame(d,sidGridQuantize(d,float(start)),start)||!sidGridSame(d,sidGridQuantize(d,float(start)+d.step),start+.001))return 24;
+  std::vector<SidSliceLane> lanes;sidEditSliceLane(lanes,i,d.initial,float(start),1,false);sidEditSliceLane(lanes,i,d.initial,float(end),2,false);sidEditSliceLane(lanes,i,d.initial,1.f,1,true);
+  if(lanes.size()!=1||lanes[0].start!=float(start)||lanes[0].end!=float(end)||!sidGridSame(d,sidSliceLaneValue(lanes[0],.5),start+.001))return 25;
+  if(sidAuditionValue(i,float(start),true)!=d.initial||sidAuditionValue(i,float(start),false)!=float(start))return 26;
+ }
+ for(size_t i=0;i<sidPlayerParameters.size();++i){const auto& d=sidPlayerParameters[i];const std::string_view id=d.id;if(sidIsFineCutoff(i)!=(id=="sidCutoff"||id=="sidCutoffDepth"||id.starts_with("sidCutoff_sid")||id.starts_with("sidCutoffDepth_sid")))return 27;}
+ // Test every parameter on all supported SID chips, signed and fractional ranges.
  for(const auto& d:sidPlayerParameters){const auto step=double(d.step);const auto initial=sidGridQuantize(d,d.initial);
   if(!sidGridSame(d,initial,d.initial)||sidGridQuantize(d,d.min-step)!=d.min||sidGridQuantize(d,d.max+step)!=d.max)return 15;
   for(double v=d.min;v<=double(d.max)+step*.01;v+=step){const auto now=sidGridQuantize(d,v),up=sidGridQuantize(d,now+step),down=sidGridQuantize(d,now-step);

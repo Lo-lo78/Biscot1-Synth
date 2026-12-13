@@ -81,9 +81,18 @@ public:
   if(t>1-dt){double x=(t-1)/dt;return x*x+x+x+1;}
   return 0;
  }
+ // Appended live Wave choices: preserve the eight original indices. The
+ // player still supplies its legacy tonal indices (0..7) to this same core.
+ static constexpr int noiseTonalWave(int wave) noexcept {
+  constexpr int tonal[]{0,1,4,2,5,6,7};
+  return wave>=8&&wave<=14?tonal[wave-8]:wave;
+ }
  // Noise combinations share one musical mixing law, before the envelope.
  // Pulse-only input is in SID comparator polarity (the caller handles raw TEST).
  static double combineNoise(int wave,double tonal,double noise,double width) noexcept {
+  // Explicit noise-combined Wave choices already contain noise. The legacy
+  // Noise Combine switch must not apply it a second time.
+  if(wave>=8&&wave<=14)return tonal;
   if(wave==3)return noise;
   if(wave==2){const double gate=clamp((tonal+1.)*.5,0.,1.);
    const double motion=gate-(1.-clamp(width,0.,1.));
@@ -98,6 +107,16 @@ public:
  // and wrap/interpolation order as render(..., false, false).
  double render1x(int wave,double ph,double inc,double pw,double noise,bool r4,
                  SidResidPulseTables::LiveCache& cache)const{
+  if(wave>=8&&wave<=14){
+   const int base=noiseTonalWave(wave);
+   const double tonal=renderTonal1x(base,ph,inc,pw,noise,r4,cache);
+   return combineNoise(base,base==2?-tonal:tonal,noise,pw);
+  }
+  return renderTonal1x(wave,ph,inc,pw,noise,r4,cache);
+ }
+private:
+ double renderTonal1x(int wave,double ph,double inc,double pw,double noise,bool r4,
+                     SidResidPulseTables::LiveCache& cache)const{
   wave=std::clamp(wave,0,7);ph=wrap(ph);
   if(wave>=5)return SidResidPulseTables::renderLive1x(wave,r4,ph,inc,pw,cache);
   if(wave==3)return noise;
@@ -114,8 +133,19 @@ public:
    }
   }
  }
+public:
  double render(int wave,double ph,double inc,double pw,double noise,bool r4,
                bool ring=false,bool sync=false,double ringPhase=0,double ringIncrement=0,bool musicalPulse=true)const{
+  if(wave>=8&&wave<=14){
+   const int base=noiseTonalWave(wave);
+   const double tonal=renderTonal(base,ph,inc,pw,noise,r4,ring,sync,ringPhase,ringIncrement,musicalPulse);
+   return combineNoise(base,base==2?-tonal:tonal,noise,pw);
+  }
+  return renderTonal(wave,ph,inc,pw,noise,r4,ring,sync,ringPhase,ringIncrement,musicalPulse);
+ }
+private:
+ double renderTonal(int wave,double ph,double inc,double pw,double noise,bool r4,
+                    bool ring,bool sync,double ringPhase,double ringIncrement,bool musicalPulse)const{
   wave=std::clamp(wave,0,7);ph=wrap(ph);
   // reSID allows Ring on triangle+Pulse only (Saw disables ring mask).
   if(wave>=5)return SidResidPulseTables::render(wave,r4,ph,inc,pw,ring&&wave==5&&ringPhase<.5,musicalPulse);

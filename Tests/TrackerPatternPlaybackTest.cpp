@@ -6,6 +6,14 @@
 using namespace biscot;
 static void require(bool ok,const char* msg){if(!ok){std::cerr<<msg<<'\n';std::exit(1);}}
 int main(){
+ // All fifteen wave choices use the same OP Wave ID and reach DSP intact.
+ TrackerPattern waves(false);waves.length=15;
+ for(int i=0;i<15;++i)waves.cells(i,0)={{2004,double(i)}};
+ const auto waveSnapshot=compileTrackerPattern(waves);
+ for(int i=0;i<15;++i){
+  const auto& row=waveSnapshot.rows[size_t(i)];
+  require(row.automation.size()==1&&row.automation[0].synthIndex==22&&row.automation[0].from==double(i),"all wave choices compiled unchanged");
+ }
  TrackerPattern p; p.length=4;p.repeat=2;p.repeatSpeeds={1.,2.};p.repeatTransposes={0,12};
  p.steps[0].tabs[0]={{1,60},{2,0.92},{2004,1},{2002,0.8}};
  p.steps[1].tabs[0]={{1,62},{2,0.5}};

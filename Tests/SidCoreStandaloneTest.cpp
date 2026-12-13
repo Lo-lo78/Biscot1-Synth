@@ -29,6 +29,29 @@ int main(){
       const double v=waves.render(wave,phase,440./44100.,pwm,0.,model);
       require(std::isfinite(v),"bandlimited wave non-finite");
      }
+ // Verify each appended choice against the existing tonal + Noise Combine law.
+ constexpr int bases[]{0,1,4,2,5,6,7};
+ unsigned comparisons=0;
+ for(int wave=8;wave<=14;++wave)for(bool model:{false,true})
+  for(double pwm:{0.,.25,.5,.75,1.})for(int i=0;i<100;++i){
+   const double phase=i/100.,inc=.013,noise=(i%19)/9.-1.;
+   const int base=bases[wave-8];
+   require(SidWaveCore::noiseTonalWave(wave)==base,"mixed waveform index");
+   for(bool ring:{false,true})for(bool sync:{false,true}){
+    const double tonal=waves.render(base,phase,inc,pwm,noise,model,ring,sync,.3,.01);
+    const double expected=SidWaveCore::combineNoise(base,base==2?-tonal:tonal,noise,pwm);
+    const double mixed=waves.render(wave,phase,inc,pwm,noise,model,ring,sync,.3,.01);
+    require(mixed==expected&&std::isfinite(mixed),"mixed waveform adaptive parity");
+    require(SidWaveCore::combineNoise(wave,mixed,noise,pwm)==mixed,"no duplicate noise mix");
+    ++comparisons;
+   }
+   SidResidPulseTables::LiveCache a,b;
+   const double tonal=waves.render1x(base,phase,inc,pwm,noise,model,a);
+   const double expected=SidWaveCore::combineNoise(base,base==2?-tonal:tonal,noise,pwm);
+   require(waves.render1x(wave,phase,inc,pwm,noise,model,b)==expected,"mixed waveform 1x parity");
+   ++comparisons;
+  }
+ std::printf("OK: %u exact mixed waveform comparisons\n",comparisons);
  // Independent reference samples: retuned 6581 and 8580
  // (7 Hz/register and three prewarped Euler substeps at 44.1 kHz).
  constexpr std::array<double,10> input{.2,-.4,.1,0.,.7,-.25,0.,0.,0.,0.};

@@ -117,7 +117,7 @@ int main(){
     }
     auto param=[&](int id)->float{
      if(id==5)return float((n/109+chip)%2);
-     if(id>=22&&id<=24)return float((n/61+id+chip)%8);
+     if(id>=22&&id<=24)return float((n/61+id+chip)%15);
      if(id>=100&&id<=102)return float((n/127+id+chip)%7==0);
      if(id>=270&&id<=272)return float((n/43+id)%2);
      return 0.f;

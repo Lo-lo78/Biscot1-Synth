@@ -20,7 +20,7 @@ inline constexpr std::array<TrackerParam,126> trackerCatalog {{
  {2002,"OP Level",1,0,1,0.001,1,16},
  {2003,"OP Pan",1,-1,1,0.01,0,19},
  {3019,"OP Ping Pong Pan",1,-1,1,0.01,0,259},
- {2004,"OP Wave",1,0,7,1,2,22},
+ {2004,"OP Wave",1,0,14,1,2,22},
  {2005,"OP Pitch",1,-96,96,0.01,0,25},
  {2006,"OP Fine Pitch",1,-100,100,0.1,0,28},
  {2007,"OP PWM",1,-64,64,0.1,0,31},

@@ -312,7 +312,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  std::array<int,8> lastSelected{};
  std::array<std::vector<size_t>,8> groups;
  std::array<std::array<std::vector<size_t>,8>,sidMaxChips-1> extraGroups;
- std::array<int,9> steps{{1,2,5,10,20,50,100,200,500}};
+ std::array<int,14> steps{{1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000}};
  IncrementalParameterSearch search;
  juce::Rectangle<int> drawingArea;
  static constexpr int rowsPerColumn=8;
@@ -329,7 +329,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static const SidPlayerParameter& gridParameter(size_t i){return curveRow(i)?curveGridParameter:i==compareGridIndex?compareGridParameter:sidPlayerParameters[i];}
  static size_t gridBase(size_t i){return i==compareGridIndex||curveRow(i)?i:sidBaseParameter(i);}
  static constexpr const char* names[]{"File and transport","Operator 1","Operator 2","Operator 3","Digi","Filter","Effects","Master"};
- static juce::String numericText(size_t i,double value){return gridParameter(i).step<1.f?juce::String(value,i==sidNoiseCharacterIndex?3:sidIsNoisePitch(i)?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
+ static int maxStepIndex(size_t i){return sidIsFineCutoff(i)?13:gridParameter(i).step<1.f?8:4;}
+ static juce::String numericText(size_t i,double value){return gridParameter(i).step<1.f?juce::String(value,(i==sidNoiseCharacterIndex||sidIsFineCutoff(i))?3:sidIsNoisePitch(i)?1:2).replaceCharacter('.',','):juce::String(juce::roundToInt(value));}
  static juce::String formatted(size_t i,double v){
   if(curveRow(i))return sidSliceCurveNames[std::clamp(int(std::lround(v)),0,sidSliceCurveCount-1)];
   if(i==compareGridIndex)return v<.5?"Original":"Compare";
@@ -824,7 +825,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   auto n=grid.getSelectedId()-1;if(n<0||n>=int(entries().size()))return;
   selected=n;lastSelected[size_t(page-1)]=n;proc.sidPlayerUi.selected=lastSelected;autoState=proc.getReaperEnvelopeActive(parameter());
   const auto& d=gridParameter(index());
-  stepIndex=std::min(stepIndex,d.step<1.f?int(steps.size())-1:4);
+  stepIndex=std::min(stepIndex,maxStepIndex(index()));
   edit.setReadOnly((proc.sidComparingOriginal()&&sidIsSongSetting(index()))||sendUnavailable(index()));
   edit.setInputRestrictions(12,d.step<1.f?"0123456789-+.,":"0123456789-+");
   updating=true;value.textFromValueFunction=[i=index()](double v){return formatted(i,i==sidTriggerIndex?sidTransportGridValue(v):v);};value.setRange(d.min,d.max,d.step);value.setValue(gridValue(index()),juce::dontSendNotification);
@@ -925,7 +926,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(n<1||n>8||n==page)return; // no wrap or speech at section edges
   syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page;search.reset();populate();grid.grabKeyboardFocus();announceToActiveScreenReader(grid,juce::String(names[page-1])+(keyboardTheme()?", Keyboard. ":". ")+(n>=2&&sliceNumber>0&&!sliceMode?juce::String("Global. Slice ")+juce::String(sliceNumber)+" automation available. ":juce::String())+(announceChip?chipSpeechPrefix():juce::String())+labelFor(selected));
  }
- double stepAmount()const{const auto& d=gridParameter(index());return index()==sidTriggerIndex?.5:((curveRow(index())||index()==compareGridIndex||sidPlayerChoices(d))?1.:double(d.step)*steps[size_t(stepIndex)]);}
+ double stepAmount()const{const auto& d=gridParameter(index());return index()==sidTriggerIndex?.5:((curveRow(index())||index()==compareGridIndex||sidPlayerChoices(d))?1.:double(d.step)*steps[size_t(std::min(stepIndex,maxStepIndex(index())))]);}
  void setValue(double n,bool speak=true,bool explicitRequest=false){
   auto i=index();const auto& d=gridParameter(i);const double before=gridValue(i);
   if(i==compareGridIndex){if((n>=.5)!=(!proc.sidComparingOriginal())){const auto msg=proc.toggleSidCompare();syncSongs();refreshLabels();report(msg);}else if(explicitRequest&&speak)announceToActiveScreenReader(grid,formatted(i,gridValue(i)));return;}
@@ -942,7 +943,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  void adjust(int dir,int scale=1){const auto i=index();const auto& d=gridParameter(i);const auto current=gridValue(i);const auto next=sidGridQuantize(d,current+dir*(i==sidTriggerIndex?1:scale)*stepAmount());if(sidGridSame(d,current,next))return;if(curveRow(i)&&sidSliceDiscrete(curveParameter(i)))return;setValue(next);}
  void adjustLimit(bool maximum){const auto i=index();const auto& d=gridParameter(i);const double next=maximum?d.max:d.min;if(sidGridSame(d,gridValue(i),next)||(curveRow(i)&&sidSliceDiscrete(curveParameter(i))))return;setValue(next);}
- void changeStep(int dir){const auto i=index();const auto& d=gridParameter(i);if(curveRow(i)||i==compareGridIndex||i==sidTriggerIndex||sidPlayerChoices(d))return;const int n=std::clamp(stepIndex+dir,0,d.step<1.f?int(steps.size())-1:4);if(n==stepIndex)return;stepIndex=n;announceToActiveScreenReader(grid,"Step "+numericText(index(),stepAmount()));}
+ void changeStep(int dir){const auto i=index();const auto& d=gridParameter(i);if(curveRow(i)||i==compareGridIndex||i==sidTriggerIndex||sidPlayerChoices(d))return;const int n=std::clamp(stepIndex+dir,0,maxStepIndex(i));if(n==stepIndex)return;stepIndex=n;announceToActiveScreenReader(grid,"Step "+numericText(index(),stepAmount()));}
  bool commitEdit(bool speak){
   if(proc.sidComparingOriginal()&&sidIsSongSetting(index())){edit.setText(numericText(index(),gridValue(index())),false);return true;}
   const auto text=edit.getText().trim().replaceCharacter(',','.');const auto digits=(text.startsWith("-")||text.startsWith("+"))?text.substring(1):text;

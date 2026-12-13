@@ -310,7 +310,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
   const juce::String label=d.name;const auto name=label.startsWith("SID ")?label:"SID "+label;
   if(std::string_view(d.id)=="sidTrigger")layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{d.id,1},name,juce::NormalisableRange<float>(0.f,1.f,.5f),0.f,juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v,int){return juce::String(v<.25f?"Off":v<.75f?"Pause":"Play");})));
   else if(const auto* values=sidPlayerChoices(d)){juce::StringArray choices;choices.addTokens(juce::String(values),"|","");layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{d.id,1},name,choices,int(d.initial)));}
-  else if(d.step<1.f)layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{d.id,1},name,juce::NormalisableRange<float>(d.min,d.max,d.step),d.initial));
+  else if(d.step<1.f){
+   juce::NormalisableRange<float> range(d.min,d.max,d.step);
+   if(sidIsFineCutoff(size_t(&d-sidPlayerParameters.data()))){
+    // Float interval multiplication from the negative minimum can move zero
+    // by a few ULPs. Use the same decimal snap as the player grid, retaining
+    // the advertised VST3 interval and exact neutral values for both controls.
+    range=juce::NormalisableRange<float>(d.min,d.max,{},{},[d](float,float,float v){return float(sidGridQuantize(d,v));});range.interval=d.step;
+   }
+   layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{d.id,1},name,range,d.initial));
+  }
   else layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{d.id,1},name,int(d.min),int(d.max),int(d.initial)));
  };
  for(size_t i=0;i<sidOutputFirst;++i)addSidParameter(sidPlayerParameters[i]);
@@ -2870,7 +2879,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   if(hot && (v.note>=0||v.amp.stage!=0)){
    // Exact JSFX aa_energy_comp() coefficient for Ring/Sync / BLEP path.
    const double x=std::min(1.,std::max(0.,increments[(size_t)i]*14.));
-   const int shape=integer(param(22+i));
+   const int shape=SidWaveCore::noiseTonalWave(integer(param(22+i)));
    double bonus=(shape==1||shape==2||shape==6||shape==7)?0.16:0.;
    if(ring[(size_t)i])bonus+=0.28;
    if(sync[(size_t)i])bonus+=0.14;

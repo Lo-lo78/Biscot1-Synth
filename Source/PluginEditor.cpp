@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.14"
+  +"\nDevelopment build: TEST32.16"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -336,7 +336,7 @@ void BiscotEditor::createGroups(){
   groups[(size_t)g].push_back(i);
  }
  {auto& global=groups[0];global.erase(std::remove(global.begin(),global.end(),295),global.end());const auto at=std::find(global.begin(),global.end(),5);global.insert(at==global.end()?at:at+1,295);}
- // TEST18: adjacent to each existing Wave control; do not extend its enum.
+ // Keep the legacy Noise Combine switch adjacent to Wave for old presets.
  for(int op=0;op<3;++op){auto& page=groups[(size_t)(1+op)];const int extra=270+op;
   page.erase(std::remove(page.begin(),page.end(),extra),page.end());
   const auto pos=std::find(page.begin(),page.end(),22+op);

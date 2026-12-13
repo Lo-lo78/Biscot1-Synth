@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,1850', '"SID Cutoff Offset",6,-100,100,0.01f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,1850', '"SID Cutoff Offset",6,-100,100,0.001f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -626,3 +626,14 @@ assert 'settingsMatch("sidCtlSplitSlice")' in s and 'proc.splitSidSlice()' in s
 assert 'captureRegions.splitSelected(position)' in p and 'retainSidSlicePositionLocked(at)' in p
 assert 'Definition {"sidCtlSplitSlice", "SID Player: Split selected slice at cursor", {\'A\', shift}}' in shortcuts
 print('OK TEST31.60: selected slice split command and retained cursor')
+
+# TEST32.16: both cutoff controls on all chips share the fine grid and speech precision.
+import re
+for pattern in (r'"sidCutoff(?:_sid\d+)?",\s*"[^"\n]+",\s*6,\s*-100,100,0\.001f,0',r'"sidCutoffDepth(?:_sid\d+)?",\s*"Filter Cutoff Depth",6,-200,200,0\.001f,100'):
+    assert len(re.findall(pattern,params))==15,pattern
+assert 'base==33||base==sidCutoffDepthIndex' in params
+assert '(i==sidNoiseCharacterIndex||sidIsFineCutoff(i))?3' in s
+assert 'maxStepIndex(index())' in s and 'maxStepIndex(i)' in s
+assert 'return float(sidGridQuantize(d,v));' in p and 'range.interval=d.step' in p
+assert "text.getDoubleValue()" in s and "replaceCharacter(',','.')" in s
+print('OK: TEST32.16 all 30 fine cutoff controls, three-decimal grid/edit speech and preserved coarse keyboard steps')

@@ -7,6 +7,9 @@ int main(){
  using namespace biscot;
  // Synth enums must be spoken by their actual names, not raw numeric values.
  CHECK(trackerCellLabel({2004,2})=="OP Wave, Pulse");
+ const char* newWaves[]{"Triangle+Noise","Saw+Noise","Triangle+Saw+Noise","Pulse+Noise","Triangle+Pulse+Noise","Saw+Pulse+Noise","Triangle+Saw+Pulse+Noise"};
+ CHECK(findTrackerParam(2004)->max==14);
+ for(int i=0;i<7;++i)CHECK(trackerCellLabel({2004,double(8+i)})==std::string("OP Wave, ")+newWaves[i]);
  CHECK(trackerCellLabel({2000,0})=="OP Mode Trigger, Trigger");
  CHECK(trackerCellLabel({2000,1})=="OP Mode Trigger, Legato");
  CHECK(trackerCellLabel({2022,1})=="OP Arp Mode, SID Seq");
