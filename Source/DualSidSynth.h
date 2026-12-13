@@ -13,9 +13,9 @@ inline constexpr int dualConfig=3000, dualOutput=3001, dualChannel1=3002, dualCh
  // 3020 and 3021 retired; never reuse.
  soundTrackerSingleMode=3022,soundTrackerDualMode=3023, soundTrackerDualMode2=3024,
  soundTrackerPattern2=3025,soundTrackerRoot2=3026,soundTrackerTranspose2=3027,soundTrackerLoop2=3028,
- soundTrackerSpeed2=3029,soundTrackerSync2=3030,soundTrackerBpm2=3031,dualSecondBase=4000;
+ soundTrackerSpeed2=3029,soundTrackerSync2=3030,soundTrackerBpm2=3031,soundTrackerExtraBase=3032,soundTrackerOwnerBase=3066,soundTrackerExtraEnd=3073,dualSecondBase=4000;
 inline constexpr int trackerMidiMode=3;
-inline constexpr std::array<ParameterDef,32> dualControls{{
+inline constexpr std::array<ParameterDef,74> dualControls{{
  {dualConfig,"SID Configuration",0,1,1,0,"Single SID|Dual SID"},
  {dualOutput,"SID Audio Output",0,1,1,0,"Stereo Mix|Separate SID Outputs"},
  {dualChannel1,"SID 1 MIDI Channel",1,16,1,1,""},
@@ -49,11 +49,53 @@ inline constexpr std::array<ParameterDef,32> dualControls{{
  {soundTrackerLoop2,"Tracker Loop",0,1,1,1,"Off|On"},
  {soundTrackerSpeed2,"Tracker Speed",25,400,1,100,""},
  {soundTrackerSync2,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
- {soundTrackerBpm2,"Tracker BPM",20,240,1,120,""}
+ {soundTrackerBpm2,"Tracker BPM",20,240,1,120,""},
+ {3032,"Tracker Pattern",0,999,1,0,""},
+ {3033,"Tracker Root Note",0,127,1,60,""},
+ {3034,"Tracker Transpose",-48,48,1,0,""},
+ {3035,"Tracker Loop",0,1,1,1,"Off|On"},
+ {3036,"Tracker Speed",25,400,1,100,""},
+ {3037,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
+ {3038,"Tracker BPM",20,240,1,120,""},
+ {3039,"Tracker Pattern",0,999,1,0,""},
+ {3040,"Tracker Root Note",0,127,1,60,""},
+ {3041,"Tracker Transpose",-48,48,1,0,""},
+ {3042,"Tracker Loop",0,1,1,1,"Off|On"},
+ {3043,"Tracker Speed",25,400,1,100,""},
+ {3044,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
+ {3045,"Tracker BPM",20,240,1,120,""},
+ {3046,"Tracker Pattern",0,999,1,0,""},
+ {3047,"Tracker Root Note",0,127,1,60,""},
+ {3048,"Tracker Transpose",-48,48,1,0,""},
+ {3049,"Tracker Loop",0,1,1,1,"Off|On"},
+ {3050,"Tracker Speed",25,400,1,100,""},
+ {3051,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
+ {3052,"Tracker BPM",20,240,1,120,""},
+ {3053,"Tracker Pattern",0,999,1,0,""},
+ {3054,"Tracker Root Note",0,127,1,60,""},
+ {3055,"Tracker Transpose",-48,48,1,0,""},
+ {3056,"Tracker Loop",0,1,1,1,"Off|On"},
+ {3057,"Tracker Speed",25,400,1,100,""},
+ {3058,"Tracker Tempo Sync",0,1,1,1,"Free|Host"},
+ {3059,"Tracker BPM",20,240,1,120,""},
+ {3060,"Tracker Pattern Enable",0,1,1,1,"Off|On"},
+ {3061,"Tracker Pattern Enable",0,1,1,0,"Off|On"},
+ {3062,"Tracker Pattern Enable",0,1,1,0,"Off|On"},
+ {3063,"Tracker Pattern Enable",0,1,1,1,"Off|On"},
+ {3064,"Tracker Pattern Enable",0,1,1,0,"Off|On"},
+ {3065,"Tracker Pattern Enable",0,1,1,0,"Off|On"},
+ {3066,"Filter Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3067,"LFO1 Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3068,"LFO2 Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3069,"LFO3 Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3070,"Filter Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3071,"LFO1 Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3072,"LFO2 Owner",0,2,1,0,"Op1|Op2|Op3"},
+ {3073,"LFO3 Owner",0,2,1,0,"Op1|Op2|Op3"}
 }};
 // Empty slots keep the indexed lookup and the remaining stable parameter IDs.
 inline constexpr bool retiredSoundTrackerControl(int id) noexcept {return id==3015||id==3020||id==3021;}
-inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerBpm2&&!retiredSoundTrackerControl(id);}
+inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerExtraEnd&&!retiredSoundTrackerControl(id);}
 inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+312;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
  return id>=4&&id<=312&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
@@ -61,9 +103,33 @@ inline constexpr bool dualCopiesParameter(int id) noexcept {
 // Normal dual modes retain shared allocation; Tracker can run independently.
 inline constexpr int dualSharedMode(int mode) noexcept {return std::clamp(mode,0,2);}
 inline constexpr std::array<int,7> soundTrackerIds{{soundTrackerPattern,soundTrackerRoot,soundTrackerTransposeId,soundTrackerLoop,soundTrackerSpeed,soundTrackerSync,soundTrackerBpm}};
-inline constexpr int soundTrackerChipId(int id,bool second) noexcept {
- if(second)for(size_t n=0;n<soundTrackerIds.size();++n)if(soundTrackerIds[n]==id)return soundTrackerPattern2+int(n);
+inline constexpr int soundTrackerOpId(int id,bool second,int op) noexcept {
+ if(op<0||op>2)return id;
+ for(size_t n=0;n<soundTrackerIds.size();++n)if(soundTrackerIds[n]==id){
+  if(op==0)return second?soundTrackerPattern2+int(n):id;
+  return soundTrackerExtraBase+(int(second)*2+op-1)*7+int(n);
+ }
  return id;
+}
+inline constexpr int soundTrackerChipId(int id,bool second) noexcept {return soundTrackerOpId(id,second,0);}
+inline constexpr int soundTrackerEnableId(bool second,int op) noexcept {return 3060+int(second)*3+op;}
+inline constexpr bool soundTrackerPatternId(int id) noexcept {
+ return id==soundTrackerPattern||id==soundTrackerPattern2||(id>=3032&&id<3060&&(id-3032)%7==0);
+}
+inline constexpr int soundTrackerOwnerId(bool second,int resource) noexcept {return soundTrackerOwnerBase+int(second)*4+resource;}
+inline constexpr bool soundTrackerOwnerControl(int id) noexcept {return id>=soundTrackerOwnerBase&&id<=soundTrackerExtraEnd;}
+inline constexpr int soundTrackerCorrespondingChip(int id,bool second) noexcept {
+ if(soundTrackerOwnerControl(id))return soundTrackerOwnerId(second,(id-soundTrackerOwnerBase)%4);
+ for(int op=0;op<3;++op){
+  if(id==soundTrackerEnableId(false,op)||id==soundTrackerEnableId(true,op))return soundTrackerEnableId(second,op);
+  for(int base:soundTrackerIds)if(id==soundTrackerOpId(base,false,op)||id==soundTrackerOpId(base,true,op))return soundTrackerOpId(base,second,op);
+ }
+ return id;
+}
+inline constexpr int soundTrackerControlOp(int id) noexcept {
+ for(int op=0;op<3;++op){if(id==soundTrackerEnableId(false,op)||id==soundTrackerEnableId(true,op))return op;
+  for(int base:soundTrackerIds)if(id==soundTrackerOpId(base,false,op)||id==soundTrackerOpId(base,true,op))return op;}
+ return -1;
 }
 inline constexpr std::array<int,2> dualPerformanceModes(int shared,int second,bool tracker1,bool tracker2) noexcept {
  if(!tracker1&&!tracker2)return {dualSharedMode(shared),dualSharedMode(shared)};

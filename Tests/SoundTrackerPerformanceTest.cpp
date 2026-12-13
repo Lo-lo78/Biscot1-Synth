@@ -83,5 +83,74 @@ int main(){
  for(int i=376;i<751;++i)secondClock.tick(pattern,1000,60,false);
  assert(!secondClock.transport.running);
  assert(secondKeys.noteOff(48)==Action::stop);
+ // Same owner resolution as Song: a single claimant wins, conflicts use
+ // the preferred lane, and a non-claiming preference falls back to a claimant.
+ assert((soundTrackerResourceOwners({1|2,1|4,8},{2,3,1,1})==std::array<int,4>{1,0,1,2}));
+ assert((soundTrackerResourceOwners({1,1,1},{3,2,3,1})==std::array<int,4>{2,1,2,0}));
+ assert((soundTrackerResourceOwners({0,0,0},{3,2,1,3})==std::array<int,4>{2,1,0,2}));
+ assert((soundTrackerResourceOwners({1|2,1|2,0},{3,2,1,1})==std::array<int,4>{0,1,0,0}));
+ for(int chip=0;chip<2;++chip)for(int resource=0;resource<4;++resource){
+  const int id=soundTrackerOwnerId(chip!=0,resource);
+  assert(dualLocalControl(id)&&soundTrackerOwnerControl(id));
+  assert(soundTrackerCorrespondingChip(id,chip==0)==soundTrackerOwnerId(chip==0,resource));
+  assert(dualControls[size_t(id-dualConfig)].low==0&&dualControls[size_t(id-dualConfig)].high==2&&dualControls[size_t(id-dualConfig)].initial==0);
+ }
+ assert((compiled.resourceFlags[17]&3)==3);
+ static_assert(trackerSongSharedResource(108)==0&&trackerSongSharedResource(255)==0);
+ static_assert(trackerSongSharedResource(114)==-1&&trackerSongSharedResource(133)==-1);
+ static_assert(trackerSongSharedResource(132)==1&&trackerSongSharedResource(155)==2&&trackerSongSharedResource(178)==3);
+ static_assert(trackerSongSharedResource(231)==1&&trackerSongSharedResource(243)==2&&trackerSongSharedResource(248)==3);
+ // Six independent lane addresses, unchanged legacy Op1 ranges and a
+ // canonical chip switch target for every Pattern control.
+ std::vector<int> laneIds;
+ for(int chip=0;chip<2;++chip)for(int op=0;op<3;++op){
+  const int enable=soundTrackerEnableId(chip!=0,op);
+  assert(dualLocalControl(enable)&&soundTrackerControlOp(enable)==op);
+  assert(soundTrackerCorrespondingChip(enable,chip==0)==soundTrackerEnableId(chip==0,op));
+  laneIds.push_back(enable);
+  for(int base:soundTrackerIds){const int id=soundTrackerOpId(base,chip!=0,op);
+   assert(dualLocalControl(id)&&soundTrackerControlOp(id)==op);
+   assert(soundTrackerCorrespondingChip(id,chip==0)==soundTrackerOpId(base,chip==0,op));
+   assert(soundTrackerPatternId(id)==(base==soundTrackerPattern));
+   laneIds.push_back(id);
+  }
+ }
+ std::sort(laneIds.begin(),laneIds.end());assert(std::adjacent_find(laneIds.begin(),laneIds.end())==laneIds.end());
+ for(const auto& param:trackerCatalog){if(param.synthIndex<=0)continue;for(int op=0;op<3;++op){
+  const int id=soundTrackerOperatorParameter(param.synthIndex,op);assert(id>=2&&id<=312);
+  if(op==0)assert(id==param.synthIndex);
+ }}
+ static_assert(soundTrackerOperatorParameter(22,2)==24);
+ static_assert(soundTrackerOperatorParameter(227,1)==228);
+ static_assert(soundTrackerOperatorParameter(133,2)==135);
+ static_assert(soundTrackerOperatorParameter(108,2)==108);
+ std::array<SoundTrackerLane,6> lanes{};
+ for(int n=0;n<6;++n){lanes[n].snapshot=compiled.slots[17];lanes[n].clock.start(pattern);lanes[n].keys.noteOn(36+n,true,false);}
+ std::array<int,6> counts{};
+ for(int sample=0;sample<1000;++sample){
+  if(sample==200){lanes[1].keys.noteOff(37);lanes[1].clock.stop();}
+  for(int n=0;n<6;++n)if(lanes[n].clock.transport.running){auto ev=lanes[n].clock.tick(pattern,1000,60+20*n,true);if(ev.startStep>=0)++counts[n];}
+ }
+ assert(!lanes[1].clock.transport.running&&lanes[1].keys.root==-1);
+ for(int n:{0,2,3,4,5})assert(lanes[n].clock.transport.running&&lanes[n].keys.root==36+n);
+ assert(counts[5]>counts[0]&&counts[2]>counts[1]);
+ // Lazy transport control access must match eager reads with tempo/loop
+ // automation changing every sample, including noninteger step durations.
+ SoundTrackerClock eager,lazy;int reads=0,stepsRead=0;
+ eager.start(pattern);lazy.start(pattern);
+ for(int i=0;i<80000;++i){
+  if(!eager.transport.running){eager.start(pattern);lazy.start(pattern);}
+  const double bpm=60.+double(i%211)*.75;
+  const bool loop=(i/537)%5!=0;
+  const auto a=eager.tick(pattern,4410.,bpm,loop);
+  const auto b=lazy.tickWithControls(pattern,4410.,[&]{++reads;return bpm;},[&]{++stepsRead;return loop;});
+  const auto& x=eager.transport;const auto& y=lazy.transport;
+  assert(a.startStep==b.startStep&&a.gateOff==b.gateOff&&a.finished==b.finished);
+  assert(x.running==y.running&&x.currentStep==y.currentStep&&x.nextStep==y.nextStep&&x.repeatIndex==y.repeatIndex&&x.stepLength==y.stepLength&&x.stepRemaining==y.stepRemaining&&x.gateRemaining==y.gateRemaining);
+  assert(eager.transpose(pattern)==lazy.transpose(pattern));
+  if(a.startStep>=0){eager.transport.gateFor(x.stepLength*.7,false);lazy.transport.gateFor(y.stepLength*.7,false);}
+ }
+ assert(reads==stepsRead&&reads<80000/10);
+ std::cout<<"Tracker transport: 80000 identical samples, "<<reads<<" tempo reads\n";
  std::cout<<"OK: Tracker MIDI keys, retrigger/legato, sustain, repeat timing, loop, immutable bank and original Pattern parameter IDs\n";
 }

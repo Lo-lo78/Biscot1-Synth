@@ -31,6 +31,16 @@ struct TrackerSongRowFx {
   return false;
  }
 };
+// Shared control IDs, excluding per-operator depths and filter routing.
+inline constexpr int trackerSongSharedResource(int id) noexcept {
+ if(id==6||id==7||id==255||(id>=108&&id<=121&&!(id>=114&&id<=116)))return 0;
+ for(int lfo=0;lfo<3;++lfo){const int base=122+23*lfo;
+  if(id>=base&&id<=base+10)return lfo+1;
+ }
+ if(id>=231&&id<=233)return id-230;
+ if(id>=234&&id<=248)return 1+(id-234)/5;
+ return -1;
+}
 inline int trackerSongResourceFlags(const TrackerPlayablePattern& pat)noexcept {
  int flags=0;
  for(const auto& row:pat.rows)for(const auto& a:row.automation){

@@ -25,9 +25,14 @@ assert c.count('liveSynthVoiceSeed(i,synthOnlyEngine)')==2
 assert 'dispatchChip(*this,trackerMode,ch1);dispatchChip(second,trackerMode2,ch2);' in c
 assert 'second.tickSoundTracker(bpm)' in c
 assert 'dualEngine->soundTrackerParent=this;' in c
-assert 'soundTrackerChipId(id,true)' in h
+assert 'soundTrackerOpId(id,soundTrackerParent!=nullptr,op)' in h
+assert 'std::array<SoundTrackerLane,3> soundTrackerLanes' in h
+assert 'soundTrackerOperatorParameter(index,op)' in c
+assert 'e.onMidi(juce::MidiMessage::noteOn(op+1,base' in c
+assert 'e.onMidi(juce::MidiMessage::noteOff(op+1,t.activeNote))' in c
 assert 'soundTrackerParent?soundTrackerParent->soundTrackerBank:soundTrackerBank' in c
 assert 'ensureDual(soundTrackerDualMode2,1.f)' in c
 assert 'dualEngine->clearSoundTrackerEngine()' in c
-assert 'soundTrackerChipId(id,dual&&synthChip==1)' in ed
+assert 'soundTrackerOpId(id,second,op)' in ed
+assert 'soundTrackerCorrespondingChip(previous,dual&&synthChip==1)' in ed
 print('MIDI note-stack, shared Dual mode and seed wiring checks passed')

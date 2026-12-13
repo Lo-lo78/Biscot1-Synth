@@ -138,7 +138,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.09"
+  +"\nDevelopment build: TEST32.12"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -451,12 +451,26 @@ bool BiscotEditor::updateDualGroups(){
   global.insert(global.begin()+1,controls.begin(),controls.end());
  }
  if(tracker){
-  auto& global=groups[0];const auto mode=std::find(global.begin(),global.end(),modeId);
-  if(mode!=global.end()){std::array<int,7> ids=soundTrackerIds;for(auto& id:ids)id=soundTrackerChipId(id,dual&&synthChip==1);global.insert(mode+1,ids.begin(),ids.end());}
+  for(int resource=0;resource<4;++resource){auto& rows=groups[size_t(5+resource)];rows.insert(rows.begin(),soundTrackerOwnerId(dual&&synthChip==1,resource));}
+  // Each operator page owns its Pattern controls. The MIDI mode remains
+  // chip-wide, and the existing ADSR/trigger/pedal/portamento remain local.
+  for(int op=0;op<3;++op){
+   auto& rows=groups[size_t(op+1)];
+   const bool second=dual&&synthChip==1;
+   std::array<int,7> ids=soundTrackerIds;
+   for(auto& id:ids)id=soundTrackerOpId(id,second,op);
+   rows.insert(rows.begin(),ids.begin(),ids.end());
+   rows.insert(rows.begin(),soundTrackerEnableId(second,op));
+  }
  }
- auto& rows=groups[size_t(group)];auto at=std::find(rows.begin(),rows.end(),previous);
+ auto& rows=groups[size_t(group)];
+ int target=soundTrackerCorrespondingChip(previous,dual&&synthChip==1);
+ if(previous==dualMode1||previous==dualMode2||previous==3)target=modeId;
+ else if(previous==dualChannel1||previous==dualChannel2)target=dual&&synthChip&&!six?dualChannel2:dualChannel1;
+ else if(previous==dualChordMaster1||previous==dualChordMaster2||previous==230)target=dual?(synthChip?dualChordMaster2:dualChordMaster1):230;
+ auto at=std::find(rows.begin(),rows.end(),target);
  if(at!=rows.end())lastSelected[size_t(group)]=int(at-rows.begin());
- else lastSelected[size_t(group)]=0;
+ else lastSelected[size_t(group)]=juce::jlimit(0,std::max(0,int(rows.size())-1),selected);
  return true;
 }
 juce::String BiscotEditor::synthChipPrefix() const{
@@ -628,7 +642,7 @@ juce::String BiscotEditor::formatValue(int i) const{
 }
 juce::String BiscotEditor::labelFor(int row) const{
  const int index=effectiveFragmentId(groups[(size_t)group][(size_t)row]);
- return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():(index==soundTrackerPattern||index==soundTrackerPattern2)?soundTrackerPatternLabel(index):formatValue(index))
+ return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():soundTrackerPatternId(index)?soundTrackerPatternLabel(index):formatValue(index))
   +((row==selected && observedAutomationParameter==selectedAutomationParameter() && observedAutomationState==1)?", Auto":"");
 }
 void BiscotEditor::populateGroup(){
@@ -989,7 +1003,7 @@ void BiscotEditor::setValue(double x,bool announceChange){
  value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
  if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
- else if(announceChange&&currentIndex()==soundTrackerPattern2)announce(grid,soundTrackerPatternLabel(soundTrackerPattern2));
+ else if(announceChange&&soundTrackerPatternId(currentIndex()))announce(grid,soundTrackerPatternLabel(currentIndex()));
  else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
  if((d.index==dualConfig||d.index==dualMode1||d.index==dualMode2||d.index==3)&&updateDualGroups())populateGroup();
 }

@@ -622,32 +622,41 @@ private:
  TrackerPatternTransport trackerTransport{}; // audio thread only
  // MIDI-instrument transport is separate from the editor and Song transports.
  std::atomic<std::shared_ptr<const SoundTrackerBank>> soundTrackerBank{};
- std::shared_ptr<const TrackerPlayablePattern> soundTrackerSnapshot;
- SoundTrackerClock soundTrackerClock{};
- SoundTrackerKeys soundTrackerKeys{};
+ std::array<SoundTrackerLane,3> soundTrackerLanes{};
+ std::array<int,313> soundTrackerOverrideOwner{}; // -1 none
+ std::array<int,4> soundTrackerOwners{}; // zero-based Filter, LFO1/2/3
+ void resolveSoundTrackerResources(bool preserveTail=true) noexcept;
  int soundTrackerActiveMode=0; // per engine: 0 off, 1 Single, 2 Dual
- BiscotProcessor* soundTrackerParent=nullptr; // only the private second engine
- float soundTrackerControl(int id) const noexcept {return soundTrackerParent?soundTrackerParent->param(soundTrackerChipId(id,true)):param(id);}
+ BiscotProcessor* soundTrackerParent=nullptr;
+ float soundTrackerControl(int id,int op=0) const noexcept {
+  const auto* owner=soundTrackerParent?soundTrackerParent:this;
+  return owner->param(soundTrackerOpId(id,soundTrackerParent!=nullptr,op));
+ }
+ bool soundTrackerEnabled(int op) const noexcept {
+  const auto* owner=soundTrackerParent?soundTrackerParent:this;
+  return owner->param(soundTrackerEnableId(soundTrackerParent!=nullptr,op))>.5f;
+ }
+ bool soundTrackerRunning() const noexcept {for(const auto& lane:soundTrackerLanes)if(lane.clock.transport.running)return true;return false;}
  int activeSoundTrackerModes() const noexcept {return soundTrackerActiveMode|(dualEngine&&dualEngine->soundTrackerActiveMode?4:0);}
  bool anySoundTrackerActive() const noexcept {return activeSoundTrackerModes()!=0;}
- int soundTrackerVelocity=100;
- std::array<int,128> soundTrackerCurves{};
- std::array<int,15> soundTrackerSubMasks{}; // per-chip actual routing at Note On
  bool soundTrackerVoice=false,soundTrackerKeepOverrides=false;
- int soundTrackerInternalMode=0,soundTrackerFilterBase=60;
- float soundTrackerPitchTarget=0.f;
+ int soundTrackerInternalMode=0;
  std::array<float,3> soundTrackerPitchSmooth{};
  inline static thread_local const BiscotProcessor* soundTrackerRenderOwner=nullptr;
  int requestedSoundTrackerMode() const noexcept;
  void prepareSoundTrackerMode(int mode);
  void clearSoundTracker() noexcept;
  void clearSoundTrackerEngine() noexcept;
- void releaseSoundTrackerNotes() noexcept;
- void stopSoundTrackerPhrase() noexcept;
- void startSoundTrackerPhrase();
+ void releaseSoundTrackerNotes(int op) noexcept;
+ void stopSoundTrackerPhrase(int op) noexcept;
+ void startSoundTrackerPhrase(int op);
+ void clearSoundTrackerLaneOverrides(int op) noexcept;
  void setSoundTrackerPitch(bool immediate) noexcept;
- void applySoundTrackerValue(int index,float value) noexcept;
+ void setSoundTrackerLanePitch(int op,bool immediate) noexcept;
+ void updateSoundTrackerFilterKey() noexcept;
+ void applySoundTrackerValue(int op,int index,float value) noexcept;
  void tickSoundTracker(double hostBpm);
+ void tickSoundTrackerLane(int op,double hostBpm);
  bool handleSoundTrackerMidi(const juce::MidiMessage&);
  void advanceSoundTrackerPitch() noexcept;
  template<class F> void withSoundTrackerContext(F&& f){
@@ -718,6 +727,8 @@ private:
    const float value=param(i);
    return soundTrackerVoice&&i>=25&&i<=27?value+soundTrackerPitchSmooth[size_t(i-25)]:value;
   }
+  else if constexpr(soundTrackerParamPath<Path>)return readSoundTrackerSynthParam<Path>(parameters,
+   trackerOverridesEnabled,trackerOverrideMask,trackerOverrideValues,i,soundTrackerInternalMode,soundTrackerPitchSmooth);
   else return readLiveSynthParam<Path>(parameters,i,dualRenderMode);
  }
  template<SynthParamPath Path> bool renderOne(float&,float&,std::array<float,12>&);

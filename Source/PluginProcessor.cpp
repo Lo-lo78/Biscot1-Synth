@@ -343,7 +343,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
   // Append after the complete TEST31.78 bank, preserving host parameter positions.
   for(const auto& d:dualControls)if(d.index>dualPan2&&d.index<=dualChordMaster2)addCatalogParameter(d,d.index==dualChordMaster1?"SID 1 ":"SID 2 ");
   for(const auto& d:dualControls)if(d.index>=dualChordPan1&&d.index<=dualChordPan2)addCatalogParameter(d,"Chord 6 ");
-  for(const auto& d:dualControls)if(d.index>=soundTrackerPattern&&dualLocalControl(d.index))addCatalogParameter(d,d.index>=soundTrackerPattern2?juce::String("SID 2 "):juce::String{});
+  for(const auto& d:dualControls)if(d.index>=soundTrackerPattern&&dualLocalControl(d.index)){
+   const int op=soundTrackerControlOp(d.index);
+   // Preserve the established Op1 host names and parameter indices.
+   const auto prefix=soundTrackerOwnerControl(d.index)?juce::String(d.index>=soundTrackerOwnerId(true,0)?"SID 2 ":"SID 1 "):d.index<=soundTrackerBpm2?(d.index>=soundTrackerPattern2?juce::String("SID 2 "):juce::String{}):
+    juce::String(soundTrackerCorrespondingChip(d.index,true)==d.index?"SID 2 ":"SID 1 ")+"Op"+juce::String(op+1)+" ";
+   addCatalogParameter(d,prefix);
+  }
  }
  return layout;
 }
@@ -2150,7 +2156,7 @@ void BiscotProcessor::prepareSynthEngine(double sr){
   voices[(size_t)i].pingPongPan.prepare(sampleRateHz);}
 
  filterEnvelope={};pedalDown.fill(false);sustainedArp.clear();arpReleaseCounts.fill(0);lastPlaying=false;idleSleep.reset();arpPoolCache.invalidate();
- soundTrackerClock.stop();soundTrackerKeys.clear();soundTrackerActiveMode=0;soundTrackerVoice=false;soundTrackerKeepOverrides=false;soundTrackerSnapshot.reset();soundTrackerPitchTarget=0.f;soundTrackerPitchSmooth.fill(0.f);
+ soundTrackerLanes={};soundTrackerOverrideOwner.fill(-1);soundTrackerActiveMode=0;soundTrackerVoice=false;soundTrackerKeepOverrides=false;soundTrackerPitchSmooth.fill(0.f);
  trackerTransport.stop();trackerPlaybackSnapshot.reset();trackerAudibleStep.store(-1);trackerPlaybackStatus.store(0);
  trackerRequested.store(0);trackerClearOverrides();
  trackerReleaseArpActive=false;trackerMidiTriggerNote=-1;
@@ -2209,13 +2215,15 @@ void BiscotProcessor::triggerFilterAndLfos(int note,bool retrigger,int channel){
  // In a Song, three independent note streams share one physical filter and
  // three physical LFOs. Only each resource's owning lane may retrigger it.
  const bool songContext=songTransport.running && songPlaybackSnapshot!=nullptr;
- if(!songContext || songFilterOwner==channel){
+ const bool soundContext=soundTrackerRenderOwner==this&&soundTrackerActiveMode!=0;
+ if((!songContext || songFilterOwner==channel)&&(!soundContext||soundTrackerOwners[0]==channel-1)){
   filterKeyNote=note;
   if(retrigger)filterEnvelope.noteOn(false);
  }
  if(!retrigger)return;
  for(int j=0;j<3;++j){
   if(songContext && songLfoOwners[(size_t)j]!=channel)continue;
+  if(soundContext&&soundTrackerOwners[size_t(j+1)]!=channel-1)continue;
   auto& l=lfos[(size_t)j];
   l.noteTrigger(param(122+j*23)>0.5f,param(129+j*23)>0.5f,param(131+j*23));
  }
@@ -2228,7 +2236,7 @@ void BiscotProcessor::noteOff(int channel,int note){
  const int midiMode=integer(param(3));
  const int lastLiveChordRoot=heldNotes.chord.top();
  const auto result=heldNotes.noteOff(midiMode,channel,note);
- if(result.filterTop>=0)filterKeyNote=result.filterTop;
+ if(result.filterTop>=0&&soundTrackerRenderOwner!=this)filterKeyNote=result.filterTop;
  for(int i=0;i<3;++i){
   if(!result.affected[(size_t)i])continue;
   auto& v=voices[(size_t)i];const int next=result.voiceTop[(size_t)i];
@@ -2563,7 +2571,13 @@ std::array<float,2> BiscotProcessor::processFilterPair(const float* input,float 
 bool BiscotProcessor::renderSynthSample(float& left,float& right,std::array<float,12>& stems){
  // Overrides can change at an individual tracker sample, including release.
  // Do not cache this choice across an audio block or change tracker precedence.
- if(soundTrackerVoice){advanceSoundTrackerPitch();return renderOne<SynthParamPath::generic>(left,right,stems);}
+ if(soundTrackerVoice){
+  advanceSoundTrackerPitch();
+  // Reuse the proven live DSP specializations with the Pattern-aware reader.
+  // The legacy Pattern/Song preview still uses the generic reference below.
+  if(dualRenderOwner==this)return renderOne<SynthParamPath::trackerDual>(left,right,stems);
+  return renderOne<SynthParamPath::trackerSingle>(left,right,stems);
+ }
  if(trackerOverridesEnabled.load(std::memory_order_relaxed)||trackerTransport.running||
     songTransport.running||trackerReleaseArpActive||songMixActive||songFxModeActive){
   return renderOne<SynthParamPath::generic>(left,right,stems);
@@ -3369,7 +3383,7 @@ void BiscotProcessor::enterColdIdle() noexcept {
  filterEnvelope={};
  arpReleaseCounts.fill(0);
  if(!trackerTransport.running&&!songTransport.running){
-  if(!soundTrackerKeepOverrides)trackerClearOverrides();songMixActive=false;
+  if(!soundTrackerKeepOverrides){trackerClearOverrides();soundTrackerOverrideOwner.fill(-1);for(auto& lane:soundTrackerLanes)lane.overrideMask.fill(false);}songMixActive=false;
   songFxModeActive=false;
   for(auto& fx:songFx)fx.clearDelay();
  }
@@ -3384,11 +3398,12 @@ void BiscotProcessor::prepareSoundTrackerMode(int mode){
  if(soundTrackerActiveMode)clearSoundTrackerEngine();
  if(!mode)return;
  soundTrackerActiveMode=mode;
- soundTrackerKeys.clear();soundTrackerClock.stop();
+ for(auto& lane:soundTrackerLanes){lane.keys.clear();lane.clock.stop();lane.direct=false;lane.pitchTarget=0.f;lane.subNotes.fill(false);lane.overrideMask.fill(false);lane.resourceFlags=0;}
+ soundTrackerOverrideOwner.fill(-1);soundTrackerOwners.fill(0);
  withSoundTrackerContext([](BiscotProcessor& e){
   e.soundTrackerInternalMode=0;e.soundTrackerKeepOverrides=false;
   e.onMidi(juce::MidiMessage::allSoundOff(1));e.enterColdIdle();e.idleSleep.reset();e.arpPoolCache.invalidate();
-  e.soundTrackerVoice=true;e.soundTrackerPitchTarget=0.f;e.soundTrackerPitchSmooth.fill(0.f);e.soundTrackerSubMasks.fill(0);
+  e.soundTrackerVoice=true;e.soundTrackerPitchSmooth.fill(0.f);
  });
 }
 void BiscotProcessor::clearSoundTracker() noexcept{
@@ -3397,112 +3412,163 @@ void BiscotProcessor::clearSoundTracker() noexcept{
 }
 void BiscotProcessor::clearSoundTrackerEngine() noexcept{
  if(!soundTrackerActiveMode)return;
- soundTrackerClock.stop();soundTrackerKeys.clear();
+ for(auto& lane:soundTrackerLanes){lane.clock.stop();lane.keys.clear();lane.direct=false;lane.pitchTarget=0.f;lane.subNotes.fill(false);lane.overrideMask.fill(false);lane.resourceFlags=0;}
+ soundTrackerOverrideOwner.fill(-1);soundTrackerOwners.fill(0);
  withSoundTrackerContext([](BiscotProcessor& e){
   e.soundTrackerInternalMode=0;e.soundTrackerKeepOverrides=false;
   e.onMidi(juce::MidiMessage::allSoundOff(1));e.soundTrackerVoice=false;
-  e.enterColdIdle();e.idleSleep.reset();e.arpPoolCache.invalidate();e.soundTrackerSubMasks.fill(0);
-  e.soundTrackerPitchTarget=0.f;e.soundTrackerPitchSmooth.fill(0.f);
+  e.enterColdIdle();e.idleSleep.reset();e.arpPoolCache.invalidate();e.soundTrackerPitchSmooth.fill(0.f);
  });
  soundTrackerActiveMode=0;
 }
-void BiscotProcessor::releaseSoundTrackerNotes() noexcept{
- auto& t=soundTrackerClock.transport;
+void BiscotProcessor::releaseSoundTrackerNotes(int op) noexcept{
+ auto& lane=soundTrackerLanes[size_t(op)];auto& t=lane.clock.transport;
+ if(t.activeNote<0&&t.activeSubCount==0)return;
  withSoundTrackerContext([&](BiscotProcessor& e){
-  // Sub Notes belong only to the arp-enabled operators which received them.
-  // Temporarily use the existing per-operator MIDI dispatcher, not a new DSP.
   e.soundTrackerInternalMode=2;
-  for(int n=t.activeSubCount-1;n>=0;--n){
-   const int mask=e.soundTrackerSubMasks[size_t(n)];
-   for(int op=0;op<3;++op)if(mask&(1<<op))e.onMidi(juce::MidiMessage::noteOff(op+1,t.activeSubNotes[size_t(n)]));
-  }
-  e.soundTrackerSubMasks.fill(0);
-  if(t.activeNote>=0)for(int op=0;op<3;++op)e.onMidi(juce::MidiMessage::noteOff(op+1,t.activeNote));
+  for(int n=t.activeSubCount-1;n>=0;--n)if(lane.subNotes[size_t(n)])
+   e.onMidi(juce::MidiMessage::noteOff(op+1,t.activeSubNotes[size_t(n)]));
+  lane.subNotes.fill(false);
+  if(t.activeNote>=0)e.onMidi(juce::MidiMessage::noteOff(op+1,t.activeNote));
   e.soundTrackerInternalMode=0;
-  e.filterKeyNote=std::clamp(e.soundTrackerFilterBase+int(e.soundTrackerPitchTarget),0,127);
  });
- t.activeSubCount=0;t.activeNote=-1;
+ t.activeSubCount=0;t.activeNote=-1;updateSoundTrackerFilterKey();
 }
-void BiscotProcessor::stopSoundTrackerPhrase() noexcept{
- releaseSoundTrackerNotes();soundTrackerClock.stop();
- withSoundTrackerContext([](BiscotProcessor& e){e.soundTrackerKeepOverrides=false;if(e.idleSleep.asleep)e.trackerClearOverrides();});
+void BiscotProcessor::stopSoundTrackerPhrase(int op) noexcept{
+ releaseSoundTrackerNotes(op);soundTrackerLanes[size_t(op)].clock.stop();
+ soundTrackerKeepOverrides=soundTrackerRunning();
+ resolveSoundTrackerResources();
+ if(!soundTrackerKeepOverrides&&idleSleep.asleep){trackerClearOverrides();soundTrackerOverrideOwner.fill(-1);for(auto& lane:soundTrackerLanes)lane.overrideMask.fill(false);}
+}
+void BiscotProcessor::clearSoundTrackerLaneOverrides(int op) noexcept{
+ // A retrigger must not clear another operator's active automation.
+ auto& lane=soundTrackerLanes[size_t(op)];
+ lane.overrideMask.fill(false);
+ for(size_t i=0;i<soundTrackerOverrideOwner.size();++i)if(soundTrackerOverrideOwner[i]==op){
+  soundTrackerOverrideOwner[i]=-1;
+  const int resource=trackerSongSharedResource(int(i));
+  for(int other=0;other<3;++other){if(resource>=0&&other!=soundTrackerOwners[size_t(resource)])continue;const auto& source=soundTrackerLanes[size_t(other)];
+   if(source.overrideMask[i]){soundTrackerOverrideOwner[i]=other;trackerSetOverride(int(i),source.overrideValues[i]);break;}
+  }
+  if(soundTrackerOverrideOwner[i]<0)trackerOverrideMask[i].store(false,std::memory_order_relaxed);
+ }
+}
+void BiscotProcessor::setSoundTrackerLanePitch(int op,bool immediate) noexcept{
+ auto& lane=soundTrackerLanes[size_t(op)];
+ if(lane.keys.pedal&&!opPedalEnabled(op)&&lane.keys.sustain(false)==SoundTrackerKeys::Action::stop){if(!lane.direct)stopSoundTrackerPhrase(op);return;}
+ if(lane.direct)return;
+ if(lane.keys.root<0)return;
+ const float shift=float(soundTrackerTranspose(lane.keys.root,integer(soundTrackerControl(soundTrackerRoot,op)),integer(soundTrackerControl(soundTrackerTransposeId,op))));
+ lane.pitchTarget=shift;if(immediate)soundTrackerPitchSmooth[size_t(op)]=shift;
+ updateSoundTrackerFilterKey();
+}
+void BiscotProcessor::updateSoundTrackerFilterKey() noexcept{
+ // Match Song Filter Owner; sequenced notes include the chromatic shift.
+ const int op=soundTrackerOwners[0];const auto& lane=soundTrackerLanes[size_t(op)];
+ const int base=lane.direct?heldNotes.voices[size_t(op)].top():lane.clock.transport.activeNote;
+ if(base>=0)filterKeyNote=std::clamp(base+(lane.direct?0:int(lane.pitchTarget)),0,127);
 }
 void BiscotProcessor::setSoundTrackerPitch(bool immediate) noexcept{
- if(soundTrackerKeys.pedal&&!opPedalEnabled(0)&&soundTrackerKeys.sustain(false)==SoundTrackerKeys::Action::stop){stopSoundTrackerPhrase();return;}
- if(soundTrackerKeys.root<0)return;
- const float shift=float(soundTrackerTranspose(soundTrackerKeys.root,integer(soundTrackerControl(soundTrackerRoot)),integer(soundTrackerControl(soundTrackerTransposeId))));
- withSoundTrackerContext([&](BiscotProcessor& e){
-  e.soundTrackerPitchTarget=shift;if(immediate)e.soundTrackerPitchSmooth.fill(shift);
-  e.filterKeyNote=std::clamp(e.soundTrackerFilterBase+int(shift),0,127);
- });
+ withSoundTrackerContext([&](BiscotProcessor& e){for(int op=0;op<3;++op)e.setSoundTrackerLanePitch(op,immediate);});
 }
 void BiscotProcessor::advanceSoundTrackerPitch() noexcept{
  for(int op=0;op<3;++op){
+  auto& value=soundTrackerPitchSmooth[size_t(op)];const float target=soundTrackerLanes[size_t(op)].pitchTarget;
+  if(value==target)continue;
   const float port=opSharedParam(46,op);
-  auto& value=soundTrackerPitchSmooth[size_t(op)];
-  if(port<=0.f)value=soundTrackerPitchTarget;
+  if(port<=0.f)value=target;
   else{
    const double smoothing=livePortamentoMemo[size_t(op)].get({port,sampleRateHz},[&]{return 1.-std::exp(-1./(sampleRateHz*port));});
-   value=float(value+(soundTrackerPitchTarget-value)*smoothing);
-   if(std::abs(value-soundTrackerPitchTarget)<1.e-5f)value=soundTrackerPitchTarget;
+   value=float(value+(target-value)*smoothing);
+   if(std::abs(value-target)<1.e-5f)value=target;
   }
  }
 }
-void BiscotProcessor::startSoundTrackerPhrase(){
- const bool wasRunning=soundTrackerClock.transport.running;
- stopSoundTrackerPhrase();
+void BiscotProcessor::startSoundTrackerPhrase(int op){
+ auto& lane=soundTrackerLanes[size_t(op)];const bool wasRunning=lane.clock.transport.running;
+ stopSoundTrackerPhrase(op);clearSoundTrackerLaneOverrides(op);
  const auto bank=(soundTrackerParent?soundTrackerParent->soundTrackerBank:soundTrackerBank).load(std::memory_order_acquire);
- const int slot=std::clamp(integer(soundTrackerControl(soundTrackerPattern)),0,TrackerPatternBank::maxPatterns-1);
- soundTrackerSnapshot=bank?bank->slots[size_t(slot)]:nullptr;
- if(!soundTrackerSnapshot)return;
- withSoundTrackerContext([](BiscotProcessor& e){e.trackerClearOverrides();e.soundTrackerKeepOverrides=true;});
- setSoundTrackerPitch(!wasRunning);
- soundTrackerClock.start(*soundTrackerSnapshot);soundTrackerCurves.fill(1);
+ const int slot=std::clamp(integer(soundTrackerControl(soundTrackerPattern,op)),0,TrackerPatternBank::maxPatterns-1);
+ lane.snapshot=bank?bank->slots[size_t(slot)]:nullptr;
+ lane.resourceFlags=bank?bank->resourceFlags[size_t(slot)]:0;
+ if(!lane.snapshot)return;
+ soundTrackerKeepOverrides=true;setSoundTrackerLanePitch(op,!wasRunning);
+ lane.clock.start(*lane.snapshot);lane.curves.fill(1);
+ resolveSoundTrackerResources(false);
 }
-void BiscotProcessor::applySoundTrackerValue(int index,float value) noexcept{
- // The compiled Pattern already contains the native synth parameter ID.
- // As in trackerApplyStep, generic OP events address Op1; never remap or
- // fan them out to other operators. Explicit filter/LFO IDs stay intact.
- withSoundTrackerContext([&](BiscotProcessor& e){e.trackerSetOverride(index,value);});
+void BiscotProcessor::resolveSoundTrackerResources(bool preserveTail) noexcept{
+ if(!soundTrackerActiveMode)return;
+ const auto* host=soundTrackerParent?soundTrackerParent:this;
+ std::array<int,3> flags{};std::array<int,4> preferred{};
+ for(int op=0;op<3;++op){const auto& lane=soundTrackerLanes[size_t(op)];if(lane.clock.transport.running)flags[size_t(op)]=lane.resourceFlags;}
+ for(int r=0;r<4;++r)preferred[size_t(r)]=1+integer(host->param(soundTrackerOwnerId(soundTrackerParent!=nullptr,r)));
+ auto next=soundTrackerResourceOwners(flags,preferred);
+ if(next==soundTrackerOwners)return;
+ if(preserveTail&&!soundTrackerRunning()){
+  // Retain the final shared settings through the natural release tail.
+  bool any=false;for(const auto& lane:soundTrackerLanes)for(bool set:lane.overrideMask)if(set){any=true;break;}
+  if(any)return;
+ }
+ const auto old=soundTrackerOwners;soundTrackerOwners=next;
+ for(size_t i=0;i<soundTrackerOverrideOwner.size();++i){
+  const int r=trackerSongSharedResource(int(i));if(r<0||next[size_t(r)]==old[size_t(r)])continue;
+  const int op=next[size_t(r)];const auto& lane=soundTrackerLanes[size_t(op)];
+  if(lane.clock.transport.running&&lane.overrideMask[i]){soundTrackerOverrideOwner[i]=op;trackerSetOverride(int(i),lane.overrideValues[i]);}
+  else{soundTrackerOverrideOwner[i]=-1;trackerOverrideMask[i].store(false,std::memory_order_relaxed);}
+ }
+ withSoundTrackerContext([](BiscotProcessor& e){e.updateSoundTrackerFilterKey();e.lfoUsedCached=determineUsedLfos([&e](int i){return e.param(i);});});
+}
+void BiscotProcessor::applySoundTrackerValue(int op,int index,float value) noexcept{
+ index=soundTrackerOperatorParameter(index,op);
+ if(index<0||index>=int(soundTrackerOverrideOwner.size())||(index>=114&&index<=116))return;
+ auto& owner=soundTrackerOverrideOwner[size_t(index)];
+ auto& lane=soundTrackerLanes[size_t(op)];lane.overrideMask[size_t(index)]=true;lane.overrideValues[size_t(index)]=value;
+ // Filter routing belongs to the existing synth Op1/2/3 To Filter controls,
+ // just as Song routing is independent from Pattern cells.
+ const int resource=trackerSongSharedResource(index);
+ if(resource>=0){if(soundTrackerOwners[size_t(resource)]!=op)return;}
+ else if(owner>=0&&owner<op)return;
+ owner=op;trackerSetOverride(index,value);
 }
 void BiscotProcessor::tickSoundTracker(double hostBpm){
- auto& t=soundTrackerClock.transport;
- if(!t.running||!soundTrackerSnapshot)return;
- const auto& pattern=*soundTrackerSnapshot;
- const double bpm=(soundTrackerControl(soundTrackerSync)>.5f?hostBpm:double(soundTrackerControl(soundTrackerBpm)))*double(soundTrackerControl(soundTrackerSpeed))*.01;
- const auto event=soundTrackerClock.tick(pattern,sampleRateHz,bpm,soundTrackerControl(soundTrackerLoop)>.5f);
- if(event.gateOff)releaseSoundTrackerNotes();
- if(event.finished){stopSoundTrackerPhrase();return;}
+ for(int op=0;op<3;++op)if(soundTrackerLanes[size_t(op)].clock.transport.running)tickSoundTrackerLane(op,hostBpm);
+}
+void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
+ auto& lane=soundTrackerLanes[size_t(op)];auto& t=lane.clock.transport;
+ if(!t.running||!lane.snapshot)return;
+ const auto& pattern=*lane.snapshot;
+ const auto event=lane.clock.tickWithControls(pattern,sampleRateHz,[&]{
+  return (soundTrackerControl(soundTrackerSync,op)>.5f?hostBpm:double(soundTrackerControl(soundTrackerBpm,op)))*double(soundTrackerControl(soundTrackerSpeed,op))*.01;
+ },[&]{return soundTrackerControl(soundTrackerLoop,op)>.5f;});
+ if(event.gateOff)releaseSoundTrackerNotes(op);
+ if(event.finished){stopSoundTrackerPhrase(op);return;}
  bool changed=false;
  if(event.startStep>=0){
   const auto& row=pattern.rows[size_t(event.startStep)];
-  for(const auto& a:row.automation){applySoundTrackerValue(a.synthIndex,float(trackerCurveAt(a,event.startStep,0.)));changed=true;}
-  soundTrackerCurves.fill(1);
-  if(row.pause)releaseSoundTrackerNotes();
+  for(const auto& a:row.automation){applySoundTrackerValue(op,a.synthIndex,float(trackerCurveAt(a,event.startStep,0.)));changed=true;}
+  lane.curves.fill(1);
+  if(row.pause)releaseSoundTrackerNotes(op);
   else if(row.note>=0||(!pattern.hasNotes&&event.startStep==0)){
-   releaseSoundTrackerNotes();
-   const int base=std::clamp((row.note>=0?row.note:integer(soundTrackerControl(soundTrackerRoot)))+soundTrackerClock.transpose(pattern),0,127);
+   releaseSoundTrackerNotes(op);
+   const int base=std::clamp((row.note>=0?row.note:integer(soundTrackerControl(soundTrackerRoot,op)))+lane.clock.transpose(pattern),0,127);
    t.activeNote=t.lastNote=base;
-   for(int sub:row.subNotes)if(t.activeSubCount<15)t.activeSubNotes[size_t(t.activeSubCount++)]=std::clamp(sub+soundTrackerClock.transpose(pattern),0,127);
+   for(int sub:row.subNotes)if(t.activeSubCount<15)t.activeSubNotes[size_t(t.activeSubCount++)]=std::clamp(sub+lane.clock.transpose(pattern),0,127);
    withSoundTrackerContext([&](BiscotProcessor& e){
     e.soundTrackerInternalMode=2;
-    for(int op=0;op<3;++op)e.onMidi(juce::MidiMessage::noteOn(op+1,base,static_cast<uint8_t>(soundTrackerVelocity)));
-    for(int n=0;n<t.activeSubCount;++n){int mask=0;
-     for(int op=0;op<3;++op)if(integer(e.param(76+op))>0){mask|=1<<op;e.onMidi(juce::MidiMessage::noteOn(op+1,t.activeSubNotes[size_t(n)],static_cast<uint8_t>(soundTrackerVelocity)));}
-     e.soundTrackerSubMasks[size_t(n)]=mask;
-    }
-    e.soundTrackerInternalMode=0;e.soundTrackerFilterBase=base;e.filterKeyNote=std::clamp(base+int(e.soundTrackerPitchTarget),0,127);
+    e.onMidi(juce::MidiMessage::noteOn(op+1,base,static_cast<uint8_t>(lane.velocity)));
+    if(integer(e.param(76+op))>0)for(int n=0;n<t.activeSubCount;++n){lane.subNotes[size_t(n)]=true;e.onMidi(juce::MidiMessage::noteOn(op+1,t.activeSubNotes[size_t(n)],static_cast<uint8_t>(lane.velocity)));}
+    e.soundTrackerInternalMode=0;e.updateSoundTrackerFilterKey();
    });
   }
   if(t.activeNote>=0&&(row.note>=0||row.gateExplicit))t.gateFor(t.stepLength*row.gate,row.holdIntoNext);
  }
  if(t.running&&t.currentStep>=0){
-  const auto& row=pattern.rows[size_t(t.currentStep)];
-  const double elapsed=t.stepLength-t.stepRemaining-1.;
+  const auto& row=pattern.rows[size_t(t.currentStep)];const double elapsed=t.stepLength-t.stepRemaining-1.;
   for(int index:row.curveIndices){
-   const auto& a=row.automation[size_t(index)];const int due=trackerCurveDueSegment(t.stepLength,elapsed,a.segments());
-   int& next=soundTrackerCurves[size_t(index)];if(due<next)continue;
-   applySoundTrackerValue(a.synthIndex,float(trackerCurveEventValue(a,t.currentStep,due)));next=due+1;changed=true;
+   const auto& a=row.automation[size_t(index)];const int segments=a.segments();
+   int& next=lane.curves[size_t(index)];if(next>segments)continue;
+   const int due=trackerCurveDueSegment(t.stepLength,elapsed,segments);if(due<next)continue;
+   applySoundTrackerValue(op,a.synthIndex,float(trackerCurveEventValue(a,t.currentStep,due)));next=due+1;changed=true;
   }
  }
  if(changed)withSoundTrackerContext([](BiscotProcessor& e){e.lfoUsedCached=determineUsedLfos([&e](int index){return e.param(index);});});
@@ -3516,22 +3582,45 @@ bool BiscotProcessor::handleSoundTrackerMidi(const juce::MidiMessage& m){
  }
  if(m.getChannel()!=channel)return true;
  if(m.isAllNotesOff()||m.isAllSoundOff()){
-  soundTrackerKeys.clear();stopSoundTrackerPhrase();
-  if(m.isAllSoundOff())withSoundTrackerContext([](BiscotProcessor& e){e.onMidi(juce::MidiMessage::allSoundOff(1));e.enterColdIdle();e.idleSleep.reset();});
+  for(int op=0;op<3;++op){soundTrackerLanes[size_t(op)].keys.clear();stopSoundTrackerPhrase(op);}
+  withSoundTrackerContext([&](BiscotProcessor& e){auto event=m;event.setChannel(1);e.onMidi(event);if(m.isAllSoundOff()){e.enterColdIdle();e.idleSleep.reset();}});
   return true;
  }
- auto action=SoundTrackerKeys::Action::none;
- if(m.isNoteOn()){
-  soundTrackerVelocity=m.getVelocity();
-  action=soundTrackerKeys.noteOn(m.getNoteNumber(),param(10)<.5f,soundTrackerClock.transport.running);
- }else if(m.isNoteOff())action=soundTrackerKeys.noteOff(m.getNoteNumber());
- else if(m.isController()&&m.getControllerNumber()==64)action=soundTrackerKeys.sustain(opPedalEnabled(0)&&m.getControllerValue()>=64);
- switch(action){
-  case SoundTrackerKeys::Action::start:startSoundTrackerPhrase();break;
-  case SoundTrackerKeys::Action::retune:setSoundTrackerPitch(false);break;
-  case SoundTrackerKeys::Action::stop:stopSoundTrackerPhrase();break;
-  default:break;
+ std::array<bool,3> directNoteOn{};
+ for(int op=0;op<3;++op){
+  auto& lane=soundTrackerLanes[size_t(op)];auto action=SoundTrackerKeys::Action::none;
+  if(m.isNoteOn()){
+   // Assignment changes take effect at the next physical phrase. Do not
+   // strand notes when a Pattern Enable switch is automated mid-phrase.
+   if(lane.keys.root<0){
+    const bool direct=!soundTrackerEnabled(op);
+    // Remove a previous direct lane's hardware pedal before sequencing its
+    // notes: the Pattern transport implements CC64 via its own held keys.
+    if(lane.direct&&!direct){withSoundTrackerContext([&](BiscotProcessor& e){e.soundTrackerInternalMode=2;e.onMidi(juce::MidiMessage::controllerEvent(op+1,64,0));e.soundTrackerInternalMode=0;});}
+    lane.direct=direct;
+    if(lane.direct){clearSoundTrackerLaneOverrides(op);lane.pitchTarget=0.f;soundTrackerPitchSmooth[size_t(op)]=0.f;
+     // A pedal can already be down before the first physical note.
+     if(lane.keys.pedal&&!pedalDown[size_t(op)])withSoundTrackerContext([&](BiscotProcessor& e){e.soundTrackerInternalMode=2;e.onMidi(juce::MidiMessage::controllerEvent(op+1,64,127));e.soundTrackerInternalMode=0;});
+    }
+   }
+   lane.velocity=m.getVelocity();action=lane.keys.noteOn(m.getNoteNumber(),param(10+op)<.5f,lane.clock.transport.running);
+  }else if(m.isNoteOff())action=lane.keys.noteOff(m.getNoteNumber());
+  else if(m.isController()&&m.getControllerNumber()==64)action=lane.keys.sustain(opPedalEnabled(op)&&m.getControllerValue()>=64);
+  if(lane.direct){
+   if(m.isNoteOn())directNoteOn[size_t(op)]=true;
+   else if(m.isNoteOff()||(m.isController()&&m.getControllerNumber()==64))withSoundTrackerContext([&](BiscotProcessor& e){auto event=m;event.setChannel(op+1);e.soundTrackerInternalMode=2;e.onMidi(event);e.soundTrackerInternalMode=0;});
+   updateSoundTrackerFilterKey();continue;
+  }
+  switch(action){
+   case SoundTrackerKeys::Action::start:startSoundTrackerPhrase(op);break;
+   case SoundTrackerKeys::Action::retune:setSoundTrackerLanePitch(op,false);break;
+   case SoundTrackerKeys::Action::stop:stopSoundTrackerPhrase(op);break;
+   default:break;
+  }
  }
+ // Resolve all Pattern claims before ordinary operators trigger the shared
+ // filter or LFOs at this same MIDI timestamp (as in Song playback).
+ for(int op=0;op<3;++op)if(directNoteOn[size_t(op)])withSoundTrackerContext([&](BiscotProcessor& e){auto event=m;event.setChannel(op+1);e.soundTrackerInternalMode=2;e.onMidi(event);e.soundTrackerInternalMode=0;e.updateSoundTrackerFilterKey();});
  return true;
 }
 // Two live engines share only the host clock and immutable sample resources.
@@ -3565,7 +3654,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
  const bool trackerMode=mode1==trackerMidiMode,trackerMode2=mode2==trackerMidiMode;
  const auto prepareTracker=[&](BiscotProcessor& e,bool enabled){
   if(!enabled)return;
-  e.prepareSoundTrackerMode(2);
+  e.prepareSoundTrackerMode(2);e.resolveSoundTrackerResources();
   dualRenderOwner=&e;soundTrackerRenderOwner=&e;e.setSoundTrackerPitch(false);
   dualRenderOwner=nullptr;soundTrackerRenderOwner=nullptr;
  };
@@ -3592,7 +3681,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
 #endif
  // The parent buffer is already cleared. No source has entered its audio
  // renderer, so there is nothing to pan or mix, even in Separate mode.
- if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerClock.transport.running&&!second.soundTrackerClock.transport.running){
+ if(midi.isEmpty()&&idleSleep.asleep&&second.idleSleep.asleep&&!auxiliaryRenderNeeded&&!soundTrackerRunning()&&!second.soundTrackerRunning()){
   dualRenderOwner=this;soundTrackerRenderOwner=trackerMode?this:nullptr;advanceIdleLfos(buffer.getNumSamples());
   soundTrackerRenderOwner=trackerMode2?&second:nullptr;dualRenderOwner=&second;second.advanceIdleLfos(buffer.getNumSamples());
   return;
@@ -3651,7 +3740,7 @@ void BiscotProcessor::renderDualSynth(juce::AudioBuffer<float>& buffer,const juc
   while(more&&pos<=i){dispatch(m);more=it.getNextEvent(m,pos);}
   if(trackerMode){dualRenderOwner=this;soundTrackerRenderOwner=this;tickSoundTracker(bpm);}
   if(trackerMode2){dualRenderOwner=&second;soundTrackerRenderOwner=&second;second.tickSoundTracker(bpm);}
-  if(idleSleep.asleep&&second.idleSleep.asleep&&!soundTrackerClock.transport.running&&!second.soundTrackerClock.transport.running){
+  if(idleSleep.asleep&&second.idleSleep.asleep&&!soundTrackerRunning()&&!second.soundTrackerRunning()){
    const int next=more?std::clamp(pos,i+1,buffer.getNumSamples()):buffer.getNumSamples();
    dualRenderOwner=this;soundTrackerRenderOwner=trackerMode?this:nullptr;advanceIdleLfos(next-i);soundTrackerRenderOwner=trackerMode2?&second:nullptr;dualRenderOwner=&second;second.advanceIdleLfos(next-i);
    for(;i<next;++i){const auto l=pan1.apply(mainL[i],mainR[i]);mainL[i]=l[0];mainR[i]=l[1];}
@@ -4081,14 +4170,14 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  if(dualRuntimeActive)resetDualRuntime();
  #endif
  const bool singleSoundTracker=requestedSoundTrackerMode()==1&&!samplerAudioPage&&!trackerTransport.running&&!songTransport.running&&!trackerReleaseArpActive&&!trackerStepRecording.load()&&(!trackerOverridesEnabled.load(std::memory_order_relaxed)||soundTrackerActiveMode==1);
- if(singleSoundTracker){prepareSoundTrackerMode(1);setSoundTrackerPitch(false);}
+ if(singleSoundTracker){prepareSoundTrackerMode(1);resolveSoundTrackerResources();setSoundTrackerPitch(false);}
  else if(anySoundTrackerActive())clearSoundTracker();
  struct SoundTrackerContextReset{const BiscotProcessor*& p;~SoundTrackerContextReset(){p=nullptr;}} soundContextReset{soundTrackerRenderOwner};
  soundTrackerRenderOwner=singleSoundTracker?this:nullptr;
  // The JSFX returns immediately for a cold idle block. In particular, the
  // 16-channel arp list must not be rebuilt 3 times per block in silence.
  // MIDI-bearing blocks still go through the original sample-offset loop.
- const bool coldIdleNoMidi=idleSleep.asleep && midi.isEmpty() && !trackerTransport.running && !songTransport.running && !trackerReleaseArpActive && !soundTrackerClock.transport.running;
+ const bool coldIdleNoMidi=idleSleep.asleep && midi.isEmpty() && !trackerTransport.running && !songTransport.running && !trackerReleaseArpActive && !soundTrackerRunning();
  if(!coldIdleNoMidi){
   lfoUsedCached=determineUsedLfos([this](int index){return param(index);});
   releasePedalLatches(); // also honor changes to the Sustain Pedal switches
@@ -4217,7 +4306,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
   if(trackerReleaseArpActive)trackerReleaseArpTick();
   if(singleSoundTracker)tickSoundTracker(tempoBpm);
   if(idleSleep.asleep){
-   const int next=(trackerTransport.running||songTransport.running||soundTrackerClock.transport.running)?sample+1:(more?juce::jlimit(sample+1,buffer.getNumSamples(),offset):buffer.getNumSamples());
+   const int next=(trackerTransport.running||songTransport.running||soundTrackerRunning())?sample+1:(more?juce::jlimit(sample+1,buffer.getNumSamples(),offset):buffer.getNumSamples());
    advanceIdleLfos(next-sample);
    sample=next;
    continue;

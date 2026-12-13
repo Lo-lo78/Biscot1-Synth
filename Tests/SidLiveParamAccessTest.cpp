@@ -41,5 +41,37 @@ int main(){
   }
  }
  a[16]=nullptr;check(readLiveSynthParam<SynthParamPath::single>(a,16,0)==0.f,"null fallback");
+ // The former generic Sound Tracker reader is the reference, including
+ // priority of the synthetic MIDI mode, Dual routing, explicit zero,
+ // absent overrides, null base pointer and per-operator pitch shifts.
+ std::array<std::atomic<float>,313> overrides{};
+ std::array<std::atomic<bool>,313> mask{};
+ std::atomic<bool> enabled{false};
+ unsigned comparisons=0;
+ for(int frame=0;frame<512;++frame){
+  enabled.store(frame%7!=0);
+  const int internalMode=frame%3;
+  const std::array<float,3> pitch{{float(frame%17)-8.f,-float(frame)*.03125f,.125f}};
+  for(int id=2;id<=312;++id){
+   if(isDigiLocalParameter(id))continue;
+   first[id].store(float(frame-id)*.015625f);
+   second[id].store(float(frame+id)*-.0625f);
+   overrides[id].store((id+frame)%5==0?0.f:float(id-frame)*.25f);
+   mask[id].store((id+frame)%3==0);
+   auto old=[&](const auto& bank,bool dual){
+    if(id==3)return float(internalMode);
+    if(dual&&(id==2||(id>=265&&id<=268)))return 0.f;
+    const float v=enabled.load()&&mask[id].load()?overrides[id].load():(bank[id]?bank[id]->load():0.f);
+    return id>=25&&id<=27?v+pitch[id-25]:v;
+   };
+   check(exact(readSoundTrackerSynthParam<SynthParamPath::trackerSingle>(a,enabled,mask,overrides,id,internalMode,pitch),old(a,false)),"Tracker Single parameter mismatch");
+   check(exact(readSoundTrackerSynthParam<SynthParamPath::trackerDual>(a,enabled,mask,overrides,id,internalMode,pitch),old(a,true)),"Tracker Dual SID 1 parameter mismatch");
+   check(exact(readSoundTrackerSynthParam<SynthParamPath::trackerDual>(b,enabled,mask,overrides,id,internalMode,pitch),old(b,true)),"Tracker Dual SID 2 parameter mismatch");
+   comparisons+=3;
+  }
+  check(!liveSynthChordMaster<SynthParamPath::trackerSingle>(a,1,true),"Tracker unexpectedly shares OP1");
+  check(!liveSynthChordMaster<SynthParamPath::trackerDual>(b,1,true),"Tracker unexpectedly shares OP1 on SID2");
+ }
+ std::cout<<comparisons<<" exact Tracker parameter comparisons\n";
  std::cout<<"Live Single/Dual SID parameter reads, sample updates, independent banks and Chord sharing passed\n";
 }

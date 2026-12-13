@@ -610,3 +610,16 @@ TEST32.08 removes the three redundant TEST32.07 controls and restores the silent
 
 ## TEST32.09: independent Dual SID Tracker
 In Dual SID, use Alt+H to select SID 1 or SID 2, then F1 for that chip’s Global grid. Select Tracker in the MIDI Mode of each chip, then choose its Pattern, Root Note, Transpose, Loop, Speed, Tempo Sync and BPM. Each chip has its own existing MIDI channel, trigger, pedal, portamento, Pattern clock and key state. Same channels layer the two Patterns; different channels play independently. One chip can use Tracker and the other Unison or Chord. Chord 6 is a shared six-voice mode, incompatible with Tracker; select it after leaving Tracker on both chips (or explicitly enter mode 2). The Pattern library and editor remain unchanged.
+
+## TEST32.10: Sound Tracker CPU optimization
+
+MIDI Tracker now reuses the established Single and Dual SID DSP optimizations, through a dedicated reader preserving Pattern override priority and per-operator transposition. Transport still advances every sample; BPM and Loop are read at step boundaries. Controls, Patterns, Songs and player are unchanged. REAPER CPU and audio comparisons with TEST32.09 remain required.
+
+
+## TEST32.11: independent operator Patterns
+
+Select MIDI Mode Tracker in F1. The Op1 (F2), Op2 (F3) and Op3 (F4) pages have Tracker Pattern Enable, Pattern, Root Note, Transpose, Loop, Speed, Tempo Sync and BPM. Enable Off plays ordinary MIDI notes; On runs the assigned Pattern. Enable changes take effect at the next MIDI phrase. Each operator uses its existing Mode Trigger, Sustain Pedal and Portamento. In Dual SID, Alt+H retains the current parameter when available on the other chip; up to six Patterns can play at once, using the existing chip MIDI channels. Generic OP Pattern columns address the destination operator. Filter and LFO generators are shared per chip. TEST32.12 uses Song-style ownership (see below). The Pattern/Song editors and library are unchanged. TEST32.09/32.10 patches retain Op1's Pattern selection; Op2 and Op3 initially use ordinary synthesis, so previous multi-OP Tracker patches may need new assignments. No change to SID Fragments, player or Pattern resolution.
+
+## TEST32.12: filter and LFO resource ownership
+
+In Tracker MIDI Mode, F6 Filter contains Filter Owner; F7, F8 and F9 contain LFO1, LFO2 and LFO3 Owner. Select Op1, Op2 or Op3 independently for each SID. The Song Editor rule is reused: a sole claimant automatically controls the resource; for multiple claimants, the preferred owner wins if it is a claimant, otherwise the first claimant wins. Operator LFO depths remain independent. Use the existing Op1/2/3 To Filter switches for filter routing; as in Song, Pattern cells do not override the shared routing. Filter Owner also selects the filter note reference. Song Editor and stored Song data remain unchanged.
