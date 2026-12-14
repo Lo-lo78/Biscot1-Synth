@@ -1009,7 +1009,8 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if(samplerPage()&&val==previous){
   // Explicit numeric commits and resets still confirm the current value.
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));return;
+  if(announceChange&&currentIndex()==fragmentSelectId)announce(grid,proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))));
+  else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
  }
  #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(fragmentLocalId(d.index))proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
@@ -1036,14 +1037,15 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if((samplerPage()||fragmentControlPage())&&actual==previous){ // actual trim/parameter limit
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
   if(value.getValue()!=actual)value.setValue(actual,juce::dontSendNotification);
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));return;
+  if(announceChange&&currentIndex()==fragmentSelectId)announce(grid,proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))));
+  else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
  }
  value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
  if(announceChange&&currentIndex()==fragmentSelectId)announce(grid,proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))));
  else if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
  else if(announceChange&&soundTrackerPatternId(currentIndex()))announce(grid,soundTrackerPatternLabel(currentIndex()));
- else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));
+ else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
  if((d.index==dualConfig||d.index==dualMode1||d.index==dualMode2||d.index==3)&&updateDualGroups())populateGroup();
  if(d.index==fragmentSelectId){fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);populateGroup();}
 }
