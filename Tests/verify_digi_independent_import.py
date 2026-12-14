@@ -33,3 +33,13 @@ assert 'digiSpeechReady' in poll and 'std::exchange(enterDigiAfterImport,false)'
 assert poll.index('announceDigiImportResult(digiImportMessage(result,proc.digiCount()))')<poll.index('sidPanel->refresh();return;')
 assert 'refreshDigiList()' in poll and 'openSamplerPage(4)' in poll
 print('OK TEST13: focus-aware Digi loading and completion in both import paths')
+
+# TEST32.26: optional reuse of the loaded source; no change to extraction.
+current=e.split('juce::File BiscotEditor::currentDigiSource()',1)[1].split('void BiscotEditor::openDigiSamples',1)[0]
+assert 'proc.sidActive.load()' in current and 'proc.sidIsCapturedItem()' in current
+assert 'file.existsAsFile()' in current and 'file.hasFileExtension("sid")' in current
+assert 'if(file==juce::File{})return;' in current and 'proc.importDigiFile(file)' in current
+assert 'digiPendingJobs.load()>0' in current
+assert 'canEnterSampler(int target){return target==4||target==13;}' in e
+assert 'digiCurrent.triggerClick()' in e and 'focusSamplerList(true)' in e
+print('OK TEST32.26: current SID import and keyboard entry')

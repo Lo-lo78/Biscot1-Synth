@@ -43,7 +43,7 @@ assert 'sidEntryLocked()' not in nav.split('std::lock_guard<std::mutex> lock(sid
 assert 'grid.setEnabled(!locked);value.setEnabled(!locked);edit.setEnabled(!locked)' in ui
 assert 'if(proc.sidEntryLocked()){playlist.grabKeyboardFocus();report("SID locked. Grid unavailable");return;}' in ui
 assert 'report(message+". "+gridName(i)+", "+formatted(i,gridValue(i)))' in ui
-assert 'else if(matches("sidCtlList")){if(gridOpen){closeGrid();return true;}' in ui
+assert 'else if(matches("sidCtlList")){if(source==&edit&&!commitEdit(false))return true;if(gridOpen){closeGrid();return true;}' in ui
 assert 'sidEntryLocked()' in body('setSidSliceEditValue','clearSidSliceLane')
 assert 'sidEntryLocked()' in body('clearSidSliceLane','rewindSidSong')
 assert 'captureRegions.leaveSlice();' in body('seekNativeSid','requestSidSliceSeekLocked')

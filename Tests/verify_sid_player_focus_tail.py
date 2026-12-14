@@ -39,6 +39,6 @@ selection=read('SidCaptureRegions.h').split('const SidCaptureRegion* clipboardRe
 assert 'editMode>0&&(draft<0||editPinned)?current():nullptr' in selection
 assert 'containing(' not in selection
 assert 'captureRegions.leaveSlice();' in processor and 'if(entering){captureRegions.loop=' in processor
-assert 'if(boundaryTarget.index>=0){sliceBoundaryDialog' in panel and 'callAfterDelay(250,' not in panel
+assert 'sliceBoundaryDialog' not in panel and 'setSidSliceBoundary(end,pos,pos,&boundaryTarget)' in panel and 'callAfterDelay(250,' not in panel
 assert 'changed&&hadListFocus' in panel and 'returnFocus!=&safe->playlist' in panel
 print('OK TEST31.44: intro, pause marker, explicit slice context and stable list focus wiring')

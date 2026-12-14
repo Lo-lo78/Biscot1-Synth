@@ -23,7 +23,7 @@ assert "m.isCtrlDown()&&m.isAltDown()&&letter('z')" in read('TrackerSongPanel.cp
 for name in ('Save Playlist As','Delete slice','Audio Export'):
     assert f'new KeyboardAlertWindow("{name}"' in panel
 assert 'new KeyboardAlertWindow({}, {},' in panel
-assert 'end?"Slice end":"Slice start"' in panel
+assert 'sliceStartGridParameter' in panel and 'sliceEndGridParameter' in panel and 'sliceBoundaryDialog' not in panel
 assert 'field->setTitle(label)' in header
 assert 'new juce::AlertWindow' not in panel
 assert 'public KeyboardAlertWindow' in panel and 'public KeyboardAlertWindow' in editor

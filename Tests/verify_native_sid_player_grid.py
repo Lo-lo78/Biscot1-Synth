@@ -100,7 +100,7 @@ print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
-for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit)edit.setText(numericText(index(),gridValue(index())),false);closeGrid()','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit){edit.setText(numericText(index(),gridValue(index())),false);grid.grabKeyboardFocus();return true;}','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
 for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(sidUserSeekSeconds.load())','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
@@ -219,12 +219,12 @@ print('OK TEST30: all direct page bindings, three groups, scoped conflicts and l
 
 # TEST30.2: shared sampler entry keys with context-aware return.
 assert 'sidPanel->onOpenSampler=[this](int target){openSamplerFromSidPlayer(target);}' in e
-assert 'if(samplerReturnsToPlayer){resumeSidPlayer();return;}' in e
-assert e.count('if(samplerReturnsToPlayer){resumeSidPlayer();return;}')==2
-assert 'sidReturnGroup=group;sidReturnFocus=' in e
-assert 'samplerReturnsToPlayer=true;group=target;' in e
-assert 'samplerReturnsToPlayer=false;showSynthWidgets(false);sidPanel->activate()' in e
-assert 'group=juce::jlimit(0,int(groups.size())-1,sidReturnGroup)' in e
+assert 'samplerReturnsToPlayer' not in e and 'resumeSidPlayer' not in e
+assert 'proc.leaveSidMode();sidPanel->setVisible(false)' in e
+assert 'samplerGridOpen=false;group=target;' in e
+assert 'showSynthWidgets(false);sidPanel->activate()' in e
+assert 'group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;' in e
+assert 'focusSamplerList(true)' in e
 assert 'rememberFocus(source);onOpenSampler(target);return true;' in s
 assert 'if (matches("digiPage",chord)) return 4;' in shortcuts
 assert 'if (matches("fragmentPage",chord)) return 13;' in shortcuts
@@ -529,7 +529,7 @@ assert 'n.hasType("SIDPlaylistTabs")' in p
 assert p.count('dest.replaceWithText(xml->toString())')==1
 
 # TEST31.30: preserve the anchor of the numeric editor and reuse nearby trace states.
-assert 'editSidSliceRange(target,a,b,anchor)' in s
+assert 'proc.editSidSliceRange(target,i==sliceStartGridIndex?seconds:target.start,i==sliceEndGridIndex?seconds:target.end,at)' in s
 assert 'retainSidSlicePositionLocked(anchor)' in p
 assert 'sidTraceScrubCache->closest(double(target)' in p and 'restoreScrubPoint(point->state)' in p
 assert 'sidTraceScrubCache->put(position' in p
@@ -543,9 +543,11 @@ boundary_regions = Path('Source/SidCaptureRegions.h').read_text(encoding='utf-8'
 assert 'sidSliceMarkPosition(&boundaryTarget,end)' in boundary_panel
 assert 'setSidSliceBoundary(end,pos,pos,&boundaryTarget)' in boundary_panel
 mark=boundary_panel.split('void markSlice(',1)[1].split('void select(',1)[0]
-assert mark.index('if(boundaryTarget.index>=0){sliceBoundaryDialog')<mark.index('setSidSliceBoundary(end,pos,pos,&boundaryTarget)')<mark.index('report(message)')
+assert mark.index('setSidSliceBoundary(end,pos,pos,&boundaryTarget)')<mark.index('report(message)')
+assert 'sliceBoundaryDialog' not in boundary_panel
+assert 'sliceStartGridParameter' in boundary_panel and 'sliceEndGridParameter' in boundary_panel
 assert 'callAfterDelay' not in mark
-assert 'const auto target=boundaryTarget;' in boundary_panel
+assert 'const auto target=sliceUi.boundary;' in boundary_panel and 'proc.editSidSliceRange(target,' in boundary_panel
 assert 'captureRegions.scrubPosition(' in boundary_processor
 assert 'target?target->index:captureRegions.markerBoundaryTarget(anchor,end)' in boundary_processor
 assert 'if(r.start!=target->start||r.end!=target->end)return "Slice changed. Nothing edited"' in boundary_processor
@@ -637,3 +639,13 @@ assert 'maxStepIndex(index())' in s and 'maxStepIndex(i)' in s
 assert 'return float(sidGridQuantize(d,v));' in p and 'range.interval=d.step' in p
 assert "text.getDoubleValue()" in s and "replaceCharacter(',','.')" in s
 print('OK: TEST32.16 all 30 fine cutoff controls, three-decimal grid/edit speech and preserved coarse keyboard steps')
+
+# TEST32.27: F1 boundary rows are UI-only, explicit parameter focus.
+assert 'groups[0]={sidTriggerIndex,compareGridIndex,sliceStartGridIndex,sliceEndGridIndex,' in s
+assert 'boundaryRow(index())||index()==compareGridIndex' in s
+assert 'i==compareGridIndex||boundaryRow(i)?i:sidChipParameter(i,c)' in s
+order=s.split('std::vector<juce::Component*> focusOrder()',1)[1].split('void moveFocus(',1)[0]
+assert '&grid' not in order and '&value' not in order and '&edit' not in order
+assert 'if(source==&value&&delta>0)enterEdit()' in s
+assert 'source==&edit&&delta<0)value.grabKeyboardFocus()' in s
+print('OK TEST32.27: F1 numeric boundaries and isolated list/grid Tab')

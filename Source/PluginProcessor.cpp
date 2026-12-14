@@ -4866,15 +4866,16 @@ bool BiscotProcessor::setFragmentSubsliceValue(int id,double entered,int endpoin
 }
 double BiscotProcessor::fragmentCursor(int slot)const noexcept{
  const auto bounds=fragmentBounds(slot,false);if(fragmentCursorSlot.load()!=slot)return bounds[0];
- if(fragmentStatus.load()==1&&fragmentPlayingNote.load()<0&&int((fragmentRequest.load()&0xffffffffULL)>>8)-1==slot)return fragmentPreviewAt.load();
- const auto pos=fragmentCursorPosition.load();return pos>=0.?pos:bounds[0];
+ const auto status=fragmentStatus.load();const bool preview=fragmentPlayingNote.load()<0&&int((fragmentRequest.load()&0xffffffffULL)>>8)-1==slot;
+ if(status==1&&preview)return fragmentPreviewAt.load();
+ const auto pos=status==2&&preview?fragmentCursorPosition.load():fragmentResumeAnchor.load();return pos>=0.?pos:bounds[0];
 }
 void BiscotProcessor::stopFragmentPreview()noexcept{if(fragmentStatus.load()>0&&fragmentPlayingNote.load()<0)stopFragment();}
 void BiscotProcessor::seekFragmentPreview(int slot,double pos,double start,double end){
  if(slot<0||slot>=fragmentCount()||!std::isfinite(pos))return;
  const auto b=fragmentBounds(slot,false);if(!(end>start&&start>=0.)){start=-1.;end=-1.;pos=std::clamp(pos,b[0],b[1]);}else pos=std::clamp(pos,start,end);
  const bool playing=fragmentStatus.load()>0&&fragmentPlayingNote.load()<0&&int((fragmentRequest.load()&0xffffffffULL)>>8)-1==slot;
- fragmentCursorSlot.store(slot);fragmentPreviewAt.store(pos);fragmentCursorPosition.store(pos);fragmentPreviewRangeStart.store(start);fragmentPreviewRangeEnd.store(end);
+ fragmentCursorSlot.store(slot);fragmentResumeAnchor.store(pos);fragmentPreviewAt.store(pos);fragmentCursorPosition.store(pos);fragmentPreviewRangeStart.store(start);fragmentPreviewRangeEnd.store(end);
  if(playing){if(pos>=(end>=0.?end:b[1])-1.e-9){stopFragment();fragmentCursorPosition.store(pos);}else requestFragment(slot,-1);}
 }
 float BiscotProcessor::fragmentValue(int id)const noexcept{
@@ -5029,8 +5030,9 @@ BiscotProcessor::SidSliceUiSnapshot BiscotProcessor::sidSliceUiSnapshot(){std::l
  snapshot.mix=sidSession&&sidSession->isMix();if(snapshot.mix){const auto& sequence=sidSession->sourceMix();const auto* region=captureRegions.current();const auto part=sidMixPartAt(sequence,region?region->start:0.);if(!sequence.empty())snapshot.chips=unsigned(sequence[part.index].traces.size());}
  if(sidComparingOriginal())return snapshot;
 
+ if(captureRegions.draft>=0)snapshot.boundary={-2,captureRegions.draft,captureRegions.draft};
  if(const auto* r=captureRegions.clipboardRegion()){
-  snapshot.number=captureRegions.selected+1;snapshot.mode=std::max(0,captureRegions.editMode);
+  snapshot.number=captureRegions.selected+1;snapshot.mode=std::max(0,captureRegions.editMode);snapshot.boundary={captureRegions.selected,r->start,r->end};
   for(const auto& l:r->lanes)if(sidValidSliceLane(l)){snapshot.automated[l.parameter]=true;snapshot.curves[l.parameter]=l.curve;if(snapshot.mode>0)snapshot.values[l.parameter]=snapshot.mode==2?l.end:l.start;}
  }
  return snapshot;}
@@ -5502,13 +5504,19 @@ void BiscotProcessor::requestFragment(int slot,int note)noexcept{
  const uint64_t payload=slot<0?0:((uint64_t(slot+1)<<8)|uint64_t(note+1));fragmentStatus.store(slot<0?0:1);auto old=fragmentRequest.load();while(!fragmentRequest.compare_exchange_weak(old,((old&0xffffffff00000000ULL)+0x100000000ULL)|payload)){};fragmentRequest.notify_one();
 }
 void BiscotProcessor::stopFragment()noexcept{fragmentHeld.store(false);fragmentPlayingNote.store(-1);requestFragment(-1,-1);}
-void BiscotProcessor::previewFragment(int slot){
+void BiscotProcessor::previewFragment(int slot,int action){
  if(slot<0||slot>=fragmentCount())return;
- if(fragmentStatus.load()>0&&fragmentPlayingNote.load()==-1&&int((fragmentRequest.load()&0xffffffffULL)>>8)-1==slot){stopFragment();return;}
- const auto bounds=fragmentBounds(slot,false);if(fragmentCursorSlot.load()!=slot){fragmentCursorSlot.store(slot);fragmentCursorPosition.store(bounds[0]);fragmentPreviewRangeStart.store(-1.);fragmentPreviewRangeEnd.store(-1.);}
+ const bool playing=fragmentStatus.load()>0&&fragmentPlayingNote.load()==-1&&int((fragmentRequest.load()&0xffffffffULL)>>8)-1==slot;
+ const auto bounds=fragmentBounds(slot,false);
+ if(fragmentCursorSlot.load()!=slot){fragmentCursorSlot.store(slot);fragmentResumeAnchor.store(bounds[0]);fragmentCursorPosition.store(bounds[0]);fragmentPreviewRangeStart.store(-1.);fragmentPreviewRangeEnd.store(-1.);}
  const double lo=fragmentPreviewRangeStart.load()>=0.?fragmentPreviewRangeStart.load():bounds[0],hi=fragmentPreviewRangeEnd.load()>=0.?fragmentPreviewRangeEnd.load():bounds[1];
- double pos=std::clamp(fragmentCursorPosition.load(),lo,hi);if(pos>=hi-1.e-9)pos=lo;
- fragmentPreviewAt.store(pos);fragmentCursorPosition.store(pos);fragmentPlayingNote.store(-1);fragmentHeld.store(true);fragmentOneShot.store(false);fragmentVelocity.store(1);requestFragment(slot,-1);
+ if(playing&&action!=2){
+  // Pause captures the audible cursor; Stop preserves the last explicit anchor.
+  if(action==1)fragmentResumeAnchor.store(std::clamp(fragmentCursor(slot),lo,hi));
+  stopFragment();return;
+ }
+ double pos=action==2?lo:std::clamp(fragmentResumeAnchor.load(),lo,hi);if(pos>=hi-1.e-9)pos=lo;
+ fragmentResumeAnchor.store(pos);fragmentPreviewAt.store(pos);fragmentCursorPosition.store(pos);fragmentPlayingNote.store(-1);fragmentHeld.store(true);fragmentOneShot.store(false);fragmentVelocity.store(1);requestFragment(slot,-1);
 }
 void BiscotProcessor::fragmentWorkerLoop(){
  uint64_t seen=0;while(!fragmentExit.load()){
@@ -5634,7 +5642,7 @@ void BiscotProcessor::renderFragmentBlock(juce::AudioBuffer<float>& buffer,const
    from+=n;if(fragmentRequest.load()!=fragmentEngineRequest)return;if(fragmentPlayingNote.load()<0&&fragmentCursorSlot.load()==slot)fragmentCursorPosition.store(fragmentEngine->positionSeconds());
    if(fragmentEnv.stage==0||!fragmentEngine->remaining()){if(fragmentEnv.stage!=0&&(local||f.loop)&&fragmentHeld.load()&&(fragmentPlayingNote.load()<0||!f.oneShot)){
     const bool rewound=local?fragmentEngine->rewindCapturedRange(f,fragmentEngineRangeStart,fragmentEngineRangeEnd):fragmentEngine->rewindCaptured(f);
-    if(rewound&&fragmentEngine->remaining()>0){fragmentEnv={};fragmentEnv.noteOn(true);fragmentReleased=false;continue;}
+    if(rewound&&fragmentEngine->remaining()>0){if(fragmentPlayingNote.load()<0&&fragmentCursorSlot.load()==slot)fragmentCursorPosition.store(fragmentEngine->positionSeconds());fragmentEnv={};fragmentEnv.noteOn(true);fragmentReleased=false;continue;}
     if(fragmentPlayingNote.load()<0)fragmentPreviewAt.store(local?fragmentEngineRangeStart:f.startSeconds);requestFragment(slot,int(fragmentEngineRequest&255)-1);
    }else stopFragment();return;}if(n==0)return;
   }};

@@ -654,3 +654,9 @@ In Single SID / SID Fragments, the three operator pages (F2–F4) include Envelo
 ### TEST32.24 — Tonal key follow, fragment arpeggiator and Cross LFO
 
 Single and Dual SID synth: Op1/2/3 Key Follow (next to Pitch) is independent of Noise Key Follow. Chromatic preserves the previous behavior. Fixed uses C4 as reference, retaining Pitch, Fine Pitch and pitch modulation while omitting MIDI note, portamento, bend and tonal arpeggiator offsets. Tracker operator picker: OP Key Follow. In SID Fragments MIDI mode, F9 opens the capture-wide arpeggiator (Off, Up, Down, Pendulum, Held Order, Random; Rate, Octave Up/Down, Glide Depth). F12 opens three Cross LFO Source / Target / Depth routes per chip, also available in Alt+S. Alt+H continues to select the chip; the arpeggiator controls the complete capture. Fragment SID Seq and OSC/ENV Cross are not implemented yet.
+
+## TEST32.27 — Navigation and transport (supersedes earlier marker and Tab instructions)
+
+Alt+S/D enter the list and announce the environment. Ctrl+G returns to the list; Alt+L opens the grid. List Tab skips the grid. Grid Enter opens Value, Value Tab opens Edit, Enter commits. Ordinary synth Tab skips Value/Edit. Escape or the same Alt+S/D returns to the synth; Alt+P opens the Player and returns from the VST3 Player to the synth.
+
+Alt+S: Space restarts from the last scrub/pause anchor; Ctrl+Space captures the pause position; Ctrl+Alt+Space restarts at context Start. In the Player Ctrl+Q/W set markers directly. F1 Slice Start/End edits the selected slice numerically; the old marker dialogs are removed.

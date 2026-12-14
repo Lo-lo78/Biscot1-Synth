@@ -652,3 +652,9 @@ In Single SID / SID Fragments, le pagine dei tre operatori (F2–F4) includono E
 ### TEST32.24 — Key Follow tonale, arpeggiatore e Cross LFO dei frammenti
 
 Nel synth Single e Dual SID, Op1/2/3 Key Follow (vicino a Pitch) è indipendente da Noise Key Follow. Chromatic mantiene il comportamento precedente. Fixed usa Do4 come riferimento, conserva Pitch, Fine Pitch e le modulazioni del pitch, ma esclude nota MIDI, portamento, bend e trasposizione dell'arpeggiatore tonale. Nel Tracker, tasto 6 e Invio, il parametro è OP Key Follow. In modalità MIDI SID Fragments, F9 apre l'arpeggiatore globale della cattura: Off, Up, Down, Pendulum, Held Order, Random, Rate, Octave Up/Down e Glide Depth. F12 apre tre route Cross LFO (Source, Target, Depth) per ogni chip, disponibili anche in Alt+S. Alt+H conserva la selezione del chip; l'arpeggiatore è comune a tutta la cattura. SID Seq e OSC/ENV Cross dei frammenti non sono ancora collegati.
+
+## TEST32.27 — Navigazione e transport (sostituisce le indicazioni precedenti sui marker e Tab)
+
+Alt+S e Alt+D entrano nell’elenco e annunciano l’ambiente. Ctrl+G torna all’elenco, Alt+L apre la griglia. Tab nell’elenco non attraversa la griglia. Invio nella griglia apre Value, Tab da Value apre Edit, Invio conferma. La normale navigazione Tab del synth salta Value/Edit. Escape o lo stesso Alt+S/D torna al synth; Alt+P apre il Player e, nel Player VST3, torna al synth.
+
+Alt+S: Spazio riparte dall’ultimo scrub/pausa; Ctrl+Spazio aggiorna il punto di pausa; Ctrl+Alt+Spazio riparte dallo Start del contesto. Nel Player Ctrl+Q/W impostano direttamente i marker; i parametri Slice Start/End in F1 modificano numericamente lo slice selezionato. I precedenti dialoghi dei marker non sono più utilizzati.

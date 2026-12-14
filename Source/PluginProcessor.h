@@ -303,7 +303,7 @@ public:
  void stopFragmentPreview()noexcept;
  float fragmentValue(int)const noexcept;
  void setFragmentValue(int,double);
- void previewFragment(int);
+ void previewFragment(int,int action=0);
  void stopFragment() noexcept;
  struct SidSliceDeleteTarget {int index=-1;double start=0,end=0;};
  struct SidSliceFadeTarget {SidSliceDeleteTarget target{};SidSongFade fade{};};
@@ -315,7 +315,7 @@ public:
  juce::String setSidSliceBoundary(bool end,double seconds,double anchor,const SidSliceDeleteTarget* target=nullptr);
  double sidSliceBoundary(bool end,double anchor);
  juce::String setSidSliceEditMode(int mode,bool keepPosition=false);
- struct SidSliceUiSnapshot {int mode=0,number=0;unsigned chips=0;bool mix=false;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
+ struct SidSliceUiSnapshot {SidSliceDeleteTarget boundary{};int mode=0,number=0;unsigned chips=0;bool mix=false;SidMixSnapshot values{};std::array<int,sidPlayerParameters.size()> curves{};std::array<bool,sidPlayerParameters.size()> automated{};};
  SidSliceUiSnapshot sidSliceUiSnapshot();
  bool setSidSliceEditValue(size_t i,float value,bool curve);
  bool clearSidSliceLane(size_t i,bool curve=false);
@@ -374,7 +374,7 @@ public:
  unsigned fragmentChipCount()const noexcept{return 1;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
  std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
- void removeFragment(int){} bool copyFragment(int){return false;} int pasteFragment(){return -1;} double fragmentCursor(int)const noexcept{return 0.;} void seekFragmentPreview(int,double,double=-1.,double=-1.){} std::array<double,2> fragmentBounds(int,bool)const noexcept{return {0.,1.};} int fragmentSubsliceNumber(int)const noexcept{return 0;} int fragmentSubsliceCount(int)const noexcept{return 0;} bool fragmentSubsliceMark(int,bool,double,bool){return false;} bool fragmentSubsliceNavigate(int,int){return false;} bool fragmentSubsliceRecall(int){return false;} bool fragmentSubsliceErase(int){return false;} float fragmentSubsliceValue(int,int)const noexcept{return 0.f;} bool setFragmentSubsliceValue(int,double,int,bool=false){return false;} void stopFragmentPreview()noexcept{} void previewFragment(int){} void setFragmentValue(int,float){}
+ void removeFragment(int){} bool copyFragment(int){return false;} int pasteFragment(){return -1;} double fragmentCursor(int)const noexcept{return 0.;} void seekFragmentPreview(int,double,double=-1.,double=-1.){} std::array<double,2> fragmentBounds(int,bool)const noexcept{return {0.,1.};} int fragmentSubsliceNumber(int)const noexcept{return 0;} int fragmentSubsliceCount(int)const noexcept{return 0;} bool fragmentSubsliceMark(int,bool,double,bool){return false;} bool fragmentSubsliceNavigate(int,int){return false;} bool fragmentSubsliceRecall(int){return false;} bool fragmentSubsliceErase(int){return false;} float fragmentSubsliceValue(int,int)const noexcept{return 0.f;} bool setFragmentSubsliceValue(int,double,int,bool=false){return false;} void stopFragmentPreview()noexcept{} void previewFragment(int,int=0){} void setFragmentValue(int,float){}
 #endif
 private:
  std::atomic<std::shared_ptr<const DigiBank>> digiBank{std::make_shared<const DigiBank>()};
@@ -427,7 +427,7 @@ private:
  // One latest-wins request. Encodes monotonically increasing generation, slot and note.
  std::atomic<uint64_t> fragmentRequest{0};
  std::atomic<int> fragmentCursorSlot{-1};
- std::atomic<double> fragmentCursorPosition{-1.},fragmentPreviewAt{-1.},fragmentPreviewRangeStart{-1.},fragmentPreviewRangeEnd{-1.};
+ std::atomic<double> fragmentCursorPosition{-1.},fragmentResumeAnchor{-1.},fragmentPreviewAt{-1.},fragmentPreviewRangeStart{-1.},fragmentPreviewRangeEnd{-1.};
  // Worker and audio callback access these only with fragmentEngineMutex.
  double fragmentEngineRangeStart=-1.,fragmentEngineRangeEnd=-1.;
  std::atomic<int> fragmentPlayingNote{-1};

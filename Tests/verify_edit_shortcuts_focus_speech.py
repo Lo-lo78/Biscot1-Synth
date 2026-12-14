@@ -13,7 +13,12 @@ commit = s.split('bool BiscotEditor::commitEdit(bool announceChange){',1)[1].spl
 assert 'setValue(n,announceChange);return true;' in commit
 assert "setValue(text.replaceCharacter(',','.').getDoubleValue(),announceChange);return true;" in commit
 assert 'announce(edit,"Invalid numeric value");return false;' in commit
-assert 'const bool goingToShortcuts=code==juce::KeyPress::tabKey && !m.isShiftDown();' in s
-assert 'if(!commitEdit(!goingToShortcuts))return true;\n   if(goingToShortcuts)editShortcuts.grabKeyboardFocus();' in s
+assert 'const bool goingToShortcuts=code==juce::KeyPress::tabKey && !m.isShiftDown()&&!samplerPage();' in s
+assert 'if(!commitEdit(code!=juce::KeyPress::tabKey))return true;\n   if(goingToShortcuts)editShortcuts.grabKeyboardFocus();' in s
 assert 'else focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);' in s
 print('OK: forward Tab commits both value types silently; validation and other announcements preserved')
+
+# Value/Edit are reached explicitly; ordinary synth Tab skips both.
+assert 'else if(m.isShiftDown())hostClose.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();' in s
+assert 'else if(m.isShiftDown())focus(Control::grid);else enterEdit();' in s
+assert 'edit.setTabKeyUsedAsCharacter(false)' in s

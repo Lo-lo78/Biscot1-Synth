@@ -9,7 +9,7 @@ assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
 assert 'region.saved=true' in p and 'if(!region.saved&&region.content==SidSliceContent::normal)' in p
 assert 'captureRegions.leaveSlice();sidRegionsRecallDirty.store(true)' in p
 assert 'editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered)' in p
-assert 'proc.previewFragment(proc.fragmentSelected.load())' in ui
+assert 'proc.previewFragment(proc.fragmentSelected.load(),chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2)' in ui
 assert 'sidSeekTarget=std::llround(r->start*sidHostRate.load())' in p
 assert 'for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i)' in p
 assert 'f->trace=traces[i]' in p and 'SidFragmentSourcePool pool' in p
@@ -105,12 +105,25 @@ assert 'fragmentAudioControl' in read('Source/SidRegisterSynth.h')
 print('OK: independent fragment envelope and Ring/Sync controls, saved controls and rewind')
 
 # TEST32.25: list focus and sparse source-time editing.
-assert 'if(fragmentPage())return &digiList;' in ui
-assert 'if(fragmentPage()){focusFragmentList();return;}' in ui
-assert "code=='G'" in ui and 'focusFragmentList();return true;' in ui
+assert 'if(samplerPage())return samplerGridOpen&&samplerGridAvailable()?' in ui
+assert 'focusSamplerList(true)' in ui
+assert "code=='G'" in ui and 'focusSamplerList();return true;' in ui
 assert 'proc.copyFragment(proc.fragmentSelected.load())' in ui and 'proc.pasteFragment()' in ui
 assert 'fragmentSubsliceEndpoint' in ui and 'fragmentSubsliceRecall(slot)' in ui
 assert 'fragmentSubsliceValue(id,fragmentSubsliceEndpoint)' in ui and 'setFragmentSubsliceValue(d.index' in ui
 assert 'juce::ValueTree subs("FragmentSubslices")' in p and 'getChildWithName("FragmentSubslices")' in p
 assert 'if(!localSlices)return renderPlain(out,requested);' in clip
 print('OK: fragment list navigation, independent copies, subslice scope, automation and persistence wiring')
+
+# TEST32.27: transport anchor independent of the advancing preview cursor.
+preview=p.split('void BiscotProcessor::previewFragment(int slot,int action)',1)[1].split('void BiscotProcessor::fragmentWorkerLoop()',1)[0]
+assert 'if(action==1)fragmentResumeAnchor.store(std::clamp(fragmentCursor(slot),lo,hi));' in preview
+assert 'if(playing&&action!=2)' in preview and 'action==2?lo:' in preview
+assert 'fragmentResumeAnchor.store(pos)' in preview
+assert 'status==2&&preview?fragmentCursorPosition.load():fragmentResumeAnchor.load()' in p
+assert 'fragmentCursorPosition.store(fragmentEngine->positionSeconds())' in p
+assert 'fragmentResumeAnchor.store(pos);fragmentPreviewAt.store(pos)' in p
+assert 'samplerGridOpen=false;updateSamplerControls();resized();' in ui
+assert 'const auto name=fragmentPage()?juce::String("SID Fragments"):juce::String("Digi Tune")' in ui
+assert 'name+". List. "' in ui
+print('OK TEST32.27: separate preview anchor and cursor, pause/start, list-only entry')

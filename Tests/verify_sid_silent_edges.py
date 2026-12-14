@@ -33,5 +33,5 @@ assert 'source!=target&&target==&playlist&&shortcutSettings&&playlist.hasKeyboar
 assert 'shortcutSettings->hint("sidCtlList")' in move
 assert 'announceToActiveScreenReader(playlist,shortcut,true)' in move
 assert p.count('shortcutSettings->hint("sidCtlList")')==1
-assert 'if(code==K::tabKey&&(m==0||m==shortcuts::shift)){if(source!=&edit||commitEdit(false))moveFocus(source,shift?-1:1);return true;}' in p
+assert 'if(!fromFx&&code==K::tabKey&&(m==0||m==shortcuts::shift)){if(source!=&edit||commitEdit(false))moveFocus(source,shift?-1:1);return true;}' in p
 print('OK TEST31.54.1: list shortcut is spoken only on Tab entry, not stored as accessible metadata')

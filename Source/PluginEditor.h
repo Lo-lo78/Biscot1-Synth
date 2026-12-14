@@ -63,7 +63,7 @@ private:
   void modifierKeysChanged(const juce::ModifierKeys& keys) override {if(!keys.isShiftDown())owner.digiMarks.endRange();juce::Component::modifierKeysChanged(keys);}
   BiscotEditor& owner;
  } digiList{*this};
- juce::TextButton digiOpen{"Open SID Samples"},digiExport{"Export Digi"};
+ juce::TextButton digiOpen{"Open SID Samples"},digiCurrent{"Import Digi from Current SID"},digiExport{"Export Digi"};
  std::unique_ptr<DigiExportJob> digiExportJob;
  std::unique_ptr<juce::FileChooser> digiExportChooser;
  juce::File digiExportFolder;
@@ -78,6 +78,8 @@ private:
  juce::File digiLastFolder;
  int digiImportSeen=0;
  juce::uint32 digiImportSpeechAt=0;
+ juce::File currentDigiSource() const;
+ void importCurrentDigi();
  void openDigiSamples(bool fromEmpty=false);
  void startDigiImportAfterFocus(const juce::File&,bool fromEmpty,bool fromPlayer,int origin,int attempt=0);
  void announceDigiImportResult(const juce::String&,int attempt=0);
@@ -97,6 +99,9 @@ private:
  void refreshDigiList();
  bool samplerGridAvailable()const;
  void updateSamplerControls();
+ bool samplerGridOpen=false;
+ void samplerListTab(juce::Component*,bool);
+ void focusSamplerList(bool announceEnvironment=false);
  void focusSampler(bool list=false);
  void focusFragmentList();
  void updateFragmentListTitle(bool entering);
@@ -148,12 +153,8 @@ private:
  BiscotProcessor& proc;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::unique_ptr<SidPlayerPanel> sidPanel;
- juce::Component::SafePointer<juce::Component> sidReturnFocus;
- int sidReturnGroup=0;
- bool samplerReturnsToPlayer=false;
  void openSidPlayer();
  void openSamplerFromSidPlayer(int target,bool list=false);
- void resumeSidPlayer();
  void closeSidPlayer();
 #endif
  PresetManager presetManager;
