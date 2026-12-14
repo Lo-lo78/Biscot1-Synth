@@ -6,9 +6,12 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 using namespace biscot;
 int main(int argc,char** argv)try{
- if(argc!=2)return 1;
+ if(argc!=2){std::cerr<<"Usage: SidFragmentTest <SID file>\n";return 1;}
+ // Keep the large prepared voices off the thread stack, just as in the plugin.
+ // MSVC executables normally start with only 1 MiB of reserved stack.
  // All 405 digital noise controls remain independently addressable in both
  // grids and must never overlap a live Dual SID/Tracker host parameter.
  std::array<bool,sidPlayerParameters.size()> seenNoise{};
@@ -82,7 +85,7 @@ int main(int argc,char** argv)try{
   const auto end=std::uint64_t(std::llround(clip.endSeconds*sr/reference->playbackRate()));
   SidOfflineRender::AudioBlock expected{},actual{};
   for(std::uint64_t pos=0;pos<start;){const int n=int(std::min<std::uint64_t>(start-pos,256));if(!reference->renderBuses(expected,n))return 4;pos+=n;}
-  PreparedSidFragment fragment(clip,sr);if(fragment.remaining()!=end-start)return 5;
+  auto fragmentStorage=std::make_unique<PreparedSidFragment>(clip,sr);auto& fragment=*fragmentStorage;if(fragment.remaining()!=end-start)return 5;
   double energy=0;
   while(fragment.remaining()){
    const int n=int(std::min<std::uint64_t>(fragment.remaining(),256));if(fragment.render(actual,256)!=n||!reference->renderBuses(expected,n))return 6;
@@ -92,13 +95,13 @@ int main(int argc,char** argv)try{
   std::cout<<sr<<" Hz, tempo "<<tempo<<": exact six-bus excerpt, no mutation, no stored PCM\n";
  }
  // Cancellation during pre-roll and independent pitch transposition.
- bool cancelled=false;try{PreparedSidFragment c(clip,48000.,-1,[]{return true;});}catch(const std::runtime_error&){cancelled=true;}
+ bool cancelled=false;try{auto c=std::make_unique<PreparedSidFragment>(clip,48000.,-1,[]{return true;});}catch(const std::runtime_error&){cancelled=true;}
  if(!cancelled)return 11;
  clip.mix[sidTempoIndex]=0;clip.mix[sidSpeedIndex]=0;clip.transpose=0;
- PreparedSidFragment base(clip,48000.,60),transposed(clip,48000.,72);
+ auto baseStorage=std::make_unique<PreparedSidFragment>(clip,48000.,60);auto& base=*baseStorage; auto transposedStorage=std::make_unique<PreparedSidFragment>(clip,48000.,72);auto& transposed=*transposedStorage;
  SidOfflineRender::AudioBlock a{},b{};if(base.remaining()!=transposed.remaining()||base.render(a,256)!=256||transposed.render(b,256)!=256)return 12;
  if(a==b)return 13;
- PreparedSidFragment edit(clip,48000.);
+ auto editStorage=std::make_unique<PreparedSidFragment>(clip,48000.);auto& edit=*editStorage;
  if(edit.render(a,256)!=256)return 32;
  edit.updateEnd(.5);if(edit.remaining()!=std::llround((.5-clip.startSeconds)*48000.)-256)return 33;
  edit.updateEnd(.13);if(edit.remaining()!=0)return 34;
@@ -108,7 +111,7 @@ int main(int argc,char** argv)try{
  // preserve its source-time position even when tempo and routing change.
  for(double sr:{44100.,48000.,96000.}){
   SidFragment liveClip;liveClip.sid=clip.sid;liveClip.startSeconds=.125;liveClip.endSeconds=1.5;
-  PreparedSidFragment voice(liveClip,sr,60),control(liveClip,sr,60);
+  auto voiceStorage=std::make_unique<PreparedSidFragment>(liveClip,sr,60);auto& voice=*voiceStorage; auto controlStorage=std::make_unique<PreparedSidFragment>(liveClip,sr,60);auto& control=*controlStorage;
   SidOfflineRender::AudioBlock x{},y{};
   if(voice.render(x,256)!=256||control.render(y,256)!=256||x!=y)return 60;
   const double pos=voice.positionSeconds();
@@ -143,19 +146,19 @@ int main(int argc,char** argv)try{
  // the C64 or changing time. Rewind restores the capture for another note.
  SidFragment chromatic;chromatic.trace=captureSidTraces(*clip.sid,48000.,clip.subsong,chromatic.mix,120.,{{.125,.375}}).front();
  chromatic.traceStart=chromatic.startSeconds=.125;chromatic.endSeconds=.125+double(chromatic.trace->cycles)/chromatic.trace->initial.clock;
- PreparedSidFragment voice(chromatic,48000.,60),reference(chromatic,48000.,60);
+ auto voiceStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& voice=*voiceStorage; auto referenceStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& reference=*referenceStorage;
  if(voice.render(a,256)!=256||reference.render(b,256)!=256||a!=b)return 76;
  const double start=voice.positionSeconds();voice.setMidiPitch(72.5);voice.updateControls(chromatic);
  if(voice.positionSeconds()!=start||voice.render(a,256)!=256||reference.render(b,256)!=256||a==b||std::abs(voice.positionSeconds()-reference.positionSeconds())>1e-10)return 77;
  voice.setMidiPitch(60);if(!voice.rewindCaptured(chromatic))return 78;
- PreparedSidFragment fresh(chromatic,48000.,60);
+ auto freshStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& fresh=*freshStorage;
  if(voice.render(a,256)!=256||fresh.render(b,256)!=256||a!=b)return 79;
  std::cout<<"Captured chromatic pitch, fractional pitch and prepared retrigger: OK\n";
  // Fragment-local LFO parameters use disjoint IDs and are neutral by default.
  for(unsigned c=0;c<sidMaxChips;++c)for(unsigned l=0;l<3;++l)for(unsigned f=0;f<fragmentLfoFields;++f){const int id=fragmentLfoId(l,f,c);if(!fragmentLocalId(id)||dualLocalControl(id)||dualSecondParameter(id)||fragmentLfoPage(id)!=l||fragmentLfoForChip(fragmentLfoId(l,f),c)!=id||fragmentLfoDefs[size_t(id-fragmentLfoBase)].index!=id)return 82;}
  for(const auto& cfg:chromatic.modulation)if(cfg.used())return 83;
  SidFragment mod=chromatic;mod.modulation[0].values[0]=1;mod.modulation[0].values[1]=32;mod.modulation[0].values[2]=0;mod.modulation[0].values[11]=12;
- PreparedSidFragment modVoice(mod,48000.,60),plain(chromatic,48000.,60),split(mod,48000.,60);
+ auto modVoiceStorage=std::make_unique<PreparedSidFragment>(mod,48000.,60);auto& modVoice=*modVoiceStorage; auto plainStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& plain=*plainStorage; auto splitStorage=std::make_unique<PreparedSidFragment>(mod,48000.,60);auto& split=*splitStorage;
  if(modVoice.render(a,256)!=256||plain.render(b,256)!=256||a==b||std::abs(modVoice.positionSeconds()-plain.positionSeconds())>1e-10)return 84;
  // A varying host block size does not restart the LFO clock.
  for(int off=0;off<256;){const int n=std::min(23,256-off);if(split.render(b,n)!=n)return 85;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 86;off+=n;}
@@ -170,7 +173,7 @@ int main(int argc,char** argv)try{
  for(unsigned c=0;c<sidMaxChips;++c)for(unsigned j=0;j<fragmentEnvStride;++j){const int id=fragmentEnvId(j,c);const auto& d=fragmentEnvDefs[size_t(id-fragmentEnvBase)];if(!fragmentLocalId(id)||fragmentLfoControl(id)||dualLocalControl(id)||dualSecondParameter(id)||fragmentEnvForChip(fragmentEnvId(j),c)!=id||fragmentEnvField(chromatic.envelopes[c],j)!=d.initial)return 89;}
  for(const auto& e:chromatic.envelopes)if(e.used())return 90;
  SidFragment articulated=chromatic;articulated.envelopes[0].voice[0].env.mode=2;articulated.envelopes[0].voice[0].env.attack=.1f;
- PreparedSidFragment shaped(articulated,48000.,60),unchanged(chromatic,48000.,60),partitioned(articulated,48000.,60);
+ auto shapedStorage=std::make_unique<PreparedSidFragment>(articulated,48000.,60);auto& shaped=*shapedStorage; auto unchangedStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& unchanged=*unchangedStorage; auto partitionedStorage=std::make_unique<PreparedSidFragment>(articulated,48000.,60);auto& partitioned=*partitionedStorage;
  if(shaped.render(a,256)!=256||unchanged.render(b,256)!=256||a==b||shaped.positionSeconds()!=unchanged.positionSeconds())return 91;
  for(int off=0;off<256;){const int n=std::min(23,256-off);if(partitioned.render(b,n)!=n)return 92;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 93;off+=n;}
  if(!shaped.rewindCaptured(articulated)||shaped.render(b,256)!=256||a!=b)return 94;
@@ -178,7 +181,7 @@ int main(int argc,char** argv)try{
  // Cross routes are per chip and use a separate append-only bank.
  for(unsigned c=0;c<sidMaxChips;++c)for(unsigned j=0;j<fragmentCrossStride;++j){const int id=fragmentCrossId(j,c);if(!fragmentLocalId(id)||fragmentLfoControl(id)||fragmentEnvControl(id)||dualSecondParameter(id)||fragmentCrossDefs[size_t(id-fragmentCrossBase)].index!=id)return 95;}
  SidFragment cross=chromatic;cross.modulation[0].cross={1,2,.8f,1,11,.7f,0,0,0};cross.modulation[0].values[1]=32;
- PreparedSidFragment crossVoice(cross,48000.,60),noCross(chromatic,48000.,60);
+ auto crossVoiceStorage=std::make_unique<PreparedSidFragment>(cross,48000.,60);auto& crossVoice=*crossVoiceStorage; auto noCrossStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& noCross=*noCrossStorage;
  if(crossVoice.render(a,256)!=256||noCross.render(b,256)!=256||a==b||crossVoice.positionSeconds()!=noCross.positionSeconds())return 96;
  SidFragmentLfoState routes;routes.lfos[0].output=.5;const auto route=routes.modulation(cross.modulation[0]);if(std::abs(route.pitch[0]-9.6)>1e-5||std::abs(route.resonance-.35)>1e-5||route.pitch[1]!=0)return 97;
  // Compare musical clock output with uneven block partitions and modes.
@@ -195,12 +198,12 @@ int main(int argc,char** argv)try{
  if(!bank->begin(begin,begin,chromatic.endSeconds)||!bank->finish(begin+.08,begin,chromatic.endSeconds)||!bank->begin(begin+.08,begin,chromatic.endSeconds)||!bank->finish(begin+.16,begin,chromatic.endSeconds))return 103;
  if(bank->begin(begin+.04,begin,chromatic.endSeconds)||!bank->navigate(-1)||bank->navigate(-1)||!bank->recall()||bank->selected!=0)return 104;
  if(bank->boundary(true,begin+.10,begin,chromatic.endSeconds))return 105;
- SidFragment markerOnly=chromatic;markerOnly.subslices=bank;PreparedSidFragment neutral(markerOnly,48000.,60),neutralRef(chromatic,48000.,60);
+ SidFragment markerOnly=chromatic;markerOnly.subslices=bank;auto neutralStorage=std::make_unique<PreparedSidFragment>(markerOnly,48000.,60);auto& neutral=*neutralStorage; auto neutralRefStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& neutralRef=*neutralRefStorage;
  if(neutral.render(a,256)!=256||neutralRef.render(b,256)!=256||a!=b)return 106;
  // A new local pitch lane changes the generated audio, not the trace, and
  // the result stays independent of audio callback partitioning.
  auto lanes=std::make_shared<SidFragmentSubslices>(*bank);fragmentPutLane(*lanes->current(),{1009,12.f,0.f,1});SidFragment local=chromatic;local.subslices=lanes;
- PreparedSidFragment localVoice(local,48000.,60),localSplit(local,48000.,60),localPlain(chromatic,48000.,60);
+ auto localVoiceStorage=std::make_unique<PreparedSidFragment>(local,48000.,60);auto& localVoice=*localVoiceStorage; auto localSplitStorage=std::make_unique<PreparedSidFragment>(local,48000.,60);auto& localSplit=*localSplitStorage; auto localPlainStorage=std::make_unique<PreparedSidFragment>(chromatic,48000.,60);auto& localPlain=*localPlainStorage;
  if(localVoice.render(a,256)!=256||localPlain.render(b,256)!=256||a==b||bank->hasLanes())return 107;
  for(int off=0;off<256;){const int n=std::min(23,256-off);if(localSplit.render(b,n)!=n)return 108;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 109;off+=n;}
  if(!localVoice.rewindCaptured(local)||localVoice.render(b,256)!=256||a!=b)return 110;
