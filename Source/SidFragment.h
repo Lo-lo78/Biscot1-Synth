@@ -41,7 +41,10 @@ struct SidFragment {
  unsigned subsong=0;
  double startSeconds=0., endSeconds=1., referenceHostBpm=120.;
  SidMixSnapshot mix{};
- SidFragmentNoiseFollow noiseFixed{},keyFixed{};
+ SidFragmentNoiseFollow noiseFixed{},keyFixed{},keyAbsolute{};
+ std::array<float,sidMaxChips*3> fixedNote=[](){std::array<float,sidMaxChips*3> a{};a.fill(60.f);return a;}();
+ double loopStart=-1.,loopEnd=-1.;
+ SidFragmentFixedHz fixedFrequencies()const noexcept{SidFragmentFixedHz hz{};for(size_t i=0;i<hz.size();++i)if(keyAbsolute[i])hz[i]=440.*std::exp2((fixedNote[i]-69.)/12.);return hz;}
  SidFragmentLfoBank modulation{};
  SidFragmentArpConfig arp{};
  std::shared_ptr<const SidFragmentSubslices> subslices=std::make_shared<const SidFragmentSubslices>();
@@ -86,6 +89,7 @@ class PreparedSidFragment {
  std::unique_ptr<SidTraceRender> traceEngine;
  double capturedStart=0.,preparedStart=0.,preparedPosition=0.;
  double sourcePosition=0.,sourceEnd=0.;
+ double preparedLoopPosition=0.,preparedLoopEnd=0.;bool customLoop=false,looping=false;
  double midiNote=-1;
  bool midiPitchSet=false;
  double sampleRate=48000.;
@@ -102,15 +106,15 @@ class PreparedSidFragment {
  SidFragment baseSound,localSound;
  int localFrames=0;
  static void copySound(SidFragment& to,const SidFragment& from)noexcept{
-  to.mix=from.mix;to.noiseFixed=from.noiseFixed;to.keyFixed=from.keyFixed;to.modulation=from.modulation;to.envelopes=from.envelopes;to.transpose=from.transpose;to.fine=from.fine;to.originalKey=from.originalKey;to.referenceHostBpm=from.referenceHostBpm;
+  to.mix=from.mix;to.noiseFixed=from.noiseFixed;to.keyFixed=from.keyFixed;to.keyAbsolute=from.keyAbsolute;to.fixedNote=from.fixedNote;to.modulation=from.modulation;to.envelopes=from.envelopes;to.transpose=from.transpose;to.fine=from.fine;to.originalKey=from.originalKey;to.referenceHostBpm=from.referenceHostBpm;
  }
  static bool equalSound(const SidFragment& a,const SidFragment& b)noexcept{
-  return a.mix==b.mix&&a.noiseFixed==b.noiseFixed&&a.keyFixed==b.keyFixed&&a.modulation==b.modulation&&a.envelopes==b.envelopes&&a.transpose==b.transpose&&a.fine==b.fine&&a.originalKey==b.originalKey&&a.referenceHostBpm==b.referenceHostBpm;
+  return a.mix==b.mix&&a.noiseFixed==b.noiseFixed&&a.keyFixed==b.keyFixed&&a.keyAbsolute==b.keyAbsolute&&a.fixedNote==b.fixedNote&&a.modulation==b.modulation&&a.envelopes==b.envelopes&&a.transpose==b.transpose&&a.fine==b.fine&&a.originalKey==b.originalKey&&a.referenceHostBpm==b.referenceHostBpm;
  }
  void applySound(const SidFragment& clip)noexcept{
   const double pitch=std::exp2(((!midiPitchSet?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
   const double rootPitch=std::exp2((clip.transpose+clip.fine/100.)/12.);
-  if(traceEngine)traceEngine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);else engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);
+  if(traceEngine)traceEngine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());else engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());
   configureEnvelopes(clip);configureModulation(clip);
  }
  void applyLocalAt()noexcept{
@@ -159,18 +163,28 @@ public:
   if(!std::isfinite(clip.startSeconds)||!std::isfinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds||!std::isfinite(clip.referenceHostBpm)||clip.referenceHostBpm<=0)throw std::invalid_argument("Invalid fragment interval or BPM");
   hostBpm=clip.referenceHostBpm;const double rootPitch=std::exp2((clip.transpose+clip.fine/100.)/12.);
   const double pitch=std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);capturedStart=clip.traceStart;}
-  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);}
+  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());capturedStart=clip.traceStart;}
+  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());}
   const double speed=traceEngine?traceEngine->playbackRate():engine->playbackRate();
   const auto start=frameAt(std::max(0.,clip.startSeconds-capturedStart),rate,speed),end=frameAt(clip.endSeconds-capturedStart,rate,speed);
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
   for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!(traceEngine?traceEngine->renderBuses(discard,n):engine->renderBuses(discard,n)))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
-  sampleRate=rate;midiNote=note;midiPitchSet=note>=0;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine)traceEngine->markLoopPoint();
+  sampleRate=rate;midiNote=note;midiPitchSet=note>=0;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine){
+   traceEngine->markLoopPoint();const auto loop=fragmentLoopBounds(clip.startSeconds,clip.endSeconds,clip.loopStart,clip.loopEnd);
+   preparedLoopPosition=preparedPosition;preparedLoopEnd=loop[1]*rate;customLoop=clip.loopStart>=0.||clip.loopEnd>=0.;
+   if(customLoop){const auto frames=traceEngine->framesUntil(loop[0]*rate-sourcePosition);for(std::uint64_t pos=0;pos<frames;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(frames-pos,SidOfflineRender::blockSize));double advanced=0.;if(!traceEngine->renderBuses(discard,n,&advanced))throw std::runtime_error("Cannot prepare fragment loop");preparedLoopPosition+=advanced;pos+=n;}traceEngine->markSustainPoint();traceEngine->rewindLoopPoint();}
+  }
   modulationChips=std::min<unsigned>(clip.chipCount(),sidMaxChips);configureEnvelopes(clip);configureModulation(clip);if(clip.subslices&&clip.subslices->hasLanes())updateControls(clip);
  }
  std::uint64_t framesTo(double seconds)const noexcept {const double frames=seconds*sampleRate-sourcePosition;return traceEngine?traceEngine->framesUntil(frames):engine->framesUntil(frames);}
- std::uint64_t remaining()const noexcept{return traceEngine?traceEngine->framesUntil(sourceEnd-sourcePosition):engine->framesUntil(sourceEnd-sourcePosition);}
+ void setLooping(bool enabled)noexcept{looping=enabled;}
+ std::uint64_t remaining()const noexcept{const double end=looping&&customLoop?std::min(sourceEnd,preparedLoopEnd):sourceEnd;return traceEngine?traceEngine->framesUntil(end-sourcePosition):engine->framesUntil(end-sourcePosition);}
+ bool rewindSustain(const SidFragment& clip,double start,double end)noexcept{
+  if(!customLoop)return rewindCapturedRange(clip,start,end);
+  if(!traceEngine||std::abs(start-preparedStart)>1.e-6)return false;
+  traceEngine->rewindSustainPoint();sourcePosition=preparedLoopPosition;localFrames=0;updateControls(clip);configureEnvelopes(localSlices?localSound:clip,true);updateEnd(end);return true;
+ }
  double positionSeconds()const noexcept{return sourcePosition/sampleRate;}
  // Prepare an audition cursor off the audio thread, retaining the original
  // loop checkpoint. Source time is independent of host MIDI transposition.

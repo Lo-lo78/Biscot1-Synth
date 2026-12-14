@@ -59,6 +59,7 @@ public:
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
  void setNoiseFixed(unsigned i,bool fixed){chip.setNoiseFixed(i,fixed);}
+ void setFragmentFixedHz(unsigned i,double hz){chip.setFragmentFixedHz(i,hz);}
  void setNoiseKeyRatio(unsigned i,double ratio){chip.setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}
@@ -191,6 +192,7 @@ public:
  void setNoise(double character,double pitch){if(captured)captured->setNoise(character,pitch);else activeDevice()->setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){if(captured)captured->setNoise(character,p1,p2,p3);else activeDevice()->setNoise(character,p1,p2,p3);}
  void setNoiseFixed(unsigned i,bool fixed){if(captured)captured->setNoiseFixed(i,fixed);else activeDevice()->setNoiseFixed(i,fixed);}
+ void setFragmentFixedHz(unsigned i,double hz){if(captured)captured->setFragmentFixedHz(i,hz);else activeDevice()->setFragmentFixedHz(i,hz);}
  void setNoiseKeyRatio(unsigned i,double ratio){if(captured)captured->setNoiseKeyRatio(i,ratio);else activeDevice()->setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){if(captured)captured->setFragmentEnvelope(cfg);else activeDevice()->setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){if(captured)captured->restartFragmentEnvelope();else activeDevice()->restartFragmentEnvelope();}

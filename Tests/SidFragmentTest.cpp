@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
 #include "../Source/SidFragmentControls.h"
+#include "../Source/SidFragmentTempoContinuity.h"
 #include "../Source/DualSidSynth.h"
 #include "../Source/SidCaptureRegions.h"
 #include <fstream>
@@ -218,6 +219,29 @@ int main(int argc,char** argv)try{
  anchor=tempoVoice->positionSeconds();if(tempoVoice->render(a,256)!=256||std::abs((tempoVoice->positionSeconds()-anchor)*48000.-384)>8)return 114;
  sync->mix[sidTempoSyncIndex]=0;tempoVoice->setModulationTempo(90);tempoVoice->updateControls(*sync);anchor=tempoVoice->positionSeconds();
  if(tempoVoice->render(a,256)!=256||std::abs((tempoVoice->positionSeconds()-anchor)*48000.-256)>8)return 115;
+ // Dense, irregular host BPM ramp: integrate the existing source cursor,
+ // never restart it, and obtain identical sound for different render sizes.
+ {
+  auto ramp=std::make_unique<SidFragment>(chromatic);ramp->mix[sidTempoSyncIndex]=1;ramp->mix[sidSourceBpmIndex]=120;
+  auto continuous=std::make_unique<PreparedSidFragment>(*ramp,48000.,60),partitioned=std::make_unique<PreparedSidFragment>(*ramp,48000.,60);
+  double expected=continuous->positionSeconds()*48000.;
+  for(int block=0;block<96;++block){
+   const double bpm=block<48?70.+block*2.7:200.-(block-48)*2.1;
+   const int n=31+(block%5)*7;const double before=continuous->positionSeconds();
+   continuous->setModulationTempo(bpm);continuous->updateControls(*ramp);
+   partitioned->setModulationTempo(bpm);partitioned->updateControls(*ramp);
+   if(continuous->positionSeconds()!=before||continuous->render(a,n)!=n)return 145;
+   expected+=n*sidPlaybackRates(ramp->mix[sidSpeedIndex],ramp->mix[sidTempoIndex],true,bpm,120.).clock;
+   if(continuous->positionSeconds()<=before||std::abs(continuous->positionSeconds()*48000.-expected)>4.)return 146;
+   for(int off=0;off<n;){const int part=std::min(n-off,13);if(partitioned->render(b,part)!=part)return 147;for(size_t c=0;c<a.size();++c)for(int j=0;j<part;++j)if(a[c][off+j]!=b[c][j])return 148;off+=part;}
+  }
+  SidFragmentTempoBoundary matched;matched.noteOff(true);matched.noteOn(true);if(!matched.continuation())return 149;
+  SidFragmentTempoBoundary other;other.noteOff(true);other.noteOn(false);if(other.continuation())return 150;
+  SidFragmentTempoBoundary single;single.noteOn(true);if(single.continuation())return 151;
+  SidFragmentTempoBoundary panic;panic.noteOff(true);panic.invalidate();panic.noteOn(true);if(panic.continuation())return 152;
+  SidFragmentTempoBoundary extra;extra.noteOff(true);extra.noteOn(true);extra.noteOn(true);if(extra.continuation())return 153;
+ }
+ std::cout<<"96 BPM changes: continuous source cursor, partition-identical audio, conservative MIDI chase policy: OK\n";
  // Key Follow remains independent for each chip and automatable locally.
  for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){const int id=fragmentKeyFollowId(op,c);FragmentLaneSpec lane;if(!fragmentLocalId(id)||fragmentNoiseFollowControl(id)||!fragmentLaneSpec(id,lane)||!lane.discrete)return 116;fragmentLaneAssign(*sync,id,1);if(fragmentLaneGlobal(*sync,id)!=1)return 117;}
  sync->mix[29]=1; // disable the separate Digi output for this tonal comparison
@@ -238,5 +262,23 @@ int main(int argc,char** argv)try{
  noise->noiseFixed[0]=true;noiseA=std::make_unique<PreparedSidFragment>(*noise,48000.,60);noiseB=std::make_unique<PreparedSidFragment>(*noise,48000.,72);
  if(noiseA->render(a,256)!=256||noiseB->render(b,256)!=256||a!=b)return 125;
  std::cout<<"DAW BPM live, loop rewind, per-operator key follow and waveform None: OK\n";
+ // A third Key Follow mode fixes the actual oscillator note, not just MIDI transpose.
+ auto absolute=std::make_unique<SidFragment>(chromatic);absolute->mix[29]=1;
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){const int id=fragmentFixedNoteId(op,c);FragmentLaneSpec lane;if(!fragmentLocalId(id)||!fragmentLaneSpec(id,lane)||!lane.discrete||lane.low!=0||lane.high!=127||dualLocalControl(id)||dualSecondParameter(id))return 126;fragmentLaneAssign(*absolute,id,69);fragmentLaneAssign(*absolute,fragmentKeyFollowId(op,c),2);if(fragmentLaneGlobal(*absolute,id)!=69||fragmentLaneGlobal(*absolute,fragmentKeyFollowId(op,c))!=2||absolute->fixedFrequencies()[c*3+op]!=440.)return 127;}
+ absolute->noiseFixed.fill(true);
+ auto absoluteA=std::make_unique<PreparedSidFragment>(*absolute,48000.,60),absoluteB=std::make_unique<PreparedSidFragment>(*absolute,48000.,72);
+ if(absoluteA->render(a,256)!=256||absoluteB->render(b,256)!=256||a!=b)return 128;
+ absolute->fixedNote[0]=81;absoluteB=std::make_unique<PreparedSidFragment>(*absolute,48000.,60);
+ if(absoluteB->render(b,256)!=256||a==b)return 129;
+ auto looped=std::make_unique<SidFragment>(chromatic);looped->loopStart=looped->startSeconds+.050;looped->loopEnd=looped->startSeconds+.100;
+ auto loopVoice=std::make_unique<PreparedSidFragment>(*looped,48000.,60);loopVoice->setLooping(true);
+ auto untilEnd=[&](PreparedSidFragment& v){int count=0;while(v.remaining()){const int n=v.render(a,256);if(n<=0||count>48000)return -1;count+=n;}return count;};
+ if(untilEnd(*loopVoice)!=4800||!loopVoice->rewindSustain(*looped,looped->startSeconds,looped->endSeconds)||std::abs(loopVoice->positionSeconds()-looped->loopStart)>1./48000.||untilEnd(*loopVoice)!=2400)return 130;
+ if(!loopVoice->rewindCaptured(*looped)||std::abs(loopVoice->positionSeconds()-looped->startSeconds)>1./48000.)return 131;
+ loopVoice->setLooping(false);if(untilEnd(*loopVoice)<11000)return 132;
+ auto bounds=fragmentLoopBounds(1.,2.,-1.,-1.);if(bounds[0]!=1.||bounds[1]!=2.)return 133;
+ double ls=-1.,le=-1.;if(!editFragmentLoop(1.,2.,ls,le,false,1.3)||!editFragmentLoop(1.,2.,ls,le,true,1.1)||le<ls+.001-1.e-9)return 134;
+ std::cout<<"Absolute note, separate intro/sustain loop, release tail and boundary clamp: OK\n";
+
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

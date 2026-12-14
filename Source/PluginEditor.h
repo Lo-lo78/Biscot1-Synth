@@ -99,7 +99,9 @@ private:
  void refreshDigiList();
  bool samplerGridAvailable()const;
  void updateSamplerControls();
- bool samplerGridOpen=false;
+ bool samplerGridOpen=false,digiPreviewArmed=false,fragmentPreviewArmed=false;
+ void toggleSamplerPreview(int slot,int action=0);
+ void clearSamplerPreview();
  void samplerListTab(juce::Component*,bool);
  void focusSamplerList(bool announceEnvironment=false);
  void focusSampler(bool list=false);

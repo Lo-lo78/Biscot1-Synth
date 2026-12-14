@@ -8,6 +8,7 @@
 #include "SidFxSendRouting.h"
 #include "SidFragmentLfo.h"
 namespace biscot {
+using SidFragmentFixedHz=std::array<double,sidMaxChips*3>;
 using SidFragmentNoiseFollow=std::array<bool,sidMaxChips*3>;
 using SidMixSnapshot=std::array<float,sidPlayerParameters.size()>;
 inline constexpr SidBusRouting sidExportRoutes{1,2,3,4,5};
@@ -26,20 +27,32 @@ template<class Session> class BasicSidOfflineRender {
  SidPlayerPitchMemo pitchMemo{};
  SidFragmentNoiseFollow fixedNoise{},fixedKey{};
  double rootPitchRatio=1.;
+ SidFragmentFixedHz absoluteHz{};
  SidBusRouting originalRoutes{};
+ // Tempo-only edits never reapply voice, routing, filter or envelope state.
+ void updateTiming(const SidMixSnapshot& p) noexcept {
+  const auto rates=sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]);
+  speed=rates.clock;tempoRate=rates.tempo;session.setPlaybackRate(speed,tempoRate);
+  constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
+  const double ms=p[42]>0?60000./bpm*divisions[std::clamp(int(p[43]),0,5)]:p[39];
+  delay.delaySpeed=float(60000./(bpm*ms));delay.feedback=p[40]/100.;delay.volume=p[41]/100.;delay.pingpong=p[44]>0?1.f:0.f;
+ }
 public:
  static constexpr int blockSize=256;
  using AudioBlock=std::array<std::array<float,blockSize>,14>;
- template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.,bool calibrateDigi=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),fadeSampleRate(rate),delayOutput(0),multitrack(split),playerDigiCalibration(calibrateDigi){
-  delay.prepare(rate);applyMix(p,tempo,pitch,true,fixed,key,rootPitch);
+ template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.,bool calibrateDigi=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.,const SidFragmentFixedHz& hz={}):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),fadeSampleRate(rate),delayOutput(0),multitrack(split),playerDigiCalibration(calibrateDigi){
+  delay.prepare(rate);applyMix(p,tempo,pitch,true,fixed,key,rootPitch,hz);
   if constexpr (requires {session.resetTrace();}) session.resetTrace();
  }
  // Same controls as the native player, without resetting C64, oscillator,
  // envelope, filter or delay history on ordinary parameter edits.
- void applyMix(const SidMixSnapshot& p,double tempo,double pitch=1.,bool initial=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.) noexcept {
+ void applyMix(const SidMixSnapshot& p,double tempo,double pitch=1.,bool initial=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.,const SidFragmentFixedHz& hz={}) noexcept {
   const double newBpm=std::max(1.,tempo);
-  if(!initial&&p==params&&newBpm==bpm&&pitch==pitchRatio&&fixed==fixedNoise&&key==fixedKey&&rootPitch==rootPitchRatio)return;
-  fixedNoise=fixed;fixedKey=key;rootPitchRatio=rootPitch;
+  if(!initial&&p==params&&pitch==pitchRatio&&fixed==fixedNoise&&key==fixedKey&&rootPitch==rootPitchRatio&&hz==absoluteHz){
+   if(newBpm!=bpm){bpm=newBpm;updateTiming(p);}
+   return;
+  }
+  fixedNoise=fixed;fixedKey=key;rootPitchRatio=rootPitch;absoluteHz=hz;
   bpm=newBpm;pitchRatio=pitch;
   unsigned chips=1;if constexpr(requires {session.chipCount();})chips=session.chipCount();
   for(unsigned chip=0;chip<chips;++chip){
@@ -54,6 +67,7 @@ public:
   if constexpr(requires {session.setNoiseSynthesis(0u,SidNoiseSynthesis{});})for(unsigned i=0;i<3;++i)session.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v));
   if constexpr(requires {session.setNoise(1.,0.,0.,0.);})session.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));
   if constexpr(requires {session.setNoiseFixed(0u,false);})for(unsigned i=0;i<3;++i)session.setNoiseFixed(i,fixedNoise[chip*3+i]);
+  if constexpr(requires {session.setFragmentFixedHz(0u,0.);})for(unsigned i=0;i<3;++i)session.setFragmentFixedHz(i,absoluteHz[chip*3+i]);
   if constexpr(requires {session.setNoiseKeyRatio(0u,1.);})for(unsigned i=0;i<3;++i)session.setNoiseKeyRatio(i,fixedKey[chip*3+i]&&!fixedNoise[chip*3+i]?pitch/rootPitchRatio:1.);
   session.setDigiBoost(v(32)>0);if constexpr(requires {session.setDelaySends(0.,0.,0.,0.);})session.setDelaySends(v(sidDelaySendFirst)/100.,v(sidDelaySendFirst+1)/100.,v(sidDelaySendFirst+2)/100.,v(sidDelaySendFirst+3)/100.);if constexpr(requires {session.setCutoffDepth(1.);})session.setCutoffDepth(v(sidCutoffDepthIndex)/100.);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
   if constexpr(requires {session.setFilterEngine(0u);})session.setFilterEngine(unsigned(v(sidFilterEngineIndex)));
@@ -65,11 +79,7 @@ public:
   }
   if constexpr(requires {session.selectChip(0);})session.selectChip(0);
   delayOutput=unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,6));
-  const auto rates=sidPlaybackRates(p[sidSpeedIndex],p[sidTempoIndex],p[sidTempoSyncIndex]>0,bpm,p[sidSourceBpmIndex]);
-  speed=rates.clock;tempoRate=rates.tempo;session.setPlaybackRate(speed,tempoRate);
-  constexpr double divisions[]{4.,2.,1.,.5,.25,.125};
-  const double ms=p[42]>0?60000./bpm*divisions[std::clamp(int(p[43]),0,5)]:p[39];
-  delay.delaySpeed=float(60000./(bpm*ms));delay.feedback=p[40]/100.;delay.volume=p[41]/100.;delay.pingpong=p[44]>0?1.f:0.f;
+  updateTiming(p);
   params=p;
  }
  void applyFragmentEnvelope(unsigned chip,const SidFragmentEnvelopeBank& cfg,bool restart=false)noexcept {
@@ -105,6 +115,8 @@ public:
  double systemClock()const requires requires {session.systemClock();} {return session.systemClock();}
  void markLoopPoint() noexcept requires requires {session.markLoopPoint();} {session.markLoopPoint();}
  void rewindLoopPoint() noexcept requires requires {session.rewindLoopPoint();} {session.rewindLoopPoint();delay.clearDelay();}
+ void markSustainPoint()noexcept requires requires {session.markSustainPoint();} {session.markSustainPoint();}
+ void rewindSustainPoint()noexcept requires requires {session.rewindSustainPoint();} {session.rewindSustainPoint();delay.clearDelay();}
  std::uint64_t framesUntil(double sourceFrames)const noexcept{return session.framesUntil(sourceFrames);}
  bool renderBuses(AudioBlock& audio,int n,double* advanced=nullptr,SidFxTapBlock* fxTaps=nullptr,const SidSongFade* fade=nullptr,double fadePosition=0.,double fadeStart=0.,double fadeEnd=0.,bool silence=false,const std::vector<SidCaptureMarker>* slices=nullptr,double sliceSourcePosition=0.) noexcept {
   if(n<0||n>blockSize)return false;

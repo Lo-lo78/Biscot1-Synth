@@ -1,0 +1,6 @@
+# Biscot1 Synth 0.99.10 TEST32.32
+
+- SID Fragments: pure BPM changes update clock speed, pitch compensation and delay timing without reapplying unrelated voice/routing/filter controls. Existing source position, oscillator state, envelopes and LFO state are retained.
+- Preserve active MIDI fragment voices during same-sample-rate host preparation while the host is playing, instead of unconditionally discarding the active fragment. Genuine sample-rate changes, mode switches, explicit note triggers and panic retain their existing handling.
+- For a BPM change accompanied by a host-position discontinuity or same-rate reinitialization, recognize a narrow possible re-chase: exactly one matching Note Off followed by Note On at sample zero on the active fragment channel, with identical note and velocity, when BPM Sync is enabled. No other note, pedal or panic is suppressed; a genuine identical rearticulation with this exact signature cannot be distinguished from a chase. Normal continuous host BPM ramps do not enable this heuristic.
+- Native regression: 96 tempo changes with continuous source time, audio partition comparison and matching MIDI boundary policy. The exact REAPER MIDI/host callback sequence remains to be verified on Windows.

@@ -18,6 +18,7 @@ int main() try {
  auto other=captured.front();for(auto& x:other)x=-x;
  if(appendDigiSample(*bank,other,"sample B")!=1)return 5;
  DigiSampler preview;preview.preview(*bank,0);double audition=0.;for(int i=0;i<1000&&preview.active();++i){std::array<float,14> out{};preview.tick(*bank,44100.,1,out,false);audition=std::max(audition,std::abs(double(out[0])));}if(audition<.01)return 18;
+ preview.preview(*bank,0);preview.preview(*bank,1);if(!preview.active())return 19;preview.stopPreview();if(preview.active())return 20;
  if(digiMappedSample(*bank,48)!=-1||!digiMap(*bank,0,48,46,50)||!digiMap(*bank,1,51,51,51))return 12;
  if(digiMappedSample(*bank,46)!=0||digiMappedSample(*bank,50)!=0||digiMappedSample(*bank,51)!=1)return 13;
  (*bank)[0].edit[6]=5;(*bank)[1].edit[0]=50;

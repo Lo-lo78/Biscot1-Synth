@@ -142,7 +142,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.30"
+  +"\nDevelopment build: TEST32.32"
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
@@ -306,7 +306,7 @@ BiscotEditor::~BiscotEditor(){
  if(sidPanel&&sidPanel->isVisible())panel=1;
 #endif
  proc.state.state.setProperty("editorLastPanel",panel,nullptr);proc.state.state.setProperty("editorLastGroup",group,nullptr);focusMemoryReady=false;
- stopTimer();digiExportJob.reset();proc.samplerAuditionPage.store(0);proc.mappingListen.store(false);digiList.setModel(nullptr);
+ stopTimer();clearSamplerPreview();digiExportJob.reset();proc.samplerAuditionPage.store(0);proc.mappingListen.store(false);digiList.setModel(nullptr);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  proc.detachSidPanel();
 #endif
@@ -437,9 +437,9 @@ void BiscotEditor::createGroups(){
  // Keep legacy group construction intact, then insert Digi after Operator 3.
  std::rotate(groups.begin()+4,groups.begin()+12,groups.begin()+13);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(int id=1000;id<=1013;++id)groups[13].push_back(id);
+ for(int id=1000;id<=1013;++id){groups[13].push_back(id);if(id==1008){groups[13].push_back(fragmentLoopStartId);groups[13].push_back(fragmentLoopEndId);}}
  groups[13].push_back(fragmentRootId);
- for(int page=1;page<=8;++page)for(size_t i=0;i<sidPlayerParameters.size();++i)if(fragmentBaseMix(i)&&sidPlayerParameters[i].page==page){groups[13].push_back(fragmentMixBase+int(i));if(sidIsNoisePitch(i))groups[13].push_back(fragmentNoiseFollowId(unsigned(i-sidNoisePitchIndex)));if(i==6||i==15||i==24)groups[13].push_back(fragmentKeyFollowId(unsigned((i-6)/9)));}
+ for(int page=1;page<=8;++page)for(size_t i=0;i<sidPlayerParameters.size();++i)if(fragmentBaseMix(i)&&sidPlayerParameters[i].page==page){groups[13].push_back(fragmentMixBase+int(i));if(sidIsNoisePitch(i))groups[13].push_back(fragmentNoiseFollowId(unsigned(i-sidNoisePitchIndex)));if(i==6||i==15||i==24){groups[13].push_back(fragmentKeyFollowId(unsigned((i-6)/9)));groups[13].push_back(fragmentFixedNoteId(unsigned((i-6)/9)));}}
  for(unsigned f=0;f<fragmentEnvStride;++f)groups[13].push_back(fragmentEnvId(f));
  for(unsigned l=0;l<3;++l)for(unsigned f=0;f<fragmentLfoFields;++f)groups[13].push_back(fragmentLfoId(l,f));
  for(unsigned j=0;j<fragmentCrossStride;++j)groups[13].push_back(fragmentCrossId(j));
@@ -484,8 +484,8 @@ bool BiscotEditor::updateDualGroups(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(fragmentMode){
   for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g)))groups[g].clear();
-  groups[0]={dualConfig,3,fragmentSelectId,fragmentRootId,10,46,227,91,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013};
-  for(int id:groups[13])if(fragmentCrossControl(id))groups[12].push_back(id);else if(fragmentEnvControl(id))groups[size_t(fragmentEnvPage(id))].push_back(id);else if(fragmentLfoControl(id))groups[size_t(6+fragmentLfoPage(id))].push_back(id);else if(fragmentKeyFollowControl(id))groups[size_t(1+(id-fragmentKeyFollowBase)%3)].push_back(id);else if(fragmentNoiseFollowControl(id))groups[size_t(1+(id-fragmentNoiseFollowBase)%3)].push_back(id);else if(id>=fragmentMixBase)groups[size_t(fragmentGroup(size_t(id-fragmentMixBase)))].push_back(id);
+  groups[0]={dualConfig,3,fragmentSelectId,fragmentRootId,10,46,227,91,1001,1002,1003,1004,1005,1006,1007,1008,fragmentLoopStartId,fragmentLoopEndId,1009,1010,1011,1012,1013};
+  for(int id:groups[13])if(fragmentCrossControl(id))groups[12].push_back(id);else if(fragmentEnvControl(id))groups[size_t(fragmentEnvPage(id))].push_back(id);else if(fragmentLfoControl(id))groups[size_t(6+fragmentLfoPage(id))].push_back(id);else if(fragmentKeyFollowControl(id))groups[size_t(1+(id-fragmentKeyFollowBase)%3)].push_back(id);else if(fragmentFixedNoteControl(id))groups[size_t(1+(id-fragmentFixedNoteBase)%3)].push_back(id);else if(fragmentNoiseFollowControl(id))groups[size_t(1+(id-fragmentNoiseFollowBase)%3)].push_back(id);else if(id>=fragmentMixBase)groups[size_t(fragmentGroup(size_t(id-fragmentMixBase)))].push_back(id);
   for(const auto& d:fragmentArpDefs)groups[9].push_back(d.index);
   fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);
  }
@@ -630,6 +630,7 @@ int BiscotEditor::effectiveFragmentId(int id)const{
  if(fragmentControlPage()&&fragmentCrossControl(id))return fragmentCrossId(unsigned((id-fragmentCrossBase)%fragmentCrossStride),std::min(fragmentChip,proc.fragmentChipCount()-1));
  if(fragmentControlPage()&&fragmentEnvControl(id))return fragmentEnvForChip(id,std::min(fragmentChip,proc.fragmentChipCount()-1));
  if(fragmentControlPage()&&fragmentLfoControl(id))return fragmentLfoForChip(id,std::min(fragmentChip,proc.fragmentChipCount()-1));
+ if(fragmentControlPage()&&fragmentFixedNoteControl(id))return fragmentFixedNoteId(unsigned((id-fragmentFixedNoteBase)%3),std::min(fragmentChip,proc.fragmentChipCount()-1));
  if(fragmentControlPage()&&fragmentKeyFollowControl(id))return fragmentKeyFollowId(unsigned((id-fragmentKeyFollowBase)%3),std::min(fragmentChip,proc.fragmentChipCount()-1));
  if(fragmentControlPage()&&fragmentNoiseFollowControl(id))return fragmentNoiseFollowId(unsigned((id-fragmentNoiseFollowBase)%3),std::min(fragmentChip,proc.fragmentChipCount()-1));
  if(fragmentControlPage()&&id>=fragmentMixBase)return fragmentMixBase+int(sidChipParameter(size_t(id-fragmentMixBase),std::min(fragmentChip,proc.fragmentChipCount()-1)));
@@ -654,6 +655,8 @@ const ParameterDef& BiscotEditor::editorDef(int id){
  static const std::array<ParameterDef,16> extras{{
  {1000,"Fragment MIDI Channel",1,16,1,5,""},{1001,"Fragment Loop",0,1,1,1,"Off|On"},{1002,"Fragment Attack",0,5,.001f,0,""},{1003,"Fragment Hold",0,5,.001f,0,""},{1004,"Fragment Decay",0,5,.001f,0,""},{1005,"Fragment Sustain",0,100,1,100,""},{1006,"Fragment Release",0,5,.001f,.1f,""},{1007,"Fragment Start (seconds)",0,3600,.001f,0,""},{1008,"Fragment End (seconds)",0,3600,.001f,1,""},{1009,"Fragment Tune",-48,48,1,0,""},{1010,"Fragment Fine Tune",-100,100,.1f,0,""},{1011,"Fragment Pan",-100,100,1,0,""},{1012,"Fragment Velocity Sensitivity",0,100,1,0,""},{1013,"Fragment Trigger Mode",0,1,1,0,"Gate|One Shot"},{fragmentSelectId,"SID Fragment",0,65534,1,0,""},{fragmentRootId,"Fragment Root Note",0,127,1,60,""}}};
  if(id>=1000&&id<=fragmentRootId)return extras[size_t(id-1000)];
+ static constexpr ParameterDef loopStart{fragmentLoopStartId,"Loop Start (seconds)",0,3600,.001f,0,""},loopEnd{fragmentLoopEndId,"Loop End (seconds)",0,3600,.001f,1,""};
+ if(id==fragmentLoopStartId)return loopStart;if(id==fragmentLoopEndId)return loopEnd;
  static const auto curves=[](){std::array<ParameterDef,fragmentCurveLimit> defs{};for(size_t i=0;i<defs.size();++i)defs[i]={fragmentCurveBase+int(i),"Curve",0,6,1,0,"Square|Linear|Ease In|Ease Out|Smooth S|Exponential|Logarithmic"};return defs;}();
  if(fragmentCurveId(id))return curves[size_t(id-fragmentCurveBase)];
  static const auto follow=[](){std::array<ParameterDef,sidMaxChips*3> defs{};constexpr const char* names[]{"Op1 Noise Key Follow","Op2 Noise Key Follow","Op3 Noise Key Follow"};for(size_t i=0;i<defs.size();++i)defs[i]={fragmentNoiseFollowBase+int(i),names[i%3],0,1,1,0,"Chromatic|Fixed"};return defs;}();
@@ -661,8 +664,10 @@ const ParameterDef& BiscotEditor::editorDef(int id){
  if(fragmentCrossControl(id))return fragmentCrossDefs[size_t(id-fragmentCrossBase)];
  if(fragmentEnvControl(id))return fragmentEnvDefs[size_t(id-fragmentEnvBase)];
  if(fragmentLfoControl(id))return fragmentLfoDefs[size_t(id-fragmentLfoBase)];
- static const auto key=[](){std::array<ParameterDef,sidMaxChips*3> defs{};constexpr const char* names[]{"Op1 Key Follow","Op2 Key Follow","Op3 Key Follow"};for(size_t i=0;i<defs.size();++i)defs[i]={fragmentKeyFollowBase+int(i),names[i%3],0,1,1,0,"Chromatic|Fixed"};return defs;}();
+ static const auto key=[](){std::array<ParameterDef,sidMaxChips*3> defs{};constexpr const char* names[]{"Op1 Key Follow","Op2 Key Follow","Op3 Key Follow"};for(size_t i=0;i<defs.size();++i)defs[i]={fragmentKeyFollowBase+int(i),names[i%3],0,2,1,0,"Chromatic|Fixed|Fixed Note"};return defs;}();
  if(fragmentKeyFollowControl(id))return key[size_t(id-fragmentKeyFollowBase)];
+ static const auto fixedNote=[](){std::array<ParameterDef,sidMaxChips*3> defs{};constexpr const char* names[]{"Op1 Fixed Note","Op2 Fixed Note","Op3 Fixed Note"};for(size_t i=0;i<defs.size();++i)defs[i]={fragmentFixedNoteBase+int(i),names[i%3],0,127,1,60,""};return defs;}();
+ if(fragmentFixedNoteControl(id))return fixedNote[size_t(id-fragmentFixedNoteBase)];
  if(fragmentNoiseFollowControl(id))return follow[size_t(id-fragmentNoiseFollowBase)];
  static const auto mix=[](){std::array<ParameterDef,sidPlayerParameters.size()> defs{};for(size_t i=0;i<defs.size();++i){const auto& d=sidPlayerParameters[i];const auto* choices=fragmentWaveParameter(i)?"None|Original SID|Triangle|Saw|Triangle + Saw|Pulse|Triangle + Pulse|Saw + Pulse|Triangle + Saw + Pulse|Noise|Noise + Triangle|Noise + Saw|Noise + Triangle + Saw|Noise + Pulse|Noise + Triangle + Pulse|Noise + Saw + Pulse|All":sidPlayerChoices(d);constexpr const char* pitchNames[]{"Op1 Noise Pitch","Op2 Noise Pitch","Op3 Noise Pitch"};defs[i]={fragmentMixBase+int(i),sidIsNoisePitch(i)?pitchNames[size_t(d.page-2)]:d.name,fragmentMixMinimum(i),d.max,d.step,d.initial,choices?choices:""};}return defs;}();
  if(id>=fragmentMixBase&&id<fragmentMixBase+int(mix.size()))return mix[size_t(id-fragmentMixBase)];
@@ -685,6 +690,7 @@ juce::String BiscotEditor::soundTrackerPatternLabel(int id)const{
 juce::String BiscotEditor::formatValue(int i) const{
  const auto& d=editorDef(i);const auto v=editorValue(i);
  if(i==fragmentSelectId)return juce::String(juce::roundToInt(v));
+ if(fragmentFixedNoteControl(i)){const int n=juce::roundToInt(v);return juce::String(n)+" ("+juce::MidiMessage::getMidiNoteName(n,true,true,4)+")";}
  if(fragmentNoiseVolumeId(i))return juce::String(v,1)+" dB";
  if(dualPanControl(i)){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");}
  if(d.choices && d.choices[0]){
@@ -850,12 +856,20 @@ void BiscotEditor::focusFragmentList(){
  const bool already=digiList.hasKeyboardFocus(true);updateFragmentListTitle(true);digiList.grabKeyboardFocus();
  if(already)announce(digiList,"List. "+getNameForRow(digiList.getSelectedRow()));
 }
+void BiscotEditor::clearSamplerPreview(){digiPreviewArmed=fragmentPreviewArmed=false;proc.digiPreview.store(-2);proc.stopFragmentPreview();}
+void BiscotEditor::toggleSamplerPreview(int slot,int action){
+ if(fragmentPage()){
+  if(action==2){fragmentPreviewArmed=true;proc.previewFragment(slot,2);}
+  else if(fragmentPreviewArmed){fragmentPreviewArmed=false;if(action==1&&proc.fragmentStatus.load()>0)proc.previewFragment(slot,1);else proc.stopFragmentPreview();}
+  else{fragmentPreviewArmed=true;proc.previewFragment(slot,action);}
+ }else if(proc.digiSampleExists(slot)){digiPreviewArmed=!digiPreviewArmed;proc.digiPreview.store(digiPreviewArmed?slot:-2);}
+}
 void BiscotEditor::selectedRowsChanged(int row){
  const auto title=row>=0&&row<getNumRows()?getNameForRow(row):juce::String("Empty");
  const bool titleChanged=digiList.getTitle()!=title&&(digiMappingOpen||digiList.getTitle()!="List. "+title);if(titleChanged)digiList.setTitle(title);
  if(digiMappingOpen){proc.mappingTarget.store(row);proc.mappingListen.store(row>=0&&row<3&&digiList.hasKeyboardFocus(true));}
  if(digiListUpdating||row<0||row>=getNumRows()||!titleChanged)return;
- if(!digiMappingOpen){if(fragmentPage()){const int previous=proc.fragmentSelected.exchange(digiRows[size_t(row)]);if(previous!=digiRows[size_t(row)]){proc.stopFragmentPreview();if(fragmentSubsliceEndpoint){fragmentSubsliceEndpoint=0;populateGroup();}proc.seekFragmentPreview(digiRows[size_t(row)],proc.fragmentBounds(digiRows[size_t(row)],false)[0]);}fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);}else proc.setDigiEditValue(275,float(digiRows[size_t(row)]));if(group==4||fragmentPage()){value.setValue(editorValue(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
+ if(!digiMappingOpen){if(fragmentPage()){const int previous=proc.fragmentSelected.exchange(digiRows[size_t(row)]);if(previous!=digiRows[size_t(row)]){proc.stopFragmentPreview();if(fragmentSubsliceEndpoint){fragmentSubsliceEndpoint=0;populateGroup();}proc.seekFragmentPreview(digiRows[size_t(row)],proc.fragmentBounds(digiRows[size_t(row)],false)[0]);if(fragmentPreviewArmed)proc.previewFragment(digiRows[size_t(row)],2);}fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);}else{const int previous=proc.digiSelected.load();proc.setDigiEditValue(275,float(digiRows[size_t(row)]));if(digiPreviewArmed&&previous!=digiRows[size_t(row)])proc.digiPreview.store(digiRows[size_t(row)]);}if(group==4||fragmentPage()){value.setValue(editorValue(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
  if(digiList.hasKeyboardFocus(true))announce(digiList,getNameForRow(row));
 }
 void BiscotEditor::applyMappingNotes(){
@@ -911,8 +925,8 @@ bool BiscotEditor::handleDigiListKey(const juce::KeyPress& k){
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&(code=='C'||code==K::F4Key)){requestHostClose();return true;}
  if(code==K::escapeKey&&digiMappingOpen){digiMappingOpen=false;proc.mappingListen.store(false);digiList.updateContent();refreshDigiList();announce(digiList,"Mapping cancelled. "+getNameForRow(digiList.getSelectedRow()));return true;}
  if(code==K::tabKey&&!m.isCtrlDown()&&!m.isAltDown()){if(!digiMappingOpen)samplerListTab(&digiList,m.isShiftDown());return true;}
- if(!digiMappingOpen&&fragmentPage()&&code==K::spaceKey){const auto chord=shortcuts::fromKey(k);if(chord.mods==0||chord.mods==shortcuts::ctrl||chord.mods==(shortcuts::ctrl|shortcuts::alt)){if(row>=0&&row<n)proc.previewFragment(digiRows[size_t(row)],chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2);return true;}}
- if(code==K::spaceKey&&!m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&!digiMappingOpen){if(row>=0&&row<n)proc.digiPreview.store(digiRows[size_t(row)]);return true;}
+ if(!digiMappingOpen&&fragmentPage()&&code==K::spaceKey){const auto chord=shortcuts::fromKey(k);if(chord.mods==0||chord.mods==shortcuts::ctrl||chord.mods==(shortcuts::ctrl|shortcuts::alt)){if(row>=0&&row<n)toggleSamplerPreview(digiRows[size_t(row)],chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2);return true;}}
+ if(code==K::spaceKey&&!m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&!digiMappingOpen){if(row>=0&&row<n)toggleSamplerPreview(digiRows[size_t(row)]);return true;}
  if(fragmentPage()&&!digiMappingOpen&&code==K::deleteKey&&m.getRawFlags()==0){if(row>=0&&row<n){fragmentSubsliceEndpoint=0;proc.removeFragment(digiRows[size_t(row)]);if(proc.fragmentCount()==0){populateGroup();focusSamplerList();announce(digiList,"Fragment removed. Empty");return true;}populateGroup();focusFragmentList();announce(digiList,"Fragment removed. "+getNameForRow(digiList.getSelectedRow()));}return true;}
  if(!fragmentPage()&&!digiMappingOpen){
   digiMarks.resize(n);if(!m.isShiftDown())digiMarks.endRange();
@@ -961,12 +975,13 @@ void BiscotEditor::selectedFromGrid(){
  // Native Value announces the same four-decimal duty cycle as Grid.
  const int noiseId=dualSecondParameter(d.index)?d.index-dualSecondBase:d.index;
  if(d.choices&&d.choices[0]){juce::StringArray labels;labels.addTokens(juce::String(d.choices),"|","");value.textFromValueFunction=[labels,low=std::min(0.f,d.low)](double v){return labels[juce::jlimit(0,labels.size()-1,juce::roundToInt(v-low))];};}
+ else if(fragmentFixedNoteControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return juce::String(n)+" ("+juce::MidiMessage::getMidiNoteName(n,true,true,4)+")";};
  else if(d.index==fragmentSelectId)value.textFromValueFunction=[this](double v){return proc.fragmentLabel(juce::roundToInt(v));};
  else if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
  else if((noiseId>=319&&noiseId<=321)||fragmentNoiseVolumeId(d.index))value.textFromValueFunction=[](double v){return juce::String(v,1)+" dB";};
  else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
- else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
+ else if(fragmentTimeBoundary(d.index))value.textFromValueFunction=[](double v){return juce::String(v,3);};
  else value.textFromValueFunction={};
  value.setValue(editorValue(d.index),juce::dontSendNotification);
  updateAutomationAccessibilityNames();
@@ -1056,9 +1071,9 @@ void BiscotEditor::rebuildFragmentPage(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  auto& rows=groups[13];rows.clear();
  for(int id:baseGroups[13]){
-  const int page=fragmentCrossControl(id)?12:fragmentEnvControl(id)?fragmentEnvPage(id):fragmentLfoControl(id)?6+fragmentLfoPage(id):fragmentKeyFollowControl(id)?1+(id-fragmentKeyFollowBase)%3:fragmentNoiseFollowControl(id)?1+(id-fragmentNoiseFollowBase)%3:id>=fragmentMixBase?fragmentGroup(size_t(id-fragmentMixBase)):0;
+  const int page=fragmentCrossControl(id)?12:fragmentEnvControl(id)?fragmentEnvPage(id):fragmentLfoControl(id)?6+fragmentLfoPage(id):fragmentKeyFollowControl(id)?1+(id-fragmentKeyFollowBase)%3:fragmentFixedNoteControl(id)?1+(id-fragmentFixedNoteBase)%3:fragmentNoiseFollowControl(id)?1+(id-fragmentNoiseFollowBase)%3:id>=fragmentMixBase?fragmentGroup(size_t(id-fragmentMixBase)):0;
   if(page==fragmentAltPage){
-   if(!fragmentSubsliceEndpoint||id==1007||id==1008||fragmentLaneEligible(id))rows.push_back(id);
+   if(!fragmentSubsliceEndpoint||fragmentTimeBoundary(id)||fragmentLaneEligible(id))rows.push_back(id);
    FragmentLaneSpec spec;if(fragmentSubsliceEndpoint&&fragmentLaneSpec(id,spec)&&!spec.discrete)rows.push_back(fragmentCurveBase+id);
   }
  }
@@ -1077,7 +1092,8 @@ void BiscotEditor::selectFragmentPage(int page){
 }
 void BiscotEditor::seekFragmentScope(double at){
  const int slot=proc.fragmentSelected.load();const auto b=proc.fragmentBounds(slot,fragmentSubsliceEndpoint!=0);
- proc.seekFragmentPreview(slot,at,fragmentSubsliceEndpoint?b[0]:-1.,fragmentSubsliceEndpoint?b[1]:-1.);
+ const auto loop=proc.fragmentLoopRange(slot,fragmentSubsliceEndpoint!=0);
+ proc.seekFragmentPreview(slot,at,fragmentSubsliceEndpoint?b[0]:-1.,fragmentSubsliceEndpoint?b[1]:-1.,fragmentSubsliceEndpoint?loop[0]:-1.,fragmentSubsliceEndpoint?loop[1]:-1.);
 }
 void BiscotEditor::setFragmentScope(int endpoint,double at){
  const auto& oldRows=groups[13];int raw=oldRows.empty()?1007:oldRows[size_t(std::clamp(selected,0,int(oldRows.size())-1))];
@@ -1116,7 +1132,7 @@ bool BiscotEditor::handleFragmentEditorKey(const juce::KeyPress& k,Control c){
   if(proc.fragmentSubsliceNavigate(slot,code==Kleft?-1:1)){const auto b=proc.fragmentBounds(slot,true);setFragmentScope(fragmentSubsliceEndpoint?fragmentSubsliceEndpoint:1,b[0]);localSpeech();}return true;
  }
  if(fragmentSubsliceEndpoint&&chord.mods==shortcuts::shift&&code==juce::KeyPress::backspaceKey){
-  if(grid.hasKeyboardFocus(true)&&proc.setFragmentSubsliceValue(currentIndex(),0,fragmentSubsliceEndpoint,true)){selectedFromGrid();refreshLabels(true);speak("Global value");}return true;
+  if(grid.hasKeyboardFocus(true)&&proc.setFragmentSubsliceValue(currentIndex(),0,fragmentSubsliceEndpoint,true)){if(fragmentLoopBoundary(currentIndex()))seekFragmentScope(proc.fragmentCursor(slot));selectedFromGrid();refreshLabels(true);speak(fragmentLoopBoundary(currentIndex())?formatValue(currentIndex()):juce::String("Global value"));}return true;
  }
  if(fragmentSubsliceEndpoint&&((chord.mods==shortcuts::ctrl&&(code=='C'||code=='X'||code=='V'))||(chord.mods==(shortcuts::ctrl|shortcuts::shift)&&(code==Kleft||code==Kright))||(chord.mods==(shortcuts::ctrl|shortcuts::alt)&&code==juce::KeyPress::backspaceKey))){speak("Subslice arrangement not available in this test");return true;}
  if(chord.mods==shortcuts::ctrl&&code=='C'){
@@ -1132,11 +1148,11 @@ void BiscotEditor::openSamplerPage(int target){
  if(group==target){closeSamplerPage();return;}
  if(!canEnterSampler(target))return;
  if(isSynthGroup(group))synthReturnGroup=group;
- if(fragmentPage())proc.stopFragmentPreview();samplerGridOpen=false;group=target;if(fragmentPage()){fragmentSubsliceEndpoint=0;seekFragmentScope(proc.fragmentCursor(proc.fragmentSelected.load()));}parameterSearch.reset();populateGroup();focusSampler();
+ clearSamplerPreview();samplerGridOpen=false;group=target;if(fragmentPage()){fragmentSubsliceEndpoint=0;seekFragmentScope(proc.fragmentCursor(proc.fragmentSelected.load()));}parameterSearch.reset();populateGroup();focusSampler();
 }
 void BiscotEditor::closeSamplerPage(){
  if(!samplerPage())return;
- if(fragmentPage())proc.stopFragmentPreview();samplerGridOpen=false;
+ clearSamplerPreview();samplerGridOpen=false;
  group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;
  parameterSearch.reset();populateGroup();focus(Control::grid,true);
  announce(grid,(group==4?juce::String("Digi Tune"):groupNames[(size_t)group])+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
@@ -1173,7 +1189,7 @@ void BiscotEditor::setValue(double x,bool announceChange){
  #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(fragmentPage()&&fragmentSubsliceEndpoint){
   if(d.index==1007||d.index==1008){if(proc.fragmentSubsliceMark(proc.fragmentSelected.load(),d.index==1008,x,true))seekFragmentScope(proc.fragmentCursor(proc.fragmentSelected.load()));}
-  else proc.setFragmentSubsliceValue(d.index,juce::jlimit(double(d.low),double(d.high),x),fragmentSubsliceEndpoint);
+  else if(proc.setFragmentSubsliceValue(d.index,juce::jlimit(double(d.low),double(d.high),x),fragmentSubsliceEndpoint)&&fragmentLoopBoundary(d.index))seekFragmentScope(proc.fragmentCursor(proc.fragmentSelected.load()));
  }else if(fragmentLocalId(d.index))proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
  else
 #endif
@@ -1209,10 +1225,11 @@ void BiscotEditor::setValue(double x,bool announceChange){
  else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
  if((d.index==dualConfig||d.index==dualMode1||d.index==dualMode2||d.index==3)&&updateDualGroups())populateGroup();
  if(d.index==fragmentSelectId){fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);populateGroup();}
+ if(d.index==275&&digiPreviewArmed&&editorValue(d.index)!=previous)proc.digiPreview.store(juce::roundToInt(editorValue(d.index)));
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
- const bool fragmentBoundary=d.index==1007||d.index==1008;
+ const bool fragmentBoundary=fragmentTimeBoundary(d.index);
  const int stepIndex=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
  const double step=dualPanControl(d.index)?dualPanSteps[size_t(dualPanStepIndex)]:
   (d.choices[0] || d.step>=1.f)?1.0:juce::jmax((double)d.step,stepScales[(size_t)stepIndex]);
@@ -1235,13 +1252,16 @@ void BiscotEditor::changeStep(int direction){
   if(n==dualPanStepIndex)return;
   dualPanStepIndex=n;announce(grid,"Step "+juce::String(int(dualPanSteps[size_t(n)])));return;
  }
- const bool fragmentBoundary=currentIndex()==1007||currentIndex()==1008;
+ const bool fragmentBoundary=fragmentTimeBoundary(currentIndex());
  auto& index=fragmentBoundary?fragmentBoundaryStepIndex:stepScaleIndex;
  const int n=juce::jlimit(0,(int)stepScales.size()-1,index+direction);
  if(n==index)return;
  index=n;announce(grid,"Step "+juce::String(stepScales[(size_t)index],3)+(fragmentBoundary?" seconds":""));
 }
-void BiscotEditor::resetValue(){setValue(currentDef().initial);}
+void BiscotEditor::resetValue(){
+ if(fragmentLoopBoundary(currentIndex())){const auto b=proc.fragmentBounds(proc.fragmentSelected.load(),fragmentPage()&&fragmentSubsliceEndpoint!=0);setValue(b[currentIndex()==fragmentLoopEndId?1:0]);return;}
+ setValue(currentDef().initial);
+}
 void BiscotEditor::enterEdit(){edit.setText(formatValue(currentIndex()),juce::dontSendNotification);focus(Control::edit);edit.selectAll();}
 bool BiscotEditor::commitEdit(bool announceChange){
  const auto& d=currentDef();
@@ -1258,6 +1278,7 @@ bool BiscotEditor::commitEdit(bool announceChange){
   setValue(n,announceChange);return true;
  }
  auto text=edit.getText().trim();
+ if(fragmentFixedNoteControl(d.index)&&text==formatValue(d.index))text=text.upToFirstOccurrenceOf(" (",false,false);
  if(text.endsWithIgnoreCase(" dB"))text=text.dropLastCharacters(3).trim();
  if(dualPanControl(d.index)){if(text.equalsIgnoreCase("Center")){setValue(0,announceChange);return true;}if(text.endsWithIgnoreCase("L")){text="-"+text.dropLastCharacters(1);}else if(text.endsWithIgnoreCase("R"))text=text.dropLastCharacters(1);}
  if(text.isEmpty())return false;
@@ -1684,10 +1705,10 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  const auto matches=[&](const char* id){return assigned>=0 && assigned==shortcuts::indexOf(id);};
  if(biscotParameterSearchCharacter(k)==0 || c==Control::edit || assigned>=0)parameterSearch.reset();
  if(group==4&&c!=Control::edit&&chord.mods==0&&code==juce::KeyPress::spaceKey){
-  const int slot=proc.digiSelected.load();if(proc.digiSampleExists(slot))proc.digiPreview.store(slot);return true;
+  const int slot=proc.digiSelected.load();if(proc.digiSampleExists(slot))toggleSamplerPreview(slot);return true;
  }
  if(fragmentPage()&&c!=Control::edit&&code==juce::KeyPress::spaceKey&&(chord.mods==0||chord.mods==shortcuts::ctrl||chord.mods==(shortcuts::ctrl|shortcuts::alt))){
-  proc.previewFragment(proc.fragmentSelected.load(),chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2);return true;
+  toggleSamplerPreview(proc.fragmentSelected.load(),chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2);return true;
  }
  if(matches("digiLearn")){if(c==Control::edit&&!commitEdit())return true;
   if(fragmentPage()){focusSamplerList();return true;}
@@ -1746,7 +1767,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(samplerPage()&&(!samplerGridAvailable()||!samplerGridOpen))return false;
  if(matches("up") || matches("down")){
   const int dir=matches("up")?1:-1;
-  if(keyboardTheme() && c!=Control::edit && currentIndex()!=1007 && currentIndex()!=1008)moveKeyboardBlock(-dir);else adjustValue(dir,1);
+  if(keyboardTheme() && c!=Control::edit && !fragmentTimeBoundary(currentIndex()))moveKeyboardBlock(-dir);else adjustValue(dir,1);
   return true;
  }
  if(matches("fastUp") || matches("fastDown")){adjustValue(matches("fastUp")?1:-1,10);return true;}
@@ -1877,7 +1898,7 @@ void BiscotEditor::showSynthWidgets(bool showing){
 void BiscotEditor::openSidPlayer(){
  if(!sidPanel || sidPanel->isVisible())return;
  if(isSynthGroup(group))synthReturnGroup=group;
- if(fragmentPage())proc.stopFragmentPreview();samplerGridOpen=false;
+ clearSamplerPreview();samplerGridOpen=false;
  showSynthWidgets(false);sidPanel->activate();repaint();
 }
 void BiscotEditor::openSamplerFromSidPlayer(int target,bool list){
@@ -1895,6 +1916,7 @@ void BiscotEditor::closeSidPlayer(){
 void BiscotEditor::openTracker(){
  if(!trackerPanel)return;
  if(presetBrowser && presetBrowser->active())return;
+ if(samplerPage())clearSamplerPreview();
  showSynthWidgets(false);
  if(lastTrackerWasSong && songPanel)songPanel->open();
  else trackerPanel->open();

@@ -76,7 +76,7 @@ class SidTraceSession {
 public:
  struct LoopPoint {SidRegisterSynth::Snapshot state;std::uint64_t cycle=0;size_t next=0;double pendingSpeed=1.;std::array<SidAudioFrame,8> pending{};unsigned read=0,write=0;};
  private:
- LoopPoint loopPoint{};
+ LoopPoint loopPoint{},sustainPoint{};
 public:
  SidTraceSession(SidTracePtr t,double rate,unsigned):trace(std::move(t)){if(!trace)throw std::invalid_argument("Missing trace");chip.prepare(trace->initial.clock,rate);}
  double systemClock()const noexcept{return trace->initial.clock;}
@@ -87,11 +87,14 @@ public:
  void restorePoint(const LoopPoint& p)noexcept{chip.restoreSnapshot(p.state);cycle=p.cycle;next=p.next;pendingSpeed=p.pendingSpeed;pending=p.pending;read=p.read;write=p.write;}
  void markLoopPoint()noexcept{loopPoint=capturePoint();}
  void rewindLoopPoint()noexcept{restorePoint(loopPoint);}
+ void markSustainPoint()noexcept{sustainPoint=capturePoint();}
+ void rewindSustainPoint()noexcept{restorePoint(sustainPoint);}
  void setPlaybackRate(double r,double tempo=1.){speed=std::clamp(r,.0625,4.);chip.setPlaybackRate(speed,tempo);}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
  void setNoiseFixed(unsigned i,bool fixed){chip.setNoiseFixed(i,fixed);}
+ void setFragmentFixedHz(unsigned i,double hz){chip.setFragmentFixedHz(i,hz);}
  void setNoiseKeyRatio(unsigned i,double ratio){chip.setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}

@@ -165,6 +165,7 @@ public:
  void noteOn(const DigiBank& bank,int note,int channel,float velocity){
   const int slot=digiMappedSample(bank,note);if(slot<0)return;startVoice(bank,slot,note,channel,velocity,voices[size_t(note)],false);
  }
+ void stopPreview()noexcept{voices.back().active=false;}
  void preview(const DigiBank& bank,int slot){if(slot>=0&&slot<int(bank.size())&&bank[slot].pcm)startVoice(bank,slot,bank[slot].root,0,1.f,voices.back(),true);}
  void startVoice(const DigiBank& bank,int slot,int note,int channel,float velocity,Voice& v,bool preview){const auto& s=bank[slot];const auto n=s.pcm->size();if(n<2)return;
   const double start=std::min(s.edit[7],s.edit[8])/100.,end=std::max(s.edit[7],s.edit[8])/100.;

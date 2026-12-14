@@ -9,7 +9,7 @@ assert 'captureRegions.finish(pos)' in p and 'proc.captureReady()' in player
 assert 'region.saved=true' in p and 'if(!region.saved&&region.content==SidSliceContent::normal)' in p
 assert 'captureRegions.leaveSlice();sidRegionsRecallDirty.store(true)' in p
 assert 'editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered)' in p
-assert 'proc.previewFragment(proc.fragmentSelected.load(),chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2)' in ui
+assert 'toggleSamplerPreview(proc.fragmentSelected.load(),chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2)' in ui
 assert 'sidSeekTarget=std::llround(r->start*sidHostRate.load())' in p
 assert 'for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i)' in p
 assert 'f->trace=traces[i]' in p and 'SidFragmentSourcePool pool' in p
@@ -35,7 +35,7 @@ print('OK: synthetic SID capture, independent preset library, MIDI range entry a
 
 assert 'void BiscotProcessor::setFragmentValue(int id,double entered)' in p
 assert 'fragmentBoundaryStepIndex=2' in read('Source/PluginEditor.h')
-assert 'currentIndex()!=1007 && currentIndex()!=1008' in ui
+assert '!fragmentTimeBoundary(currentIndex())' in ui
 assert 'id==1007||fragmentStatus.load()==1' in p
 print('OK: independent fragment trim step, double precision edit, preview refresh')
 
@@ -44,7 +44,7 @@ active=p[p.index('void BiscotProcessor::renderFragmentBlock'):p.index('void Bisc
 assert 'fragmentEngine->updateControls(f)' in active
 assert '*(*b)[size_t(slot)]' in active and 'fragmentSelected' not in active
 assert 'f.sustain*.01f,f.release,sampleRateHz' in active
-assert 'engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch)' in clip
+assert 'engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies())' in clip
 assert 'sourcePosition+=advanced' in clip
 assert 'void applyMix(' in read('Source/SidOfflineRender.h')
 print('OK: live controls for the active fragment and source-time tracking')
@@ -52,7 +52,7 @@ print('OK: live controls for the active fragment and source-time tracking')
 trace=read('Source/SidTrace.h')
 assert 'source=sidSession->sourceBytes()' in p and 'fragmentCaptureWorker=std::thread' in p
 assert 'n.setProperty("trace",' in p and 'decodeSidTrace(' in p
-assert 'fragmentEngine->rewindCaptured(f)' in active
+assert 'fragmentEngine->rewindSustain(f,' in active and 'rewindCapturedRange(clip,start,end)' in clip
 assert 'traceEngine=std::make_unique<SidTraceRender>' in clip
 assert 'class SidTraceSession' in trace and 'chip.restoreSnapshot' in trace
 assert 'captureMultiSidTraces(source,rate,' in p and 'takeCaptureMessage(&captured)' in player
@@ -147,3 +147,24 @@ assert 'juce::String("keyFixed")' in p and 'fragmentMixMinimum(j)' in p
 assert 'None|Original SID|Triangle|Saw' in ui
 assert 'fragmentMixMinimum(size_t(j))' in read('Source/SidFragmentControls.h')
 print('OK TEST32.29: live BPM, per-chip tonal Key Follow, None and persistence')
+
+# TEST32.31: fixed note and sustain markers, preview selection mode.
+assert 'fragmentFixedNoteId' in ui and 'Chromatic|Fixed|Fixed Note' in ui
+assert 'fragmentFixedNoteControl(id)' in p and 'fixedFrequencies()' in clip
+assert 'fragmentLoopRange' in p and 'fragmentLoopBoundary' in ui
+assert 'markSustainPoint' in clip and 'rewindSustainPoint' in clip
+assert 'setLooping(f.loop&&!f.oneShot&&fragmentSynthNote>=0)' in p
+assert 'sub.setProperty("loopStart",r.loopStart' in p and 'sub.getProperty("loopStart",-1.)' in p
+assert 'if(fragmentPreviewArmed)proc.previewFragment(digiRows[size_t(row)],2)' in ui
+assert 'if(digiPreviewArmed&&previous!=digiRows[size_t(row)])' in ui
+assert 'digiSampler.stopPreview()' in p
+print('OK TEST32.31: fixed note, independent loop points, persistent preview wiring')
+
+# TEST32.32: host tempo continuity at processor boundaries, not just the native renderer.
+assert 'if(newBpm!=bpm){bpm=newBpm;updateTiming(p);}' in read('Source/SidOfflineRender.h')
+assert 'if(!preserveFragment){stopFragment();resetFragmentSynth();' in p
+assert 'fragmentHostTempoChase=hostTimelineRunning&&fragmentHostWasPlaying&&*bpm!=fragmentHostTempo&&(jumped||fragmentHostReprepared)' in p
+assert 'fragmentTempoChasedNote(midi,1,fragmentSynthNote,fragmentSynthVelocity)' in p
+assert 'fragmentTempoChasedNote(midi,ch,fragmentPlayingNote.load(),fragmentVelocity.load())' in p
+assert 'm.isAllNotesOff()||m.isAllSoundOff()||(m.isController()&&m.getControllerNumber()==64)' in p
+print('OK TEST32.32: tempo-only timing and conservative host continuity wiring')

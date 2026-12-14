@@ -81,8 +81,8 @@ class SidRegisterSynth {
  std::array<SidNoiseSynthesis,3> noiseSynthesis{};
  bool legacyNoiseFusion=true;
  std::array<bool,3> noiseFixed{};
- std::array<double,3> noiseKeyRatio{{1.,1.,1.}};
- bool noiseIndependent(unsigned i) const noexcept{return noiseFixed[i]||noisePitchRatio[i]!=1.||noiseKeyRatio[i]!=1.;}
+ std::array<double,3> noiseKeyRatio{{1.,1.,1.}},fragmentFixedHz{};
+ bool noiseIndependent(unsigned i) const noexcept{return noiseFixed[i]||noisePitchRatio[i]!=1.||noiseKeyRatio[i]!=1.||fragmentFixedHz[i]>0.;}
  double shapedNoise(unsigned i,double noise) const noexcept {const auto& n=noiseClocks[i];return noiseSynthesis[i].transform(noise,(!noiseIndependent(i)?voice[i].noise:n.sid)^n.clean,double(n.phase&((UINT64_C(1)<<36)-1))/double(UINT64_C(1)<<36));}
  double noiseCharacter=1.;std::array<double,3> noisePitchRatio{{1.,1.,1.}};
  std::array<SidExactMemo<double,1>,3> noiseRatioMemo{};
@@ -148,7 +148,7 @@ class SidRegisterSynth {
  unsigned frequency(unsigned i)const noexcept {auto b=7*i;return regs[b]|(unsigned(regs[b+1])<<8);}
  unsigned pulse(unsigned i)const noexcept {auto b=7*i;return regs[b+2]|((unsigned(regs[b+3])&15)<<8);}
  double effectiveFrequency(unsigned i)const noexcept {return double(scaledFrequency[i])/65536.;}
- void updateFrequency(unsigned i)noexcept{const double base=std::round(frequency(i)*mixer[i].ratio);scaledFrequency[i]=std::uint64_t(std::llround(std::clamp(base/tempoCompensation,0.,16777215.)*65536.));const double noiseBase=noiseFixed[i]?261.6255653005986*16777216.*65536./(clockHz*tempoCompensation):double(scaledFrequency[i]);noiseIncrements[i]=std::uint64_t(std::llround(std::min(noiseBase*noisePitchRatio[i]*(noiseFixed[i]?1.:noiseKeyRatio[i]),double((UINT64_C(1)<<35)-1))));}
+ void updateFrequency(unsigned i)noexcept{const double original=std::round(frequency(i)*mixer[i].ratio);const double base=fragmentFixedHz[i]>0.&&frequency(i)>0?std::round(fragmentFixedHz[i]*16777216./clockHz*mixer[i].ratio):original;scaledFrequency[i]=std::uint64_t(std::llround(std::clamp(base/tempoCompensation,0.,16777215.)*65536.));const double noiseBase=noiseFixed[i]?261.6255653005986*16777216.*65536./(clockHz*tempoCompensation):(fragmentFixedHz[i]>0.?std::clamp(original/tempoCompensation,0.,16777215.)*65536.:double(scaledFrequency[i]));noiseIncrements[i]=std::uint64_t(std::llround(std::min(noiseBase*noisePitchRatio[i]*(noiseFixed[i]?1.:noiseKeyRatio[i]),double((UINT64_C(1)<<35)-1))));}
  bool audioModel()const noexcept{return modelOverride==0?model6581:modelOverride==1;}
  unsigned control(unsigned i)const noexcept {return regs[7*i+4];}
  static unsigned noiseDac(std::uint32_t n) noexcept {
@@ -422,7 +422,7 @@ public:
  struct NativeSeekState {
   std::array<bool,3> fixedNoise{};
   std::array<Voice,3> voices{};std::array<NoiseClock,3> noise{};std::array<PanEvent,3> pan{};
-  std::array<std::uint8_t,32> registers{};std::array<double,3> ratios{},noiseRatios{},keyRatios{{1.,1.,1.}};
+  std::array<std::uint8_t,32> registers{};std::array<double,3> ratios{},noiseRatios{},keyRatios{{1.,1.,1.}},fixedHz{};
   std::uint64_t panTime=0;float nextPan=1.;std::uint8_t busValue=0;unsigned busTime=0;
   double phase=0.,digi=0.,tempo=1.;unsigned digiCount=0;bool model=true;
   std::array<SidFilterCore,2> filters{};std::array<SidResidFilter::State,2> resid{};
@@ -431,12 +431,12 @@ public:
  };
  NativeSeekState nativeSeekState()const noexcept {
   NativeSeekState s;s.voices=voice;s.noise=noiseClocks;s.pan=panEvents;s.registers=regs;
-  for(unsigned i=0;i<3;++i)s.ratios[i]=mixer[i].ratio;s.noiseRatios=noisePitchRatio;s.fixedNoise=noiseFixed;s.keyRatios=noiseKeyRatio;
+  for(unsigned i=0;i<3;++i)s.ratios[i]=mixer[i].ratio;s.noiseRatios=noisePitchRatio;s.fixedNoise=noiseFixed;s.keyRatios=noiseKeyRatio;s.fixedHz=fragmentFixedHz;
   s.panTime=panClock;s.nextPan=nextPanDirection;s.busValue=bus;s.busTime=busAge;s.phase=samplePhase;s.digi=digiSum;s.digiCount=digiCycles;s.tempo=tempoCompensation;s.model=model6581;
   for(unsigned i=0;i<2;++i)s.filters[i]=static_cast<const SidFilterCore&>(filters[i]);for(unsigned i=0;i<2;++i)s.resid[i]=residFilters[i].snapshot();s.output=outputs;s.stems=stemOutputs;s.routing=busRouting;s.engine=filterEngine;s.exclusive=exclusiveRouting;return s;
  }
  void restoreNativeSeekState(const NativeSeekState& s)noexcept {
-  voice=s.voices;noiseClocks=s.noise;panEvents=s.pan;regs=s.registers;noisePitchRatio=s.noiseRatios;noiseFixed=s.fixedNoise;noiseKeyRatio=s.keyRatios;
+  voice=s.voices;noiseClocks=s.noise;panEvents=s.pan;regs=s.registers;noisePitchRatio=s.noiseRatios;noiseFixed=s.fixedNoise;noiseKeyRatio=s.keyRatios;fragmentFixedHz=s.fixedHz;
   panClock=s.panTime;nextPanDirection=s.nextPan;bus=s.busValue;busAge=s.busTime;samplePhase=s.phase;digiSum=s.digi;digiCycles=s.digiCount;tempoCompensation=s.tempo;model6581=s.model;
   for(unsigned i=0;i<3;++i){mixer[i].ratio=s.ratios[i];updateFrequency(i);}
   // Include power-on analogue history, which is not zero even in a
@@ -493,6 +493,7 @@ public:
  }
  void setNoise(double character,double semitones)noexcept{setNoise(character,semitones,semitones,semitones);}
  void setNoiseKeyRatio(unsigned i,double ratio) noexcept {if(i>=3||noiseKeyRatio[i]==ratio)return;if(!noiseIndependent(i))noiseClocks[i].sid=voice[i].noise;noiseKeyRatio[i]=ratio;updateFrequency(i);}
+ void setFragmentFixedHz(unsigned i,double hz)noexcept{if(i>=3||fragmentFixedHz[i]==hz)return;if(!noiseIndependent(i))noiseClocks[i].sid=voice[i].noise;fragmentFixedHz[i]=hz;updateFrequency(i);}
  void setNoiseFixed(unsigned i,bool fixed) noexcept {if(i>=3||noiseFixed[i]==fixed)return;if(!noiseIndependent(i))noiseClocks[i].sid=voice[i].noise;noiseFixed[i]=fixed;updateFrequency(i);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg)noexcept {
   if(cfg==fragmentEnvelope)return;

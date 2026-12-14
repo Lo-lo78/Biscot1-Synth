@@ -43,12 +43,15 @@ public:
  void restoreScrubPoint(const ScrubPoint& point)noexcept{if(!parts.empty()){part=std::min(point.part,parts.size()-1);position=point.position;needsReset=point.needsReset;parts[part]->restoreScrubPoint(point);return;}for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
+ void markSustainPoint()noexcept{for(auto& c:chips)c->markSustainPoint();}
+ void rewindSustainPoint()noexcept{for(auto& c:chips)c->rewindSustainPoint();}
  void setPlaybackRate(double r,double t=1.){speed=std::clamp(r,.0625,4.);for(auto& c:chips)c->setPlaybackRate(r,t);for(auto& p:parts)p->setPlaybackRate(r,t);}
  void setChipStereoPosition(unsigned choice)noexcept{if(parts.empty())positionOverrides[selected]=choice;else for(auto& p:parts)if(selected<p->chipCount()){p->selectChip(selected);p->setChipStereoPosition(choice);}}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){eachSelected([&](auto& chip){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);});}
  void setNoise(double character,double pitch){eachSelected([&](auto& chip){chip.setNoise(character,pitch);});}
  void setNoise(double character,double p1,double p2,double p3){eachSelected([&](auto& chip){chip.setNoise(character,p1,p2,p3);});}
  void setNoiseFixed(unsigned i,bool fixed){eachSelected([&](auto& chip){chip.setNoiseFixed(i,fixed);});}
+ void setFragmentFixedHz(unsigned i,double hz){eachSelected([&](auto& chip){chip.setFragmentFixedHz(i,hz);});}
  void setNoiseKeyRatio(unsigned i,double ratio){eachSelected([&](auto& chip){chip.setNoiseKeyRatio(i,ratio);});}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){eachSelected([&](auto& chip){chip.setFragmentEnvelope(cfg);});}
  void restartFragmentEnvelope(){eachSelected([&](auto& chip){chip.restartFragmentEnvelope();});}

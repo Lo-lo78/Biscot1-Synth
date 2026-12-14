@@ -1,0 +1,7 @@
+# Biscot1 Synth 0.99.10 TEST32.31
+
+- SID Fragments: each operator and each chip has Chromatic, Fixed and Fixed Note. Fixed preserves captured pitch movements without MIDI transposition; Fixed Note uses the specified MIDI note (0–127, default 60), with the existing tuning and LFO offsets. Noise Key Follow stays independent. The fixed-note setting is stored locally, including discrete subslice overrides.
+- F1: Loop Start/Loop End in source seconds, independently from Start/End. In Global the captured fragment plays its attack, repeats the sustain interval when Loop is On, and continues toward End on MIDI release while the envelope permits. In Subslice the separate loop boundaries are used for that subslice audition; the full performance does not get trapped in a local subslice loop. Existing presets without markers use their previous full loop. The new custom loop checkpoints are for register-trace captures, not legacy source-only descriptors. Editing full loop markers during MIDI play may require retriggering.
+- Alt+S and Alt+D: Space arms preview; subsequent list selection automatically auditions the next/previous item. Space again stops preview; Ctrl+Space in Alt+S retains the pause anchor and Ctrl+Alt+Space starts at Start. Digi samples remain one-shot in audition; the mode stays armed even when a short sample ends.
+- No new Player parameters or host-normalized parameters. Shared native synthesis and export regression tests retained.
+- Windows VST3, standalone, and NVDA behavior require CI and practical validation.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cmath>
 #include <vector>
@@ -8,7 +9,17 @@ namespace biscot {
 // Stored source-time markers; independent of Player regions and MIDI mappings.
 // A completed marker is half-open [start,end); adjacent markers are legal.
 struct SidFragmentSubsliceLane {int id=0;float start=0.f,end=0.f;int curve=0;};
-struct SidFragmentSubslice {double start=0.,end=0.;std::vector<SidFragmentSubsliceLane> lanes;};
+inline std::array<double,2> fragmentLoopBounds(double start,double end,double ls,double le) noexcept {
+ if(!(end>start))return {start,end};const double minimum=std::min(.001,end-start);
+ const double a=std::clamp(std::isfinite(ls)&&ls>=0.?ls:start,start,std::max(start,end-minimum));
+ return {a,std::clamp(std::isfinite(le)&&le>=0.?le:end,std::min(end,a+minimum),end)};
+}
+inline bool editFragmentLoop(double start,double end,double& ls,double& le,bool isEnd,double at)noexcept{
+ if(!std::isfinite(at)||end-start<.001-1.e-9)return false;
+ const auto b=fragmentLoopBounds(start,end,ls,le);
+ if(isEnd){le=std::clamp(at,std::min(end,b[0]+.001),end);}else ls=std::clamp(at,start,std::max(start,b[1]-.001));return true;
+}
+struct SidFragmentSubslice {double start=0.,end=0.;std::vector<SidFragmentSubsliceLane> lanes;double loopStart=-1.,loopEnd=-1.;};
 inline const SidFragmentSubsliceLane* fragmentFindLane(const SidFragmentSubslice& r,int id)noexcept{
  const auto it=std::lower_bound(r.lanes.begin(),r.lanes.end(),id,[](const auto& a,int b){return a.id<b;});return it!=r.lanes.end()&&it->id==id?&*it:nullptr;
 }
