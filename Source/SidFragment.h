@@ -78,7 +78,8 @@ class PreparedSidFragment {
  std::unique_ptr<SidTraceRender> traceEngine;
  double capturedStart=0.,preparedStart=0.,preparedPosition=0.;
  double sourcePosition=0.,sourceEnd=0.;
- int midiNote=-1;
+ double midiNote=-1;
+ bool midiPitchSet=false;
  double sampleRate=48000.;
  static std::uint64_t frameAt(double seconds,double rate,double speed){
   const double n=seconds*rate/speed;
@@ -96,14 +97,15 @@ public:
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
   for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!(traceEngine?traceEngine->renderBuses(discard,n):engine->renderBuses(discard,n)))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
-  sampleRate=rate;midiNote=note;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine)traceEngine->markLoopPoint();
+  sampleRate=rate;midiNote=note;midiPitchSet=note>=0;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine)traceEngine->markLoopPoint();
  }
  std::uint64_t remaining()const noexcept{return traceEngine?traceEngine->framesUntil(sourceEnd-sourcePosition):engine->framesUntil(sourceEnd-sourcePosition);}
  double positionSeconds()const noexcept{return sourcePosition/sampleRate;}
  // Update live controls on the existing C64 state. Timing stays in original
  // SID seconds, not output frames, even if Tempo/Varispeed changes mid-phrase.
+ void setMidiPitch(double note) noexcept {midiNote=note;midiPitchSet=true;}
  void updateControls(const SidFragment& clip)noexcept{
-  const double pitch=std::exp2(((midiNote<0?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
+  const double pitch=std::exp2(((!midiPitchSet?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
   if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch);
   updateEnd(clip.endSeconds);
  }

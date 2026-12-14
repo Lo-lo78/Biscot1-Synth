@@ -370,6 +370,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  if(!synthOnly)for(auto d:catalog)if(d.index>=319&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(size_t i=sidNoiseSynthesisFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ if(!synthOnly)layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"sidFragmentSynthMode",1},"Single SID Fragments Mode",false));
 #endif
  return layout;
 }
@@ -419,6 +420,7 @@ BiscotProcessor::BiscotProcessor(bool synthOnly):AudioProcessor(BusesProperties(
  hostSongTriggerParameter=state.getRawParameterValue("trackerSongTrigger");
  hostSongTransportParameter=state.getRawParameterValue("trackerSongTransport");
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ fragmentSynthModeParam=state.getRawParameterValue("sidFragmentSynthMode");
  for(size_t i=0;i<sidParams.size();++i)sidParams[i]=state.getRawParameterValue(sidPlayerParameters[i].id);
 #endif
  for(auto& a:trackerOverrideMask)a.store(false,std::memory_order_relaxed);
@@ -432,7 +434,11 @@ BiscotProcessor::BiscotProcessor(bool synthOnly):AudioProcessor(BusesProperties(
  if(!synthOnlyEngine){startTimerHz(30);
  sidSeekWorker=std::thread([this]{sidSeekLoop();});
  digiWorker=std::thread([this]{digiWorkerLoop();});
- fragmentWorker=std::thread([this]{fragmentWorkerLoop();});}
+ fragmentWorker=std::thread([this]{fragmentWorkerLoop();});
+ #if !defined(BISCOT_PORTABLE_PLAYER)
+ fragmentSynthWorker=std::thread([this]{fragmentSynthWorkerLoop();});
+ #endif
+ }
 #endif
  }
 BiscotProcessor::~BiscotProcessor(){
@@ -441,7 +447,7 @@ BiscotProcessor::~BiscotProcessor(){
  stopTimer();
  sidSliceCopyExit.store(true);if(sidSliceCopyWorker.joinable())sidSliceCopyWorker.join();
  fragmentCaptureExit.store(true);if(fragmentCaptureWorker.joinable())fragmentCaptureWorker.join();
- fragmentExit.store(true);stopFragment();if(fragmentWorker.joinable())fragmentWorker.join();
+ fragmentExit.store(true);fragmentSynthRequest.fetch_add(1);fragmentSynthRequest.notify_one();if(fragmentSynthWorker.joinable())fragmentSynthWorker.join();stopFragment();if(fragmentWorker.joinable())fragmentWorker.join();
  digiExit.store(true);digiJobWake.notify_all();if(digiWorker.joinable())digiWorker.join();
  {std::lock_guard<std::mutex> lock(sidMutex);sidSeekExit=true;sidSeekWake.notify_all();}
  if(sidSeekWorker.joinable())sidSeekWorker.join();
@@ -2151,7 +2157,7 @@ void BiscotProcessor::prepareToPlay(double sr,int maxBlock){
  sidMetronomeBpm.store(0.);
 #endif
  captureSidFx();sidPlayerFx.prepare(sr,maxBlock);
- storeSidRegions();stopFragment();sidHostRate.store(sr>0?sr:44100.);sidWasActive=false;sidTransportEngaged.store(false);songTransportLock.store(false);rejectedSongTransport.store(0);rejectedSidTransport.store(0);sidDelay.prepare(sidHostRate.load());
+ storeSidRegions();stopFragment();resetFragmentSynth();sidHostRate.store(sr>0?sr:44100.);sidWasActive=false;sidTransportEngaged.store(false);songTransportLock.store(false);rejectedSongTransport.store(0);rejectedSidTransport.store(0);sidDelay.prepare(sidHostRate.load());
  if(sidPlaylistTree().isValid()||state.state.hasProperty("nativeSidData"))restoreSidPlaylist();
 #endif
  prepareSynthEngine(sr);
@@ -3418,6 +3424,7 @@ void BiscotProcessor::enterColdIdle() noexcept {
  // modulations whenever a song inserts a rest.
 }
 int BiscotProcessor::requestedSoundTrackerMode() const noexcept{
+ if(fragmentSynthMode())return 0;
  return dualSidEnabled()?((param(soundTrackerDualMode)>.5f?2:0)|(param(soundTrackerDualMode2)>.5f?4:0)):(param(soundTrackerSingleMode)>.5f?1:0);
 }
 void BiscotProcessor::prepareSoundTrackerMode(int mode){
@@ -3830,6 +3837,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  if(anySoundTrackerActive()&&((sidMode.load()&&!hostTimelineRunning)||sidTransportEngaged.load()||sidMixSwitching.load()||auditionPage!=0))clearSoundTracker();
  if(dualRuntimeActive&&((sidMode.load()&&!hostTimelineRunning)||sidTransportEngaged.load()||auditionPage!=0||!dualSidEnabled()||trackerRequested.load()!=0||songRequested.load()!=0))resetDualRuntime();
  if(auditionPage!=samplerAudioPage){if(!trackerTransport.running&&!songTransport.running){onMidi(juce::MidiMessage::allSoundOff(1));enterColdIdle();}digiSampler.reset();stopFragment();samplerAudioPage=auditionPage;}
+ if(!fragmentSynthMode()||auditionPage!=0||(sidMode.load()&&!hostTimelineRunning)||sidTransportEngaged.load())resetFragmentSynth();
  const bool arbitrationHostPlaying=hostTimelineRunning;
  const int rawSongTransport=hostSongTransportParameter?std::clamp(integer(hostSongTransportParameter->load()),0,2):0;
  const int queuedSong=songRequested.load();
@@ -4196,6 +4204,14 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
  }
  if(dualRuntimeActive)resetDualRuntime();
  #endif
+#if defined(BISCOT_NATIVE_SID_PLAYER) && !defined(BISCOT_PORTABLE_PLAYER)
+ if(fragmentSynthMode()&&!samplerAudioPage&&!trackerTransport.running&&!songTransport.running&&!trackerReleaseArpActive&&!trackerStepRecording.load()){
+  if(anySoundTrackerActive())clearSoundTracker();
+  if(!idleSleep.asleep){onMidi(juce::MidiMessage::allSoundOff(1));enterColdIdle();}
+  renderFragmentSynth(buffer,midi);renderDigiBlock(buffer,midi);renderFragmentBlock(buffer,midi);return;
+ }
+ resetFragmentSynth();
+#endif
  const bool singleSoundTracker=requestedSoundTrackerMode()==1&&!samplerAudioPage&&!trackerTransport.running&&!songTransport.running&&!trackerReleaseArpActive&&!trackerStepRecording.load()&&(!trackerOverridesEnabled.load(std::memory_order_relaxed)||soundTrackerActiveMode==1);
  if(singleSoundTracker){prepareSoundTrackerMode(1);resolveSoundTrackerResources();setSoundTrackerPitch(false);}
  else if(anySoundTrackerActive())clearSoundTracker();
@@ -4594,6 +4610,7 @@ void BiscotProcessor::resetToFactoryState(){
  if(auto* transport=state.getParameter("trackerSongTransport"))
   transport->setValueNotifyingHost(transport->convertTo0to1(0.f));
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(auto* p=state.getParameter("sidFragmentSynthMode"))p->setValueNotifyingHost(0.f);
  closeNativeSid();{auto tabs=state.state.getChildWithName("SIDPlaylistTabs");if(tabs.isValid())state.state.removeChild(tabs,nullptr);sidSavedPlaylists.clear();}for(size_t i=0;i<sidPlayerParameters.size();++i)setSidValue(i,sidPlayerParameters[i].initial);
 #endif
  restoreDigiBank({});
@@ -4766,23 +4783,25 @@ void BiscotProcessor::removeFragment(int i){
 }
 float BiscotProcessor::fragmentValue(int id)const noexcept{
  if(id==1000)return float(fragmentChannel.load());
+ if(id==fragmentSelectId)return float(fragmentSelected.load());
  auto b=fragmentBank.load();const int i=fragmentSelected.load();const SidFragment* f=i>=0&&i<int(b->size())?(*b)[size_t(i)].get():nullptr;
- switch(id){case 1001:return f?float(f->loop):1;case 1002:return f?f->attack:0;case 1003:return f?f->hold:0;case 1004:return f?f->decay:0;case 1005:return f?f->sustain:100;case 1006:return f?f->release:.1f;case 1007:return f?float(f->startSeconds):0;case 1008:return f?float(f->endSeconds):1;case 1009:return f?f->transpose:0;case 1010:return f?f->fine:0;case 1011:return f?f->pan:0;case 1012:return f?f->velocitySensitivity:0;case 1013:return f?float(f->oneShot):0;}
- const int j=id-1100;return j>=0&&j<int(sidPlayerParameters.size())?(f?f->mix[size_t(j)]:sidPlayerParameters[size_t(j)].initial):0;
+ switch(id){case 1001:return f?float(f->loop):1;case 1002:return f?f->attack:0;case 1003:return f?f->hold:0;case 1004:return f?f->decay:0;case 1005:return f?f->sustain:100;case 1006:return f?f->release:.1f;case 1007:return f?float(f->startSeconds):0;case 1008:return f?float(f->endSeconds):1;case 1009:return f?f->transpose:0;case 1010:return f?f->fine:0;case 1011:return f?f->pan:0;case 1012:return f?f->velocitySensitivity:0;case 1013:return f?float(f->oneShot):0;case fragmentRootId:return f?float(f->originalKey):60.f;}
+ const int j=id-fragmentMixBase;return j>=0&&j<int(sidPlayerParameters.size())?(f?f->mix[size_t(j)]:sidPlayerParameters[size_t(j)].initial):0;
 }
 void BiscotProcessor::setFragmentValue(int id,double entered){
  if(!std::isfinite(entered))return;
  const float v=float(entered);
+ if(id==fragmentSelectId){const int next=std::clamp(int(v),0,std::max(0,fragmentCount()-1));if(fragmentSelected.exchange(next)!=next)fragmentRevision.fetch_add(1);return;}
  if(id==1000){const int next=std::clamp(int(v),1,16);if(fragmentChannel.load()==next)return;stopFragment();fragmentChannel.store(next);fragmentRevision.fetch_add(1);return;}
  std::lock_guard<std::mutex> lock(fragmentBankMutex);auto b=std::make_shared<FragmentBank>(*fragmentBank.load());const int i=fragmentSelected.load();if(i<0||i>=int(b->size()))return;
  auto f=std::make_shared<SidFragment>(*(*b)[size_t(i)]);
  switch(id){case 1001:f->loop=v>.5f;break;case 1002:f->attack=std::clamp(v,0.f,5.f);break;case 1003:f->hold=std::clamp(v,0.f,5.f);break;case 1004:f->decay=std::clamp(v,0.f,5.f);break;case 1005:f->sustain=std::clamp(v,0.f,100.f);break;case 1006:f->release=std::clamp(v,0.f,5.f);break;
  case 1007:case 1008:if(!editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered))return;
   if(f->trace){const double lo=f->traceStart,hi=f->traceEnd();if(id==1007)f->startSeconds=std::clamp(f->startSeconds,lo,std::max(lo,f->endSeconds-.001));else f->endSeconds=std::clamp(f->endSeconds,std::min(hi,f->startSeconds+.001),hi);if(f->endSeconds<=f->startSeconds)return;}break;
- case 1009:f->transpose=std::clamp(v,-48.f,48.f);break;case 1010:f->fine=std::clamp(v,-100.f,100.f);break;case 1011:f->pan=std::clamp(v,-100.f,100.f);break;case 1012:f->velocitySensitivity=std::clamp(v,0.f,100.f);break;case 1013:f->oneShot=v>.5f;break;
- default:{const int j=id-1100;if(j<0||j>=int(sidPlayerParameters.size())||!sidIsMixParameter(size_t(j)))return;const auto& d=sidPlayerParameters[size_t(j)];f->mix[size_t(j)]=std::clamp(v,d.min,d.max);break;}}
+ case 1009:f->transpose=std::clamp(v,-48.f,48.f);break;case 1010:f->fine=std::clamp(v,-100.f,100.f);break;case 1011:f->pan=std::clamp(v,-100.f,100.f);break;case 1012:f->velocitySensitivity=std::clamp(v,0.f,100.f);break;case 1013:f->oneShot=v>.5f;break;case fragmentRootId:f->originalKey=unsigned(std::clamp(int(v),0,127));break;
+ default:{const int j=id-fragmentMixBase;if(j<0||j>=int(sidPlayerParameters.size())||!sidIsMixParameter(size_t(j)))return;const auto& d=sidPlayerParameters[size_t(j)];f->mix[size_t(j)]=std::clamp(v,d.min,d.max);break;}}
  const auto& old=*(*b)[size_t(i)];
- if(f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds&&f->loop==old.loop&&f->attack==old.attack&&f->hold==old.hold&&f->decay==old.decay&&f->sustain==old.sustain&&f->release==old.release&&f->transpose==old.transpose&&f->fine==old.fine&&f->pan==old.pan&&f->velocitySensitivity==old.velocitySensitivity&&f->oneShot==old.oneShot&&f->mix==old.mix)return;
+ if(f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds&&f->loop==old.loop&&f->attack==old.attack&&f->hold==old.hold&&f->decay==old.decay&&f->sustain==old.sustain&&f->release==old.release&&f->transpose==old.transpose&&f->fine==old.fine&&f->pan==old.pan&&f->velocitySensitivity==old.velocitySensitivity&&f->oneShot==old.oneShot&&f->originalKey==old.originalKey&&f->mix==old.mix)return;
  (*b)[size_t(i)]=f;fragmentBank.store(b);fragmentRevision.fetch_add(1);
  // Start edits must be audible when previewing: prepare the new interval on
  // the existing worker. End is already read live by renderFragmentBlock.
@@ -5358,7 +5377,7 @@ void BiscotProcessor::restoreFragments(juce::ValueTree tree){
  f->startSeconds=double(n.getProperty("start",0.));f->endSeconds=double(n.getProperty("end",1.));f->referenceHostBpm=double(n.getProperty("bpm",120.));if(!std::isfinite(f->startSeconds)||!std::isfinite(f->endSeconds)||f->startSeconds<0||f->endSeconds<=f->startSeconds||f->endSeconds>3600||!std::isfinite(f->referenceHostBpm)||f->referenceHostBpm<=0)continue;
  if(f->trace&&(f->startSeconds<f->traceStart||f->endSeconds>f->traceEnd()+.000002))continue;
  f->name=n.getProperty("name").toString().toStdString();f->subsong=unsigned(std::clamp(int(n.getProperty("song",1)),1,256));f->loop=bool(n.getProperty("loop",true));auto bounded=[&](const char* key,float def,float max){const float x=float(n.getProperty(key,def));return std::isfinite(x)?std::clamp(x,0.f,max):def;};f->attack=bounded("attack",0,5);f->hold=bounded("hold",0,5);f->decay=bounded("decay",0,5);f->sustain=bounded("sustain",100,100);f->release=bounded("release",.1f,5);auto bipolar=[&](const char* key,float max){const float x=float(n.getProperty(key,0));return std::isfinite(x)?std::clamp(x,-max,max):0.f;};f->transpose=bipolar("transpose",48);f->fine=bipolar("fine",100);f->pan=bipolar("pan",100);f->velocitySensitivity=bounded("velocity",0,100);f->oneShot=bool(n.getProperty("oneShot",false));
- if(bool(n.getProperty("mapped",false)))f->setMapping(unsigned(int(n.getProperty("root",60))),unsigned(int(n.getProperty("low",60))),unsigned(int(n.getProperty("high",60))));for(size_t j=0;j<f->mix.size();++j){const auto& d=sidPlayerParameters[j];const float v=float(n.getProperty(juce::Identifier(d.id),(sidIsNoisePitch(j)&&j!=sidNoisePitchIndex?float(n.getProperty("sidNoisePitch",0.f)):sidStoredFilterDefault(j,true))));f->mix[j]=std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial;}b->push_back(f);}
+ f->originalKey=unsigned(std::clamp(int(n.getProperty("root",60)),0,127));if(bool(n.getProperty("mapped",false)))f->setMapping(unsigned(int(n.getProperty("root",60))),unsigned(int(n.getProperty("low",60))),unsigned(int(n.getProperty("high",60))));for(size_t j=0;j<f->mix.size();++j){const auto& d=sidPlayerParameters[j];const float v=float(n.getProperty(juce::Identifier(d.id),(sidIsNoisePitch(j)&&j!=sidNoisePitchIndex?float(n.getProperty("sidNoisePitch",0.f)):sidStoredFilterDefault(j,true))));f->mix[j]=std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial;}b->push_back(f);}
  std::lock_guard<std::mutex> lock(fragmentBankMutex);fragmentCaptureEpoch.fetch_add(1);stopFragment();fragmentBank.store(b);fragmentChannel.store(tree.isValid()?std::clamp(int(tree.getProperty("channel",5)),1,16):5);fragmentSelected.store(tree.isValid()?std::clamp(int(tree.getProperty("selected",0)),0,std::max(0,int(b->size())-1)):0);fragmentRevision.fetch_add(1);
 }
 void BiscotProcessor::requestFragment(int slot,int note)noexcept{
@@ -5376,6 +5395,83 @@ void BiscotProcessor::fragmentWorkerLoop(){
    std::lock_guard<std::mutex> lock(fragmentEngineMutex);if(fragmentRequest.load()!=req)continue;fragmentEngine=std::move(next);fragmentPlaying=f;fragmentEngineRequest=req;fragmentEnv={};fragmentEnv.noteOn(true);fragmentReleased=false;fragmentStatus.store(2);
   }catch(...){if(fragmentRequest.load()==req)fragmentStatus.store(-1);}
  }
+}
+// A separate monophonic performance voice; the Alt+S mapped instrument
+// continues to use its original channel and worker. Only register captures
+// can be prepared for allocation-free retrigger and loop in the callback.
+void BiscotProcessor::fragmentSynthWorkerLoop(){
+ uint64_t seen=0;
+ while(!fragmentExit.load()){
+  const auto req=fragmentSynthRequest.load();
+  if(req==seen){fragmentSynthRequest.wait(seen);continue;}seen=req;
+  if(fragmentExit.load())break;
+  auto source=fragmentSynthWanted.load();std::unique_ptr<PreparedSidFragment> next;
+  if(source&&source->trace)try{
+   next=std::make_unique<PreparedSidFragment>(*source,sidHostRate.load(),int(source->originalKey),[this,req]{return fragmentExit.load()||fragmentSynthRequest.load()!=req;});
+  }catch(...){next.reset();}
+  std::lock_guard<std::mutex> lock(fragmentSynthMutex);
+  if(fragmentSynthRequest.load()==req){fragmentSynthEngine=std::move(next);fragmentSynthPrepared=req;}
+ }
+}
+void BiscotProcessor::resetFragmentSynth() noexcept{
+ if(!fragmentSynthAudioSource)return;
+ fragmentSynthSlot=-1;fragmentSynthAudioSource.reset();fragmentSynthWanted.store(std::shared_ptr<const SidFragment>{});fragmentSynthRequest.fetch_add(1);fragmentSynthRequest.notify_one();
+ fragmentSynthKeys.clear();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};fragmentSynthBend=0.f;fragmentSynthGlideLeft=0.;
+}
+void BiscotProcessor::renderFragmentSynth(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
+ const auto bank=fragmentBank.load();const int slot=fragmentSelected.load();
+ if(slot<0||slot>=int(bank->size())||!(*bank)[size_t(slot)]->trace){resetFragmentSynth();return;}
+ const auto source=(*bank)[size_t(slot)];const auto& f=*source;
+ if(!fragmentSynthAudioSource||fragmentSynthSlot!=slot||fragmentSynthAudioSource->trace!=f.trace||fragmentSynthAudioSource->extraTraces!=f.extraTraces||fragmentSynthAudioSource->startSeconds!=f.startSeconds){
+  resetFragmentSynth();fragmentSynthWanted.store(source);fragmentSynthRequest.fetch_add(1);fragmentSynthRequest.notify_one();
+ }
+ fragmentSynthAudioSource=source;fragmentSynthSlot=slot;
+ const auto req=fragmentSynthRequest.load();
+ std::unique_lock<std::mutex> lock(fragmentSynthMutex,std::try_to_lock);
+ auto* engine=lock.owns_lock()&&fragmentSynthPrepared==req?fragmentSynthEngine.get():nullptr;
+ const bool pedalEnabled=param(227)>.5f,legato=param(10)>.5f;
+ const auto release=[&]{fragmentSynthNote=-1;fragmentSynthStart=false;fragmentSynthGlideLeft=0.;fragmentSynthEnv.noteOff(f.release,sampleRateHz);};
+ if(!pedalEnabled&&fragmentSynthPedal){fragmentSynthPedal=false;if(fragmentSynthKeys.empty()&&!f.oneShot)release();}
+ const auto target=[&](int note,bool glide){fragmentSynthNote=note;fragmentSynthGlideLeft=glide?std::max(0.,double(param(46))*sampleRateHz):0.;if(fragmentSynthGlideLeft==0.)fragmentSynthPitch=note;};
+ std::array<float*,14> outputs{};
+ for(int bus=0;bus<7;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
+ const auto play=[&](int from,int to){
+  if(!engine||from>=to)return;
+  if(fragmentSynthStart){fragmentSynthStart=false;engine->setMidiPitch(fragmentSynthPitch+fragmentSynthBend*param(91));fragmentSynthRunning=engine->rewindCaptured(f);fragmentSynthEnv={};if(fragmentSynthRunning)fragmentSynthEnv.noteOn(true);}
+  if(!fragmentSynthRunning)return;
+  const float vel=1.f-(1.f-fragmentSynthVelocity)*f.velocitySensitivity*.01f;
+  const float panL=1.f-std::max(0.f,f.pan)*.01f,panR=1.f+std::min(0.f,f.pan)*.01f;
+  while(from<to&&fragmentSynthEnv.stage!=0){
+   engine->setMidiPitch(fragmentSynthPitch+fragmentSynthBend*param(91));engine->updateControls(f);
+   if(!engine->remaining()){
+    if(!f.loop||f.oneShot||fragmentSynthNote<0||!engine->rewindCaptured(f)||!engine->remaining()){fragmentSynthRunning=false;return;}
+   }
+   const int count=std::min(to-from,fragmentSynthGlideLeft>0.?32:SidOfflineRender::blockSize);
+   SidOfflineRender::AudioBlock audio{};const int n=engine->render(audio,count);
+   if(n<=0){fragmentSynthRunning=false;return;}
+   for(int i=0;i<n;++i){const float gain=fragmentSynthEnv.tick(f.attack,f.hold,f.decay,f.sustain*.01f,f.release,sampleRateHz)*vel;
+    for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][from+i]+=audio[c][i]*gain*(c%2?panR:panL);}
+   from+=n;
+   if(fragmentSynthGlideLeft>0.&&fragmentSynthNote>=0){const double step=std::min(double(n),fragmentSynthGlideLeft);fragmentSynthPitch+=(fragmentSynthNote-fragmentSynthPitch)*(step/fragmentSynthGlideLeft);fragmentSynthGlideLeft-=step;if(fragmentSynthGlideLeft<=0.)fragmentSynthPitch=fragmentSynthNote;}
+  }
+  if(fragmentSynthEnv.stage==0)fragmentSynthRunning=false;
+ };
+ int from=0;
+ for(const auto meta:midi){const auto m=meta.getMessage();if(m.getChannel()!=1)continue;
+  const int pos=std::clamp(meta.samplePosition,from,buffer.getNumSamples());play(from,pos);from=pos;
+  if(m.isNoteOn()){
+   const bool wasHeld=fragmentSynthNote>=0&&(fragmentSynthRunning||fragmentSynthStart);
+   fragmentSynthKeys.add(m.getNoteNumber());target(m.getNoteNumber(),wasHeld);fragmentSynthVelocity=m.getFloatVelocity();
+   if(!wasHeld||!legato){fragmentSynthStart=true;fragmentSynthRunning=false;}
+  }else if(m.isNoteOff()){
+   if(!fragmentSynthKeys.removeNewest(m.getNoteNumber()))continue;
+   if(fragmentSynthKeys.empty()){if(!fragmentSynthPedal&&!f.oneShot)release();}
+   else if(fragmentSynthKeys.top()!=fragmentSynthNote)target(fragmentSynthKeys.top(),true);
+  }else if(m.isController()&&m.getControllerNumber()==64&&pedalEnabled){fragmentSynthPedal=m.getControllerValue()>=64;if(!fragmentSynthPedal&&fragmentSynthKeys.empty()&&!f.oneShot)release();}
+  else if(m.isPitchWheel())fragmentSynthBend=float(m.getPitchWheelValue()-8192)/8192.f;
+  else if(m.isAllNotesOff()||m.isAllSoundOff()){fragmentSynthKeys.clear();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};}
+ }
+ play(from,buffer.getNumSamples());
 }
 bool BiscotProcessor::fragmentConsumes(const juce::MidiMessage& m)const noexcept{
  if(!m.isNoteOn()||m.getChannel()!=fragmentChannel.load())return false;auto bank=fragmentBank.load();const unsigned note=unsigned(m.getNoteNumber());return std::any_of(bank->begin(),bank->end(),[note](const auto& f){return f->matches(note);});
@@ -5499,6 +5595,11 @@ void BiscotProcessor::restoreStateTree(juce::ValueTree tree,bool presetOnly){
     legacy.setProperty("value",0.f,nullptr);
    }
   }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  if(!tree.getChildWithProperty(juce::Identifier("id"),juce::String("sidFragmentSynthMode")).isValid()){
+   juce::ValueTree node(juce::Identifier("PARAM"));node.setProperty("id","sidFragmentSynthMode",nullptr);node.setProperty("value",0.f,nullptr);tree.addChild(node,-1,nullptr);
+  }
+#endif
   state.replaceState(tree);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(!presetOnly&&(sidPlaylistTree().isValid()||tree.hasProperty("nativeSidData")))restoreSidPlaylist();

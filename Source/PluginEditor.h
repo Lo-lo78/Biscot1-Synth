@@ -190,7 +190,8 @@ private:
  }};
  std::array<std::vector<int>,mainGroupCount> groups,baseGroups;
  int synthChip=0,dualGridMode=-1;
- bool soundTrackerGridMode=false;
+ bool soundTrackerGridMode=false,fragmentSynthGridMode=false;
+ bool fragmentControlPage()const noexcept{return fragmentPage()||(fragmentSynthGridMode&&isSynthGroup(group));}
  bool updateDualGroups();
  juce::String synthChipPrefix() const;
  int group=0, selected=0, synthReturnGroup=0;

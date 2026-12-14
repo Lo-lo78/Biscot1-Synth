@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
+#include "../Source/SidFragmentControls.h"
+#include "../Source/DualSidSynth.h"
 #include "../Source/SidCaptureRegions.h"
 #include <fstream>
 #include <iostream>
@@ -7,6 +9,16 @@
 using namespace biscot;
 int main(int argc,char** argv)try{
  if(argc!=2)return 1;
+ // All 405 digital noise controls remain independently addressable in both
+ // grids and must never overlap a live Dual SID/Tracker host parameter.
+ std::array<bool,sidPlayerParameters.size()> seenNoise{};
+ for(unsigned chip=0;chip<sidMaxChips;++chip)for(unsigned op=0;op<3;++op)for(unsigned field=0;field<sidNoiseFieldCount;++field){
+  const auto base=sidNoiseSynthesisIndex(op,field),idx=sidChipParameter(base,chip);
+  const int id=fragmentMixBase+int(idx);
+  if(!fragmentBaseMix(base)||fragmentGroup(base)!=int(op+1)||sidBaseParameter(idx)!=base||seenNoise[idx]||!fragmentLocalId(id)||dualLocalControl(id)||dualSecondParameter(id))return 75;
+  seenNoise[idx]=true;
+ }
+ std::cout<<"405 independent fragment noise controls, 15 chip banks: OK\n";
  SidCaptureRegions markers;
  if(!markers.begin(10)||!markers.finish(12)||!markers.loop||markers.selected!=0)return 20;
  if(markers.begin(11))return 21;
@@ -124,5 +136,17 @@ int main(int argc,char** argv)try{
   if(std::abs(voice.positionSeconds()-liveClip.endSeconds)>2./sr)return 74;
   std::cout<<sr<<" Hz: live master, pitch, tempo, routing and End without retrigger: OK\n";
  }
+ // Live MIDI pitch changes on a prepared register trace without re-running
+ // the C64 or changing time. Rewind restores the capture for another note.
+ SidFragment chromatic;chromatic.trace=captureSidTraces(*clip.sid,48000.,clip.subsong,chromatic.mix,120.,{{.125,.375}}).front();
+ chromatic.traceStart=chromatic.startSeconds=.125;chromatic.endSeconds=.125+double(chromatic.trace->cycles)/chromatic.trace->initial.clock;
+ PreparedSidFragment voice(chromatic,48000.,60),reference(chromatic,48000.,60);
+ if(voice.render(a,256)!=256||reference.render(b,256)!=256||a!=b)return 76;
+ const double start=voice.positionSeconds();voice.setMidiPitch(72.5);voice.updateControls(chromatic);
+ if(voice.positionSeconds()!=start||voice.render(a,256)!=256||reference.render(b,256)!=256||a==b||std::abs(voice.positionSeconds()-reference.positionSeconds())>1e-10)return 77;
+ voice.setMidiPitch(60);if(!voice.rewindCaptured(chromatic))return 78;
+ PreparedSidFragment fresh(chromatic,48000.,60);
+ if(voice.render(a,256)!=256||fresh.render(b,256)!=256||a!=b)return 79;
+ std::cout<<"Captured chromatic pitch, fractional pitch and prepared retrigger: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

@@ -641,3 +641,6 @@ In F2/F3/F4, immediately after Wave, every operator of both SIDs has Noise Pitch
 
 ## TEST32.18: digital noise synthesis
 See [TEST32.18 release notes](../RELEASE_NOTES_0.99.10_TEST32.18.md) for all nine controls, ranges, interaction modes, tracker access, player automation and the Original audition bypass.
+
+## TEST32.20: SID Fragments in the synth
+In Single SID choose MIDI Mode: SID Fragments after Tracker. Select any Alt+S register capture, even unmapped. Fragment Root Note sets the original MIDI pitch (60 = C4). Play on MIDI channel 1. Alt+H cycles captured chips and announces the parameter and value. Fragment controls are shared with Alt+S, including all nine digital noise controls per operator. Channels 4 and 5 remain independent. Legacy descriptors require recapture. Synth LFOs, arpeggiator and per-operator AHDSR are not yet wired.

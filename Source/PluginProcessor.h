@@ -44,6 +44,7 @@
 #include "SidSeekCache.h"
 #include "SidSnapshotIndex.h"
 #include "SidFragment.h"
+#include "SidFragmentControls.h"
 #include "SidPlaylistClip.h"
 #include "SidCaptureRegions.h"
 #include "SidLoopPreparation.h"
@@ -170,7 +171,7 @@ public:
   if(i==3&&soundTrackerRenderOwner==this)return float(soundTrackerInternalMode);
   if((i==3||i==2||(i>=265&&i<=268))&&dualRenderOwner==this){if(i==3)return float(dualRenderMode);return 0.f;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  if(i>=1000)return fragmentValue(i);
+  if(fragmentLocalId(i))return fragmentValue(i);
 #endif
   if(isDigiLocalParameter(i))return digiEditValue(i);
   if(i<0 || i>=(int)parameters.size())return 0.f;
@@ -277,6 +278,7 @@ public:
  // Synthetic fragment library is independent of the playlist.
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5};
  std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
+ bool fragmentSynthMode()const noexcept{return !dualSidEnabled()&&fragmentSynthModeParam&&fragmentSynthModeParam->load()>.5f;}
  int fragmentCount()const noexcept;
  unsigned fragmentChipCount()const noexcept;
  bool hasMappedFragments()const noexcept;
@@ -352,6 +354,7 @@ public:
 #else
  bool sidTransportBlocksSong() const noexcept {return false;}
  std::atomic<int> fragmentSelected{0},fragmentRevision{0},fragmentChannel{5},fragmentStatus{0};
+ bool fragmentSynthMode()const noexcept{return false;}
  bool hasMappedFragments()const noexcept{return false;}
  unsigned fragmentChipCount()const noexcept{return 1;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
@@ -382,7 +385,23 @@ private:
  std::mutex fragmentBankMutex;
  juce::ValueTree serializeFragments() const;
  void restoreFragments(juce::ValueTree);
- std::thread fragmentWorker,fragmentCaptureWorker;
+ std::thread fragmentWorker,fragmentCaptureWorker,fragmentSynthWorker;
+ std::atomic<float>* fragmentSynthModeParam=nullptr;
+ std::atomic<uint64_t> fragmentSynthRequest{0};
+ std::atomic<std::shared_ptr<const SidFragment>> fragmentSynthWanted{};
+ std::shared_ptr<const SidFragment> fragmentSynthAudioSource;
+ std::mutex fragmentSynthMutex;
+ std::unique_ptr<PreparedSidFragment> fragmentSynthEngine;
+ uint64_t fragmentSynthPrepared=0,fragmentSynthSeen=0;
+ SidHeldStack fragmentSynthKeys;
+ int fragmentSynthNote=-1,fragmentSynthSlot=-1;
+ bool fragmentSynthPedal=false,fragmentSynthStart=false,fragmentSynthRunning=false;
+ float fragmentSynthVelocity=1.f,fragmentSynthBend=0.f;
+ double fragmentSynthPitch=60.,fragmentSynthGlideLeft=0.;
+ SidAmpEnvelope fragmentSynthEnv;
+ void fragmentSynthWorkerLoop();
+ void resetFragmentSynth() noexcept;
+ void renderFragmentSynth(juce::AudioBuffer<float>&,const juce::MidiBuffer&);
  std::atomic<bool> fragmentCaptureBusy{false},fragmentCaptureExit{false};
  std::atomic<unsigned> fragmentCaptureEpoch{0};
  std::mutex fragmentCaptureMessageMutex;juce::String fragmentCaptureMessage;bool fragmentCaptureSucceeded=false;

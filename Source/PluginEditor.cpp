@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "SidFragmentControls.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -138,7 +139,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.18"
+  +"\nDevelopment build: TEST32.20"
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
@@ -150,7 +151,8 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   +"\nPlayer F2-F4: Auto Ping Pong Pan, Auto Pan Curve, Envelope Ping Pong Pan and Envelope Pan Curve after each operator Pan. Every rising SID Gate alternates direction globally across the three operators of that chip; individual depths and curves, per-song recall and audio export. Curve zero is immediate; nonzero Auto Curve oscillates while held. Defaults are neutral."
   +"\nPlayer: Ctrl+O adds SID files as individual tracks, Ctrl+G focuses the playlist, Enter edits Start and End; Ctrl+P inserts a pause after the current song; Ctrl+I edits fades, Alt+O opens a playlist, Ctrl+S saves it, Alt+L opens/focuses Grid (unlocked only), Space plays/stops, Ctrl+Space toggles Play/Pause. Ctrl+Page and Ctrl+Shift+Page Up/Down work only in the Player area. Alt+V sets the seek interval (1–60 seconds); Alt+Shift+V sets slice scrub interval (100–5000 milliseconds, default 200); Ctrl+L toggles the slice loop, including Mix; Alt+Page Up/Down adjusts the selected parameter by 40 steps in Grid/Value. Alt+Enter maps songs to MIDI keys. F1: SID Playlist MIDI Channel (default 6), SID Player MIDI Exclusive (Off/On). Exclusive On reserves the plugin for the player even with the editor closed. Note On starts a mapped song, Note Off stops it. Synth notes use channel 1 or channels 1-3 according to MIDI Mode. Ctrl+Alt+S locks a song; Ctrl+Shift+S saves a named copy; Ctrl+N starts a new unnamed playlist; 0 announces the current playlist name. Playlist files are saved only explicitly."
   +"\nSlice automation: Alt+Q Start, Alt+W End, Alt+G toggles Global/Slice and speaks the parameter/value when unlocked (SID only); locked songs allow slice navigation and Ctrl+L loop, but no parameter grid; Ctrl+Alt+I speaks full slice information; Ctrl+Alt+Shift+Left/Right selects contiguous slices; Ctrl+H merges, retaining the leftmost settings. Per-parameter curves throughout F2-F8 including Filter. Temporary RAM register sources make slice rewind independent of C64 seek; full-song playback remains continuous. Reverse seek uses extended checkpoint prefetch."
-  +"\nDigi Tune: independent SID sample extraction with playable sample library, key ranges, per-sample AHDSR and sustain loops. Default MIDI channel 4. DAW playback uses mapped MIDI channels independently of the editor page. Extraction scans D418 and THCM DAC writes on all chips and subsongs; it is heuristic. Empty Digi opens the import dialog; empty Fragments stays closed. Unmapped libraries show the list only. Original, Low and High Key all accept MIDI notes. Shift+Space marks individual samples, Shift+Up/Down marks ranges, Ctrl+A marks all, Ctrl+Delete clears marks. Enter maps marked samples in list order as one concatenated PCM. Space previews from the list, Grid or Value. Open remembers the last SID folder across editor sessions. Per-sample Envelope Pan, Volume and Pitch Depth, independent Time Stretch and Pitch Shift. Traditional Tune remains resampling. Static elastic edits are baked into instrument exports; Raw WAV keeps the original PCM. Dynamic modulation is native to Biscot."
+  +"\nDigi Tune: independent SID sample extraction with playable sample library, key ranges, per-sample AHDSR and sustain loops. Default MIDI channel 4. DAW playback uses mapped MIDI channels independently of the editor page. Extraction scans D418 and THCM DAC writes on all chips and subsongs; it is heuristic. Empty Digi opens the import dialog; empty Fragments stays closed. Unmapped Digi libraries show the list only; captured fragments can be edited without key mapping. Original, Low and High Key all accept MIDI notes. Shift+Space marks individual samples, Shift+Up/Down marks ranges, Ctrl+A marks all, Ctrl+Delete clears marks. Enter maps marked samples in list order as one concatenated PCM. Space previews from the list, Grid or Value. Open remembers the last SID folder across editor sessions. Per-sample Envelope Pan, Volume and Pitch Depth, independent Time Stretch and Pitch Shift. Traditional Tune remains resampling. Static elastic edits are baked into instrument exports; Raw WAV keeps the original PCM. Dynamic modulation is native to Biscot."
+  +"\nSingle SID MIDI Mode: SID Fragments plays the selected register capture chromatically on channel 1, independent of mapped Alt+S channel 5. Alt+H cycles the chips; Global, Operator 1-3 and Filter expose supported capture controls. Op1 Trigger, Portamento, Sustain Pedal and Pitch Bend control the whole phrase."
   +"\nSID Fragments: Ctrl+Q Start, Ctrl+W End, Ctrl+L loop, Ctrl+Alt+arrows navigate slices, Enter captures all new regions and opens their list at the current new capture. Alt+H selects an installed SID grid (shared with the player). New fragments contain initial chip state and timed SID writes, not audio or the full SID program. Edit sound parameters live, trim within captured boundaries and map to MIDI keys (default channel 5)."
   +"\nPresets store synth, tracker, Digi samples, fragments and MIDI mappings, including unmapped assets. Playlists separately store SID entries, mappings, per-song settings and locks; DAW projects retain both environments."
   +"\nShared synth/player sound: original reSID combined Pulse waveform tables for 6581 and 8580, bounded gain without an added tonal carrier, digital noise synthesis and extended filter resonance. Pure tonal waveforms unchanged."
@@ -428,8 +430,8 @@ void BiscotEditor::createGroups(){
  std::rotate(groups.begin()+4,groups.begin()+12,groups.begin()+13);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(int id=1000;id<=1013;++id)groups[13].push_back(id);
- for(size_t page=1;page<=8;++page)for(size_t i=0;i<sidSingleParameterCount;++i)if(sidIsMixParameter(i)&&sidPlayerParameters[i].page==int(page)){groups[13].push_back(1100+int(i));if(i==37)groups[13].push_back(1100+int(sidFilterEngineIndex));}
- groups[13].push_back(1100+int(sidStereoPositionIndex));
+ groups[13].push_back(fragmentRootId);
+ for(int page=1;page<=8;++page)for(size_t i=0;i<sidPlayerParameters.size();++i)if(fragmentBaseMix(i)&&sidPlayerParameters[i].page==page)groups[13].push_back(fragmentMixBase+int(i));
 #endif
  groups[0].insert(groups[0].begin(),dualConfig);baseGroups=groups;
  synthChip=proc.dualSidEnabled()?juce::jlimit(0,1,int(proc.state.state.getProperty("editorSynthChip",0))):0;
@@ -438,12 +440,13 @@ void BiscotEditor::createGroups(){
 bool BiscotEditor::updateDualGroups(){
  const bool dual=proc.dualSidEnabled(),six=dual&&juce::roundToInt(editorValue(dualMode1))==2;
  const int modeId=dual?(synthChip?dualMode2:dualMode1):3;
- const bool tracker=juce::roundToInt(editorValue(modeId))==trackerMidiMode;
+ const bool fragmentMode=!dual&&proc.fragmentSynthMode();
+ const bool tracker=!fragmentMode&&juce::roundToInt(editorValue(modeId))==trackerMidiMode;
  if(!dual)synthChip=0;
  const int next=dual?1+synthChip+(six?2:0):0;
- if(next==dualGridMode&&tracker==soundTrackerGridMode)return false;
+ if(next==dualGridMode&&tracker==soundTrackerGridMode&&fragmentMode==fragmentSynthGridMode)return false;
  const int previous=groups[size_t(group)].empty()?dualConfig:groups[size_t(group)][size_t(juce::jlimit(0,int(groups[size_t(group)].size())-1,selected))];
- groups=baseGroups;dualGridMode=next;soundTrackerGridMode=tracker;
+ groups=baseGroups;dualGridMode=next;soundTrackerGridMode=tracker;fragmentSynthGridMode=fragmentMode;
  if(dual){
   for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g))){auto& rows=groups[g];rows.erase(std::remove_if(rows.begin(),rows.end(),[](int id){return id==2||id==3||(id>=265&&id<=268);}),rows.end());}
   auto& global=groups[0];
@@ -467,6 +470,15 @@ bool BiscotEditor::updateDualGroups(){
    rows.insert(rows.begin(),soundTrackerEnableId(second,op));
   }
  }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(fragmentMode){
+  for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g)))groups[g].clear();
+  groups[0]={dualConfig,3,fragmentSelectId,fragmentRootId,10,46,227,91,1001,1002,1003,1004,1005,1006,1007,1008,1009,1010,1011,1012,1013};
+  for(int id:groups[13])if(id>=fragmentMixBase)groups[size_t(fragmentGroup(size_t(id-fragmentMixBase)))].push_back(id);
+  fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);
+ }
+#endif
+ if(groups[size_t(group)].empty())group=0;
  auto& rows=groups[size_t(group)];
  int target=soundTrackerCorrespondingChip(previous,dual&&synthChip==1);
  if(previous==dualMode1||previous==dualMode2||previous==3)target=modeId;
@@ -487,6 +499,8 @@ juce::AudioProcessorParameter* BiscotEditor::selectedAutomationParameter() const
     !juce::isPositiveAndBelow(selected,(int)groups[(size_t)group].size()))return nullptr;
  if(fragmentPage())return nullptr;
  const int id=currentIndex();
+ if(fragmentLocalId(id))return nullptr;
+ if(id==3&&proc.fragmentSynthMode())return proc.state.getParameter("sidFragmentSynthMode");
  if((id==3||id==dualMode1||id==dualMode2)&&editorValue(id)==trackerMidiMode)return proc.state.getParameter(BiscotProcessor::id(id==3?soundTrackerSingleMode:id==dualMode1?soundTrackerDualMode:soundTrackerDualMode2));
  if(id==dualMode2&&proc.param(soundTrackerDualMode)<=.5f)return proc.state.getParameter(BiscotProcessor::id(dualMode1));
  return proc.state.getParameter(BiscotProcessor::id(currentIndex()));
@@ -598,7 +612,7 @@ void BiscotEditor::pollAutomationIndicator(){
 }
 int BiscotEditor::effectiveFragmentId(int id)const{
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(fragmentPage()&&id>=1100)return 1100+int(sidChipParameter(size_t(id-1100),std::min(fragmentChip,proc.fragmentChipCount()-1)));
+ if(fragmentControlPage()&&id>=fragmentMixBase)return fragmentMixBase+int(sidChipParameter(size_t(id-fragmentMixBase),std::min(fragmentChip,proc.fragmentChipCount()-1)));
 #endif
  if(isSynthGroup(group)&&dualGridMode>0&&synthChip==1&&dualCopiesParameter(id))return dualSecondBase+id;
  return id;
@@ -606,23 +620,28 @@ int BiscotEditor::effectiveFragmentId(int id)const{
 int BiscotEditor::currentIndex() const {return effectiveFragmentId(groups[(size_t)group][(size_t)selected]);}
 const ParameterDef& BiscotEditor::editorDef(int id){
  // Virtual fourth grid choice preserves the legacy host-normalized enum.
+ #if defined(BISCOT_NATIVE_SID_PLAYER)
+ static constexpr ParameterDef singleMode{3,"MIDI Mode",0,4,1,0,"All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3|Tracker|SID Fragments"};
+#else
  static constexpr ParameterDef singleMode{3,"MIDI Mode",0,3,1,0,"All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3|Tracker"};
+#endif
  static constexpr ParameterDef dualMode{dualMode1,"MIDI Mode",0,3,1,0,"Unison|Chord|Chord 6|Tracker"};
  static constexpr ParameterDef secondMode{dualMode2,"MIDI Mode",0,3,1,0,"Unison|Chord|Chord 6|Tracker"};
  if(id==3)return singleMode;if(id==dualMode1)return dualMode;if(id==dualMode2)return secondMode;
  if(dualLocalControl(id))return dualControls[size_t(id-dualConfig)];
  if(dualSecondParameter(id)){static const auto second=[](){auto defs=catalog;for(auto& d:defs)d.index+=dualSecondBase;return defs;}();return second[size_t(id-dualSecondBase-2)];}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- static const std::array<ParameterDef,14> extras{{
- {1000,"Fragment MIDI Channel",1,16,1,5,""},{1001,"Fragment Loop",0,1,1,1,"Off|On"},{1002,"Fragment Attack",0,5,.001f,0,""},{1003,"Fragment Hold",0,5,.001f,0,""},{1004,"Fragment Decay",0,5,.001f,0,""},{1005,"Fragment Sustain",0,100,1,100,""},{1006,"Fragment Release",0,5,.001f,.1f,""},{1007,"Fragment Start (seconds)",0,3600,.001f,0,""},{1008,"Fragment End (seconds)",0,3600,.001f,1,""},{1009,"Fragment Tune",-48,48,1,0,""},{1010,"Fragment Fine Tune",-100,100,.1f,0,""},{1011,"Fragment Pan",-100,100,1,0,""},{1012,"Fragment Velocity Sensitivity",0,100,1,0,""},{1013,"Fragment Trigger Mode",0,1,1,0,"Gate|One Shot"}}};
- if(id>=1000&&id<=1013)return extras[size_t(id-1000)];
- static const auto mix=[](){std::array<ParameterDef,sidPlayerParameters.size()> defs{};for(size_t i=0;i<defs.size();++i){const auto& d=sidPlayerParameters[i];const auto* choices=sidPlayerChoices(d);defs[i]={1100+int(i),d.name,d.min,d.max,d.step,d.initial,choices?choices:""};}return defs;}();
- if(id>=1100&&id<1100+int(mix.size()))return mix[size_t(id-1100)];
+ static const std::array<ParameterDef,16> extras{{
+ {1000,"Fragment MIDI Channel",1,16,1,5,""},{1001,"Fragment Loop",0,1,1,1,"Off|On"},{1002,"Fragment Attack",0,5,.001f,0,""},{1003,"Fragment Hold",0,5,.001f,0,""},{1004,"Fragment Decay",0,5,.001f,0,""},{1005,"Fragment Sustain",0,100,1,100,""},{1006,"Fragment Release",0,5,.001f,.1f,""},{1007,"Fragment Start (seconds)",0,3600,.001f,0,""},{1008,"Fragment End (seconds)",0,3600,.001f,1,""},{1009,"Fragment Tune",-48,48,1,0,""},{1010,"Fragment Fine Tune",-100,100,.1f,0,""},{1011,"Fragment Pan",-100,100,1,0,""},{1012,"Fragment Velocity Sensitivity",0,100,1,0,""},{1013,"Fragment Trigger Mode",0,1,1,0,"Gate|One Shot"},{fragmentSelectId,"SID Fragment",0,65534,1,0,""},{fragmentRootId,"Fragment Root Note",0,127,1,60,""}}};
+ if(id>=1000&&id<=fragmentRootId)return extras[size_t(id-1000)];
+ static const auto mix=[](){std::array<ParameterDef,sidPlayerParameters.size()> defs{};for(size_t i=0;i<defs.size();++i){const auto& d=sidPlayerParameters[i];const auto* choices=sidPlayerChoices(d);defs[i]={fragmentMixBase+int(i),d.name,d.min,d.max,d.step,d.initial,choices?choices:""};}return defs;}();
+ if(id>=fragmentMixBase&&id<fragmentMixBase+int(mix.size()))return mix[size_t(id-fragmentMixBase)];
 #endif
  return catalog[size_t(id-2)];
 }
 const ParameterDef& BiscotEditor::currentDef() const {return editorDef(currentIndex());}
 float BiscotEditor::editorValue(int id)const{
+ if(id==3&&proc.fragmentSynthMode())return float(fragmentMidiMode);
  if(id==3&&proc.param(soundTrackerSingleMode)>.5f)return float(trackerMidiMode);
  if(id==dualMode1||id==dualMode2){const auto modes=dualPerformanceModes(juce::roundToInt(proc.param(dualMode1)),juce::roundToInt(proc.param(dualMode2)),proc.param(soundTrackerDualMode)>.5f,proc.param(soundTrackerDualMode2)>.5f);return float(modes[size_t(id==dualMode2)]);}
  return proc.param(id);
@@ -634,6 +653,8 @@ juce::String BiscotEditor::soundTrackerPatternLabel(int id)const{
 }
 juce::String BiscotEditor::formatValue(int i) const{
  const auto& d=editorDef(i);const auto v=editorValue(i);
+ if(i==fragmentSelectId)return juce::String(juce::roundToInt(v));
+ if(fragmentNoiseVolumeId(i))return juce::String(v,1)+" dB";
  if(dualPanControl(i)){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");}
  if(d.choices && d.choices[0]){
   juce::StringArray a;a.addTokens(juce::String(d.choices),"|","");
@@ -648,11 +669,12 @@ juce::String BiscotEditor::formatValue(int i) const{
 }
 juce::String BiscotEditor::labelFor(int row) const{
  const int index=effectiveFragmentId(groups[(size_t)group][(size_t)row]);
- return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():soundTrackerPatternId(index)?soundTrackerPatternLabel(index):formatValue(index))
+ return juce::String(editorDef(index).name)+", "+(index==275?proc.digiNoteLabel():index==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(index))):soundTrackerPatternId(index)?soundTrackerPatternLabel(index):formatValue(index))
   +((row==selected && observedAutomationParameter==selectedAutomationParameter() && observedAutomationState==1)?", Auto":"");
 }
 void BiscotEditor::populateGroup(){
  updateDualGroups();
+ if(groups[size_t(group)].empty())group=0;
  proc.samplerAuditionPage.store(sectionLabel.isVisible()?(fragmentPage()?2:group==4?1:0):0);if(group!=4)proc.digiLearn.store(false);
  updating=true;grid.clear(juce::dontSendNotification);
  const auto& entries=groups[(size_t)group];
@@ -788,7 +810,7 @@ void BiscotEditor::refreshDigiList(){
  if(it!=digiRows.end()){const int target=int(it-digiRows.begin());if(digiList.getSelectedRow()!=target)digiList.selectRow(target,true,true);}else if(!digiRows.empty()){if(fragmentPage())proc.fragmentSelected.store(digiRows.front());else proc.setDigiEditValue(275,float(digiRows.front()));if(digiList.getSelectedRow()!=0)digiList.selectRow(0,true,true);}else if(digiList.getSelectedRow()>=0)digiList.deselectAllRows();
  selectedRowsChanged(digiList.getSelectedRow());digiList.repaint();digiListUpdating=false;updateSamplerControls();
 }
-bool BiscotEditor::samplerGridAvailable()const{return !samplerPage()||(fragmentPage()?proc.hasMappedFragments():proc.hasMappedDigi());}
+bool BiscotEditor::samplerGridAvailable()const{return !samplerPage()||(fragmentPage()?proc.fragmentCount()>0:proc.hasMappedDigi());}
 void BiscotEditor::updateSamplerControls(){
  if(!sectionLabel.isVisible())return;
  const bool enabled=samplerGridAvailable();
@@ -862,11 +884,12 @@ void BiscotEditor::selectedFromGrid(){
  attachment.reset();value.onValueChange={};
  syncAutomationIndicator(true);
  const auto& d=currentDef();
- value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.high,d.step>0?d.step:0.001);
+ value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.index==fragmentSelectId?std::max(1,proc.fragmentCount()-1):d.high,d.step>0?d.step:0.001);
  // Native Value announces the same four-decimal duty cycle as Grid.
  const int noiseId=dualSecondParameter(d.index)?d.index-dualSecondBase:d.index;
- if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
- else if(noiseId>=319&&noiseId<=321)value.textFromValueFunction=[](double v){return juce::String(v,1)+" dB";};
+ if(d.index==fragmentSelectId)value.textFromValueFunction=[this](double v){return proc.fragmentLabel(juce::roundToInt(v));};
+ else if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
+ else if((noiseId>=319&&noiseId<=321)||fragmentNoiseVolumeId(d.index))value.textFromValueFunction=[](double v){return juce::String(v,1)+" dB";};
  else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
   value.textFromValueFunction=[](double v){return juce::String(v,4);};
  else if(d.index==1007||d.index==1008)value.textFromValueFunction=[](double v){return juce::String(v,3);};
@@ -874,7 +897,7 @@ void BiscotEditor::selectedFromGrid(){
  value.setValue(editorValue(d.index),juce::dontSendNotification);
  updateAutomationAccessibilityNames();
  edit.setText(formatValue(d.index),juce::dontSendNotification);
- if(d.index==3||isDigiLocalParameter(d.index)||(d.index>=1000&&d.index<dualConfig)||dualLocalControl(d.index)){value.onValueChange=[this]{if(!updating)setValue(value.getValue(),false);};}
+ if(d.index==3||isDigiLocalParameter(d.index)||fragmentLocalId(d.index)||dualLocalControl(d.index)){value.onValueChange=[this]{if(!updating)setValue(value.getValue(),false);};}
  else attachment=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc.state,BiscotProcessor::id(d.index),value);
  refreshLabels(true);
  repaint(drawingArea);
@@ -918,7 +941,7 @@ void BiscotEditor::timerCallback(){
  if(const auto message=proc.takeCaptureMessage();message.isNotEmpty())announce(grid,message);
 #endif
  if(digiMappingOpen){const int row=digiList.getSelectedRow();proc.mappingTarget.store(row);proc.mappingListen.store(row>=0&&row<3&&digiList.hasKeyboardFocus(true));applyMappingNotes();}
- const int fr=proc.fragmentRevision.load();if(fr!=lastFragmentRevision){lastFragmentRevision=fr;if(fragmentPage()&&!digiMappingOpen){refreshDigiList();fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
+ const int fr=proc.fragmentRevision.load();if(fr!=lastFragmentRevision){lastFragmentRevision=fr;if(fragmentControlPage()&&!digiMappingOpen){if(fragmentPage())refreshDigiList();fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);sectionLabel.setText(sectionCaption(),juce::dontSendNotification);if(currentIndex()==fragmentSelectId){const bool wasUpdating=updating;updating=true;value.setRange(0,std::max(1,proc.fragmentCount()-1),1);updating=wasUpdating;}value.setValue(editorValue(currentIndex()),juce::dontSendNotification);refreshLabels(true);}}
  const int fs=proc.fragmentStatus.load();if(fs!=lastFragmentStatus){lastFragmentStatus=fs;if(fragmentPage()&&digiList.hasKeyboardFocus(true)&&fs<0)announce(digiList,"Unable to prepare fragment");}
  const auto learned=proc.digiLearned.exchange(-1);
  if(learned>=0&&group==4){value.setValue(proc.param(currentIndex()),juce::dontSendNotification);refreshLabels(true);announce(grid,"Digi sample "+proc.digiNoteLabel()+". "+labelFor(selected));}
@@ -949,8 +972,9 @@ void BiscotEditor::move(int rows,int cols){
 }
 juce::String BiscotEditor::sectionCaption() const{
  auto caption=(group==4?juce::String("Digi Tune"):groupNames[(size_t)group])+(keyboardTheme()?" | Keyboard":"");
- if(fragmentPage()&&proc.fragmentChipCount()>1)return caption+" | SID "+juce::String(std::min(fragmentChip,proc.fragmentChipCount()-1)+1);
+ if(fragmentControlPage()&&proc.fragmentChipCount()>1)return caption+" | SID "+juce::String(std::min(fragmentChip,proc.fragmentChipCount()-1)+1);
  if(samplerPage())return caption;
+ if(fragmentSynthGridMode)return caption+" | SID Fragments";
  return caption+" ("+juce::String(group+1-(group>4?1:0))+"/12)"+(proc.dualSidEnabled()?juce::String(" | SID ")+juce::String(synthChip+1):juce::String{});
 }
 void BiscotEditor::openSamplerPage(int target){
@@ -970,7 +994,8 @@ void BiscotEditor::closeSamplerPage(){
  announce(grid,(group==4?juce::String("Digi Tune"):groupNames[(size_t)group])+(keyboardTheme()?", Keyboard. ":". ")+labelFor(selected));
 }
 void BiscotEditor::changeGroup(int dir){
- const int next=adjacentSynthSection(group,dir);
+ int next=adjacentSynthSection(group,dir);
+ while(next!=group&&groups[size_t(next)].empty()){const int after=adjacentSynthSection(next,dir);if(after==next)return;next=after;}
  if(next==group)return;
  const bool wasList=digiList.hasKeyboardFocus(true)||digiOpen.hasKeyboardFocus(true);
  group=next;synthReturnGroup=group;parameterSearch.reset();populateGroup();if(wasList)focus(Control::grid,true);
@@ -984,15 +1009,20 @@ void BiscotEditor::setValue(double x,bool announceChange){
  if(samplerPage()&&val==previous){
   // Explicit numeric commits and resets still confirm the current value.
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
+  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));return;
  }
  #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(d.index>=1000&&d.index<dualConfig)proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
+ if(fragmentLocalId(d.index))proc.setFragmentValue(d.index,juce::jlimit(double(d.low),double(d.high),x));
  else
 #endif
  if(d.index==3||d.index==dualMode1||d.index==dualMode2){
   const int flag=d.index==3?soundTrackerSingleMode:d.index==dualMode1?soundTrackerDualMode:soundTrackerDualMode2;
   const auto write=[&](int id,float v){if(auto* p=proc.state.getParameter(BiscotProcessor::id(id))){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(v));p->endChangeGesture();}};
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  if(d.index==3){if(auto* p=proc.state.getParameter("sidFragmentSynthMode")){p->beginChangeGesture();p->setValueNotifyingHost(juce::roundToInt(val)==fragmentMidiMode?1.f:0.f);p->endChangeGesture();}}
+  if(d.index==3&&juce::roundToInt(val)==fragmentMidiMode){write(flag,0.f);write(3,0.f);}
+  else
+#endif
   if(juce::roundToInt(val)==trackerMidiMode){
    if(d.index==dualMode1&&proc.param(soundTrackerDualMode2)<=.5f)write(dualMode2,std::min(proc.param(dualMode1),1.f));
    write(flag,1.f);
@@ -1003,17 +1033,19 @@ void BiscotEditor::setValue(double x,bool announceChange){
   p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(val));p->endChangeGesture();
  }
  const auto actual=editorValue(d.index);
- if(samplerPage()&&actual==previous){ // actual trim/parameter limit
+ if((samplerPage()||fragmentControlPage())&&actual==previous){ // actual trim/parameter limit
   if(edit.hasKeyboardFocus(true)){const auto text=formatValue(d.index);if(edit.getText()!=text)edit.setText(text,juce::dontSendNotification);}
   if(value.getValue()!=actual)value.setValue(actual,juce::dontSendNotification);
-  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));return;
+  if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));return;
  }
  value.setValue(actual,juce::dontSendNotification);
  edit.setText(formatValue(d.index),juce::dontSendNotification);refreshLabels(false);
- if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
+ if(announceChange&&currentIndex()==fragmentSelectId)announce(grid,proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))));
+ else if(announceChange&&currentIndex()==soundTrackerPattern)announce(grid,soundTrackerPatternLabel());
  else if(announceChange&&soundTrackerPatternId(currentIndex()))announce(grid,soundTrackerPatternLabel(currentIndex()));
- else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));
+ else if(announceChange)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));
  if((d.index==dualConfig||d.index==dualMode1||d.index==dualMode2||d.index==3)&&updateDualGroups())populateGroup();
+ if(d.index==fragmentSelectId){fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);populateGroup();}
 }
 void BiscotEditor::adjustValue(int direction,double multiplier){
  const auto& d=currentDef();
@@ -1026,12 +1058,12 @@ void BiscotEditor::adjustValue(int direction,double multiplier){
  // merely by traversing the choices with the arrows.
  if((d.index==dualMode1||d.index==dualMode2)&&proc.param(d.index==dualMode1?soundTrackerDualMode2:soundTrackerDualMode)>.5f&&next==2.)next=direction>0?3.:1.;
  if(std::abs(next-editorValue(d.index))<0.0000001)return;
- if(samplerPage()){const auto before=proc.param(d.index);setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));}
+ if(samplerPage()||fragmentLocalId(d.index)){const auto before=proc.param(d.index);setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));}
  else setValue(next);
 }
 void BiscotEditor::boundary(bool maximum){
- const auto& d=currentDef();const auto next=maximum?d.high:d.low;
- if(samplerPage()){const auto before=proc.param(d.index);if(next==before)return;setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():formatValue(currentIndex()));}
+ const auto& d=currentDef();const auto next=maximum?(d.index==fragmentSelectId?float(std::max(0,proc.fragmentCount()-1)):d.high):d.low;
+ if(samplerPage()||fragmentLocalId(d.index)){const auto before=proc.param(d.index);if(next==before)return;setValue(next,false);if(proc.param(d.index)!=before)announce(grid,currentIndex()==275?proc.digiNoteLabel():currentIndex()==fragmentSelectId?proc.fragmentLabel(juce::roundToInt(editorValue(fragmentSelectId))):formatValue(currentIndex()));}
  else setValue(next);
 }
 void BiscotEditor::changeStep(int direction){
@@ -1063,6 +1095,7 @@ bool BiscotEditor::commitEdit(bool announceChange){
   setValue(n,announceChange);return true;
  }
  auto text=edit.getText().trim();
+ if(text.endsWithIgnoreCase(" dB"))text=text.dropLastCharacters(3).trim();
  if(dualPanControl(d.index)){if(text.equalsIgnoreCase("Center")){setValue(0,announceChange);return true;}if(text.endsWithIgnoreCase("L")){text="-"+text.dropLastCharacters(1);}else if(text.endsWithIgnoreCase("R"))text=text.dropLastCharacters(1);}
  if(text.isEmpty())return false;
  bool valid=true;
@@ -1396,6 +1429,10 @@ bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(fragmentChipSelector&&fragmentChipSelector->isCurrentlyModal())return fragmentChipSelector->dispatchKey(k);
  if(isSynthGroup(group)&&shortcutSettings.matches("sidCtlChipSelector",shortcuts::fromKey(k))&&shortcutSettings.assigned(shortcuts::fromKey(k))<0){
+  if(fragmentSynthGridMode){
+   if(c==Control::edit&&!commitEdit())return true;
+   const auto n=proc.fragmentChipCount();if(n<=1)return true;fragmentChip=(fragmentChip+1)%n;parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,"SID "+juce::String(fragmentChip+1)+". "+labelFor(selected));return true;
+  }
   if(!proc.dualSidEnabled())return true;
   if(c==Control::edit&&!commitEdit())return true;
   synthChip=1-synthChip;proc.state.state.setProperty("editorSynthChip",synthChip,nullptr);parameterSearch.reset();populateGroup();focus(Control::grid,true);announce(grid,"SID "+juce::String(synthChip+1)+". "+labelFor(selected));return true;
@@ -1417,7 +1454,7 @@ bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
  return false;
 }
 bool BiscotEditor::copyPasteOperator(bool paste){
- if(group<1||group>3)return false;
+ if(group<1||group>3||fragmentSynthGridMode)return false;
  // Only parameters present in all three oscillator pages, matched by the
  // semantic name (not row number) and identical value domain.
  const auto prefix=[](int op){return juce::String("Op")+juce::String(op)+" ";};
@@ -1497,6 +1534,7 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
   return -1;
  }();
  if(directSection>=0){
+  if(groups[size_t(directSection)].empty())return true;
   if(c==Control::edit&&!commitEdit())return true;
   if(group!=directSection){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -1644,7 +1682,8 @@ void BiscotEditor::restoreLocation(){
  for(int g=0;g<(int)groups.size();++g){
   const auto& entries=groups[(size_t)g];
   const bool synth=isSynthGroup(g);
-  const int wanted=synth?previous:(int)proc.state.state.getProperty(juce::Identifier(g==4?"editorLastDigiParameter":"editorLastFragmentParameter"),previous);
+  int wanted=synth?previous:(int)proc.state.state.getProperty(juce::Identifier(g==4?"editorLastDigiParameter":"editorLastFragmentParameter"),previous);
+  if(g==13&&wanted>=1100&&wanted<fragmentMixBase)wanted=fragmentMixBase+wanted-1100;
   const auto found=std::find(entries.begin(),entries.end(),wanted);
   if(found!=entries.end()){
    lastSelected[(size_t)g]=(int)std::distance(entries.begin(),found);

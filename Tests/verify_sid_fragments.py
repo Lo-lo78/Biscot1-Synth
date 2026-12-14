@@ -23,7 +23,7 @@ assert 'if(bool(n.getProperty("mapped",false)))' in p
 assert 'for(const auto& item:*bank)' in p and 'n.setProperty("mapped",f.mapped,nullptr)' in p
 playlist=p[p.index('juce::String BiscotProcessor::saveSidPlaylist'):p.index('juce::String BiscotProcessor::openSidPlaylist')]
 assert 'serializeFragments' not in playlist
-assert 'groups[13].push_back' in ui and 'sidIsMixParameter(i)' in ui
+assert 'groups[13].push_back' in ui and 'fragmentBaseMix(i)' in ui
 assert 'proc.previewFragment(' in ui and 'proc.setFragmentMapping(' in ui
 assert 'proc.mappingNotes[i].exchange(-1)' in ui and 'digiMapDraft[i]=note' in ui
 assert 'mappingNotes[size_t(target)].store(m.getNoteNumber())' in p
@@ -61,7 +61,7 @@ print('OK: autonomous register capture, legacy compatibility, asynchronous captu
 # TEST03: list-only unmapped libraries, capture completion and all three MIDI key fields.
 assert 'bool BiscotEditor::samplerGridAvailable()const' in ui
 assert 'grid.setVisible(enabled);value.setVisible(enabled);edit.setVisible(enabled)' in ui
-assert 'proc.hasMappedFragments():proc.hasMappedDigi()' in ui
+assert 'proc.fragmentCount()>0:proc.hasMappedDigi()' in ui
 assert 'onCaptureCompleted=[this]{openSamplerFromSidPlayer(13,true);}' in ui
 assert 'fragmentSelected.store(first+int(selectedCapture))' in p
 assert 'proc.mappingTarget.store(row)' in ui
@@ -76,3 +76,11 @@ assert 'class MultiSidTraceSession' in read('Source/SidMultiTraceSession.h')
 assert 'std::make_unique<SidTraceRender>(clip.traces()' in clip
 assert 'unsigned(next)<safe->proc.fragmentChipCount()' in ui and 'effectiveFragmentId' in ui
 print('OK: multi-SID fragment capture, per-chip selection and preset persistence')
+
+# TEST32.20: independent MIDI performance voice and non-colliding virtual controls.
+assert 'SID Fragments' in ui and 'fragmentSelectId' in ui and 'fragmentRootId' in ui
+assert 'fragmentSynthWorker=std::thread' in p and 'renderFragmentSynth(buffer,midi);renderDigiBlock(buffer,midi);renderFragmentBlock(buffer,midi)' in p
+assert 'engine->setMidiPitch(' in p and 'engine->rewindCaptured(f)' in p
+assert 'fragmentSynthGridMode' in ui and 'fragmentChip=(fragmentChip+1)%n' in ui
+assert 'fragmentMixBase=10000' in read('Source/SidFragmentControls.h')
+print('OK: Single SID Fragments, independent mapped channel, dynamic chip selection and virtual control namespace')
