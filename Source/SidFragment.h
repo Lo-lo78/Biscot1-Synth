@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidOfflineRender.h"
+#include "SidFragmentArp.h"
 #include <cstdint>
 #include <limits>
 #include <functional>
@@ -38,6 +39,10 @@ struct SidFragment {
  unsigned subsong=0;
  double startSeconds=0., endSeconds=1., referenceHostBpm=120.;
  SidMixSnapshot mix{};
+ SidFragmentNoiseFollow noiseFixed{};
+ SidFragmentLfoBank modulation{};
+ SidFragmentArpConfig arp{};
+ std::array<SidFragmentEnvelopeBank,sidMaxChips> envelopes{};
  bool mapped=false, loop=true;
  float attack=0,hold=0,decay=0,sustain=100,release=.1f;
  float transpose=0,fine=0,pan=0,velocitySensitivity=0;
@@ -81,6 +86,38 @@ class PreparedSidFragment {
  double midiNote=-1;
  bool midiPitchSet=false;
  double sampleRate=48000.;
+ SidFragmentLfoBank lfoConfig{};
+ std::array<SidFragmentLfoState,sidMaxChips> lfoState{};
+ std::array<bool,sidMaxChips> lfoUsed{};
+ unsigned modulationChips=1;
+ bool modulationActive=false;
+ int modulationFrames=0;
+ double modulationBpm=120.;
+ static constexpr int modulationQuantum=16;
+ int currentQuantum=modulationQuantum;
+ void updateModulationQuantum()noexcept {
+  double maxHz=0.;for(unsigned c=0;c<modulationChips;++c)if(lfoUsed[c])maxHz=std::max(maxHz,lfoConfig[c].maxRate(modulationBpm));
+  currentQuantum=std::clamp(int(std::min(double(modulationQuantum),sampleRate*.49/std::max(1.,maxHz))),1,modulationQuantum);
+ }
+
+ void applyModulation(unsigned chip,const SidFragmentModulation& m) noexcept {
+  if(traceEngine)traceEngine->applyFragmentModulation(chip,m);else engine->applyFragmentModulation(chip,m);
+ }
+ void configureEnvelopes(const SidFragment& clip,bool restart=false)noexcept {
+  for(unsigned c=0;c<modulationChips;++c){if(traceEngine)traceEngine->applyFragmentEnvelope(c,clip.envelopes[c],restart);else engine->applyFragmentEnvelope(c,clip.envelopes[c],restart);}
+ }
+ void configureModulation(const SidFragment& clip)noexcept {
+  modulationBpm=clip.referenceHostBpm;
+  bool any=false;
+  for(unsigned c=0;c<modulationChips;++c){const bool active=clip.modulation[c].used();
+   if(active&&!lfoUsed[c]){lfoState[c].trigger(clip.modulation[c]);modulationFrames=0;}
+   if(!active&&lfoUsed[c])applyModulation(c,{});
+   if(active){any=true;lfoConfig[c]=clip.modulation[c];applyModulation(c,lfoState[c].modulation(lfoConfig[c]));}
+   lfoUsed[c]=active;
+  }
+  modulationActive=any;if(!any)modulationFrames=0;else updateModulationQuantum();
+ }
+
  static std::uint64_t frameAt(double seconds,double rate,double speed){
   const double n=seconds*rate/speed;
   if(!std::isfinite(n)||n<0||n>double(std::numeric_limits<std::int64_t>::max()/2))throw std::invalid_argument("Invalid fragment position");
@@ -90,24 +127,33 @@ public:
  PreparedSidFragment(const SidFragment& clip,double rate,int note=-1,std::function<bool()> cancelled={}){
   if(!std::isfinite(clip.startSeconds)||!std::isfinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds||!std::isfinite(clip.referenceHostBpm)||clip.referenceHostBpm<=0)throw std::invalid_argument("Invalid fragment interval or BPM");
   const double pitch=std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch);capturedStart=clip.traceStart;}
-  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch);}
+  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed);capturedStart=clip.traceStart;}
+  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed);}
   const double speed=traceEngine?traceEngine->playbackRate():engine->playbackRate();
   const auto start=frameAt(std::max(0.,clip.startSeconds-capturedStart),rate,speed),end=frameAt(clip.endSeconds-capturedStart,rate,speed);
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
   for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!(traceEngine?traceEngine->renderBuses(discard,n):engine->renderBuses(discard,n)))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
   sampleRate=rate;midiNote=note;midiPitchSet=note>=0;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine)traceEngine->markLoopPoint();
+  modulationChips=std::min<unsigned>(clip.chipCount(),sidMaxChips);configureEnvelopes(clip);configureModulation(clip);
  }
  std::uint64_t remaining()const noexcept{return traceEngine?traceEngine->framesUntil(sourceEnd-sourcePosition):engine->framesUntil(sourceEnd-sourcePosition);}
  double positionSeconds()const noexcept{return sourcePosition/sampleRate;}
  // Update live controls on the existing C64 state. Timing stays in original
  // SID seconds, not output frames, even if Tempo/Varispeed changes mid-phrase.
  void setMidiPitch(double note) noexcept {midiNote=note;midiPitchSet=true;}
+ void setModulationTempo(double bpm)noexcept {if(modulationActive&&std::isfinite(bpm)&&bpm>0.&&bpm!=modulationBpm){modulationBpm=bpm;updateModulationQuantum();}}
+
  void updateControls(const SidFragment& clip)noexcept{
   const double pitch=std::exp2(((!midiPitchSet?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch);
+  if(clip.noiseFixed==SidFragmentNoiseFollow{}){if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch);}
+  else if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch,false,clip.noiseFixed);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch,false,clip.noiseFixed);
+  configureEnvelopes(clip);configureModulation(clip);
   updateEnd(clip.endSeconds);
+ }
+ // Only actual MIDI/preview starts retrigger. Internal fragment loops do not.
+ void triggerModulation(const SidFragment& clip) noexcept {
+  configureModulation(clip);for(unsigned c=0;c<modulationChips;++c)if(lfoUsed[c]){lfoState[c].trigger(lfoConfig[c]);applyModulation(c,lfoState[c].modulation(lfoConfig[c]));}modulationFrames=0;
  }
  void updateEnd(double seconds)noexcept{
   const double n=seconds*sampleRate;
@@ -117,7 +163,7 @@ public:
  // Restart at the captured state with no C64, allocation or worker request.
  bool rewindCaptured(const SidFragment& clip)noexcept{
   if(!traceEngine||std::abs(clip.startSeconds-preparedStart)>0.000001)return false;
-  traceEngine->rewindLoopPoint();sourcePosition=preparedPosition;updateControls(clip);return true;
+  traceEngine->rewindLoopPoint();sourcePosition=preparedPosition;updateControls(clip);configureEnvelopes(clip,true);return true;
  }
  // Returns actual frames generated. Any unused frames are zeroed.
  // All seven stereo buses are retained, following the captured routing.
@@ -125,7 +171,15 @@ public:
   if(requested<0||requested>SidOfflineRender::blockSize)return -1;
   const int count=int(std::min<std::uint64_t>(remaining(),requested));
   double advanced=0.;
-  if(count&&!(traceEngine?traceEngine->renderBuses(out,count,&advanced):engine->renderBuses(out,count,&advanced))){sourceEnd=sourcePosition;for(auto& channel:out)channel.fill(0);return -1;}
+  if(modulationActive){
+   for(int offset=0;offset<count;){
+    if(modulationFrames==0){for(unsigned c=0;c<modulationChips;++c)if(lfoUsed[c]){lfoState[c].advance(lfoConfig[c],modulationBpm,sampleRate,currentQuantum);applyModulation(c,lfoState[c].modulation(lfoConfig[c]));}modulationFrames=currentQuantum;}
+    const int n=std::min(count-offset,modulationFrames);SidOfflineRender::AudioBlock sub{};double step=0.;
+    if(!(traceEngine?traceEngine->renderBuses(sub,n,&step):engine->renderBuses(sub,n,&step))){sourceEnd=sourcePosition;for(auto& channel:out)channel.fill(0);return -1;}
+    for(size_t c=0;c<out.size();++c)std::copy_n(sub[c].begin(),n,out[c].begin()+offset);
+    offset+=n;modulationFrames-=n;advanced+=step;
+   }
+  }else if(count&&!(traceEngine?traceEngine->renderBuses(out,count,&advanced):engine->renderBuses(out,count,&advanced))){sourceEnd=sourcePosition;for(auto& channel:out)channel.fill(0);return -1;}
   for(auto& channel:out)std::fill(channel.begin()+count,channel.end(),0.f);
   sourcePosition+=advanced;return count;
  }

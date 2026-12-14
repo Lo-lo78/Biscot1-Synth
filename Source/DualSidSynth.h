@@ -96,9 +96,9 @@ inline constexpr std::array<ParameterDef,74> dualControls{{
 // Empty slots keep the indexed lookup and the remaining stable parameter IDs.
 inline constexpr bool retiredSoundTrackerControl(int id) noexcept {return id==3015||id==3020||id==3021;}
 inline constexpr bool dualLocalControl(int id) noexcept {return id>=dualConfig&&id<=soundTrackerExtraEnd&&!retiredSoundTrackerControl(id);}
-inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+345;}
+inline constexpr bool dualSecondParameter(int id) noexcept {return id>=dualSecondBase+2&&id<=dualSecondBase+348;}
 inline constexpr bool dualCopiesParameter(int id) noexcept {
- return id>=4&&id<=345&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
+ return id>=4&&id<=348&&!isDigiLocalParameter(id)&&!(id>=265&&id<=268)&&id!=273&&id!=274;
 }
 // Normal dual modes retain shared allocation; Tracker can run independently.
 inline constexpr int dualSharedMode(int mode) noexcept {return std::clamp(mode,0,2);}

@@ -89,6 +89,18 @@ int main(){
   check(x.noisePhase[0]==y.noisePhase[0]&&x.noisePhase[2]==y.noisePhase[2]&&x.noisePhase[1]!=y.noisePhase[1],"per-operator noise pitch isolation");
   check(x.voices==y.voices,"noise pitch leaves hardware and tonal state unchanged");
  }
+ // Fixed noise clocks ignore the tonal pitch while other operators remain chromatic.
+ {
+  auto a=std::make_unique<SidRegisterSynth>(),b=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{a.get(),b.get()}){d->prepare(985248.,48000.);for(unsigned i=0;i<3;++i){d->write(7*i,0x68);d->write(7*i+1,0x1d);d->write(7*i+4,0x81);}d->setNoiseFixed(0,true);}
+  b->setVoice(0,1.,false,0.,2.);b->setVoice(1,1.,false,0.,2.);
+  a->clockSilent(30000);b->clockSilent(30000);
+  auto x=a->snapshot(),y=b->snapshot();
+  check(x.noisePhase[0]==y.noisePhase[0]&&x.shiftedNoise[0]==y.shiftedNoise[0]&&x.cleanNoise[0]==y.cleanNoise[0],"fixed noise clock ignores tonal pitch");
+  check(x.noisePhase[1]!=y.noisePhase[1]&&x.noisePhase[2]==y.noisePhase[2],"fixed noise remains local to the selected operator");
+  check(a->phase(0)!=b->phase(0),"fixed noise leaves tonal transposition active");
+  b->setNoise(1.,12.,0.,0.);a->clockSilent(12000);b->clockSilent(12000);check(a->snapshot().noisePhase[0]!=b->snapshot().noisePhase[0],"fixed noise pitch remains adjustable");
+ }
  // PollyTracker uses OSC3 pulse as a digital sequencer clock. Audio wavetable
  // ringing must never produce intermediate readback values or extra edges.
  for(double rate:{44100.,48000.,96000.})for(bool model:{false,true}){
@@ -179,5 +191,22 @@ int main(){
   }
   std::cout<<rate<<" Hz: all seven mixed Pulse masks on both SID models passed\n";
  }
+ // Audio-only Ring/Sync: the raw oscillator and ADSR readback never change.
+ for(unsigned mode=0;mode<3;++mode){
+  auto dry=std::make_unique<SidRegisterSynth>(),wet=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{dry.get(),wet.get()}){d->prepare(985248.,48000.);d->setModel(false);d->write(24,15);d->setVoice(3,0.,true);for(unsigned op=0;op<3;++op){d->write(op*7,0x68+op*31);d->write(op*7+1,0x1d+op*7);d->write(op*7+5,0);d->write(op*7+6,0xf0);d->write(op*7+4,0x11);}d->setVoice(1,1.,true);d->setVoice(2,1.,true);}
+  SidFragmentEnvelopeBank cfg;if(mode==1)cfg.voice[0].ring=2;if(mode==2)cfg.voice[0].sync=2;wet->setFragmentEnvelope(cfg);
+  bool changed=false;for(int n=0;n<200;++n){std::vector<SidAudioFrame> x,y;dry->clockFrame(200,[&](const auto& a){x.push_back(a);});wet->clockFrame(200,[&](const auto& a){y.push_back(a);});changed|=x!=y;const auto a=dry->snapshot(),b=wet->snapshot();check(a.registers==b.registers,"raw registers unchanged");for(unsigned op=0;op<3;++op)for(unsigned j:{2u,3u,5u,6u,7u,8u,9u,10u})check(a.voices[op*11+j]==b.voices[op*11+j],"raw phase/noise/envelope unchanged");}
+  check(changed==(mode!=0),"Ring/Sync override audible, Original exact");
+ }
+ // Filter AHDSR modulates cutoff only; independent voice envelopes preserve raw levels.
+ {
+  auto a=std::make_unique<SidRegisterSynth>(),b=std::make_unique<SidRegisterSynth>();
+  for(auto* d:{a.get(),b.get()}){d->prepare(985248.,48000.);d->setModel(false);d->setVoice(3,0.,true);d->write(0,0x68);d->write(1,0x1d);d->write(5,0);d->write(6,0xf0);d->write(4,0x21);d->write(22,16);d->write(23,1);d->write(24,0x1f);}
+  SidFragmentEnvelopeBank cfg;cfg.filter.mode=1;cfg.filterDepth=80;cfg.filter.attack=0;b->setFragmentEnvelope(cfg);double difference=0;
+  for(int n=0;n<100;++n){std::vector<SidAudioFrame> x,y;a->clockFrame(200,[&](const auto& v){x.push_back(v);});b->clockFrame(200,[&](const auto& v){y.push_back(v);});for(size_t i=0;i<x.size();++i)difference+=std::abs(x[i][0]-y[i][0]);check(a->envelope(0)==b->envelope(0),"Filter ENV preserves raw ADSR");}
+  check(difference>0.001,"Filter envelope audible");
+ }
+ std::cout<<"Fragment Ring/Sync, raw SID independence and Filter Envelope: OK\n";
  std::cout<<"Native register DSP: PAL clock, waveform pitch, ADSR delay, gate, TEST and non-destructive mute passed\n";
 }

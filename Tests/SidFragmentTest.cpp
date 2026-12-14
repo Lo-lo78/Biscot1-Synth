@@ -19,6 +19,9 @@ int main(int argc,char** argv)try{
   seenNoise[idx]=true;
  }
  std::cout<<"405 independent fragment noise controls, 15 chip banks: OK\n";
+ for(unsigned chip=0;chip<sidMaxChips;++chip)for(unsigned op=0;op<3;++op){const int id=fragmentNoiseFollowId(op,chip);if(!fragmentNoiseFollowControl(id)||!fragmentLocalId(id)||dualLocalControl(id)||dualSecondParameter(id)||id<fragmentMixBase+int(sidPlayerParameters.size()))return 80;}
+ std::array<unsigned,3> rows{};for(size_t i=0;i<sidPlayerParameters.size();++i)if(fragmentBaseMix(i)){const auto group=fragmentGroup(i);if(group>=1&&group<=3)++rows[size_t(group-1)];}if(rows[0]!=rows[1]||rows[1]!=rows[2])return 81;
+
  SidCaptureRegions markers;
  if(!markers.begin(10)||!markers.finish(12)||!markers.loop||markers.selected!=0)return 20;
  if(markers.begin(11))return 21;
@@ -148,5 +151,44 @@ int main(int argc,char** argv)try{
  PreparedSidFragment fresh(chromatic,48000.,60);
  if(voice.render(a,256)!=256||fresh.render(b,256)!=256||a!=b)return 79;
  std::cout<<"Captured chromatic pitch, fractional pitch and prepared retrigger: OK\n";
+ // Fragment-local LFO parameters use disjoint IDs and are neutral by default.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned l=0;l<3;++l)for(unsigned f=0;f<fragmentLfoFields;++f){const int id=fragmentLfoId(l,f,c);if(!fragmentLocalId(id)||dualLocalControl(id)||dualSecondParameter(id)||fragmentLfoPage(id)!=l||fragmentLfoForChip(fragmentLfoId(l,f),c)!=id||fragmentLfoDefs[size_t(id-fragmentLfoBase)].index!=id)return 82;}
+ for(const auto& cfg:chromatic.modulation)if(cfg.used())return 83;
+ SidFragment mod=chromatic;mod.modulation[0].values[0]=1;mod.modulation[0].values[1]=32;mod.modulation[0].values[2]=0;mod.modulation[0].values[11]=12;
+ PreparedSidFragment modVoice(mod,48000.,60),plain(chromatic,48000.,60),split(mod,48000.,60);
+ if(modVoice.render(a,256)!=256||plain.render(b,256)!=256||a==b||std::abs(modVoice.positionSeconds()-plain.positionSeconds())>1e-10)return 84;
+ // A varying host block size does not restart the LFO clock.
+ for(int off=0;off<256;){const int n=std::min(23,256-off);if(split.render(b,n)!=n)return 85;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 86;off+=n;}
+ // Modulation is non-destructive and edits never rewind the source.
+ const auto savedMix=mod.mix;const auto before=modVoice.positionSeconds();mod.modulation[0].values[11]=0;modVoice.updateControls(mod);if(modVoice.positionSeconds()!=before||mod.mix!=savedMix||modVoice.render(a,256)!=256)return 87;
+ // Each destination is independent; two chips and three operators do not share LFO state.
+ SidFragmentLfoConfig cfg;cfg.values[0]=1;cfg.values[1]=32;cfg.values[2]=0;cfg.values[31]=12;cfg.values[32]=.5f;cfg.values[33]=.7f;cfg.values[34]=.8f;cfg.values[35]=40;cfg.values[36]=-20;
+ SidFragmentLfoState one,two;one.trigger(cfg);one.advance(cfg,120,48000,16);const auto m=one.modulation(cfg),z=two.modulation(cfg);
+ if(m.noisePitch[0]==0||m.density[0]==0||m.shape[0]==0||m.periodicity[0]==0||m.duty[0]==0||m.noiseVolume[0]==0||m.noisePitch[1]!=0||z.noisePitch[0]!=0)return 88;
+ std::cout<<"Fragment LFO IDs, audio pitch modulation, block partition invariance and independent noise depths: OK\n";
+ // The new virtual controls are independently persisted per chip and remain neutral.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned j=0;j<fragmentEnvStride;++j){const int id=fragmentEnvId(j,c);const auto& d=fragmentEnvDefs[size_t(id-fragmentEnvBase)];if(!fragmentLocalId(id)||fragmentLfoControl(id)||dualLocalControl(id)||dualSecondParameter(id)||fragmentEnvForChip(fragmentEnvId(j),c)!=id||fragmentEnvField(chromatic.envelopes[c],j)!=d.initial)return 89;}
+ for(const auto& e:chromatic.envelopes)if(e.used())return 90;
+ SidFragment articulated=chromatic;articulated.envelopes[0].voice[0].env.mode=2;articulated.envelopes[0].voice[0].env.attack=.1f;
+ PreparedSidFragment shaped(articulated,48000.,60),unchanged(chromatic,48000.,60),partitioned(articulated,48000.,60);
+ if(shaped.render(a,256)!=256||unchanged.render(b,256)!=256||a==b||shaped.positionSeconds()!=unchanged.positionSeconds())return 91;
+ for(int off=0;off<256;){const int n=std::min(23,256-off);if(partitioned.render(b,n)!=n)return 92;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 93;off+=n;}
+ if(!shaped.rewindCaptured(articulated)||shaped.render(b,256)!=256||a!=b)return 94;
+ std::cout<<"Fragment AHDSR IDs, live audio, block partition and deterministic rewind: OK\n";
+ // Cross routes are per chip and use a separate append-only bank.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned j=0;j<fragmentCrossStride;++j){const int id=fragmentCrossId(j,c);if(!fragmentLocalId(id)||fragmentLfoControl(id)||fragmentEnvControl(id)||dualSecondParameter(id)||fragmentCrossDefs[size_t(id-fragmentCrossBase)].index!=id)return 95;}
+ SidFragment cross=chromatic;cross.modulation[0].cross={1,2,.8f,1,11,.7f,0,0,0};cross.modulation[0].values[1]=32;
+ PreparedSidFragment crossVoice(cross,48000.,60),noCross(chromatic,48000.,60);
+ if(crossVoice.render(a,256)!=256||noCross.render(b,256)!=256||a==b||crossVoice.positionSeconds()!=noCross.positionSeconds())return 96;
+ SidFragmentLfoState routes;routes.lfos[0].output=.5;const auto route=routes.modulation(cross.modulation[0]);if(std::abs(route.pitch[0]-9.6)>1e-5||std::abs(route.resonance-.35)>1e-5||route.pitch[1]!=0)return 97;
+ // Compare musical clock output with uneven block partitions and modes.
+ for(int mode=1;mode<=5;++mode){SidFragmentArpConfig cfg;cfg.values[0]=float(mode);SidFragmentArp arp;arp.keys.add(67);arp.keys.add(60);arp.keys.add(64);std::vector<int> notes;
+  for(int n=0;n<24000;){int k=arp.begin(cfg,120,48000,std::min(333,24000-n),60);if(k<=0)return 98;if(notes.empty()||notes.back()!=int(arp.pitch))notes.push_back(int(arp.pitch));arp.advance(cfg,48000,k);n+=k;}
+  if(mode==1&&notes!=std::vector<int>{60,64,67,60})return 99;
+  if(mode==2&&notes!=std::vector<int>{67,64,60,67})return 100;
+  if(mode==3&&notes!=std::vector<int>{60,64,67,64})return 101;
+  if(mode==4&&notes!=std::vector<int>{67,60,64,67})return 102;
+ }
+ std::cout<<"Fragment cross LFO audio, isolated targets and arp clock: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

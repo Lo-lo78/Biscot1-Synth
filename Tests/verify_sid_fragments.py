@@ -84,3 +84,22 @@ assert 'engine->setMidiPitch(' in p and 'engine->rewindCaptured(f)' in p
 assert 'fragmentSynthGridMode' in ui and 'fragmentChip=(fragmentChip+1)%n' in ui
 assert 'fragmentMixBase=10000' in read('Source/SidFragmentControls.h')
 print('OK: Single SID Fragments, independent mapped channel, dynamic chip selection and virtual control namespace')
+
+# TEST32.21: per-fragment, per-chip noise follow; host Space and operator navigation.
+assert 'Op1 Noise Pitch' in ui and 'Op1 Noise Key Follow' in ui
+assert 'fragmentNoiseFollowId' in ui and 'f->noiseFixed==old.noiseFixed' in p
+assert 'n.getProperty(juce::Identifier(juce::String("noiseFixed")' in p
+assert 'setNoiseFixed' in read('Source/SidOfflineRender.h')
+assert 'code==juce::KeyPress::spaceKey)return proc.toggleReaperTransport();' in ui
+assert 'command(40044,0)' in p
+assert 'lastSelected[size_t(next)]=selected' in ui and 'rememberOperatorRow(directSection)' in ui and 'rememberOperatorRow(next)' in ui
+print('OK: independent fragment noise follow, saved controls, synth transport and equivalent operator rows')
+
+# TEST32.23: fragment envelope bank is local, per chip, and shared by both grids.
+assert 'fragmentEnvControl(id)' in ui and 'fragmentEnvForChip(id' in ui
+assert 'fragmentEnvPage(id)' in ui and 'fragmentEnvDefs' in ui
+assert 'f->envelopes==old.envelopes' in p
+assert 'juce::String("fragmentEnv")' in p and 'fragmentEnvField(f->envelopes[c],j)' in p
+assert 'configureEnvelopes(clip,true)' in clip
+assert 'fragmentAudioControl' in read('Source/SidRegisterSynth.h')
+print('OK: independent fragment envelope and Ring/Sync controls, saved controls and rewind')

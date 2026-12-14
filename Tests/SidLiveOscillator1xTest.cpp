@@ -100,6 +100,8 @@ int main(){
  for(double sr:{44100.,48000.,96000.,192000.}){
   SidLiveTuningMemo memo{};
   const double c4=440.*std::pow(2.,-9./12.)/sr;
+  check(liveFixedTonalPitch(12,50,-.5f)==72.f&&liveFixedTonalPitch(24,0,0,12)==72.f,"fixed tonal pitch and tracker shift");
+  check(eq(liveNoiseIncrement(memo,60,.1,sr,0.f,false,false),c4),"independent chromatic noise with fixed tone");
   for(int n=0;n<128;++n){
    const double tone=std::min(.45,440.*std::pow(2.,(n-69.)/12.)/sr);
    check(eq(liveNoiseIncrement(memo,n,tone,sr,0.f,false),tone),"neutral clock not exact");

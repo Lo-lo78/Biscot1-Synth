@@ -156,6 +156,10 @@ public:
         juce::ignoreUnused(nativeMessage);return false;
 #endif
     }
+    bool toggleTransport() const {
+        if(const auto command=getApi<void (*)(int,int)>("Main_OnCommand")){command(40044,0);return true;}
+        return false;
+    }
     int getActive(const BiscotProcessor& processor, juce::AudioProcessorParameter* param) const
     {
         const auto fx = findFocusedFx(processor, param);
@@ -250,6 +254,7 @@ juce::VST3ClientExtensions* BiscotProcessor::getVST3ClientExtensions()
     return reaperHostExtension.get();
 }
 bool BiscotProcessor::forwardReaperUndoKey(void* message) const {return reaperHostExtension&&reaperHostExtension->forwardUndoKey(message);}
+bool BiscotProcessor::toggleReaperTransport() const{return reaperHostExtension&&reaperHostExtension->toggleTransport();}
 bool BiscotProcessor::hasReaperEnvelopeApi() const noexcept
 {
     return reaperHostExtension != nullptr && reaperHostExtension->available();
@@ -267,6 +272,7 @@ bool BiscotProcessor::toggleReaperEnvelopeActive(juce::AudioProcessorParameter* 
 class BiscotReaperHostExtension {};
 juce::VST3ClientExtensions* BiscotProcessor::getVST3ClientExtensions(){return nullptr;}
 bool BiscotProcessor::forwardReaperUndoKey(void*) const{return false;}
+bool BiscotProcessor::toggleReaperTransport() const{return false;}
 bool BiscotProcessor::hasReaperEnvelopeApi() const noexcept{return false;}
 int BiscotProcessor::getReaperEnvelopeActive(juce::AudioProcessorParameter*) const{return -1;}
 bool BiscotProcessor::toggleReaperEnvelopeActive(juce::AudioProcessorParameter*){return false;}
@@ -366,12 +372,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  // TEST32.17: append both banks after every pre-existing host parameter.
  for(const auto& d:catalog)if(d.index>=313&&d.index<319)addCatalogParameter(d);
  if(!synthOnly)for(auto d:catalog)if(d.index>=313&&d.index<319&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
- for(const auto& d:catalog)if(d.index>=319)addCatalogParameter(d);
- if(!synthOnly)for(auto d:catalog)if(d.index>=319&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+ for(const auto& d:catalog)if(d.index>=319&&d.index<=345)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=319&&d.index<=345&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  for(size_t i=sidNoiseSynthesisFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
  if(!synthOnly)layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"sidFragmentSynthMode",1},"Single SID Fragments Mode",false));
 #endif
+ for(const auto& d:catalog)if(d.index>=346)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=346&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
  return layout;
 }
 namespace {
@@ -2788,14 +2796,16 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
     arpBase=(float)heldNotes.chord.top();
    else arpBase=(float)sidSeq[(size_t)i].releaseRoot;
   }
-  const float pitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)
+  const float chromaticPitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)
     +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch
     +v.drift*param(13+i)*0.50f;
+  const bool fixedPitch=param(346+i)>.5f;
+  const float pitch=fixedPitch?liveFixedTonalPitch(param(25+i),param(28+i),mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.drift*param(13+i)*0.50f,soundTrackerVoice?soundTrackerPitchSmooth[size_t(i)]:0.f):chromaticPitch;
   const auto& tuning=sidLiveTuning(livePitchMemo[size_t(i)],pitch,sampleRateHz,[&]{
    return std::min(sampleRateHz*0.45,440.*std::pow(2.,juce::jlimit(-130.,130.,(double)(pitch-69.)/12.)));
   });
   frequencies[(size_t)i]=tuning[0];increments[(size_t)i]=tuning[1];
-  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],pitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f);
+  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],chromaticPitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f,!fixedPitch);
   if(panPitchSyncActive[(size_t)i])panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();
   if(pingPongEvent[(size_t)i]){
    v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
@@ -3307,7 +3317,7 @@ void BiscotProcessor::songStopAudio(bool pause) noexcept {
  songPlayingNumber.store(-1,std::memory_order_relaxed);
 }
 int BiscotProcessor::songMapSlider(int idx,int lane,const TrackerSongClip&) const noexcept {
- if(idx==313||idx==316||(idx>=319&&idx<=345&&(idx-319)%3==0))return idx+lane;
+ if(idx==313||idx==316||idx==346||(idx>=319&&idx<=345&&(idx-319)%3==0))return idx+lane;
  if(idx<0||idx>=262)return -1;
  // Song Patterns use the generic Op1 columns, never the stored live MIDI mode.
  if(idx>=10&&idx<=102){return ((idx-10)%3)==0?idx+lane:-1;}
@@ -4786,6 +4796,11 @@ float BiscotProcessor::fragmentValue(int id)const noexcept{
  if(id==fragmentSelectId)return float(fragmentSelected.load());
  auto b=fragmentBank.load();const int i=fragmentSelected.load();const SidFragment* f=i>=0&&i<int(b->size())?(*b)[size_t(i)].get():nullptr;
  switch(id){case 1001:return f?float(f->loop):1;case 1002:return f?f->attack:0;case 1003:return f?f->hold:0;case 1004:return f?f->decay:0;case 1005:return f?f->sustain:100;case 1006:return f?f->release:.1f;case 1007:return f?float(f->startSeconds):0;case 1008:return f?float(f->endSeconds):1;case 1009:return f?f->transpose:0;case 1010:return f?f->fine:0;case 1011:return f?f->pan:0;case 1012:return f?f->velocitySensitivity:0;case 1013:return f?float(f->oneShot):0;case fragmentRootId:return f?float(f->originalKey):60.f;}
+ if(fragmentArpControl(id)){const size_t j=size_t(id-fragmentArpBase);return f?f->arp.values[j]:fragmentArpDefs[j].initial;}
+ if(fragmentCrossControl(id)){const size_t j=size_t(id-fragmentCrossBase);return f?f->modulation[j/fragmentCrossStride].cross[j%fragmentCrossStride]:fragmentCrossDefs[j].initial;}
+ if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);return f?fragmentEnvField(f->envelopes[j/fragmentEnvStride],j%fragmentEnvStride):fragmentEnvDefs[j].initial;}
+ if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);return f?f->modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride]:fragmentLfoDefs[j].initial;}
+ if(fragmentNoiseFollowControl(id))return f?float(f->noiseFixed[size_t(id-fragmentNoiseFollowBase)]):0.f;
  const int j=id-fragmentMixBase;return j>=0&&j<int(sidPlayerParameters.size())?(f?f->mix[size_t(j)]:sidPlayerParameters[size_t(j)].initial):0;
 }
 void BiscotProcessor::setFragmentValue(int id,double entered){
@@ -4799,9 +4814,9 @@ void BiscotProcessor::setFragmentValue(int id,double entered){
  case 1007:case 1008:if(!editSidFragmentBoundary(f->startSeconds,f->endSeconds,id==1008,entered))return;
   if(f->trace){const double lo=f->traceStart,hi=f->traceEnd();if(id==1007)f->startSeconds=std::clamp(f->startSeconds,lo,std::max(lo,f->endSeconds-.001));else f->endSeconds=std::clamp(f->endSeconds,std::min(hi,f->startSeconds+.001),hi);if(f->endSeconds<=f->startSeconds)return;}break;
  case 1009:f->transpose=std::clamp(v,-48.f,48.f);break;case 1010:f->fine=std::clamp(v,-100.f,100.f);break;case 1011:f->pan=std::clamp(v,-100.f,100.f);break;case 1012:f->velocitySensitivity=std::clamp(v,0.f,100.f);break;case 1013:f->oneShot=v>.5f;break;case fragmentRootId:f->originalKey=unsigned(std::clamp(int(v),0,127));break;
- default:{const int j=id-fragmentMixBase;if(j<0||j>=int(sidPlayerParameters.size())||!sidIsMixParameter(size_t(j)))return;const auto& d=sidPlayerParameters[size_t(j)];f->mix[size_t(j)]=std::clamp(v,d.min,d.max);break;}}
+ default:{if(fragmentArpControl(id)){const size_t j=size_t(id-fragmentArpBase);const auto& d=fragmentArpDefs[j];f->arp.values[j]=std::clamp(v,d.low,d.high);break;}if(fragmentCrossControl(id)){const size_t j=size_t(id-fragmentCrossBase);const auto& d=fragmentCrossDefs[j];f->modulation[j/fragmentCrossStride].cross[j%fragmentCrossStride]=std::clamp(v,d.low,d.high);break;}if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);const auto& d=fragmentEnvDefs[j];fragmentEnvField(f->envelopes[j/fragmentEnvStride],j%fragmentEnvStride)=std::clamp(v,d.low,d.high);break;}if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);const auto& d=fragmentLfoDefs[j];f->modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride]=std::clamp(v,d.low,d.high);break;}if(fragmentNoiseFollowControl(id)){f->noiseFixed[size_t(id-fragmentNoiseFollowBase)]=v>.5f;break;}const int j=id-fragmentMixBase;if(j<0||j>=int(sidPlayerParameters.size())||!sidIsMixParameter(size_t(j)))return;const auto& d=sidPlayerParameters[size_t(j)];f->mix[size_t(j)]=std::clamp(v,d.min,d.max);break;}}
  const auto& old=*(*b)[size_t(i)];
- if(f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds&&f->loop==old.loop&&f->attack==old.attack&&f->hold==old.hold&&f->decay==old.decay&&f->sustain==old.sustain&&f->release==old.release&&f->transpose==old.transpose&&f->fine==old.fine&&f->pan==old.pan&&f->velocitySensitivity==old.velocitySensitivity&&f->oneShot==old.oneShot&&f->originalKey==old.originalKey&&f->mix==old.mix)return;
+ if(f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds&&f->loop==old.loop&&f->attack==old.attack&&f->hold==old.hold&&f->decay==old.decay&&f->sustain==old.sustain&&f->release==old.release&&f->transpose==old.transpose&&f->fine==old.fine&&f->pan==old.pan&&f->velocitySensitivity==old.velocitySensitivity&&f->oneShot==old.oneShot&&f->originalKey==old.originalKey&&f->noiseFixed==old.noiseFixed&&f->modulation==old.modulation&&f->arp==old.arp&&f->envelopes==old.envelopes&&f->mix==old.mix)return;
  (*b)[size_t(i)]=f;fragmentBank.store(b);fragmentRevision.fetch_add(1);
  // Start edits must be audible when previewing: prepare the new interval on
  // the existing worker. End is already read live by renderFragmentBlock.
@@ -5356,7 +5371,7 @@ juce::ValueTree BiscotProcessor::serializeFragments()const{
   if(f.trace){const auto bytes=encodeSidTrace(*f.trace);n.setProperty("trace",juce::Base64::toBase64(bytes.data(),bytes.size()),nullptr);n.setProperty("traceStart",f.traceStart,nullptr);for(size_t c=0;c<f.extraTraces.size();++c){const auto extra=encodeSidTrace(*f.extraTraces[c]);n.setProperty(juce::Identifier(juce::String("traceSID")+juce::String(int(c+2))),juce::Base64::toBase64(extra.data(),extra.size()),nullptr);}}
   else{auto [id,inserted]=sourceIds.emplace(f.sid.get(),int(sourceIds.size()));
    if(inserted){juce::ValueTree src("SIDSource");src.setProperty("id",id->second,nullptr);src.setProperty("sid",juce::Base64::toBase64(f.sid->data(),f.sid->size()),nullptr);tree.addChild(src,-1,nullptr);}n.setProperty("source",id->second,nullptr);}
-  n.setProperty("song",int(f.subsong),nullptr);n.setProperty("start",f.startSeconds,nullptr);n.setProperty("end",f.endSeconds,nullptr);n.setProperty("bpm",f.referenceHostBpm,nullptr);n.setProperty("mapped",f.mapped,nullptr);n.setProperty("root",int(f.originalKey),nullptr);n.setProperty("low",int(f.lowKey),nullptr);n.setProperty("high",int(f.highKey),nullptr);n.setProperty("loop",f.loop,nullptr);n.setProperty("attack",f.attack,nullptr);n.setProperty("hold",f.hold,nullptr);n.setProperty("decay",f.decay,nullptr);n.setProperty("sustain",f.sustain,nullptr);n.setProperty("release",f.release,nullptr);n.setProperty("transpose",f.transpose,nullptr);n.setProperty("fine",f.fine,nullptr);n.setProperty("pan",f.pan,nullptr);n.setProperty("velocity",f.velocitySensitivity,nullptr);n.setProperty("oneShot",f.oneShot,nullptr);for(size_t j=0;j<f.mix.size();++j)n.setProperty(juce::Identifier(sidPlayerParameters[j].id),f.mix[j],nullptr);tree.addChild(n,-1,nullptr);}
+  n.setProperty("song",int(f.subsong),nullptr);n.setProperty("start",f.startSeconds,nullptr);n.setProperty("end",f.endSeconds,nullptr);n.setProperty("bpm",f.referenceHostBpm,nullptr);n.setProperty("mapped",f.mapped,nullptr);n.setProperty("root",int(f.originalKey),nullptr);n.setProperty("low",int(f.lowKey),nullptr);n.setProperty("high",int(f.highKey),nullptr);n.setProperty("loop",f.loop,nullptr);n.setProperty("attack",f.attack,nullptr);n.setProperty("hold",f.hold,nullptr);n.setProperty("decay",f.decay,nullptr);n.setProperty("sustain",f.sustain,nullptr);n.setProperty("release",f.release,nullptr);n.setProperty("transpose",f.transpose,nullptr);n.setProperty("fine",f.fine,nullptr);n.setProperty("pan",f.pan,nullptr);n.setProperty("velocity",f.velocitySensitivity,nullptr);n.setProperty("oneShot",f.oneShot,nullptr);for(size_t j=0;j<f.arp.values.size();++j)if(f.arp.values[j]!=fragmentArpDefs[j].initial)n.setProperty(juce::Identifier(juce::String("fragmentArp")+juce::String(int(j))),f.arp.values[j],nullptr);for(size_t j=0;j<f.noiseFixed.size();++j)if(f.noiseFixed[j])n.setProperty(juce::Identifier(juce::String("noiseFixed")+juce::String(int(j))),true,nullptr);for(unsigned c=0;c<f.chipCount();++c)for(size_t j=0;j<f.modulation[c].values.size();++j){const auto& d=fragmentLfoDefs[c*fragmentLfoChipStride+j];const float v=f.modulation[c].values[j];if(v!=d.initial)n.setProperty(juce::Identifier(juce::String("fragmentLfo")+juce::String(d.index)),v,nullptr);}for(unsigned c=0;c<f.chipCount();++c)for(unsigned j=0;j<fragmentCrossStride;++j){const auto& d=fragmentCrossDefs[size_t(fragmentCrossId(j,c)-fragmentCrossBase)];const float v=f.modulation[c].cross[j];if(v!=d.initial)n.setProperty(juce::Identifier(juce::String("fragmentCross")+juce::String(d.index)),v,nullptr);}for(unsigned c=0;c<f.chipCount();++c)for(unsigned j=0;j<fragmentEnvStride;++j){const auto& d=fragmentEnvDefs[size_t(fragmentEnvId(j,c)-fragmentEnvBase)];const float v=fragmentEnvField(f.envelopes[c],j);if(v!=d.initial)n.setProperty(juce::Identifier(juce::String("fragmentEnv")+juce::String(d.index)),v,nullptr);}for(size_t j=0;j<f.mix.size();++j)n.setProperty(juce::Identifier(sidPlayerParameters[j].id),f.mix[j],nullptr);tree.addChild(n,-1,nullptr);}
  return tree;
 }
 void BiscotProcessor::restoreFragments(juce::ValueTree tree){
@@ -5377,6 +5392,11 @@ void BiscotProcessor::restoreFragments(juce::ValueTree tree){
  f->startSeconds=double(n.getProperty("start",0.));f->endSeconds=double(n.getProperty("end",1.));f->referenceHostBpm=double(n.getProperty("bpm",120.));if(!std::isfinite(f->startSeconds)||!std::isfinite(f->endSeconds)||f->startSeconds<0||f->endSeconds<=f->startSeconds||f->endSeconds>3600||!std::isfinite(f->referenceHostBpm)||f->referenceHostBpm<=0)continue;
  if(f->trace&&(f->startSeconds<f->traceStart||f->endSeconds>f->traceEnd()+.000002))continue;
  f->name=n.getProperty("name").toString().toStdString();f->subsong=unsigned(std::clamp(int(n.getProperty("song",1)),1,256));f->loop=bool(n.getProperty("loop",true));auto bounded=[&](const char* key,float def,float max){const float x=float(n.getProperty(key,def));return std::isfinite(x)?std::clamp(x,0.f,max):def;};f->attack=bounded("attack",0,5);f->hold=bounded("hold",0,5);f->decay=bounded("decay",0,5);f->sustain=bounded("sustain",100,100);f->release=bounded("release",.1f,5);auto bipolar=[&](const char* key,float max){const float x=float(n.getProperty(key,0));return std::isfinite(x)?std::clamp(x,-max,max):0.f;};f->transpose=bipolar("transpose",48);f->fine=bipolar("fine",100);f->pan=bipolar("pan",100);f->velocitySensitivity=bounded("velocity",0,100);f->oneShot=bool(n.getProperty("oneShot",false));
+ for(size_t j=0;j<f->arp.values.size();++j){const auto& d=fragmentArpDefs[j];const float v=float(n.getProperty(juce::Identifier(juce::String("fragmentArp")+juce::String(int(j))),d.initial));f->arp.values[j]=std::isfinite(v)?std::clamp(v,d.low,d.high):d.initial;}
+ for(size_t j=0;j<f->noiseFixed.size();++j)f->noiseFixed[j]=bool(n.getProperty(juce::Identifier(juce::String("noiseFixed")+juce::String(int(j))),false));
+ for(unsigned c=0;c<f->chipCount();++c)for(size_t j=0;j<f->modulation[c].values.size();++j){const auto& d=fragmentLfoDefs[c*fragmentLfoChipStride+j];const float v=float(n.getProperty(juce::Identifier(juce::String("fragmentLfo")+juce::String(d.index)),d.initial));f->modulation[c].values[j]=std::isfinite(v)?std::clamp(v,d.low,d.high):d.initial;}
+ for(unsigned c=0;c<f->chipCount();++c)for(unsigned j=0;j<fragmentCrossStride;++j){const auto& d=fragmentCrossDefs[size_t(fragmentCrossId(j,c)-fragmentCrossBase)];const float v=float(n.getProperty(juce::Identifier(juce::String("fragmentCross")+juce::String(d.index)),d.initial));f->modulation[c].cross[j]=std::isfinite(v)?std::clamp(v,d.low,d.high):d.initial;}
+ for(unsigned c=0;c<f->chipCount();++c)for(unsigned j=0;j<fragmentEnvStride;++j){const auto& d=fragmentEnvDefs[size_t(fragmentEnvId(j,c)-fragmentEnvBase)];const float v=float(n.getProperty(juce::Identifier(juce::String("fragmentEnv")+juce::String(d.index)),d.initial));fragmentEnvField(f->envelopes[c],j)=std::isfinite(v)?std::clamp(v,d.low,d.high):d.initial;}
  f->originalKey=unsigned(std::clamp(int(n.getProperty("root",60)),0,127));if(bool(n.getProperty("mapped",false)))f->setMapping(unsigned(int(n.getProperty("root",60))),unsigned(int(n.getProperty("low",60))),unsigned(int(n.getProperty("high",60))));for(size_t j=0;j<f->mix.size();++j){const auto& d=sidPlayerParameters[j];const float v=float(n.getProperty(juce::Identifier(d.id),(sidIsNoisePitch(j)&&j!=sidNoisePitchIndex?float(n.getProperty("sidNoisePitch",0.f)):sidStoredFilterDefault(j,true))));f->mix[j]=std::isfinite(v)?std::clamp(v,d.min,d.max):d.initial;}b->push_back(f);}
  std::lock_guard<std::mutex> lock(fragmentBankMutex);fragmentCaptureEpoch.fetch_add(1);stopFragment();fragmentBank.store(b);fragmentChannel.store(tree.isValid()?std::clamp(int(tree.getProperty("channel",5)),1,16):5);fragmentSelected.store(tree.isValid()?std::clamp(int(tree.getProperty("selected",0)),0,std::max(0,int(b->size())-1)):0);fragmentRevision.fetch_add(1);
 }
@@ -5416,7 +5436,7 @@ void BiscotProcessor::fragmentSynthWorkerLoop(){
 void BiscotProcessor::resetFragmentSynth() noexcept{
  if(!fragmentSynthAudioSource)return;
  fragmentSynthSlot=-1;fragmentSynthAudioSource.reset();fragmentSynthWanted.store(std::shared_ptr<const SidFragment>{});fragmentSynthRequest.fetch_add(1);fragmentSynthRequest.notify_one();
- fragmentSynthKeys.clear();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};fragmentSynthBend=0.f;fragmentSynthGlideLeft=0.;
+ fragmentSynthKeys.clear();fragmentSynthArp.reset();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};fragmentSynthBend=0.f;fragmentSynthGlideLeft=0.;
 }
 void BiscotProcessor::renderFragmentSynth(juce::AudioBuffer<float>& buffer,const juce::MidiBuffer& midi){
  const auto bank=fragmentBank.load();const int slot=fragmentSelected.load();
@@ -5429,29 +5449,30 @@ void BiscotProcessor::renderFragmentSynth(juce::AudioBuffer<float>& buffer,const
  const auto req=fragmentSynthRequest.load();
  std::unique_lock<std::mutex> lock(fragmentSynthMutex,std::try_to_lock);
  auto* engine=lock.owns_lock()&&fragmentSynthPrepared==req?fragmentSynthEngine.get():nullptr;
- const bool pedalEnabled=param(227)>.5f,legato=param(10)>.5f;
+ const bool pedalEnabled=param(227)>.5f,legato=param(10)>.5f,arpOn=f.arp.values[0]>0.f;
  const auto release=[&]{fragmentSynthNote=-1;fragmentSynthStart=false;fragmentSynthGlideLeft=0.;fragmentSynthEnv.noteOff(f.release,sampleRateHz);};
- if(!pedalEnabled&&fragmentSynthPedal){fragmentSynthPedal=false;if(fragmentSynthKeys.empty()&&!f.oneShot)release();}
+ if(!pedalEnabled&&fragmentSynthPedal){fragmentSynthPedal=false;fragmentSynthArp.keys=fragmentSynthKeys;if(fragmentSynthKeys.empty()&&!f.oneShot)release();}
  const auto target=[&](int note,bool glide){fragmentSynthNote=note;fragmentSynthGlideLeft=glide?std::max(0.,double(param(46))*sampleRateHz):0.;if(fragmentSynthGlideLeft==0.)fragmentSynthPitch=note;};
  std::array<float*,14> outputs{};
  for(int bus=0;bus<7;++bus){auto view=getBusBuffer(buffer,false,bus);for(int c=0;c<std::min(2,view.getNumChannels());++c)outputs[size_t(bus*2+c)]=view.getWritePointer(c);}
  const auto play=[&](int from,int to){
   if(!engine||from>=to)return;
-  if(fragmentSynthStart){fragmentSynthStart=false;engine->setMidiPitch(fragmentSynthPitch+fragmentSynthBend*param(91));fragmentSynthRunning=engine->rewindCaptured(f);fragmentSynthEnv={};if(fragmentSynthRunning)fragmentSynthEnv.noteOn(true);}
+  if(fragmentSynthStart){fragmentSynthStart=false;engine->setMidiPitch(fragmentSynthPitch+fragmentSynthBend*param(91));fragmentSynthRunning=engine->rewindCaptured(f);fragmentSynthEnv={};if(fragmentSynthRunning){fragmentSynthEnv.noteOn(true);engine->triggerModulation(f);}}
   if(!fragmentSynthRunning)return;
   const float vel=1.f-(1.f-fragmentSynthVelocity)*f.velocitySensitivity*.01f;
   const float panL=1.f-std::max(0.f,f.pan)*.01f,panR=1.f+std::min(0.f,f.pan)*.01f;
   while(from<to&&fragmentSynthEnv.stage!=0){
-   engine->setMidiPitch(fragmentSynthPitch+fragmentSynthBend*param(91));engine->updateControls(f);
+   const int available=std::min(to-from,fragmentSynthGlideLeft>0.?32:SidOfflineRender::blockSize);
+   const int count=fragmentSynthArp.begin(f.arp,tempoBpm,sampleRateHz,available,fragmentSynthPitch);
+   engine->setMidiPitch((arpOn?fragmentSynthArp.pitch:fragmentSynthPitch)+fragmentSynthBend*param(91));engine->updateControls(f);engine->setModulationTempo(tempoBpm);
    if(!engine->remaining()){
     if(!f.loop||f.oneShot||fragmentSynthNote<0||!engine->rewindCaptured(f)||!engine->remaining()){fragmentSynthRunning=false;return;}
    }
-   const int count=std::min(to-from,fragmentSynthGlideLeft>0.?32:SidOfflineRender::blockSize);
    SidOfflineRender::AudioBlock audio{};const int n=engine->render(audio,count);
    if(n<=0){fragmentSynthRunning=false;return;}
    for(int i=0;i<n;++i){const float gain=fragmentSynthEnv.tick(f.attack,f.hold,f.decay,f.sustain*.01f,f.release,sampleRateHz)*vel;
     for(size_t c=0;c<outputs.size();++c)if(outputs[c])outputs[c][from+i]+=audio[c][i]*gain*(c%2?panR:panL);}
-   from+=n;
+   from+=n;fragmentSynthArp.advance(f.arp,sampleRateHz,n);
    if(fragmentSynthGlideLeft>0.&&fragmentSynthNote>=0){const double step=std::min(double(n),fragmentSynthGlideLeft);fragmentSynthPitch+=(fragmentSynthNote-fragmentSynthPitch)*(step/fragmentSynthGlideLeft);fragmentSynthGlideLeft-=step;if(fragmentSynthGlideLeft<=0.)fragmentSynthPitch=fragmentSynthNote;}
   }
   if(fragmentSynthEnv.stage==0)fragmentSynthRunning=false;
@@ -5461,15 +5482,17 @@ void BiscotProcessor::renderFragmentSynth(juce::AudioBuffer<float>& buffer,const
   const int pos=std::clamp(meta.samplePosition,from,buffer.getNumSamples());play(from,pos);from=pos;
   if(m.isNoteOn()){
    const bool wasHeld=fragmentSynthNote>=0&&(fragmentSynthRunning||fragmentSynthStart);
-   fragmentSynthKeys.add(m.getNoteNumber());target(m.getNoteNumber(),wasHeld);fragmentSynthVelocity=m.getFloatVelocity();
-   if(!wasHeld||!legato){fragmentSynthStart=true;fragmentSynthRunning=false;}
+   fragmentSynthKeys.add(m.getNoteNumber());fragmentSynthArp.keys.add(m.getNoteNumber());target(m.getNoteNumber(),wasHeld);fragmentSynthVelocity=m.getFloatVelocity();
+   if(!wasHeld||(!legato&&!arpOn)){fragmentSynthStart=true;fragmentSynthRunning=false;fragmentSynthArp.resetClock();}
+   else if(arpOn&&!legato)fragmentSynthArp.clock.requestRestart();
   }else if(m.isNoteOff()){
    if(!fragmentSynthKeys.removeNewest(m.getNoteNumber()))continue;
+   if(!fragmentSynthPedal)fragmentSynthArp.keys.removeNewest(m.getNoteNumber());
    if(fragmentSynthKeys.empty()){if(!fragmentSynthPedal&&!f.oneShot)release();}
    else if(fragmentSynthKeys.top()!=fragmentSynthNote)target(fragmentSynthKeys.top(),true);
-  }else if(m.isController()&&m.getControllerNumber()==64&&pedalEnabled){fragmentSynthPedal=m.getControllerValue()>=64;if(!fragmentSynthPedal&&fragmentSynthKeys.empty()&&!f.oneShot)release();}
+  }else if(m.isController()&&m.getControllerNumber()==64&&pedalEnabled){fragmentSynthPedal=m.getControllerValue()>=64;if(!fragmentSynthPedal)fragmentSynthArp.keys=fragmentSynthKeys;if(!fragmentSynthPedal&&fragmentSynthKeys.empty()&&!f.oneShot)release();}
   else if(m.isPitchWheel())fragmentSynthBend=float(m.getPitchWheelValue()-8192)/8192.f;
-  else if(m.isAllNotesOff()||m.isAllSoundOff()){fragmentSynthKeys.clear();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};}
+  else if(m.isAllNotesOff()||m.isAllSoundOff()){fragmentSynthKeys.clear();fragmentSynthArp.reset();fragmentSynthNote=-1;fragmentSynthPedal=false;fragmentSynthStart=fragmentSynthRunning=false;fragmentSynthEnv={};}
  }
  play(from,buffer.getNumSamples());
 }
@@ -5489,7 +5512,7 @@ void BiscotProcessor::renderFragmentBlock(juce::AudioBuffer<float>& buffer,const
   // is an immutable snapshot for this audio block; ordinary edits never seek.
   const int slot=int((fragmentEngineRequest&0xffffffffULL)>>8)-1;
   const auto& f=slot>=0&&slot<int(b->size())?*(*b)[size_t(slot)]:*fragmentPlaying;
-  fragmentEngine->updateControls(f);
+  fragmentEngine->updateControls(f);fragmentEngine->setModulationTempo(tempoBpm);
   fragmentOneShot.store(f.oneShot);
   const float vel=1.f-(1.f-fragmentVelocity.load())*f.velocitySensitivity*.01f;const float panL=1.f-std::max(0.f,f.pan)*.01f,panR=1.f+std::min(0.f,f.pan)*.01f;while(from<to){if(!fragmentHeld.load()&&fragmentPlayingNote.load()>=0&&!fragmentReleased){fragmentEnv.noteOff(f.release,sampleRateHz);fragmentReleased=true;}
    SidOfflineRender::AudioBlock audio{};const int n=fragmentEngine->render(audio,std::min(to-from,SidOfflineRender::blockSize));if(n<0){stopFragment();return;}

@@ -249,6 +249,7 @@ private:
  void selectedFromGrid();
  void select(int);
  void move(int rowStep,int colStep);
+ void rememberOperatorRow(int next);
  void changeGroup(int);
  void setValue(double, bool announceChange=true);
  void adjustValue(int,double);

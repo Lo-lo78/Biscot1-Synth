@@ -7,7 +7,7 @@
 #include <algorithm>
 namespace biscot {
 struct TrackerParam { int id; const char* name; int tab; double min,max,step,initial; int synthIndex; };
-inline constexpr std::array<TrackerParam,137> trackerCatalog {{
+inline constexpr std::array<TrackerParam,138> trackerCatalog {{
  {1,"Note",1,0,127,1,60,0},
  {2,"Gate",1,0.01,1,0.01,0.92,0},
  {3,"Previous value",1,1,1,1,1,0},
@@ -32,6 +32,7 @@ inline constexpr std::array<TrackerParam,137> trackerCatalog {{
  { 3030,"OP Noise Bit XOR",1,0,255,1,0,337},
  { 3031,"OP Noise Interaction",1,0,6,1,0,340},
  { 3032,"OP Noise Duty",1,-49,49,0.1,0,343},
+ {3033,"OP Key Follow",1,0,1,1,0,346},
  {2005,"OP Pitch",1,-96,96,0.01,0,25},
  {2006,"OP Fine Pitch",1,-100,100,0.1,0,28},
  {2007,"OP PWM",1,-64,64,0.1,0,31},
@@ -146,8 +147,8 @@ inline constexpr std::array<TrackerParam,137> trackerCatalog {{
  {1185,"LFO3 OP Level Depth",3,-1,1,0.001,0,185},
  {1188,"LFO3 OP Pan Depth",3,-1,1,0.001,0,188},
 }};
-inline constexpr int trackerSynthSlots=346;
-inline constexpr bool trackerSynthParameter(int id) noexcept {return (id>0&&id<262&&id!=3)||id==313||id==316||(id>=319&&id<=345&&(id-319)%3==0);}
+inline constexpr int trackerSynthSlots=349;
+inline constexpr bool trackerSynthParameter(int id) noexcept {return (id>0&&id<262&&id!=3)||id==313||id==316||id==346||(id>=319&&id<=345&&(id-319)%3==0);}
 inline const TrackerParam* findTrackerParam(int id) {
  for (const auto& p : trackerCatalog) if(p.id==id)return &p;
  return nullptr;

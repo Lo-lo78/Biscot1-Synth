@@ -91,6 +91,9 @@ public:
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
+ void setNoiseFixed(unsigned i,bool fixed){chip.setNoiseFixed(i,fixed);}
+ void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
+ void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){chip.setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){chip.setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){chip.setCutoffDepth(d);}

@@ -3,6 +3,10 @@ with the known byte-for-byte original SID DSP reference (TEST0.2.15).
 This preserves the historical protection of synth core equations.
 """
 def restore_test3180_live_memo(dsp):
+    # TEST32.24: restore only audited independent tonal key follow.
+    for new, old in {'  const float chromaticPitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)\n    +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch\n    +v.drift*param(13+i)*0.50f;\n  const bool fixedPitch=param(346+i)>.5f;\n  const float pitch=fixedPitch?liveFixedTonalPitch(param(25+i),param(28+i),mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.drift*param(13+i)*0.50f,soundTrackerVoice?soundTrackerPitchSmooth[size_t(i)]:0.f):chromaticPitch;': '  const float pitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)\n    +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch\n    +v.drift*param(13+i)*0.50f;', '  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],chromaticPitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f,!fixedPitch);': '  noiseIncrements[(size_t)i]=liveNoiseIncrement(liveNoisePitchMemo[size_t(i)],pitch,increments[size_t(i)],sampleRateHz,param(313+i),param(316+i)>.5f);'}.items():
+        assert dsp.count(new)==1, "Unreviewed tonal key follow change"
+        dsp=dsp.replace(new,old,1)
     # TEST32.17: remove only the independently tested noise tuning dispatch.
     for new, old in {
         " std::array<double,3> frequencies{},increments{},noiseIncrements{};": " std::array<double,3> frequencies{},increments{};",
