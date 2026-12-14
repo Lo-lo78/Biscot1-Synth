@@ -287,6 +287,20 @@ public:
  std::array<int,3> fragmentMapping(int)const;
  bool setFragmentMapping(int,int,int,int);
  void removeFragment(int);
+ bool copyFragment(int);
+ int pasteFragment();
+ double fragmentCursor(int)const noexcept;
+ void seekFragmentPreview(int,double,double=-1.,double=-1.);
+ std::array<double,2> fragmentBounds(int,bool)const noexcept;
+ int fragmentSubsliceNumber(int)const noexcept;
+ int fragmentSubsliceCount(int)const noexcept;
+ bool fragmentSubsliceMark(int,bool,double,bool);
+ bool fragmentSubsliceNavigate(int,int);
+ bool fragmentSubsliceRecall(int);
+ bool fragmentSubsliceErase(int);
+ float fragmentSubsliceValue(int,int)const noexcept;
+ bool setFragmentSubsliceValue(int,double,int,bool=false);
+ void stopFragmentPreview()noexcept;
  float fragmentValue(int)const noexcept;
  void setFragmentValue(int,double);
  void previewFragment(int);
@@ -360,7 +374,7 @@ public:
  unsigned fragmentChipCount()const noexcept{return 1;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
  std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
- void removeFragment(int){} void previewFragment(int){} void setFragmentValue(int,float){}
+ void removeFragment(int){} bool copyFragment(int){return false;} int pasteFragment(){return -1;} double fragmentCursor(int)const noexcept{return 0.;} void seekFragmentPreview(int,double,double=-1.,double=-1.){} std::array<double,2> fragmentBounds(int,bool)const noexcept{return {0.,1.};} int fragmentSubsliceNumber(int)const noexcept{return 0;} int fragmentSubsliceCount(int)const noexcept{return 0;} bool fragmentSubsliceMark(int,bool,double,bool){return false;} bool fragmentSubsliceNavigate(int,int){return false;} bool fragmentSubsliceRecall(int){return false;} bool fragmentSubsliceErase(int){return false;} float fragmentSubsliceValue(int,int)const noexcept{return 0.f;} bool setFragmentSubsliceValue(int,double,int,bool=false){return false;} void stopFragmentPreview()noexcept{} void previewFragment(int){} void setFragmentValue(int,float){}
 #endif
 private:
  std::atomic<std::shared_ptr<const DigiBank>> digiBank{std::make_shared<const DigiBank>()};
@@ -384,6 +398,7 @@ private:
  using FragmentBank=std::vector<std::shared_ptr<const SidFragment>>;
  std::atomic<std::shared_ptr<const FragmentBank>> fragmentBank{std::make_shared<const FragmentBank>()};
  std::mutex fragmentBankMutex;
+ std::shared_ptr<const SidFragment> fragmentClipboard;
  juce::ValueTree serializeFragments() const;
  void restoreFragments(juce::ValueTree);
  std::thread fragmentWorker,fragmentCaptureWorker,fragmentSynthWorker;
@@ -411,6 +426,10 @@ private:
  std::atomic<bool> fragmentExit{false};
  // One latest-wins request. Encodes monotonically increasing generation, slot and note.
  std::atomic<uint64_t> fragmentRequest{0};
+ std::atomic<int> fragmentCursorSlot{-1};
+ std::atomic<double> fragmentCursorPosition{-1.},fragmentPreviewAt{-1.},fragmentPreviewRangeStart{-1.},fragmentPreviewRangeEnd{-1.};
+ // Worker and audio callback access these only with fragmentEngineMutex.
+ double fragmentEngineRangeStart=-1.,fragmentEngineRangeEnd=-1.;
  std::atomic<int> fragmentPlayingNote{-1};
  std::atomic<bool> fragmentHeld{false},fragmentOneShot{false};
  std::atomic<float> fragmentVelocity{1};

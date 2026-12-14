@@ -190,5 +190,20 @@ int main(int argc,char** argv)try{
   if(mode==4&&notes!=std::vector<int>{67,60,64,67})return 102;
  }
  std::cout<<"Fragment cross LFO audio, isolated targets and arp clock: OK\n";
+ // Completed subslices are adjacent, non-overlapping and remember selection.
+ auto bank=std::make_shared<SidFragmentSubslices>();const double begin=chromatic.startSeconds;
+ if(!bank->begin(begin,begin,chromatic.endSeconds)||!bank->finish(begin+.08,begin,chromatic.endSeconds)||!bank->begin(begin+.08,begin,chromatic.endSeconds)||!bank->finish(begin+.16,begin,chromatic.endSeconds))return 103;
+ if(bank->begin(begin+.04,begin,chromatic.endSeconds)||!bank->navigate(-1)||bank->navigate(-1)||!bank->recall()||bank->selected!=0)return 104;
+ if(bank->boundary(true,begin+.10,begin,chromatic.endSeconds))return 105;
+ SidFragment markerOnly=chromatic;markerOnly.subslices=bank;PreparedSidFragment neutral(markerOnly,48000.,60),neutralRef(chromatic,48000.,60);
+ if(neutral.render(a,256)!=256||neutralRef.render(b,256)!=256||a!=b)return 106;
+ // A new local pitch lane changes the generated audio, not the trace, and
+ // the result stays independent of audio callback partitioning.
+ auto lanes=std::make_shared<SidFragmentSubslices>(*bank);fragmentPutLane(*lanes->current(),{1009,12.f,0.f,1});SidFragment local=chromatic;local.subslices=lanes;
+ PreparedSidFragment localVoice(local,48000.,60),localSplit(local,48000.,60),localPlain(chromatic,48000.,60);
+ if(localVoice.render(a,256)!=256||localPlain.render(b,256)!=256||a==b||bank->hasLanes())return 107;
+ for(int off=0;off<256;){const int n=std::min(23,256-off);if(localSplit.render(b,n)!=n)return 108;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 109;off+=n;}
+ if(!localVoice.rewindCaptured(local)||localVoice.render(b,256)!=256||a!=b)return 110;
+ std::cout<<"Subslice boundary/recall, neutral markers, local pitch audio, partition and rewind: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

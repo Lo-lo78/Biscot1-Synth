@@ -16,7 +16,7 @@ assert 'if(next!=old)selectRow(next)' in p # export choices
 assert 'if(target!=row)digiList.selectRow(target)' in e
 assert 'if(digiList.getSelectedRow()!=target)digiList.selectRow(target,true,true)' in e
 assert '||!titleChanged)return;' in e
-assert 'if(proc.param(d.index)!=before)announce(grid,' in e and 'fragmentSelectId?proc.fragmentLabel' in e
+assert 'if(editorValue(d.index)!=before)announce(grid,' in e and 'fragmentSelectId?proc.fragmentLabel' in e
 assert 'f->startSeconds==old.startSeconds&&f->endSeconds==old.endSeconds' in c
 assert 'f->mix==old.mix)return;' in c
 # Explicit Keyboard-theme recall, unlike a navigation edge, stays audible.

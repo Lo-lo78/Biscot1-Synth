@@ -3,6 +3,7 @@
 #include "SidFragmentLfo.h"
 #include "SidFragmentEnvelope.h"
 #include "SidFragmentArp.h"
+#include "SidSliceAutomation.h"
 namespace biscot {
 // Editor-only IDs: disjoint from synth, Tracker, and Dual SID host IDs.
 inline constexpr int fragmentMixBase=10000, fragmentSelectId=1014,fragmentRootId=1015,fragmentMidiMode=4;
@@ -31,11 +32,44 @@ template<class Bank> inline decltype(auto) fragmentEnvField(Bank& b,unsigned f) 
  auto& e=f<24?b.voice[f/8].env:b.filter;
  switch(f<24?f%8:f-24){case 0:return (e.mode);case 1:return (e.attack);case 2:return (e.hold);case 3:return (e.decay);case 4:return (e.sustain);case 5:return (e.release);case 6:if(f==30)return (b.filterDepth);return (b.voice[f/8].ring);default:return (b.voice[f/8].sync);}
 }
-inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
+inline constexpr int fragmentCurveBase=30000,fragmentCurveLimit=19000;
+inline constexpr bool fragmentCurveId(int id) noexcept{return id>=fragmentCurveBase&&id<fragmentCurveBase+fragmentCurveLimit;}
+inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentCurveId(id)|| fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
 inline constexpr bool fragmentBaseMix(size_t i) noexcept {
  if(i<sidSingleParameterCount)return sidIsMixParameter(i);
  return i==sidFilterEngineIndex||(i>=sidDelaySendFirst&&i<sidDelaySendFirst+4)||(i>=sidEventPanFirst&&i<sidEventPanFirst+sidEventPanPerChip)||i==sidNoiseCharacterIndex||(i>=sidNoisePitchIndex&&i<sidNoisePitchIndex+3)||i==sidStereoPositionIndex||(i>=sidShapeFirst&&i<sidShapeFirst+sidShapeStride)||(i>=sidCombinedWaveFirst&&i<sidCombinedWaveFirst+sidCombinedWaveStride)||(i>=sidNoiseSynthesisFirst&&i<sidNoiseSynthesisFirst+sidNoiseSynthesisStride);
 }
 inline constexpr bool fragmentNoiseVolumeId(int id) noexcept {return !fragmentEnvControl(id)&&!fragmentLfoControl(id)&&!fragmentNoiseFollowControl(id)&&id>=fragmentMixBase+int(sidNoiseSynthesisFirst)&&id<fragmentMixBase+int(sidPlayerParameters.size())&&(sidBaseParameter(size_t(id-fragmentMixBase))-sidNoiseSynthesisFirst)%sidNoiseFieldCount==0;}
 inline constexpr int fragmentGroup(size_t i) noexcept {const int page=sidPlayerParameters[i].page;return page>=2&&page<=4?page-1:page==6?5:0;}
+struct FragmentLaneSpec {float low=0.f,high=0.f;bool discrete=false;};
+inline bool fragmentLaneSpec(int id,FragmentLaneSpec& spec)noexcept{
+ if(id==1009){spec={-48.f,48.f,false};return true;}if(id==1010){spec={-100.f,100.f,false};return true;}
+ if(fragmentNoiseFollowControl(id)){spec={0.f,1.f,true};return true;}
+ const ParameterDef* d=nullptr;
+ if(fragmentLfoControl(id))d=&fragmentLfoDefs[size_t(id-fragmentLfoBase)];
+ else if(fragmentEnvControl(id))d=&fragmentEnvDefs[size_t(id-fragmentEnvBase)];
+ else if(fragmentCrossControl(id))d=&fragmentCrossDefs[size_t(id-fragmentCrossBase)];
+ if(d){spec={d->low,d->high,d->choices&&d->choices[0]};return true;}
+ const int j=id-fragmentMixBase;if(j>=0&&j<int(sidPlayerParameters.size())&&fragmentBaseMix(sidBaseParameter(size_t(j)))&&sidSliceEligible(size_t(j))){const auto& m=sidPlayerParameters[size_t(j)];spec={m.min,m.max,sidSliceDiscrete(size_t(j))};return true;}
+ return false;
+}
+inline bool fragmentLaneEligible(int id)noexcept{FragmentLaneSpec spec;return fragmentLaneSpec(id,spec);}
+template<class Clip> inline float fragmentLaneGlobal(const Clip& f,int id)noexcept{
+ if(id==1009)return f.transpose;if(id==1010)return f.fine;
+ if(fragmentNoiseFollowControl(id))return float(f.noiseFixed[size_t(id-fragmentNoiseFollowBase)]);
+ if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);return f.modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride];}
+ if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);return fragmentEnvField(f.envelopes[j/fragmentEnvStride],j%fragmentEnvStride);}
+ if(fragmentCrossControl(id)){const size_t j=size_t(id-fragmentCrossBase);return f.modulation[j/fragmentCrossStride].cross[j%fragmentCrossStride];}
+ return f.mix[size_t(id-fragmentMixBase)];
+}
+template<class Clip> inline void fragmentLaneAssign(Clip& f,int id,float v)noexcept{
+ if(id==1009){f.transpose=v;return;}if(id==1010){f.fine=v;return;}
+ if(fragmentNoiseFollowControl(id)){f.noiseFixed[size_t(id-fragmentNoiseFollowBase)]=v>.5f;return;}
+ if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);f.modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride]=v;return;}
+ if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);fragmentEnvField(f.envelopes[j/fragmentEnvStride],j%fragmentEnvStride)=v;return;}
+ if(fragmentCrossControl(id)){const size_t j=size_t(id-fragmentCrossBase);f.modulation[j/fragmentCrossStride].cross[j%fragmentCrossStride]=v;return;}
+ f.mix[size_t(id-fragmentMixBase)]=v;
+}
+inline float fragmentLaneClamp(float v,const FragmentLaneSpec& spec)noexcept{return spec.discrete?std::round(std::clamp(v,spec.low,spec.high)):std::clamp(v,spec.low,spec.high);}
+
 }

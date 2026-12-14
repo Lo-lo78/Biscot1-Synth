@@ -59,6 +59,7 @@ private:
  struct DigiList final : juce::ListBox {
   explicit DigiList(BiscotEditor& e):juce::ListBox("Digi Samples"),owner(e){}
   bool keyPressed(const juce::KeyPress& k) override{return owner.handleDigiListKey(k)||juce::ListBox::keyPressed(k);}
+  void focusGained(FocusChangeType cause) override;
   void modifierKeysChanged(const juce::ModifierKeys& keys) override {if(!keys.isShiftDown())owner.digiMarks.endRange();juce::Component::modifierKeysChanged(keys);}
   BiscotEditor& owner;
  } digiList{*this};
@@ -97,6 +98,15 @@ private:
  bool samplerGridAvailable()const;
  void updateSamplerControls();
  void focusSampler(bool list=false);
+ void focusFragmentList();
+ void updateFragmentListTitle(bool entering);
+ bool handleFragmentEditorKey(const juce::KeyPress&,Control);
+ void selectFragmentPage(int page);
+ void rebuildFragmentPage();
+ int fragmentAltPage=0,fragmentSubsliceEndpoint=0;
+ void setFragmentScope(int endpoint,double at);
+ void seekFragmentScope(double at);
+ std::array<int,13> fragmentPageRows{};
  bool canEnterSampler(int target);
  void applyMappingNotes();
  bool handleDigiListKey(const juce::KeyPress&);

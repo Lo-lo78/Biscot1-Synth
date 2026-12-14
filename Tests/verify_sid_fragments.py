@@ -100,6 +100,17 @@ assert 'fragmentEnvControl(id)' in ui and 'fragmentEnvForChip(id' in ui
 assert 'fragmentEnvPage(id)' in ui and 'fragmentEnvDefs' in ui
 assert 'f->envelopes==old.envelopes' in p
 assert 'juce::String("fragmentEnv")' in p and 'fragmentEnvField(f->envelopes[c],j)' in p
-assert 'configureEnvelopes(clip,true)' in clip
+assert 'configureEnvelopes(localSlices?localSound:clip,true)' in clip
 assert 'fragmentAudioControl' in read('Source/SidRegisterSynth.h')
 print('OK: independent fragment envelope and Ring/Sync controls, saved controls and rewind')
+
+# TEST32.25: list focus and sparse source-time editing.
+assert 'if(fragmentPage())return &digiList;' in ui
+assert 'if(fragmentPage()){focusFragmentList();return;}' in ui
+assert "code=='G'" in ui and 'focusFragmentList();return true;' in ui
+assert 'proc.copyFragment(proc.fragmentSelected.load())' in ui and 'proc.pasteFragment()' in ui
+assert 'fragmentSubsliceEndpoint' in ui and 'fragmentSubsliceRecall(slot)' in ui
+assert 'fragmentSubsliceValue(id,fragmentSubsliceEndpoint)' in ui and 'setFragmentSubsliceValue(d.index' in ui
+assert 'juce::ValueTree subs("FragmentSubslices")' in p and 'getChildWithName("FragmentSubslices")' in p
+assert 'if(!localSlices)return renderPlain(out,requested);' in clip
+print('OK: fragment list navigation, independent copies, subslice scope, automation and persistence wiring')
