@@ -658,3 +658,9 @@ Nel synth Single e Dual SID, Op1/2/3 Key Follow (vicino a Pitch) è indipendente
 Alt+S e Alt+D entrano nell’elenco e annunciano l’ambiente. Ctrl+G torna all’elenco, Alt+L apre la griglia. Tab nell’elenco non attraversa la griglia. Invio nella griglia apre Value, Tab da Value apre Edit, Invio conferma. La normale navigazione Tab del synth salta Value/Edit. Escape o lo stesso Alt+S/D torna al synth; Alt+P apre il Player e, nel Player VST3, torna al synth.
 
 Alt+S: Spazio riparte dall’ultimo scrub/pausa; Ctrl+Spazio aggiorna il punto di pausa; Ctrl+Alt+Spazio riparte dallo Start del contesto. Nel Player Ctrl+Q/W impostano direttamente i marker; i parametri Slice Start/End in F1 modificano numericamente lo slice selezionato. I precedenti dialoghi dei marker non sono più utilizzati.
+
+### TEST32.29 — Tempo e oscillatori dei frammenti
+In F1 regolare SID Original BPM secondo il tempo del materiale catturato e attivare SID BPM Sync. Il frammento segue i cambi di BPM della DAW senza retrigger, entro i limiti di velocità esistenti. Op1/2/3 Key Follow nelle pagine degli operatori è indipendente da Noise Key Follow. Fixed mantiene le variazioni interne di frequenza della cattura, escludendo la trasposizione della tastiera. None prima di Original SID silenzia l'operatore, oppure soltanto la forma originale selezionata in una riga di sostituzione. La traccia dei registri rimane intatta.
+
+### TEST32.30 — None nelle forme d’onda del Player
+F2–F4: Waveform e tutti i quindici selettori Replace per operatore ora comprendono None prima di Original SID, per tutti i chip, in Global e Slice. None silenzia l’intero operatore in Waveform o soltanto la forma originale specificata in Replace (rimane la protezione TEST/THCM). I valori di playlist e slice precedenti non cambiano; le automazioni normalizzate della DAW relative alle forme d’onda possono richiedere una rimappatura. F9 Original resta invariato.

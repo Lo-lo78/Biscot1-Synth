@@ -660,3 +660,9 @@ Single and Dual SID synth: Op1/2/3 Key Follow (next to Pitch) is independent of 
 Alt+S/D enter the list and announce the environment. Ctrl+G returns to the list; Alt+L opens the grid. List Tab skips the grid. Grid Enter opens Value, Value Tab opens Edit, Enter commits. Ordinary synth Tab skips Value/Edit. Escape or the same Alt+S/D returns to the synth; Alt+P opens the Player and returns from the VST3 Player to the synth.
 
 Alt+S: Space restarts from the last scrub/pause anchor; Ctrl+Space captures the pause position; Ctrl+Alt+Space restarts at context Start. In the Player Ctrl+Q/W set markers directly. F1 Slice Start/End edits the selected slice numerically; the old marker dialogs are removed.
+
+### TEST32.29 — Fragment tempo and oscillator controls
+In F1, set SID Original BPM to match the captured sequence and enable SID BPM Sync. The fragment follows subsequent host tempo changes without retriggering; existing speed limits apply. Op1/2/3 Key Follow in the operator pages is independent of Noise Key Follow. Fixed preserves captured internal pitch movement but excludes keyboard transposition. None before Original SID silences the operator, or the selected original waveform mask in a replacement row. The original trace is retained.
+
+### TEST32.30 — Player waveform None
+F2–F4: Waveform and all fifteen exact Replace selectors per operator now include None before Original SID, for all chips and for Global and Slice. None silences the entire operator in Waveform or only the specified original waveform in Replace (existing TEST/THCM protection remains). Old playlist and slice values are retained; existing normalized host waveform automation may need remapping. F9 Original is unchanged.

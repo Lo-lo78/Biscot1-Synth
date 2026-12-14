@@ -24,21 +24,22 @@ template<class Session> class BasicSidOfflineRender {
  bool playerDigiCalibration;
  double pitchRatio=1.;
  SidPlayerPitchMemo pitchMemo{};
- SidFragmentNoiseFollow fixedNoise{};
+ SidFragmentNoiseFollow fixedNoise{},fixedKey{};
+ double rootPitchRatio=1.;
  SidBusRouting originalRoutes{};
 public:
  static constexpr int blockSize=256;
  using AudioBlock=std::array<std::array<float,blockSize>,14>;
- template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.,bool calibrateDigi=false,const SidFragmentNoiseFollow& fixed={}):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),fadeSampleRate(rate),delayOutput(0),multitrack(split),playerDigiCalibration(calibrateDigi){
-  delay.prepare(rate);applyMix(p,tempo,pitch,true,fixed);
+ template<class Data> BasicSidOfflineRender(const Data& data,double rate,unsigned song,SidMixSnapshot p,double tempo,bool split=false,double pitch=1.,bool calibrateDigi=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.):session(data,rate,song),params{},bpm(120.),speed(1.),tempoRate(1.),fadeSampleRate(rate),delayOutput(0),multitrack(split),playerDigiCalibration(calibrateDigi){
+  delay.prepare(rate);applyMix(p,tempo,pitch,true,fixed,key,rootPitch);
   if constexpr (requires {session.resetTrace();}) session.resetTrace();
  }
  // Same controls as the native player, without resetting C64, oscillator,
  // envelope, filter or delay history on ordinary parameter edits.
- void applyMix(const SidMixSnapshot& p,double tempo,double pitch=1.,bool initial=false,const SidFragmentNoiseFollow& fixed={}) noexcept {
+ void applyMix(const SidMixSnapshot& p,double tempo,double pitch=1.,bool initial=false,const SidFragmentNoiseFollow& fixed={},const SidFragmentNoiseFollow& key={},double rootPitch=1.) noexcept {
   const double newBpm=std::max(1.,tempo);
-  if(!initial&&p==params&&newBpm==bpm&&pitch==pitchRatio&&fixed==fixedNoise)return;
-  fixedNoise=fixed;
+  if(!initial&&p==params&&newBpm==bpm&&pitch==pitchRatio&&fixed==fixedNoise&&key==fixedKey&&rootPitch==rootPitchRatio)return;
+  fixedNoise=fixed;fixedKey=key;rootPitchRatio=rootPitch;
   bpm=newBpm;pitchRatio=pitch;
   unsigned chips=1;if constexpr(requires {session.chipCount();})chips=session.chipCount();
   for(unsigned chip=0;chip<chips;++chip){
@@ -47,12 +48,13 @@ public:
   if constexpr(requires {session.setChipStereoPosition(0u);})session.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));
   const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=v(j+1)>0||(solo&&v(j+2)==0);
-   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted,v(j+3)/100.,sidPlayerPitchRatio(pitchMemo,chip,i,semitones)*pitch,unsigned(v(j+7)),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));if constexpr(requires {session.setVoiceShape(i,1.,0.,0u,SidWaveReplacementMap{});}){const auto sh=sidShapeIndex(i);session.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));}}}
+   if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted||v(j+7)<0,v(j+3)/100.,sidPlayerPitchRatio(pitchMemo,chip,i,semitones)*(fixedKey[chip*3+i]?rootPitchRatio:pitch),unsigned(std::max(0.f,v(j+7))),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));if constexpr(requires {session.setVoiceShape(i,1.,0.,0u,SidWaveReplacementMap{});}){const auto sh=sidShapeIndex(i);session.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));}}}
    else session.setVoice(3,playerDigiCalibration?sidPlayerDigiLevel(v(j),unsigned(v(sidFilterEngineIndex))):v(j)/100.,muted,v(j+3)/100.);
   }
   if constexpr(requires {session.setNoiseSynthesis(0u,SidNoiseSynthesis{});})for(unsigned i=0;i<3;++i)session.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v));
   if constexpr(requires {session.setNoise(1.,0.,0.,0.);})session.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));
   if constexpr(requires {session.setNoiseFixed(0u,false);})for(unsigned i=0;i<3;++i)session.setNoiseFixed(i,fixedNoise[chip*3+i]);
+  if constexpr(requires {session.setNoiseKeyRatio(0u,1.);})for(unsigned i=0;i<3;++i)session.setNoiseKeyRatio(i,fixedKey[chip*3+i]&&!fixedNoise[chip*3+i]?pitch/rootPitchRatio:1.);
   session.setDigiBoost(v(32)>0);if constexpr(requires {session.setDelaySends(0.,0.,0.,0.);})session.setDelaySends(v(sidDelaySendFirst)/100.,v(sidDelaySendFirst+1)/100.,v(sidDelaySendFirst+2)/100.,v(sidDelaySendFirst+3)/100.);if constexpr(requires {session.setCutoffDepth(1.);})session.setCutoffDepth(v(sidCutoffDepthIndex)/100.);session.setFilter(v(33)/100.,v(34)/100.,unsigned(v(35)),unsigned(v(36)),unsigned(v(37)),v(38)>0);
   if constexpr(requires {session.setFilterEngine(0u);})session.setFilterEngine(unsigned(v(sidFilterEngineIndex)));
   session.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);
@@ -88,7 +90,7 @@ public:
   std::array<double,3> np{};
   for(unsigned i=0;i<3;++i){const int j=sidVoiceIndex(i);const bool muted=v(j+1)>0||(solo&&v(j+2)==0);
    const double semi=v(j+4)*12.+v(j+5)+v(j+6)/100.+m.pitch[i];
-   session.setVoice(i,std::clamp(v(j)/100.+m.level[i],0.,4.),muted,std::clamp(v(j+3)/100.+m.pan[i],-1.,1.),sidPlayerPitchRatio(pitchMemo,chip,i,semi)*pitchRatio,unsigned(v(j+7)),std::clamp(v(j+8)/100.+m.pwm[i],-1.,1.));
+   session.setVoice(i,std::clamp(v(j)/100.+m.level[i],0.,4.),muted||v(j+7)<0,std::clamp(v(j+3)/100.+m.pan[i],-1.,1.),sidPlayerPitchRatio(pitchMemo,chip,i,semi)*(fixedKey[chip*3+i]?rootPitchRatio:pitchRatio),unsigned(std::max(0.f,v(j+7))),std::clamp(v(j+8)/100.+m.pwm[i],-1.,1.));
    np[i]=std::clamp(v(sidNoisePitchFor(i))+m.noisePitch[i],-24.,24.);
    if constexpr(requires {session.setNoiseSynthesis(i,SidNoiseSynthesis{});}){auto n=sidPlayerNoiseSynthesis(i,v);n.volume=std::clamp(n.volume+m.noiseVolume[i],-60.,0.);n.density=std::clamp(n.density+m.density[i],0.,1.);n.shape=std::clamp(n.shape+m.shape[i],0.,1.);n.periodicity=std::clamp(n.periodicity+m.periodicity[i],0.,1.);n.duty=std::clamp(n.duty+m.duty[i],-49.,49.);session.setNoiseSynthesis(i,n);}
   }

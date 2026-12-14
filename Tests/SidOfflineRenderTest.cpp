@@ -34,6 +34,12 @@ int main(int argc,char** argv) try {
   auto muted=p;muted[2]=1;muted[38]=1;split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
   reference=std::make_unique<biscot::SidNativeSession>(data,rate);reference->setFilter(0,0,0,0,0,true);reference->setVoice(0,1.,true);reference->setOutputRouting(biscot::sidExportRoutes);
   for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!reference->render(ref[0].data(),ref[1].data(),256,1.f,pointers))return 17;for(int c=0;c<14;++c)for(int i=0;i<256;++i)if(std::abs(audio[c][i]-ref[c][i])>1e-6f)return 18;}
+  // TEST32.30: full waveform None must be identical to mute in export.
+  auto none=p;none[8]=-1;none[38]=1;
+  split=std::make_unique<biscot::SidOfflineRender>(data,rate,0,none,120,true);
+  auto muteRef=std::make_unique<biscot::SidOfflineRender>(data,rate,0,muted,120,true);
+  for(int n=0;n<40;++n){if(!split->renderBuses(audio,256)||!muteRef->renderBuses(ref,256)||audio!=ref)return 44;}
+  std::cout<<rate<<" Hz: Waveform None and mute export parity OK\n";
   // Actual audio: the local and global fade envelopes multiply on all
   // dry buses and FX taps, without changing the source clock.
   auto fadeMix=p;fadeMix[41]=0;fadeMix[38]=1;

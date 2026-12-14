@@ -44,7 +44,7 @@ active=p[p.index('void BiscotProcessor::renderFragmentBlock'):p.index('void Bisc
 assert 'fragmentEngine->updateControls(f)' in active
 assert '*(*b)[size_t(slot)]' in active and 'fragmentSelected' not in active
 assert 'f.sustain*.01f,f.release,sampleRateHz' in active
-assert 'engine->applyMix(clip.mix,clip.referenceHostBpm,pitch)' in clip
+assert 'engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch)' in clip
 assert 'sourcePosition+=advanced' in clip
 assert 'void applyMix(' in read('Source/SidOfflineRender.h')
 print('OK: live controls for the active fragment and source-time tracking')
@@ -135,3 +135,15 @@ assert 'editShortcuts.setVisible(false);hostClose.setVisible(false);' in ui
 assert 'if(samplerGridOpen)focusSamplerList();' in ui
 assert 'juce::String("Empty");' in ui
 print('OK TEST32.28: fragment list/grid Tab, empty list and shared sampler controls')
+
+# TEST32.29: follow current host tempo in both MIDI paths, with no preset ID shift.
+assert 'if(hostPosition)if(auto bpm=hostPosition->getBpm())tempoBpm=juce::jlimit(1.,999.,*bpm);\n  renderFragmentSynth' in p
+assert 'engine->setModulationTempo(tempoBpm);engine->updateControls(f)' in p
+assert 'fragmentEngine->setModulationTempo(tempoBpm);fragmentEngine->updateControls(f)' in p
+assert 'clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch' in clip
+assert 'hostBpm=bpm;localFrames=0' in clip
+assert 'fragmentKeyFollowId' in ui and 'Op1 Key Follow' in ui and 'f->keyFixed==old.keyFixed' in p
+assert 'juce::String("keyFixed")' in p and 'fragmentMixMinimum(j)' in p
+assert 'None|Original SID|Triangle|Saw' in ui
+assert 'fragmentMixMinimum(size_t(j))' in read('Source/SidFragmentControls.h')
+print('OK TEST32.29: live BPM, per-chip tonal Key Follow, None and persistence')

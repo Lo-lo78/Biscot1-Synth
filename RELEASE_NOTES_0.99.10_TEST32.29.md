@@ -1,0 +1,6 @@
+# TEST32.29 — SID Fragments timing and oscillator controls
+
+- Read host BPM before the SID Fragments MIDI mode early return. The prepared fragment retains the live host BPM across updates and loop rewind; the capture reference BPM remains stored unchanged. SID Original BPM determines the musical alignment, SID BPM Sync enables tempo compensation. Existing tempo/varispeed limits remain.
+- New per-chip Op1/2/3 Key Follow (Chromatic/Fixed) in both fragment grids, including local subslice lanes and presets. Fixed excludes keyboard transposition including bend/arp, retains the original internal frequency sequence and pitch adjustments. The independently chromatic noise clock continues to follow the played note. Noise Fixed retains its previous meaning.
+- None before Original SID in primary waveform and all replacement choices. Legacy choice values remain unchanged; None is stored as -1 for fragments only. Primary None silences the operator audio, preserving its register events and digital dependencies; replacement None suppresses only the corresponding original mask (hardware Digi special handling retained).
+- Native SidFragmentTest passed at 512 KiB stack, including tempo and loop, Fixed/Chromatic, noise independence, None and existing subslice tests. SidSingleCoreTest passed cycle/batch comparisons. Windows VST3 and NVDA still need testing.

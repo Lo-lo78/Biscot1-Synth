@@ -208,5 +208,35 @@ int main(int argc,char** argv)try{
  for(int off=0;off<256;){const int n=std::min(23,256-off);if(localSplit.render(b,n)!=n)return 108;for(size_t c=0;c<a.size();++c)for(int j=0;j<n;++j)if(a[c][off+j]!=b[c][j])return 109;off+=n;}
  if(!localVoice.rewindCaptured(local)||localVoice.render(b,256)!=256||a!=b)return 110;
  std::cout<<"Subslice boundary/recall, neutral markers, local pitch audio, partition and rewind: OK\n";
+ // DAW tempo changes are live even without LFOs; never reset source position.
+ auto sync=std::make_unique<SidFragment>(chromatic);sync->mix[sidTempoSyncIndex]=1;sync->mix[sidSourceBpmIndex]=120;
+ auto tempoVoice=std::make_unique<PreparedSidFragment>(*sync,48000.,60);
+ if(tempoVoice->render(a,256)!=256)return 111;
+ double anchor=tempoVoice->positionSeconds();tempoVoice->setModulationTempo(180);tempoVoice->updateControls(*sync);
+ if(tempoVoice->positionSeconds()!=anchor||tempoVoice->render(a,256)!=256||std::abs((tempoVoice->positionSeconds()-anchor)*48000.-384)>8)return 112;
+ if(!tempoVoice->rewindCaptured(*sync))return 113;
+ anchor=tempoVoice->positionSeconds();if(tempoVoice->render(a,256)!=256||std::abs((tempoVoice->positionSeconds()-anchor)*48000.-384)>8)return 114;
+ sync->mix[sidTempoSyncIndex]=0;tempoVoice->setModulationTempo(90);tempoVoice->updateControls(*sync);anchor=tempoVoice->positionSeconds();
+ if(tempoVoice->render(a,256)!=256||std::abs((tempoVoice->positionSeconds()-anchor)*48000.-256)>8)return 115;
+ // Key Follow remains independent for each chip and automatable locally.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){const int id=fragmentKeyFollowId(op,c);FragmentLaneSpec lane;if(!fragmentLocalId(id)||fragmentNoiseFollowControl(id)||!fragmentLaneSpec(id,lane)||!lane.discrete)return 116;fragmentLaneAssign(*sync,id,1);if(fragmentLaneGlobal(*sync,id)!=1)return 117;}
+ sync->mix[29]=1; // disable the separate Digi output for this tonal comparison
+ auto fixedA=std::make_unique<PreparedSidFragment>(*sync,48000.,60);auto fixedB=std::make_unique<PreparedSidFragment>(*sync,48000.,72);
+ if(fixedA->render(a,256)!=256||fixedB->render(b,256)!=256||a!=b)return 118;
+ // None is an additional choice without changing stored Original/other indices.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){const size_t index=sidChipParameter(sidVoiceIndex(op)+7,c);FragmentLaneSpec lane;if(!fragmentLaneSpec(fragmentMixBase+int(index),lane)||lane.low!=-1||!lane.discrete)return 119;sync->mix[index]=-1;}
+ auto none=std::make_unique<PreparedSidFragment>(*sync,48000.,60);if(none->render(a,256)!=256)return 120;
+ auto muted=std::make_unique<SidFragment>(*sync);for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){muted->mix[sidChipParameter(sidVoiceIndex(op)+7,c)]=0;muted->mix[sidChipParameter(sidVoiceIndex(op)+1,c)]=1;}
+ auto muteVoice=std::make_unique<PreparedSidFragment>(*muted,48000.,60);if(muteVoice->render(b,256)!=256||a!=b)return 121;
+ // A replacement may suppress the selected original mask without silencing other masks.
+ SidWaveReplacementMap replace{};replace[1]=16;if(sidReplaceWave(1,replace)!=16||sidReplaceWave(2,replace)!=2)return 122;
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op)for(unsigned mask=1;mask<16;++mask){const auto index=sidChipParameter(sidWaveReplaceIndex(op,mask),c);FragmentLaneSpec lane;if(!fragmentLaneSpec(fragmentMixBase+int(index),lane)||lane.low!=-1||!lane.discrete)return 123;}
+ // Noise can still track MIDI while the tonal oscillator stays fixed.
+ auto noise=std::make_unique<SidFragment>(chromatic);noise->keyFixed[0]=true;noise->mix[8]=8;noise->mix[11]=noise->mix[20]=noise->mix[29]=1;
+ auto noiseA=std::make_unique<PreparedSidFragment>(*noise,48000.,60);auto noiseB=std::make_unique<PreparedSidFragment>(*noise,48000.,72);
+ if(noiseA->render(a,256)!=256||noiseB->render(b,256)!=256||a==b)return 124;
+ noise->noiseFixed[0]=true;noiseA=std::make_unique<PreparedSidFragment>(*noise,48000.,60);noiseB=std::make_unique<PreparedSidFragment>(*noise,48000.,72);
+ if(noiseA->render(a,256)!=256||noiseB->render(b,256)!=256||a!=b)return 125;
+ std::cout<<"DAW BPM live, loop rewind, per-operator key follow and waveform None: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

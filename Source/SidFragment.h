@@ -41,7 +41,7 @@ struct SidFragment {
  unsigned subsong=0;
  double startSeconds=0., endSeconds=1., referenceHostBpm=120.;
  SidMixSnapshot mix{};
- SidFragmentNoiseFollow noiseFixed{};
+ SidFragmentNoiseFollow noiseFixed{},keyFixed{};
  SidFragmentLfoBank modulation{};
  SidFragmentArpConfig arp{};
  std::shared_ptr<const SidFragmentSubslices> subslices=std::make_shared<const SidFragmentSubslices>();
@@ -95,22 +95,22 @@ class PreparedSidFragment {
  unsigned modulationChips=1;
  bool modulationActive=false;
  int modulationFrames=0;
- double modulationBpm=120.;
+ double modulationBpm=120.,hostBpm=120.;
  static constexpr int modulationQuantum=16;
  int currentQuantum=modulationQuantum;
  std::shared_ptr<const SidFragmentSubslices> localSlices;
  SidFragment baseSound,localSound;
  int localFrames=0;
  static void copySound(SidFragment& to,const SidFragment& from)noexcept{
-  to.mix=from.mix;to.noiseFixed=from.noiseFixed;to.modulation=from.modulation;to.envelopes=from.envelopes;to.transpose=from.transpose;to.fine=from.fine;to.originalKey=from.originalKey;to.referenceHostBpm=from.referenceHostBpm;
+  to.mix=from.mix;to.noiseFixed=from.noiseFixed;to.keyFixed=from.keyFixed;to.modulation=from.modulation;to.envelopes=from.envelopes;to.transpose=from.transpose;to.fine=from.fine;to.originalKey=from.originalKey;to.referenceHostBpm=from.referenceHostBpm;
  }
  static bool equalSound(const SidFragment& a,const SidFragment& b)noexcept{
-  return a.mix==b.mix&&a.noiseFixed==b.noiseFixed&&a.modulation==b.modulation&&a.envelopes==b.envelopes&&a.transpose==b.transpose&&a.fine==b.fine&&a.originalKey==b.originalKey&&a.referenceHostBpm==b.referenceHostBpm;
+  return a.mix==b.mix&&a.noiseFixed==b.noiseFixed&&a.keyFixed==b.keyFixed&&a.modulation==b.modulation&&a.envelopes==b.envelopes&&a.transpose==b.transpose&&a.fine==b.fine&&a.originalKey==b.originalKey&&a.referenceHostBpm==b.referenceHostBpm;
  }
  void applySound(const SidFragment& clip)noexcept{
   const double pitch=std::exp2(((!midiPitchSet?0:midiNote-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(clip.noiseFixed==SidFragmentNoiseFollow{}){if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch);}
-  else if(traceEngine)traceEngine->applyMix(clip.mix,clip.referenceHostBpm,pitch,false,clip.noiseFixed);else engine->applyMix(clip.mix,clip.referenceHostBpm,pitch,false,clip.noiseFixed);
+  const double rootPitch=std::exp2((clip.transpose+clip.fine/100.)/12.);
+  if(traceEngine)traceEngine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);else engine->applyMix(clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);
   configureEnvelopes(clip);configureModulation(clip);
  }
  void applyLocalAt()noexcept{
@@ -123,7 +123,7 @@ class PreparedSidFragment {
      const auto v=smooth?lane.start+(lane.end-lane.start)*sidSliceCurve(t,lane.curve):lane.start;fragmentLaneAssign(localSound,lane.id,v);}
    }
   }
-  const auto bpm=modulationBpm;applySound(localSound);setModulationTempo(bpm);
+  applySound(localSound);
   localFrames=ramp?16:std::numeric_limits<int>::max();if(boundary<1.e29)localFrames=int(std::min<std::uint64_t>(std::uint64_t(localFrames),std::max<std::uint64_t>(1,framesTo(boundary))));
  }
  void updateModulationQuantum()noexcept {
@@ -138,7 +138,7 @@ class PreparedSidFragment {
   for(unsigned c=0;c<modulationChips;++c){if(traceEngine)traceEngine->applyFragmentEnvelope(c,clip.envelopes[c],restart);else engine->applyFragmentEnvelope(c,clip.envelopes[c],restart);}
  }
  void configureModulation(const SidFragment& clip)noexcept {
-  modulationBpm=clip.referenceHostBpm;
+  modulationBpm=hostBpm;
   bool any=false;
   for(unsigned c=0;c<modulationChips;++c){const bool active=clip.modulation[c].used();
    if(active&&!lfoUsed[c]){lfoState[c].trigger(clip.modulation[c]);modulationFrames=0;}
@@ -157,9 +157,10 @@ class PreparedSidFragment {
 public:
  PreparedSidFragment(const SidFragment& clip,double rate,int note=-1,std::function<bool()> cancelled={}){
   if(!std::isfinite(clip.startSeconds)||!std::isfinite(clip.endSeconds)||clip.startSeconds<0||clip.endSeconds<=clip.startSeconds||!std::isfinite(clip.referenceHostBpm)||clip.referenceHostBpm<=0)throw std::invalid_argument("Invalid fragment interval or BPM");
+  hostBpm=clip.referenceHostBpm;const double rootPitch=std::exp2((clip.transpose+clip.fine/100.)/12.);
   const double pitch=std::exp2(((note<0?0:note-int(clip.originalKey))+clip.transpose+clip.fine/100.)/12.);
-  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed);capturedStart=clip.traceStart;}
-  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed);}
+  if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);capturedStart=clip.traceStart;}
+  else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch);}
   const double speed=traceEngine?traceEngine->playbackRate():engine->playbackRate();
   const auto start=frameAt(std::max(0.,clip.startSeconds-capturedStart),rate,speed),end=frameAt(clip.endSeconds-capturedStart,rate,speed);
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
@@ -186,7 +187,7 @@ public:
  // Update live controls on the existing C64 state. Timing stays in original
  // SID seconds, not output frames, even if Tempo/Varispeed changes mid-phrase.
  void setMidiPitch(double note) noexcept {midiNote=note;midiPitchSet=true;}
- void setModulationTempo(double bpm)noexcept {if(modulationActive&&std::isfinite(bpm)&&bpm>0.&&bpm!=modulationBpm){modulationBpm=bpm;updateModulationQuantum();}}
+ void setModulationTempo(double bpm)noexcept {if(std::isfinite(bpm)&&bpm>0.&&bpm!=hostBpm){hostBpm=bpm;localFrames=0;modulationBpm=bpm;if(modulationActive)updateModulationQuantum();}}
 
  void updateControls(const SidFragment& clip)noexcept{
   if(clip.subslices&&clip.subslices->hasLanes()){

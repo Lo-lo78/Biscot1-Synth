@@ -49,6 +49,7 @@ public:
  void setNoise(double character,double pitch){eachSelected([&](auto& chip){chip.setNoise(character,pitch);});}
  void setNoise(double character,double p1,double p2,double p3){eachSelected([&](auto& chip){chip.setNoise(character,p1,p2,p3);});}
  void setNoiseFixed(unsigned i,bool fixed){eachSelected([&](auto& chip){chip.setNoiseFixed(i,fixed);});}
+ void setNoiseKeyRatio(unsigned i,double ratio){eachSelected([&](auto& chip){chip.setNoiseKeyRatio(i,ratio);});}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){eachSelected([&](auto& chip){chip.setFragmentEnvelope(cfg);});}
  void restartFragmentEnvelope(){eachSelected([&](auto& chip){chip.restartFragmentEnvelope();});}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){eachSelected([&](auto& chip){chip.setNoiseSynthesis(i,s,legacy);});}

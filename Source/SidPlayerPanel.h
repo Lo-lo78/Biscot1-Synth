@@ -362,7 +362,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(id.endsWith("Mute")||id.endsWith("Solo")||id=="sidTempoSync"||id=="sidDigiBoost"||id=="sidBypass"||id=="sidDelaySync"||id=="sidDelayPingPong")return n?"On":"Off";
   if(id.endsWith("PanScaleMode")){static constexpr const char* m[]{"Gate + Pitch","Pitch","Held Pitch"};return m[std::clamp(n,0,2)];}
   if(id.endsWith("PanScale"))return n==0?juce::String("0 %"):juce::String(std::abs(n))+(n<0?" Left":" Right");
-  if(id.endsWith("Wave")||id.endsWith("Replace")){static constexpr const char* w[]{"Original SID","Triangle","Saw","Triangle + Saw","Pulse","Triangle + Pulse","Saw + Pulse","Triangle + Saw + Pulse","Noise","Noise + Triangle","Noise + Saw","Noise + Triangle + Saw","Noise + Pulse","Noise + Triangle + Pulse","Noise + Saw + Pulse","All"};return w[std::clamp(n,0,15)];}
+  if(sidIsWaveChoice(gridParameter(i)))return sidWaveChoiceName(n);
   if(id=="sidFilterEngine")return sidFilterEngineNames[size_t(std::clamp(n,0,int(sidBiscotWarm8580)))];
   if(id=="sidStereoPosition")return editTextFor(i,v);
   if(id=="sidModel"){static constexpr const char* m[]{"Original SID","6581","8580"};return m[std::clamp(n,0,2)];}
@@ -387,7 +387,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  static juce::String editTextFor(size_t i,double v){
   if(const auto* choices=manualChoices(i)){
    juce::StringArray labels;labels.addTokens(juce::String(choices),"|","");
-   return labels[std::clamp(juce::roundToInt(i==sidTriggerIndex?v*2.:v),0,labels.size()-1)];
+   return labels[std::clamp(juce::roundToInt(i==sidTriggerIndex?v*2.:v+(sidIsWaveChoice(gridParameter(i))?1.:0.)),0,labels.size()-1)];
   }
   return numericText(i,v);
  }
@@ -975,7 +975,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   const auto entered=edit.getText().trim();
   if(const auto* choices=manualChoices(index())){
    juce::StringArray labels;labels.addTokens(juce::String(choices),"|","");
-   for(int n=0;n<labels.size();++n)if(labels[n].equalsIgnoreCase(entered)){setValue(index()==sidTriggerIndex?n*.5:double(n),speak,true);edit.setText(editTextFor(index(),gridValue(index())),false);return true;}
+   for(int n=0;n<labels.size();++n)if(labels[n].equalsIgnoreCase(entered)){setValue(index()==sidTriggerIndex?n*.5:double(n)-(sidIsWaveChoice(gridParameter(index()))?1.:0.),speak,true);edit.setText(editTextFor(index(),gridValue(index())),false);return true;}
   }
   const auto text=entered.replaceCharacter(',','.');const auto digits=(text.startsWith("-")||text.startsWith("+"))?text.substring(1):text;
   const bool decimal=gridParameter(index()).step<1.f;

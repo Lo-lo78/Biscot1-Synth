@@ -10,6 +10,11 @@ inline constexpr int fragmentMixBase=10000, fragmentSelectId=1014,fragmentRootId
 inline constexpr int fragmentNoiseFollowBase=13000;
 inline constexpr int fragmentNoiseFollowId(unsigned op,unsigned chip=0) noexcept {return fragmentNoiseFollowBase+int(chip*3+op);}
 inline constexpr bool fragmentNoiseFollowControl(int id) noexcept{return id>=fragmentNoiseFollowBase&&id<fragmentNoiseFollowBase+int(sidMaxChips*3);}
+inline constexpr int fragmentKeyFollowBase=13100;
+inline constexpr int fragmentKeyFollowId(unsigned op,unsigned chip=0) noexcept{return fragmentKeyFollowBase+int(chip*3+op);}
+inline constexpr bool fragmentKeyFollowControl(int id) noexcept{return id>=fragmentKeyFollowBase&&id<fragmentKeyFollowBase+int(sidMaxChips*3);}
+inline constexpr bool fragmentWaveParameter(size_t i) noexcept {const auto b=sidBaseParameter(i);return b==8||b==17||b==26||(b>=sidShapeFirst&&b<sidShapeFirst+21&&(b-sidShapeFirst)%7>=3)||(b>=sidCombinedWaveFirst&&b<sidCombinedWaveFirst+sidCombinedWaveStride);}
+inline constexpr float fragmentMixMinimum(size_t i) noexcept{return fragmentWaveParameter(i)?-1.f:sidPlayerParameters[i].min;}
 inline constexpr int fragmentEnvBase=17000,fragmentEnvStride=31;
 inline constexpr int fragmentEnvId(unsigned field,unsigned chip=0) noexcept {return fragmentEnvBase+int(chip)*fragmentEnvStride+int(field);}
 inline constexpr bool fragmentEnvControl(int id) noexcept {return id>=fragmentEnvBase&&id<fragmentEnvBase+int(sidMaxChips)*fragmentEnvStride;}
@@ -34,7 +39,7 @@ template<class Bank> inline decltype(auto) fragmentEnvField(Bank& b,unsigned f) 
 }
 inline constexpr int fragmentCurveBase=30000,fragmentCurveLimit=19000;
 inline constexpr bool fragmentCurveId(int id) noexcept{return id>=fragmentCurveBase&&id<fragmentCurveBase+fragmentCurveLimit;}
-inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentCurveId(id)|| fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
+inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentCurveId(id)|| fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)||fragmentKeyFollowControl(id)|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
 inline constexpr bool fragmentBaseMix(size_t i) noexcept {
  if(i<sidSingleParameterCount)return sidIsMixParameter(i);
  return i==sidFilterEngineIndex||(i>=sidDelaySendFirst&&i<sidDelaySendFirst+4)||(i>=sidEventPanFirst&&i<sidEventPanFirst+sidEventPanPerChip)||i==sidNoiseCharacterIndex||(i>=sidNoisePitchIndex&&i<sidNoisePitchIndex+3)||i==sidStereoPositionIndex||(i>=sidShapeFirst&&i<sidShapeFirst+sidShapeStride)||(i>=sidCombinedWaveFirst&&i<sidCombinedWaveFirst+sidCombinedWaveStride)||(i>=sidNoiseSynthesisFirst&&i<sidNoiseSynthesisFirst+sidNoiseSynthesisStride);
@@ -44,18 +49,19 @@ inline constexpr int fragmentGroup(size_t i) noexcept {const int page=sidPlayerP
 struct FragmentLaneSpec {float low=0.f,high=0.f;bool discrete=false;};
 inline bool fragmentLaneSpec(int id,FragmentLaneSpec& spec)noexcept{
  if(id==1009){spec={-48.f,48.f,false};return true;}if(id==1010){spec={-100.f,100.f,false};return true;}
- if(fragmentNoiseFollowControl(id)){spec={0.f,1.f,true};return true;}
+ if(fragmentKeyFollowControl(id)||fragmentNoiseFollowControl(id)){spec={0.f,1.f,true};return true;}
  const ParameterDef* d=nullptr;
  if(fragmentLfoControl(id))d=&fragmentLfoDefs[size_t(id-fragmentLfoBase)];
  else if(fragmentEnvControl(id))d=&fragmentEnvDefs[size_t(id-fragmentEnvBase)];
  else if(fragmentCrossControl(id))d=&fragmentCrossDefs[size_t(id-fragmentCrossBase)];
  if(d){spec={d->low,d->high,d->choices&&d->choices[0]};return true;}
- const int j=id-fragmentMixBase;if(j>=0&&j<int(sidPlayerParameters.size())&&fragmentBaseMix(sidBaseParameter(size_t(j)))&&sidSliceEligible(size_t(j))){const auto& m=sidPlayerParameters[size_t(j)];spec={m.min,m.max,sidSliceDiscrete(size_t(j))};return true;}
+ const int j=id-fragmentMixBase;if(j>=0&&j<int(sidPlayerParameters.size())&&fragmentBaseMix(sidBaseParameter(size_t(j)))&&sidSliceEligible(size_t(j))){const auto& m=sidPlayerParameters[size_t(j)];spec={fragmentMixMinimum(size_t(j)),m.max,sidSliceDiscrete(size_t(j))};return true;}
  return false;
 }
 inline bool fragmentLaneEligible(int id)noexcept{FragmentLaneSpec spec;return fragmentLaneSpec(id,spec);}
 template<class Clip> inline float fragmentLaneGlobal(const Clip& f,int id)noexcept{
  if(id==1009)return f.transpose;if(id==1010)return f.fine;
+ if(fragmentKeyFollowControl(id))return float(f.keyFixed[size_t(id-fragmentKeyFollowBase)]);
  if(fragmentNoiseFollowControl(id))return float(f.noiseFixed[size_t(id-fragmentNoiseFollowBase)]);
  if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);return f.modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride];}
  if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);return fragmentEnvField(f.envelopes[j/fragmentEnvStride],j%fragmentEnvStride);}
@@ -64,6 +70,7 @@ template<class Clip> inline float fragmentLaneGlobal(const Clip& f,int id)noexce
 }
 template<class Clip> inline void fragmentLaneAssign(Clip& f,int id,float v)noexcept{
  if(id==1009){f.transpose=v;return;}if(id==1010){f.fine=v;return;}
+ if(fragmentKeyFollowControl(id)){f.keyFixed[size_t(id-fragmentKeyFollowBase)]=v>.5f;return;}
  if(fragmentNoiseFollowControl(id)){f.noiseFixed[size_t(id-fragmentNoiseFollowBase)]=v>.5f;return;}
  if(fragmentLfoControl(id)){const size_t j=size_t(id-fragmentLfoBase);f.modulation[j/fragmentLfoChipStride].values[j%fragmentLfoChipStride]=v;return;}
  if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);fragmentEnvField(f.envelopes[j/fragmentEnvStride],j%fragmentEnvStride)=v;return;}

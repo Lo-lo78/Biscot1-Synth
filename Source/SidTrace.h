@@ -92,6 +92,7 @@ public:
  void setNoise(double character,double pitch){chip.setNoise(character,pitch);}
  void setNoise(double character,double p1,double p2,double p3){chip.setNoise(character,p1,p2,p3);}
  void setNoiseFixed(unsigned i,bool fixed){chip.setNoiseFixed(i,fixed);}
+ void setNoiseKeyRatio(unsigned i,double ratio){chip.setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){chip.setNoiseSynthesis(i,s,legacy);}

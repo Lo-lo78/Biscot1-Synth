@@ -36,6 +36,23 @@ int main(){
   const auto mapped=sidVoiceWaveReplacements(op,[&](size_t b){return mix[sidChipParameter(b,c)];});
   for(unsigned m=1;m<16;++m)assert(mapped[m]==16-m);
  }
+ // TEST32.30: all 720 selectors use signed raw values and discrete automation.
+ unsigned noneControls=0;
+ for(size_t i=0;i<sidPlayerParameters.size();++i){const auto& d=sidPlayerParameters[i];if(!sidIsWaveChoice(d))continue;
+  ++noneControls;assert(d.min==-1&&d.max==15&&d.initial==0&&d.step==1);
+  assert(std::string_view(sidPlayerChoices(d)).starts_with("None|Original SID|Triangle|"));
+  assert(sidSliceDiscrete(i)&&sidAuditionValue(i,-1,true)==0&&sidAuditionValue(i,-1,false)==-1);
+  std::vector<SidSliceLane> lanes;sidPutSliceLane(lanes,{i,-1,15,3});
+  assert(lanes.size()==1&&lanes[0].curve==0&&sidSliceLaneValue(lanes[0],.999)==-1&&sidSliceLaneValue(lanes[0],1.)==15);
+ }
+ assert(noneControls==720&&std::string_view(sidWaveChoiceName(-1))=="None"&&std::string_view(sidWaveChoiceName(0))=="Original SID"&&std::string_view(sidWaveChoiceName(15))=="All");
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op){
+  std::array<float,sidPlayerParameters.size()> mix{};
+  for(unsigned mask=1;mask<16;++mask){mix.fill(0);mix[sidChipParameter(sidWaveReplaceIndex(op,mask),c)]=-1;
+   const auto map=sidVoiceWaveReplacements(op,[&](size_t b){return mix[sidChipParameter(b,c)];});
+   for(unsigned m=0;m<16;++m)assert(sidReplaceWave(m,map)==(m==mask?16:m));
+  }
+ }
  assert(sidWaveReplaceIndex(0,1)==sidShapeIndex(0,3));
  assert(sidWaveReplaceIndex(0,2)==sidShapeIndex(0,4));
  assert(sidWaveReplaceIndex(0,4)==sidShapeIndex(0,5));
@@ -71,5 +88,10 @@ int main(){
  s.write(4,0x61);assert(A::mask(s,0)==6); // Saw+Pulse still Original.
  replacements[5]=0;s.setVoiceShape(0,1.,0.,0,replacements);s.write(4,0x51);assert(A::mask(s,0)==5);
  s.setVoiceShape(0,1.,0.,0,{});assert(A::mask(s,0)==5);
+ SidWaveReplacementMap silence{};silence[5]=16;s.setVoiceShape(0,1.,0.,0,silence);
+ assert(A::mask(s,0)==16&&A::fast(s,0)==0&&A::ref(s,0)==0);
+ s.write(4,0x21);assert(A::mask(s,0)==2);s.clockSilent(1000);assert(A::fast(s,0)==A::ref(s,0));
+ s.write(4,0x49);assert(A::mask(s,0)==4);
+ std::cout<<"720 signed waveform controls, discrete slice endpoints and exact selective None: OK\n";
  std::cout<<"OK: 495 append-only combined controls, 3840 exact source/target comparisons, oscillator masks, PWM depth, pan modes, raw OSC3 and trace state\n";
 }
