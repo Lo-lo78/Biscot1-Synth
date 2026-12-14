@@ -13,12 +13,15 @@ commit = s.split('bool BiscotEditor::commitEdit(bool announceChange){',1)[1].spl
 assert 'setValue(n,announceChange);return true;' in commit
 assert "setValue(text.replaceCharacter(',','.').getDoubleValue(),announceChange);return true;" in commit
 assert 'announce(edit,"Invalid numeric value");return false;' in commit
-assert 'const bool goingToShortcuts=code==juce::KeyPress::tabKey && !m.isShiftDown()&&!samplerPage();' in s
-assert 'if(!commitEdit(code!=juce::KeyPress::tabKey))return true;\n   if(goingToShortcuts)editShortcuts.grabKeyboardFocus();' in s
-assert 'else focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);' in s
-print('OK: forward Tab commits both value types silently; validation and other announcements preserved')
-
-# Value/Edit are reached explicitly; ordinary synth Tab skips both.
-assert 'else if(m.isShiftDown())hostClose.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();' in s
-assert 'else if(m.isShiftDown())focus(Control::grid);else enterEdit();' in s
+# TEST32.28: two-control value editor, both exit keys commit, Tab is silent.
+assert 'if(code==juce::KeyPress::escapeKey||code==juce::KeyPress::returnKey||code==juce::KeyPress::tabKey)' in s
+assert 'if(!commitEdit(code!=juce::KeyPress::tabKey))return true;' in s
+assert 'focus(code==juce::KeyPress::tabKey?Control::value:Control::grid,true);' in s
+assert 'else enterEdit();' in s
+assert 'else editShortcuts.grabKeyboardFocus();' in s
+assert 'else{owner.focus(Control::grid);const auto hint=owner.shortcutSettings.hint("grid");' in s
+assert 'grid.setDescription({});edit.setDescription({});' in s
+assert 'owner.announce(*this,owner.labelFor(owner.selected))' in s
 assert 'edit.setTabKeyUsedAsCharacter(false)' in s
+assert 'hostClose.setWantsKeyboardFocus(false);hostClose.setAccessible(false);' in s
+print('OK: bidirectional Value/Edit cycle, silent Tab commit, labelled choices, transient Grid shortcut and synth two-control Tab')

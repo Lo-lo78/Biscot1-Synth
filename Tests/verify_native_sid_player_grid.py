@@ -100,7 +100,7 @@ print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning
 
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
-for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit){edit.setText(numericText(index(),gridValue(index())),false);grid.grabKeyboardFocus();return true;}','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
+for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit){if(commitEdit(true))grid.grabKeyboardFocus();return true;}','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
 for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(sidUserSeekSeconds.load())','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
@@ -641,11 +641,25 @@ assert "text.getDoubleValue()" in s and "replaceCharacter(',','.')" in s
 print('OK: TEST32.16 all 30 fine cutoff controls, three-decimal grid/edit speech and preserved coarse keyboard steps')
 
 # TEST32.27: F1 boundary rows are UI-only, explicit parameter focus.
-assert 'groups[0]={sidTriggerIndex,compareGridIndex,sliceStartGridIndex,sliceEndGridIndex,' in s
+assert 'groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,' in s
+assert 'rows.insert(rows.begin()+2,{sliceStartGridIndex,sliceEndGridIndex});' in s
 assert 'boundaryRow(index())||index()==compareGridIndex' in s
 assert 'i==compareGridIndex||boundaryRow(i)?i:sidChipParameter(i,c)' in s
 order=s.split('std::vector<juce::Component*> focusOrder()',1)[1].split('void moveFocus(',1)[0]
 assert '&grid' not in order and '&value' not in order and '&edit' not in order
-assert 'if(source==&value&&delta>0)enterEdit()' in s
-assert 'source==&edit&&delta<0)value.grabKeyboardFocus()' in s
+assert 'if(source==&value)enterEdit()' in s
+assert 'source==&edit)value.grabKeyboardFocus()' in s
 print('OK TEST32.27: F1 numeric boundaries and isolated list/grid Tab')
+
+# TEST32.28: virtual boundaries are local only and read back actual values.
+assert 'if(message=="Slice saved")' in s and 'report(formatted(i,after))' in s
+assert 'if(source==&value)adjust(code==K::pageUpKey?1:-1,40);else if(source==&grid)' in s
+assert 'if(playlistNames.isEmpty()){if(source!=&playlist)playlist.grabKeyboardFocus();return;}' in s
+assert 'openMenu.addItem("Open Multi Playlist",3)' in s and 'saveMenu.addItem("Save Multi Playlist As",2)' in s
+assert '&hostClose' not in order and '&playlist,&info,&globalVolume,&openMenu,&saveMenu' in order
+assert 'if(source==&edit){if(commitEdit(true))grid.grabKeyboardFocus();return true;}if(source==&value)' in s
+print('OK TEST32.28: local boundaries, value paging, empty grid guard, compact commands and editor cycle')
+
+assert 'manualChoices(index())' in s and 'labels[n].equalsIgnoreCase(entered)' in s
+assert 'if(source==&value)enterEdit();else if(source==&edit)value.grabKeyboardFocus();' in s
+assert 'openMenu.setSelectedId(1,juce::dontSendNotification)' in s and 'saveMenu.setSelectedId(1,juce::dontSendNotification)' in s

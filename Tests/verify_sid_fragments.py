@@ -127,3 +127,11 @@ assert 'samplerGridOpen=false;updateSamplerControls();resized();' in ui
 assert 'const auto name=fragmentPage()?juce::String("SID Fragments"):juce::String("Digi Tune")' in ui
 assert 'name+". List. "' in ui
 print('OK TEST32.27: separate preview anchor and cursor, pause/start, list-only entry')
+
+# TEST32.28: direct list/grid Tab, no controls on an empty fragment list.
+assert 'if(source==&digiList&&samplerGridAvailable()&&(!backwards||fragmentPage())){focus(Control::grid);return;}' in ui
+assert 'controls.size()<2)return;' in ui
+assert 'editShortcuts.setVisible(false);hostClose.setVisible(false);' in ui
+assert 'if(samplerGridOpen)focusSamplerList();' in ui
+assert 'juce::String("Empty");' in ui
+print('OK TEST32.28: fragment list/grid Tab, empty list and shared sampler controls')

@@ -12,7 +12,8 @@ assert 'sidPlayerFx.setReadOnly(sidEntryLocked())' in body('applySidEntryLock','
 assert 'if(locked)clearDelta()' in fx
 assert 'if(proc.sidEntryLocked()){proc.sidPlayerUi.fxOpen=false' in ui
 assert 'fxButton.setEnabled(!locked)' in ui and 'if(fxOpen()&&proc.sidEntryLocked())closePlayerFx()' in ui
-assert 'gridOpen&&!locked' in ui and 'editing=editing&&!sidEntryLocked()' in p
+assert 'gridOpen&&!unavailable' in ui and 'editing=editing&&!sidEntryLocked()' in p
+assert "const bool unavailable=locked||playlistNames.isEmpty();" in ui
 for n,n2 in [('setSidPauseAfter','setSidIntro'),('setSidIntro','setSidSongFade'),('setSidSongFade','sidTabsTree'),('setSidTrim','cacheSidEntryLengths'),('setSidSliceFade','setSidSliceEditValue'),('splitSidSlice','deleteSidMixSlice'),('deleteSidSliceContent','copySidSliceSettings'),('pasteSidSlice','renameSidMix'),('editSidFxTopology','restoreSidFx'),('copySidSlice','pasteSidSlice')]:
  assert 'SID locked' in body(n,n2),n
 for sig in ['load(int i,','paste(int i,','remove(int i)','move(int from,','bypass(int i)','toggleDelta(int i)','set(int i,int p,float v)','setText(int i,int p,']:
@@ -40,7 +41,7 @@ assert 'if((sidEntryLocked()&&!contextToggle)||sidComparingOriginal())' in conte
 nav=body('navigateCaptureRegion','captureReady')
 assert 'if(nearest&&sidEntryLocked())' in nav and 'captureRegions.navigate(position,direction,exact)' in nav
 assert 'sidEntryLocked()' not in nav.split('std::lock_guard<std::mutex> lock(sidMutex);',1)[1]
-assert 'grid.setEnabled(!locked);value.setEnabled(!locked);edit.setEnabled(!locked)' in ui
+assert 'grid.setEnabled(!unavailable);value.setEnabled(!unavailable);edit.setEnabled(!unavailable)' in ui
 assert 'if(proc.sidEntryLocked()){playlist.grabKeyboardFocus();report("SID locked. Grid unavailable");return;}' in ui
 assert 'report(message+". "+gridName(i)+", "+formatted(i,gridValue(i)))' in ui
 assert 'else if(matches("sidCtlList")){if(source==&edit&&!commitEdit(false))return true;if(gridOpen){closeGrid();return true;}' in ui

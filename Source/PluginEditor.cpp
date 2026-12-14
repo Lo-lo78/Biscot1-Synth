@@ -79,6 +79,8 @@ void BiscotEditor::ParameterGrid::focusGained(FocusChangeType why) {
 }
 void BiscotEditor::ParameterValue::focusGained(FocusChangeType why) {
  juce::Slider::focusGained(why);
+ const auto& d=owner.currentDef();
+ if(d.choices&&d.choices[0])owner.announce(*this,owner.labelFor(owner.selected));
 }
 void BiscotEditor::NumericEdit::focusGained(FocusChangeType why) {
  juce::TextEditor::focusGained(why);
@@ -107,7 +109,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  edit.addKeyListener(this);edit.setMultiLine(false);edit.setTabKeyUsedAsCharacter(false);edit.setName("Edit");edit.setTitle({});edit.setDescription({});edit.setWantsKeyboardFocus(true);edit.setExplicitFocusOrder(5);addAndMakeVisible(edit);
  editShortcuts.setWantsKeyboardFocus(true);editShortcuts.setExplicitFocusOrder(6);
  editShortcuts.onClick=[this]{openShortcutEditor();};addAndMakeVisible(editShortcuts);
- hostClose.setWantsKeyboardFocus(true);hostClose.setExplicitFocusOrder(7);hostClose.onClick=[this]{requestHostClose();};addAndMakeVisible(hostClose);
+ hostClose.setWantsKeyboardFocus(false);hostClose.setAccessible(false);
  digiExport.setWantsKeyboardFocus(true);digiExport.addKeyListener(this);addChildComponent(digiExport);digiExport.onClick=[this]{showDigiExportMenu();};
  digiCurrent.setWantsKeyboardFocus(true);digiCurrent.addKeyListener(this);addChildComponent(digiCurrent);
  digiOpen.setWantsKeyboardFocus(true);digiOpen.setExplicitFocusOrder(2);digiOpen.addKeyListener(this);addChildComponent(digiOpen);
@@ -140,7 +142,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.27"
+  +"\nDevelopment build: TEST32.28"
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
@@ -844,7 +846,7 @@ void BiscotEditor::focusFragmentList(){
  if(already)announce(digiList,"List. "+getNameForRow(digiList.getSelectedRow()));
 }
 void BiscotEditor::selectedRowsChanged(int row){
- const auto title=row>=0&&row<getNumRows()?getNameForRow(row):juce::String(fragmentPage()?"SID Fragments, empty":"Digi Samples, empty");
+ const auto title=row>=0&&row<getNumRows()?getNameForRow(row):juce::String("Empty");
  const bool titleChanged=digiList.getTitle()!=title&&(digiMappingOpen||digiList.getTitle()!="List. "+title);if(titleChanged)digiList.setTitle(title);
  if(digiMappingOpen){proc.mappingTarget.store(row);proc.mappingListen.store(row>=0&&row<3&&digiList.hasKeyboardFocus(true));}
  if(digiListUpdating||row<0||row>=getNumRows()||!titleChanged)return;
@@ -875,8 +877,8 @@ void BiscotEditor::updateSamplerControls(){
  if(samplerPage()){
   const bool listArea=!samplerGridOpen||!samplerGridAvailable();
   digiList.setVisible(listArea);digiOpen.setVisible(listArea&&group==4&&digiOpen.isEnabled());digiCurrent.setVisible(listArea&&group==4&&digiCurrent.isEnabled());digiExport.setVisible(listArea&&group==4);
-  editShortcuts.setVisible(listArea);hostClose.setVisible(listArea);
- }else{editShortcuts.setVisible(true);hostClose.setVisible(true);}
+  editShortcuts.setVisible(false);hostClose.setVisible(false);
+ }else{editShortcuts.setVisible(true);hostClose.setVisible(false);}
  if(moveFocus&&digiList.isShowing())digiList.grabKeyboardFocus();
  if(layoutChanged)resized();repaint();
 }
@@ -886,9 +888,12 @@ void BiscotEditor::focusSamplerList(bool announceEnvironment){
  else focusFragmentList();
 }
 void BiscotEditor::samplerListTab(juce::Component* source,bool backwards){
- std::vector<juce::Component*> controls{&digiList,&digiOpen,&digiCurrent,&digiExport,&editShortcuts,&hostClose};
+ // Fragment list has only Grid as its Tab partner. Digi import/export
+ // remains reachable from the list (reverse Tab when a grid exists).
+ if(source==&digiList&&samplerGridAvailable()&&(!backwards||fragmentPage())){focus(Control::grid);return;}
+ std::vector<juce::Component*> controls{&digiList,&digiOpen,&digiCurrent,&digiExport};
  controls.erase(std::remove_if(controls.begin(),controls.end(),[](auto* c){return !c->isShowing()||!c->isEnabled();}),controls.end());
- if(controls.empty())return;const auto it=std::find(controls.begin(),controls.end(),source);const int n=int(controls.size()),i=it==controls.end()?0:int(it-controls.begin());
+ if(controls.size()<2)return;const auto it=std::find(controls.begin(),controls.end(),source);const int n=int(controls.size()),i=it==controls.end()?0:int(it-controls.begin());
  auto* target=controls[size_t((i+(backwards?n-1:1))%n)];if(target==&digiList)updateFragmentListTitle(true);target->grabKeyboardFocus();
 }
 void BiscotEditor::focusSampler(bool list){
@@ -898,6 +903,7 @@ bool BiscotEditor::canEnterSampler(int target){return target==4||target==13;}
 bool BiscotEditor::handleDigiListKey(const juce::KeyPress& k){
  if(shortcuts::isHostUndoKey(k))return false;
  using K=juce::KeyPress;const auto code=k.getKeyCode();const auto m=k.getModifiers();const int row=digiList.getSelectedRow(),n=getNumRows();
+ if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&(code=='C'||code==K::F4Key)){requestHostClose();return true;}
  if(code==K::escapeKey&&digiMappingOpen){digiMappingOpen=false;proc.mappingListen.store(false);digiList.updateContent();refreshDigiList();announce(digiList,"Mapping cancelled. "+getNameForRow(digiList.getSelectedRow()));return true;}
  if(code==K::tabKey&&!m.isCtrlDown()&&!m.isAltDown()){if(!digiMappingOpen)samplerListTab(&digiList,m.isShiftDown());return true;}
  if(!digiMappingOpen&&fragmentPage()&&code==K::spaceKey){const auto chord=shortcuts::fromKey(k);if(chord.mods==0||chord.mods==shortcuts::ctrl||chord.mods==(shortcuts::ctrl|shortcuts::alt)){if(row>=0&&row<n)proc.previewFragment(digiRows[size_t(row)],chord.mods==0?0:chord.mods==shortcuts::ctrl?1:2);return true;}}
@@ -949,7 +955,8 @@ void BiscotEditor::selectedFromGrid(){
  value.setRange(d.low,d.index==275?std::max(1,proc.digiLibrarySize()-1):d.index==fragmentSelectId?std::max(1,proc.fragmentCount()-1):d.high,d.step>0?d.step:0.001);
  // Native Value announces the same four-decimal duty cycle as Grid.
  const int noiseId=dualSecondParameter(d.index)?d.index-dualSecondBase:d.index;
- if(d.index==fragmentSelectId)value.textFromValueFunction=[this](double v){return proc.fragmentLabel(juce::roundToInt(v));};
+ if(d.choices&&d.choices[0]){juce::StringArray labels;labels.addTokens(juce::String(d.choices),"|","");value.textFromValueFunction=[labels](double v){return labels[juce::jlimit(0,labels.size()-1,juce::roundToInt(v))];};}
+ else if(d.index==fragmentSelectId)value.textFromValueFunction=[this](double v){return proc.fragmentLabel(juce::roundToInt(v));};
  else if(dualPanControl(d.index))value.textFromValueFunction=[](double v){const int n=juce::roundToInt(v);return n==0?juce::String("Center"):juce::String(std::abs(n))+(n<0?"L":"R");};
  else if((noiseId>=319&&noiseId<=321)||fragmentNoiseVolumeId(d.index))value.textFromValueFunction=[](double v){return juce::String(v,1)+" dB";};
  else if((d.index>=231 && d.index<=233)||(d.index>=dualSecondBase+231&&d.index<=dualSecondBase+233))
@@ -1548,7 +1555,7 @@ void BiscotEditor::updateShortcutHints(){
  if(sidPanel)sidPanel->updateShortcutHints();
 #endif
  const auto hint=[this](const char* id){return shortcutSettings.hint(id);};
- grid.setDescription(hint("grid"));edit.setDescription(hint("numeric"));
+ grid.setDescription({});edit.setDescription({});
  auto desc=[&](const char* label,const char* id){const auto k=hint(id);return k.isEmpty()?juce::String{}:juce::String(label)+": "+k+" | ";};
  instructions.setText("Grid / Value / Edit / Edit Shortcuts | "+desc("SID Player","sidPlayer")+desc("Digi Tune","digiPage")+desc("SID Fragments","fragmentPage")+desc("Section next","nextSection")+desc("Section previous","previousSection")+desc("Tracker","tracker")+desc("Presets","browser")+desc("Save","save")+desc("About","about")+desc("Theme","theme")+desc("Digi Learn","digiLearn"),juce::dontSendNotification);
 }
@@ -1565,9 +1572,10 @@ bool BiscotEditor::HostCloseButton::keyPressed(const juce::KeyPress& k){
 }
 bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
  const auto chord=shortcuts::fromKey(k);
+ if(chord.mods==shortcuts::alt&&(chord.code=='C'||chord.code==juce::KeyPress::F4Key)){owner.requestHostClose();return true;}
  if(chord.code==juce::KeyPress::tabKey&&(chord.mods==0||chord.mods==shortcuts::shift)){
   if(owner.samplerPage())owner.samplerListTab(this,chord.mods==shortcuts::shift);
-  else if(chord.mods==0)owner.hostClose.grabKeyboardFocus();else owner.focus(Control::grid);return true;
+  else{owner.focus(Control::grid);const auto hint=owner.shortcutSettings.hint("grid");if(hint.isNotEmpty())owner.announce(owner.grid,hint);}return true;
  }
  if(chord.mods==0&&(chord.code==juce::KeyPress::returnKey||chord.code==juce::KeyPress::spaceKey)){owner.openShortcutEditor();return true;}
  if((chord.mods==0&&chord.code==juce::KeyPress::escapeKey)||owner.shortcutSettings.assigned(chord)>=0||owner.shortcutSettings.original(chord)>=0)return owner.handleKey(k,Control::grid);
@@ -1663,7 +1671,8 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(chord.mods==shortcuts::alt&&(code=='C'||code==juce::KeyPress::F4Key)){requestHostClose();return true;}
  const int assigned=shortcutSettings.assigned(chord);
  if(c!=Control::edit&&isSynthGroup(group)&&chord.mods==0&&code==juce::KeyPress::spaceKey)return proc.toggleReaperTransport();
- if(c!=Control::edit&&isSynthGroup(group)&&chord.mods==0&&code==juce::KeyPress::escapeKey)return requestHostClose();
+ if(c==Control::value&&chord.mods==0&&code==juce::KeyPress::escapeKey){focus(Control::grid);return true;}
+ if(c==Control::grid&&isSynthGroup(group)&&chord.mods==0&&code==juce::KeyPress::escapeKey)return requestHostClose();
  if(handleFragmentEditorKey(k,c))return true;
  if(group==4&&chord.mods==shortcuts::ctrl&&code=='G'){if(c==Control::edit&&!commitEdit(false))return true;focusSamplerList();return true;}
  if(c!=Control::edit&&assigned<0&&chord.mods==shortcuts::ctrl&&(code=='C'||code=='V')&&copyPasteOperator(code=='V'))return true;
@@ -1750,20 +1759,15 @@ bool BiscotEditor::handleKey(const juce::KeyPress& k,Control c){
  if(shortcutSettings.original(chord)>=0)return true;
  if(c==Control::edit){
   if(chord.mods!=0 && chord.mods!=shortcuts::shift)return false;
-  if(code==juce::KeyPress::escapeKey){cancelEdit();focus(Control::grid,true);return true;}
-  if(code==juce::KeyPress::returnKey || code==juce::KeyPress::tabKey){
-   const bool goingToShortcuts=code==juce::KeyPress::tabKey && !m.isShiftDown()&&!samplerPage();
-   // Commit normally, but do not announce the previous parameter over the
-   // native focus announcement of the Edit Shortcuts button.
+  if(code==juce::KeyPress::escapeKey||code==juce::KeyPress::returnKey||code==juce::KeyPress::tabKey){
    if(!commitEdit(code!=juce::KeyPress::tabKey))return true;
-   if(goingToShortcuts)editShortcuts.grabKeyboardFocus();
-   else focus(code==juce::KeyPress::tabKey && m.isShiftDown()?Control::value:Control::grid,true);return true;
+   focus(code==juce::KeyPress::tabKey?Control::value:Control::grid,true);return true;
   }
   return false;
  }
  if(code==juce::KeyPress::tabKey && (chord.mods==0 || chord.mods==shortcuts::shift)){
-  if(c==Control::grid){if(samplerPage()){if(!samplerGridOpen)samplerListTab(&digiList,m.isShiftDown());}else if(m.isShiftDown())hostClose.grabKeyboardFocus();else editShortcuts.grabKeyboardFocus();}
-  else if(m.isShiftDown())focus(Control::grid);else enterEdit();
+  if(c==Control::grid){if(samplerPage()){if(samplerGridOpen)focusSamplerList();else samplerListTab(&digiList,m.isShiftDown());}else editShortcuts.grabKeyboardFocus();}
+  else enterEdit();
   return true;
  }
  if(chord.mods==0 && code==juce::KeyPress::returnKey){focus(c==Control::grid?Control::value:Control::grid);return true;}
@@ -1857,7 +1861,7 @@ void BiscotEditor::showSynthWidgets(bool showing){
  proc.samplerAuditionPage.store(showing?(fragmentPage()?2:group==4?1:0):0);if(!showing)proc.digiLearn.store(false);
  for(auto* c:{static_cast<juce::Component*>(&title),static_cast<juce::Component*>(&sectionLabel),
               static_cast<juce::Component*>(&instructions),static_cast<juce::Component*>(&grid),
-              static_cast<juce::Component*>(&value),static_cast<juce::Component*>(&edit),static_cast<juce::Component*>(&editShortcuts),static_cast<juce::Component*>(&hostClose)})
+              static_cast<juce::Component*>(&value),static_cast<juce::Component*>(&edit),static_cast<juce::Component*>(&editShortcuts)})
   c->setVisible(showing);
  if(!showing){proc.mappingListen.store(false);if(digiMappingOpen){digiMappingOpen=false;digiList.updateContent();refreshDigiList();}}
  digiList.setVisible(showing&&(group==4||fragmentPage()));digiOpen.setVisible(showing&&group==4&&digiOpen.isEnabled());digiCurrent.setVisible(showing&&group==4&&digiCurrent.isEnabled());digiExport.setVisible(showing&&group==4);
@@ -1952,8 +1956,7 @@ void BiscotEditor::resized(){
  instructions.setBounds(area.removeFromBottom(30));
  area.removeFromBottom(8);
  auto controls=area.removeFromBottom(48);
- hostClose.setBounds(controls.removeFromRight(120));controls.removeFromRight(8);
- editShortcuts.setBounds(controls.removeFromRight(140));controls.removeFromRight(10);
+ if(!samplerPage()){editShortcuts.setBounds(controls.removeFromRight(140));controls.removeFromRight(10);}
  edit.setBounds(controls.removeFromRight(160));controls.removeFromRight(10);
  value.setBounds(controls);
  area.removeFromBottom(14);

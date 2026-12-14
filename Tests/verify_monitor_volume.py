@@ -12,7 +12,7 @@ assert 'buffer.applyGain(gain)' in p and 'buffer.getNumChannels()' in p
 assert a.index('processor.processBlock(block,emptyMidi)')<a.index('l*=gain;r*=gain;')
 for f in ['Source/SidWavExport.h','Source/SidOfflineRender.h','Source/ParameterCatalog.h','Source/SidPlayerParameters.h','Source/SidExportPlan.h']:
  assert 'globalVolume' not in read(f) and 'monitorVolume' not in read(f),f
-assert '&playlist,&globalVolume,&info' in s and 'globalVolume.setRange(0,100,monitorVolumeStep)' in s
+assert '&playlist,&info,&globalVolume' in s and 'globalVolume.setRange(0,100,monitorVolumeStep)' in s
 handler=s.split('bool handleKey(const juce::KeyPress& k,juce::Component* source,bool fromFx=false)',1)[1]
 assert handler.index('changeGlobalVolume(')<handler.index('onHistoryCheckpoint') and handler.index('changeGlobalVolume(')<handler.index('syncSliceMode()')
 assert 'onSlider&&volumeChord.mods==0' in handler and 'changeGlobalVolume(volumeChord.code==juce::KeyPress::upKey?1:-1)' in handler

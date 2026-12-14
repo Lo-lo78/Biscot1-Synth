@@ -23,7 +23,7 @@ base_editor=without_player(e)
 for id in base_ids[:-8]: assert f'matches("{id}")' in base_editor,id
 assert 'matches("sidPlayer")' in e and 'matches("sidPlayer")' not in base_editor
 assert 'option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)' in src('CMakeLists.txt')
-for needle in ['keyboardThemeFile()', 'loadKeyboardThemes();','keyboardThemes[(size_t)group]=next','shortcutSettings.original(chord)>=0','editShortcuts.grabKeyboardFocus()','grid.setDescription(hint("grid"))','edit.setDescription(hint("numeric"))','parameterKeyboard::keyTarget','parameterKeyboard::blockTarget','keyboardTheme()?", Keyboard. "']:
+for needle in ['keyboardThemeFile()', 'loadKeyboardThemes();','keyboardThemes[(size_t)group]=next','shortcutSettings.original(chord)>=0','editShortcuts.grabKeyboardFocus()','grid.setDescription({})','edit.setDescription({})','parameterKeyboard::keyTarget','parameterKeyboard::blockTarget','keyboardTheme()?", Keyboard. "']:
     assert needle in e,needle
 assert 'std::array<bool,mainGroupCount> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
