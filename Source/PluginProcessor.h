@@ -44,6 +44,7 @@
 #include "SidSeekCache.h"
 #include "SidSnapshotIndex.h"
 #include "SidFragment.h"
+#include "SidFragmentArrangement.h"
 #include "SidFragmentControls.h"
 #include "SidPlaylistClip.h"
 #include "SidCaptureRegions.h"
@@ -299,6 +300,7 @@ public:
  bool fragmentSubsliceNavigate(int,int);
  bool fragmentSubsliceRecall(int);
  bool fragmentSubsliceErase(int);
+ bool fragmentSubsliceArrange(int slot,int action,double at);
  float fragmentSubsliceValue(int,int)const noexcept;
  bool setFragmentSubsliceValue(int,double,int,bool=false);
  void stopFragmentPreview()noexcept;
@@ -375,7 +377,7 @@ public:
  unsigned fragmentChipCount()const noexcept{return 1;}
  int fragmentCount()const noexcept{return 0;} juce::String fragmentLabel(int)const{return {};}
  std::array<int,3> fragmentMapping(int)const{return {60,60,60};} bool setFragmentMapping(int,int,int,int){return false;}
- void removeFragment(int){} bool copyFragment(int){return false;} int pasteFragment(){return -1;} double fragmentCursor(int)const noexcept{return 0.;} void seekFragmentPreview(int,double,double=-1.,double=-1.,double=-1.,double=-1.){} std::array<double,2> fragmentLoopRange(int,bool)const noexcept{return {0.,1.};} std::array<double,2> fragmentBounds(int,bool)const noexcept{return {0.,1.};} int fragmentSubsliceNumber(int)const noexcept{return 0;} int fragmentSubsliceCount(int)const noexcept{return 0;} bool fragmentSubsliceMark(int,bool,double,bool){return false;} bool fragmentSubsliceNavigate(int,int){return false;} bool fragmentSubsliceRecall(int){return false;} bool fragmentSubsliceErase(int){return false;} float fragmentSubsliceValue(int,int)const noexcept{return 0.f;} bool setFragmentSubsliceValue(int,double,int,bool=false){return false;} void stopFragmentPreview()noexcept{} void previewFragment(int,int=0){} void setFragmentValue(int,float){}
+ void removeFragment(int){} bool copyFragment(int){return false;} int pasteFragment(){return -1;} double fragmentCursor(int)const noexcept{return 0.;} void seekFragmentPreview(int,double,double=-1.,double=-1.,double=-1.,double=-1.){} std::array<double,2> fragmentLoopRange(int,bool)const noexcept{return {0.,1.};} std::array<double,2> fragmentBounds(int,bool)const noexcept{return {0.,1.};} int fragmentSubsliceNumber(int)const noexcept{return 0;} int fragmentSubsliceCount(int)const noexcept{return 0;} bool fragmentSubsliceMark(int,bool,double,bool){return false;} bool fragmentSubsliceNavigate(int,int){return false;} bool fragmentSubsliceRecall(int){return false;} bool fragmentSubsliceErase(int){return false;} bool fragmentSubsliceArrange(int,int,double){return false;} float fragmentSubsliceValue(int,int)const noexcept{return 0.f;} bool setFragmentSubsliceValue(int,double,int,bool=false){return false;} void stopFragmentPreview()noexcept{} void previewFragment(int,int=0){} void setFragmentValue(int,float){}
 #endif
 private:
  std::atomic<std::shared_ptr<const DigiBank>> digiBank{std::make_shared<const DigiBank>()};
@@ -400,6 +402,7 @@ private:
  std::atomic<std::shared_ptr<const FragmentBank>> fragmentBank{std::make_shared<const FragmentBank>()};
  std::mutex fragmentBankMutex;
  std::shared_ptr<const SidFragment> fragmentClipboard;
+ std::optional<FragmentSubsliceClip> fragmentSubsliceClipboard;
  juce::ValueTree serializeFragments() const;
  void restoreFragments(juce::ValueTree);
  std::thread fragmentWorker,fragmentCaptureWorker,fragmentSynthWorker;

@@ -465,6 +465,9 @@ public:
   for(unsigned i=0;i<2;++i){auto& f=filters[i];if(s.filterEngine==filterEngine){f.lp=s.filter[4*i];f.bp=s.filter[4*i+1];f.hp=s.filter[4*i+2];f.body=s.filter[4*i+3];residFilters[i].restore(s.residFilter[i]);}else{f.reset();residFilters[i].reset();}}
   for(unsigned i=0;i<14;++i){auto& o=i<2?outputs[i]:stemOutputs[i-2];o.lowpass=s.output[3*i];o.previousLowpass=s.output[3*i+1];o.previousHighpass=s.output[3*i+2];}
  }
+ void restoreSpliceSnapshot(const Snapshot& s) noexcept {
+  const double phase=samplePhase;restoreSnapshot(s);samplePhase=phase;resetFragmentEnvelope();
+ }
  unsigned cyclesUntilFrame()const noexcept {return std::max(1u,unsigned(std::ceil((clockHz-samplePhase)*playbackRate/sampleRate)));}
  bool mainOnlyRouting() const noexcept {return exclusiveRouting&&busRouting==SidBusRouting{};}
  bool setOutputRouting(SidBusRouting routes) noexcept {

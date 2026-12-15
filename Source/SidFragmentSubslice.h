@@ -5,10 +5,12 @@
 #include <cstddef>
 #include <cmath>
 #include <vector>
+#include "SidSliceAutomation.h"
 namespace biscot {
 // Stored source-time markers; independent of Player regions and MIDI mappings.
 // A completed marker is half-open [start,end); adjacent markers are legal.
-struct SidFragmentSubsliceLane {int id=0;float start=0.f,end=0.f;int curve=0;};
+struct SidFragmentSubsliceLane {int id=0;float start=0.f,end=0.f;int curve=0;double curveFrom=0.,curveTo=1.;};
+inline float fragmentSubsliceLaneValue(const SidFragmentSubsliceLane& lane,double t)noexcept{if(t>=1.)return lane.end;if(t<=0.||lane.curve==0)return lane.start;const auto a=sidSliceCurve(lane.curveFrom,lane.curve),b=sidSliceCurve(lane.curveTo,lane.curve);const auto v=b>a?(sidSliceCurve(lane.curveFrom+(lane.curveTo-lane.curveFrom)*t,lane.curve)-a)/(b-a):float(t);return lane.start+(lane.end-lane.start)*v;}
 inline std::array<double,2> fragmentLoopBounds(double start,double end,double ls,double le) noexcept {
  if(!(end>start))return {start,end};const double minimum=std::min(.001,end-start);
  const double a=std::clamp(std::isfinite(ls)&&ls>=0.?ls:start,start,std::max(start,end-minimum));
@@ -70,6 +72,10 @@ struct SidFragmentSubslices {
   if(n<0||n>=int(regions.size())||!direction)return false;selected=n;return true;
  }
  bool recall()noexcept{if(current())return true;if(regions.empty())return false;selected=0;return true;}
+ bool divide(int count,double low,double high){
+  if(count<2||count>32||(count%2)||!std::isfinite(low)||!std::isfinite(high)||(high-low)/count<minimum-1.e-9)return false;
+  regions.clear();regions.reserve(size_t(count));for(int i=0;i<count;++i)regions.push_back({low+(high-low)*i/count,i+1==count?high:low+(high-low)*(i+1)/count});selected=0;draft=-1.;return true;
+ }
  bool erase(){if(!current())return false;regions.erase(regions.begin()+selected);selected=std::min(selected,int(regions.size())-1);draft=-1;return true;}
 };
 }

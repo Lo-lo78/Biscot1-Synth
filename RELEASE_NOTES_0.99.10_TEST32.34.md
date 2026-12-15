@@ -1,0 +1,9 @@
+# Biscot1 Synth 0.99.10 TEST32.34 — Subslice playback order
+
+- F1 Global in Alt+S, directly after Subslice Division: Subslice Playback Order. Also exposed in Synth SID Fragments F1. Forward (default), Random (draws with replacement), Random No Repeat (shuffle bag, no adjacent repeated index across passes where possible), Reverse (reverse slice order, forward register writes inside each slice), Pendulum (no duplicated endpoints between cycles).
+- Alternate modes play only completed subslices inside the fragment boundaries; source gaps are skipped. With no valid subslices or a legacy capture, normal playback is used. Random draws the number of active slices per traversal; uneven slice lengths may produce different traversal durations. Pendulum has a longer traversal with more than two slices.
+- The selector cannot be automated. Alternative global playback bypasses local subslice automation without deleting it. Forward and individual subslice audition preserve local automation. Global controls, host tempo and MIDI transposition remain active.
+- Alternate order repeats the entire generated sequence if Fragment Loop is enabled; custom Loop Start/End are retained for Forward and individual audition, not applied to the alternate sequence. Changing playback order or the slice layout requires preparation on the existing worker.
+- Per-chip register states prepared once in a single pass off the audio thread; fixed-size sequence and no allocations during a jump. Preserve the output clock phase and fractional source-frame remainder; do not reverse PCM or edit captured register lists.
+- Order is stored per fragment. Older presets default to Forward. No Player, Tracker or build workflow changes.
+- Native SidFragmentTest passed on Linux with 512 KiB stack including order, shuffle bag, local automation bypass, seek and block partition comparison. Windows compilation and NVDA/REAPER behavior still require validation.

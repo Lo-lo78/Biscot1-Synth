@@ -168,3 +168,22 @@ assert 'fragmentTempoChasedNote(midi,1,fragmentSynthNote,fragmentSynthVelocity)'
 assert 'fragmentTempoChasedNote(midi,ch,fragmentPlayingNote.load(),fragmentVelocity.load())' in p
 assert 'm.isAllNotesOff()||m.isAllSoundOff()||(m.isController()&&m.getControllerNumber()==64)' in p
 print('OK TEST32.32: tempo-only timing and conservative host continuity wiring')
+
+# TEST32.33: real register arrangement, not marker-only duplication.
+arr=read('Source/SidFragmentArrangement.h')
+assert 'fragmentDivisionId' in ui and 'Manual|2|4|6|8|10|12|14|16|18|20|22|24|26|28|30|32' in ui
+assert 'fragmentSelectDivision(*f' in p and 'fragmentDivisionMemoryFits(*f)' in p
+assert 'fragmentMoveSubslice(*f' in p and 'fragmentCopySubslice(*f)' in p
+assert 'fragmentReplaceRange(*f' in p and 'fragmentCropTrace' in arr and 'fragmentStateAt' in arr
+assert 'fragmentSilentTrace' in arr and 'fragmentJoinTrace' in arr
+assert 'restoreSpliceSnapshot' in trace and 'nextReset' in trace
+assert 'divisionBank' not in p[p.index('juce::ValueTree BiscotProcessor::serializeFragments'):p.index('void BiscotProcessor::restoreFragments')]
+assert 'Leave silence' in ui and 'Join edges' in ui and 'Overwrite' in ui
+print('OK TEST32.33: division recall, independent SID trace arrangement, active-only serialization and accessible edit choices')
+
+# TEST32.34: non-automatable order selector, global and synth pages, saved mode.
+assert 'fragmentOrderId' in ui and 'Forward|Random|Random No Repeat|Reverse|Pendulum' in ui
+assert 'groups[13].push_back(fragmentOrderId)' in ui and 'fragmentRootId,fragmentOrderId' in ui
+assert 'n.setProperty("playbackOrder",int(f.playbackOrder)' in p and 'n.getProperty("playbackOrder",0)' in p
+assert 'window.playbackOrder=FragmentOrder::forward' in p and 'fragmentOrderLayoutEqual(*fragmentSynthAudioSource,f)' in p
+print('OK TEST32.34: non-automatable playback order, independent local audition, saved mode and synth preparation')

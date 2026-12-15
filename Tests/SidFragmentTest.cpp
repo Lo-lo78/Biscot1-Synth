@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "../Source/SidFragment.h"
+#include "../Source/SidFragmentArrangement.h"
 #include "../Source/SidFragmentControls.h"
 #include "../Source/SidFragmentTempoContinuity.h"
 #include "../Source/DualSidSynth.h"
@@ -280,5 +281,51 @@ int main(int argc,char** argv)try{
  double ls=-1.,le=-1.;if(!editFragmentLoop(1.,2.,ls,le,false,1.3)||!editFragmentLoop(1.,2.,ls,le,true,1.1)||le<ls+.001-1.e-9)return 134;
  std::cout<<"Absolute note, separate intro/sustain loop, release tail and boundary clamp: OK\n";
 
+ // Rearrangement must preserve the digital source snapshot, curve and loops.
+ auto arrangement=std::make_unique<SidFragment>(chromatic);
+ const auto originalTrace=arrangement->trace;const double originalLength=arrangement->endSeconds-arrangement->startSeconds;
+ if(!fragmentSelectDivision(*arrangement,2)||arrangement->subslices->regions.size()!=4)return 140;
+ auto markers2=std::make_shared<SidFragmentSubslices>(*arrangement->subslices);
+ auto& region=markers2->regions[0];region.loopStart=region.start+(region.end-region.start)*.25;region.loopEnd=region.end;
+ fragmentPutLane(region,{1009,0,12,2});arrangement->subslices=markers2;
+ if(!fragmentSelectDivision(*arrangement,16)||arrangement->subslices->regions.size()!=32||!fragmentSelectDivision(*arrangement,2)||arrangement->subslices!=markers2)return 141;
+ const auto subClip=fragmentCopySubslice(*arrangement);const auto a0=region.start,b0=region.end;
+ if(!fragmentReplaceRange(*arrangement,a0,b0,nullptr,true)||arrangement->trace->cycles!=originalTrace->cycles||arrangement->trace->resets.empty())return 142;
+ if(!fragmentReplaceRange(*arrangement,a0,b0,&subClip,false)||arrangement->subslices->regions.size()!=4||arrangement->subslices->current()->lanes.size()!=1)return 143;
+ if(std::abs(arrangement->subslices->current()->loopStart-region.loopStart)>2.e-6)return 144;
+ auto joined=arrangement->trace;auto encoded=encodeSidTrace(*joined);const auto decoded=decodeSidTrace(encoded.data(),encoded.size());
+ if(!decoded||encodeSidTrace(*decoded)!=encoded||decoded->resets.size()!=joined->resets.size())return 145;
+ auto fast=std::make_unique<SidTraceSession>(joined,48000.,0),slow=std::make_unique<SidTraceSession>(decoded,48000.,0);fast->resetTrace();slow->resetTrace();
+ std::vector<float> aa(48000),bb(48000);fast->render(aa.data(),nullptr,int(aa.size()),1.f);slow->render<false>(bb.data(),nullptr,int(bb.size()),1.f);if(aa!=bb)return 146;
+ if(!fragmentReplaceRange(*arrangement,a0,a0,&subClip,false)||std::abs(arrangement->endSeconds-arrangement->startSeconds-originalLength-subClip.seconds)>2.e-6)return 147;
+ const auto inserted=arrangement->subslices->current();if(!inserted)return 148;const double ca=inserted->start,cb=inserted->end;
+ if(!fragmentReplaceRange(*arrangement,ca,cb,nullptr,false)||std::abs(arrangement->endSeconds-arrangement->startSeconds-originalLength)>2.e-6)return 149;
+ if(!fragmentSelectDivision(*arrangement,16)||arrangement->trace!=originalTrace||!fragmentSelectDivision(*arrangement,2)||arrangement->trace==originalTrace)return 150;
+ auto odd=std::make_unique<SidFragment>(chromatic);if(!fragmentSelectDivision(*odd,3))return 151;
+ if(!fragmentMoveSubslice(*odd,1)||odd->subslices->selected!=1||!fragmentMoveSubslice(*odd,-1)||odd->subslices->selected!=0)return 152;
+ for(size_t i=1;i<odd->subslices->regions.size();++i)if(odd->subslices->regions[i].start<odd->subslices->regions[i-1].end-1.e-9)return 153;
+ if(std::abs(odd->endSeconds-chromatic.endSeconds)>2.e-6)return 154;
+ std::cout<<"Subslice division banks, cut/insert/overwrite/move, loops, serialized state and fast/reference trace render: OK\n";
+ // The order selector is editor-only, never a subslice automation lane.
+ FragmentLaneSpec orderLane;if(!fragmentLocalId(fragmentOrderId)||fragmentLaneSpec(fragmentOrderId,orderLane)||dualLocalControl(fragmentOrderId)||dualSecondParameter(fragmentOrderId))return 155;
+ FragmentOrderSequence seq;seq.begin(FragmentOrder::reverse,4);for(int i=3;i>=0;--i)if(seq.next()!=i)return 156;if(seq.hasNext())return 157;
+ seq.begin(FragmentOrder::pendulum,4);for(int i:{0,1,2,3,2,1})if(seq.next()!=i)return 158;if(seq.hasNext())return 159;
+ int last=-1;for(int pass=0;pass<40;++pass){seq.begin(FragmentOrder::randomNoRepeat,4);unsigned seen=0;for(int j=0;j<4;++j){int k=seq.next();if(k<0||k>3||(seen&(1u<<k))||k==last)return 160;seen|=1u<<k;last=k;}if(seen!=15||seq.hasNext())return 161;}
+ bool repeated=false;for(int pass=0;pass<40;++pass){seq.begin(FragmentOrder::random,4);unsigned seen=0;for(int j=0;j<4;++j){int k=seq.next();if(k<0||k>3)return 162;repeated|=(seen&(1u<<k))!=0;seen|=1u<<k;}}if(!repeated)return 163;
+ auto orderedClip=std::make_unique<SidFragment>(chromatic);if(!fragmentSelectDivision(*orderedClip,2))return 164;
+ auto orderedLanes=std::make_shared<SidFragmentSubslices>(*orderedClip->subslices);for(auto& r:orderedLanes->regions)fragmentPutLane(r,{1009,12,24,1});orderedClip->subslices=orderedLanes;
+ auto withoutLanes=std::make_unique<SidFragment>(*orderedClip);auto emptyLanes=std::make_shared<SidFragmentSubslices>(*orderedLanes);for(auto& r:emptyLanes->regions)r.lanes.clear();withoutLanes->subslices=emptyLanes;
+ for(auto mode:{FragmentOrder::reverse,FragmentOrder::pendulum,FragmentOrder::random,FragmentOrder::randomNoRepeat}){
+  orderedClip->playbackOrder=withoutLanes->playbackOrder=mode;
+  auto first=std::make_unique<PreparedSidFragment>(*orderedClip,48000.,60),second=std::make_unique<PreparedSidFragment>(*withoutLanes,48000.,60);
+  if(mode==FragmentOrder::reverse&&std::abs(first->positionSeconds()-orderedLanes->regions.back().start)>1.e-8)return 165;
+  int count=0;while(first->remaining()){const int n=first->render(a,256);if(n<=0||count>24000)return 166;count+=n;for(int off=0;off<n;){const int part=std::min(n-off,13);if(second->render(b,part)!=part)return 167;for(size_t c=0;c<a.size();++c)for(int j=0;j<part;++j)if(a[c][off+j]!=b[c][j])return 168;off+=part;}}
+  const int expected=mode==FragmentOrder::pendulum?18000:12000;if(std::abs(count-expected)>8||second->remaining())return 169;
+  if(!first->rewindCaptured(*orderedClip)||!first->remaining()||!first->advanceTo(orderedLanes->regions[1].start+.01)||std::abs(first->positionSeconds()-(orderedLanes->regions[1].start+.01))>2./48000.)return 170;
+ }
+ orderedClip->playbackOrder=withoutLanes->playbackOrder=FragmentOrder::forward;
+ auto localOn=std::make_unique<PreparedSidFragment>(*orderedClip,48000.,60),localOff=std::make_unique<PreparedSidFragment>(*withoutLanes,48000.,60);
+ if(localOn->render(a,256)!=256||localOff->render(b,256)!=256||a==b)return 171;
+ std::cout<<"Subslice orders, shuffle bag, local automation bypass and return to Forward, block partition and seek: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}
