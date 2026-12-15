@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerPatternPanel.h"
+#include "EditorKeyboardBoundary.h"
 #include "ScreenReaderAnnouncer.h"
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
   else {parameterIndex=navigator.getSelectedId()-1;announce(positionText());}
  }};
  addAndMakeVisible(monitor);monitor.setVisible(false);
+ monitor.onSection=[this](int section){navigator.grabKeyboardFocus();setTab(section);};
  addAndMakeVisible(navigator);
  numeric.setName("Tracker numeric edit");numeric.setDescription({});numeric.setMultiLine(false);
  numeric.setWantsKeyboardFocus(true);numeric.setExplicitFocusOrder(2);
@@ -149,6 +151,8 @@ TrackerCell* TrackerPatternPanel::selectedCell(){
 juce::String TrackerPatternPanel::cellText(const TrackerCell& c) const{
  // Enumerations must speak their actual choice names, as the main synth does.
  if(processor.trackerNativeMode){if(auto* d=processor.trackerEditParameter(c.id)){
+  if(c.id==3050)return juce::String(d->name)+", "+juce::String::fromUTF8(trackerCellValue(c.id,c.value).c_str());
+  if(c.id==2004&&c.value>=15)return juce::String(d->name)+", Off";
   if(c.id==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return juce::String(d->name)+", "+names[std::clamp(int(c.value),0,5)];}
   if(c.id==2007||(c.id>=2008&&c.id<=2011)||c.id==1108||c.id==1109||c.id==1007)return juce::String(d->name)+", "+juce::String(c.value,0);
   if(c.id==2028||c.id==2029)return juce::String(d->name)+", "+(c.value>.5?"On":"Off");
@@ -317,7 +321,7 @@ void TrackerPatternPanel::setTab(int next){if(next<0||next>=3||next==tab)return;
  if(row>=0 && row<currentPattern().length)
   logicalCell=lastLogicalCell[(size_t)tab];
  else cell=0;
- refresh(true);
+ refresh(false);announce(juce::String(sectionNames[tab])+". "+positionText());
 }
 void TrackerPatternPanel::changeRow(int delta){
  const auto& pat=currentPattern();
@@ -515,9 +519,12 @@ void TrackerPatternPanel::setCurrentValueExtreme(bool maximum){
 }
 void TrackerPatternPanel::auditionCurrentStep(){
  if(processor.trackerNativeMode){
-  if(page!=1||row<0||row>=currentPattern().length||processor.nativeTrackerPlaying())return;
+  if(page!=1||row<0||row>=currentPattern().length)return;
+  const bool moved=row!=lastNativeAuditionRow||lastNativeAuditionChip!=processor.trackerNativeChip;lastNativeAuditionRow=row;lastNativeAuditionChip=processor.trackerNativeChip;
+  if(moved)processor.followNativeTrackerStep(true,row);
+  if(processor.nativeTrackerPlaying())return;
   if(trackerStepHasAuditionNote(currentPattern(),row))processor.startNativeTracker(true,row,1);
-  else processor.stopNativeTracker();
+  else processor.stopNativeTrackerAudition();
   return;
  }
  if(page!=1 || row<0 || row>=currentPattern().length)return;
@@ -528,7 +535,7 @@ void TrackerPatternPanel::auditionCurrentStep(){
   processor.requestTrackerStart(row,true);
 }
 void TrackerPatternPanel::playFromCursor(){
- if(processor.trackerNativeMode){if(processor.nativeTrackerPlaying()){processor.stopNativeTracker();announce("Pattern stopped");}else{const auto error=processor.startNativeTracker(true,row>=0&&row<currentPattern().length?row:0);announce(error.isEmpty()?"C64 Pattern playing":error);}return;}
+ if(processor.trackerNativeMode){announce(processor.toggleNativeTracker(true,row>=0&&row<currentPattern().length?row:0));return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status==1){
   processor.requestTrackerStop();announce("Pattern stopped");return;
@@ -539,7 +546,7 @@ void TrackerPatternPanel::playFromCursor(){
           " playing from step "+juce::String(step));
 }
 void TrackerPatternPanel::pauseAtAudibleStep(){
- if(processor.trackerNativeMode){processor.stopNativeTracker();announce("Pattern stopped");return;}
+ if(processor.trackerNativeMode){announce(processor.toggleNativeTracker(true,0,true));return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status!=1 && status!=3){announce("Pattern not playing");return;}
  processor.requestTrackerPause();
@@ -565,8 +572,19 @@ bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,fa
 bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  if(shortcuts::isHostUndoKey(k))return false;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
+ if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
   code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
+ if(processor.trackerNativeMode&&!editing&&!m.isShiftDown()&&m.isCtrlDown()&&m.isAltDown()){
+  if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){const auto message=processor.seekNativeTracker(true,(code==juce::KeyPress::leftKey?-1:1)*processor.nativeTrackerSeekSeconds.load());if(message.isNotEmpty())announce(message);return true;}
+  if(code==juce::KeyPress::spaceKey){const auto message=processor.seekNativeTracker(true,0,true);if(message.isNotEmpty())announce(message);return true;}
+ }
+ if(processor.trackerNativeMode&&!editing&&!m.isCtrlDown()&&m.isAltDown()&&!m.isShiftDown()&&letter('v')){
+  auto* dialog=new KeyboardAlertWindow("Scrub interval","Seconds, 1 to 60",juce::MessageBoxIconType::NoIcon,this);
+  dialog->addTextEditor("seconds",juce::String(processor.nativeTrackerSeekSeconds.load()),"Seconds");
+  dialog->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));dialog->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));dialog->interceptEscapeFromChildren();
+  dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<TrackerPatternPanel>(this),dialog](int result){if(!safe)return;if(result==1){const int n=dialog->getTextEditorContents("seconds").getIntValue();if(n>=1&&n<=60){safe->processor.nativeTrackerSeekSeconds.store(n);safe->announce(juce::String(n)+" seconds");}else safe->announce("Invalid interval. Enter 1 to 60 seconds");}safe->navigator.grabKeyboardFocus();}),true);return true;
+ }
  if(processor.trackerNativeMode&&!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
  if(processor.trackerNativeMode&&!editing&&m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('h')){
   if(processor.trackerNativeConfig.dual){
@@ -796,9 +814,8 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  if(!m.isAltDown() && !m.isCtrlDown() && !m.isShiftDown()){
   const int section=trackerShortcutSectionIndex(code,(int)k.getTextCharacter());
   if(section>=0){
-   // The three operator/filter/LFO sections are selected only from Steps.
-   // Length, Repeat and Speed/Transpose are shared across all three.
-   if(page==1 && row>=0 && row<currentPattern().length)setTab(section);
+   // Select the section even from Length, Repeat and Speed/Transpose.
+   if(page==1)setTab(section);
    return true;
   }
  }
@@ -987,7 +1004,7 @@ void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording)announce("Step Recording completed at step "+juce::String(recorded));
 }
 void TrackerPatternPanel::timerCallback(){
- if(processor.trackerNativeMode)monitor.poll();
+ if(processor.trackerNativeMode){monitor.poll();if(processor.nativeTrackerSeekFailed.exchange(false))announce("C64 seek failed");}
  BiscotProcessor::TrackerRecordedMidiEvent event;
  int count=0;
  while(count++<128 && processor.popTrackerRecordedMidi(event)){

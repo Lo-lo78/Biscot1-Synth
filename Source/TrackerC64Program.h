@@ -40,6 +40,7 @@ struct Program {
  Monitor monitor;
  std::vector<uint8_t> image;
  std::vector<unsigned> recordAddresses;
+ std::array<std::vector<double>,6> rowFrames,patternFrames; // host-only Song/Pattern cursor timestamps
  uint16_t init=0,play=0,data=0,tickAddress=0;
  bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
  std::vector<uint8_t> prg()const {
@@ -168,6 +169,6 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames){
  p.recordAddresses.push_back(pc());emit({0xff});p.monitor.used=unsigned(a.size());return p;
 }
 inline unsigned frequency(double midi,const Config& c)noexcept{return unsigned(std::clamp(std::round(440.*std::exp2((midi-69.)/12.)*16777216./c.clock()),0.,65535.));}
-inline unsigned waveform(double value)noexcept{constexpr unsigned bits[]={1,2,4,8,3,5,6,7,9,10,11,12,13,14,15};return bits[std::clamp(int(std::lround(value)),0,14)];}
+inline unsigned waveform(double value)noexcept{constexpr unsigned bits[]={1,2,4,8,3,5,6,7,9,10,11,12,13,14,15,0};return bits[std::clamp(int(std::lround(value)),0,15)];}
 inline unsigned quantize(double x,unsigned max)noexcept{return unsigned(std::clamp(std::round(x),0.,double(max)));}
 }

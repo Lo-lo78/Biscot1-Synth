@@ -155,10 +155,22 @@ inline constexpr std::array<TrackerParam,145> trackerCatalog {{
  {1185,"LFO3 OP Level Depth",3,-1,1,0.001,0,185},
  {1188,"LFO3 OP Pan Depth",3,-1,1,0.001,0,188},
 }};
-inline constexpr int trackerSynthSlots=349;
-inline constexpr bool trackerSynthParameter(int id) noexcept {return (id>0&&id<262&&id!=3)||id==313||id==316||id==346||(id>=319&&id<=345&&(id-319)%3==0);}
+// Native-only cells: separate from the Synth picker and its parameter IDs.
+inline constexpr std::array<TrackerParam,8> trackerNativeCatalog {{
+ {3050,"OP Trigger Mode",1,0,5,1,0,349},
+ {3051,"Hard Restart Frames",1,1,4,1,2,350},
+ {3052,"Hard Restart Attack",1,0,15,1,0,351},
+ {3053,"Hard Restart Decay",1,0,15,1,15,352},
+ {3054,"Hard Restart Sustain",1,0,15,1,0,353},
+ {3055,"Hard Restart Release",1,0,15,1,0,354},
+ {3056,"Voice 3 Off",2,0,1,1,0,355},
+ {3057,"External Input To Filter",2,0,1,1,0,356}
+}};
+inline constexpr int trackerSynthSlots=357;
+inline constexpr bool trackerSynthParameter(int id) noexcept {return (id>0&&id<262&&id!=3)||id==313||id==316||id==346||(id>=319&&id<=345&&(id-319)%3==0)||(id>=349&&id<357);}
 inline const TrackerParam* findTrackerParam(int id) {
  for (const auto& p : trackerCatalog) if(p.id==id)return &p;
+ for (const auto& p : trackerNativeCatalog) if(p.id==id)return &p;
  return nullptr;
 }
 }

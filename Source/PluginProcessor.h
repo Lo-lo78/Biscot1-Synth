@@ -167,10 +167,26 @@ public:
  c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1);
  juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
  void stopNativeTracker() noexcept;
+ void stopNativeTrackerAudition() noexcept;
+ juce::String toggleNativeTracker(bool pattern,int start=0,bool pauseOnly=false,int lane=0);
+ juce::String seekNativeTracker(bool pattern,double seconds,bool rewind=false,int step=-1,int lane=0);
+ void followNativeTrackerStep(bool pattern,int step,int lane=0);
+ std::vector<int> nativeFragmentChoices() const;
+ juce::String nativeFragmentLabel(int id) const;
+ std::atomic<int> nativeTrackerSeekSeconds{5};
+ int nativeTrackerCursorRow=-1,nativeTrackerCursorLane=0;bool nativeTrackerCursorPattern=true;
+ std::atomic<bool> nativeTrackerSeekFailed{false};
  bool nativeTrackerPlaying() const noexcept;
  juce::String nativeTrackerMonitor(unsigned field,bool refresh=false);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- std::atomic<std::shared_ptr<c64tracker::Session>> nativeTrackerSession{};
+ std::atomic<std::shared_ptr<c64tracker::Session>> nativeTrackerSession{},nativeTrackerTransport{};
+ std::mutex nativeTrackerSeekMutex;
+ std::jthread nativeTrackerSeekWorker;
+ std::atomic<bool> nativeTrackerSeeking{false};
+ std::atomic<uint64_t> nativeTrackerSeekTarget{0};
+ std::vector<std::shared_ptr<c64tracker::Session>> nativeTrackerParked; // exact whole-session seek anchors
+ void cancelNativeTrackerSeekLocked() noexcept;
+
 #endif
  std::optional<c64tracker::Program> nativeTrackerReport;
  juce::String nativeTrackerReportError;

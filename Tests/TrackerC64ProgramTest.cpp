@@ -121,5 +121,49 @@ int main(){try{
  const auto leftDb=rmsDb(ml,pl),rightDb=rmsDb(mr,pr);
  check(std::abs(leftDb)<.6&&std::abs(rightDb)<.6,"mixed-model Dual Original RMS");
  std::cout<<"Dual Original RMS differences L "<<leftDb<<" R "<<rightDb<<" dB\n";
+ // Native trigger modes: exact register ordering, pre-roll and waveform gate.
+ TrackerPatternBank hr;hr.patterns[0]=TrackerPattern(false);auto& hp=hr.at(0);hp.length=3;
+ hp.cells(0,0)={{1,60},{2,1},{2004,2},{2008,1},{2009,4},{2010,12},{2011,3},{3050,2},{3051,2}};
+ hp.cells(1,0)={{1,64},{2,1}};hp.cells(2,0)={{6,1}};
+ TrackerSong hs;hs.laneLengths={1,1,1};auto& he=hs.atStep(0,0);he.insert(1);he.values[1]=0;he.values[6]=3;
+ auto hardProgram=compileSong(cc,hr,{&hs,&hs});auto hard=decode(hardProgram);
+ check(hard[0][5]==15&&!(hard[0][4]&1),"hard restart pre-roll ADSR and gate");
+ check(hard[2][5]==0x14&&hard[2][6]==0xc3&&(hard[2][4]&1),"hard restart restores ADSR");
+ const size_t secondStart=2+size_t(std::ceil(grid));
+ check(!(hard[secondStart-2][4]&1)&&hard[secondStart-2][5]==15,"hard restart anticipates second note");
+ check(hard[secondStart][5]==0x14&&(hard[secondStart][4]&1),"second note restored");
+ for(auto& cell:hp.cells(0,0))if(cell.id==3050)cell.value=4;
+ auto wg=decode(compileSong(cc,hr,{&hs,&hs}));
+ check(wg[0][4]==1&&wg[0][5]==0&&wg[0][6]==0xc0,"waveform gate precharge");
+ check((wg[2][4]&0xf1)==0x41&&(wg[secondStart][4]&1),"waveform articulation");
+ check(parameter(3050)&&parameter(1117)&&parameter(2014)&&!parameter(3015),"native controls without Hold");
+ // The seek path discards samples rather than skipping hardware state.
+ Session continuous(hardProgram,44100),seeked(hardProgram,44100);std::array<float,256> aa{},bb{};
+ check(continuous.render(nullptr,nullptr,8192)&&seeked.render(nullptr,nullptr,4096)&&seeked.render(nullptr,nullptr,4096),"seek discard");
+ check(continuous.render(aa.data(),nullptr,256)&&seeked.render(bb.data(),nullptr,256)&&continuous.samplePosition.load()==seeked.samplePosition.load()&&continuous.currentFrame.load()==seeked.currentFrame.load(),"seek preserves time and frame state");
+ seeked.paused.store(true);check(seeked.renderMonitor(bb.data(),nullptr,256)&&seeked.samplePosition.load()==8448&&std::all_of(bb.begin(),bb.end(),[](float v){return v==0;}),"pause freezes cursor");
+ std::cout<<"Hard Restart, Waveform Gate and exact temporal seek passed\n";
+ // C64 Fragment voice selection: source chip's Op3 goes to target Op2;
+ // Op1/Op3 and the other SID retain their own Pattern data.
+ NativeFragmentBank fragments;NativeFragmentVoice voice;voice.sourceOperator=2;voice.sourceClock=cc.clock();voice.frames.resize(18);
+ for(size_t tick=0;tick<voice.frames.size();++tick){auto& a=voice.frames[tick];const unsigned pitch=frequency(tick<9?55:57,cc);a[14]=uint8_t(pitch);a[15]=uint8_t(pitch>>8);a[16]=0x23;a[17]=0x08;a[18]=uint8_t(tick<15?0x45:0x44);a[19]=0x12;a[20]=0xa3;a[21]=3;a[22]=77;a[23]=0x94;a[24]=0x1f;}
+ fragments.emplace(2,voice);TrackerSong fs=bg;fs.filterOwner=2;auto& slot=fs.atStep(1,0);check(slot.insert(24)&&!slot.contains(1),"Fragment replaces Pattern group");slot.values[24]=2;
+ auto fragmentProgram=compileSong(dc,{&backing,&backing},{&fs,&bg},&fragments);auto fragmentDecoded=decode(fragmentProgram);auto baselineDual=decode(compileSong(dc,backing,{&bg,&bg}));
+ check(f(fragmentDecoded[0],1)==frequency(55,cc)&&f(fragmentDecoded[9],1)==frequency(57,cc),"source Op3 maps to target Op2 pitch");
+ check(fragmentDecoded[0][9]==0x23&&fragmentDecoded[0][10]==8&&fragmentDecoded[0][11]==0x45&&fragmentDecoded[0][12]==0x12&&fragmentDecoded[0][13]==0xa3,"Fragment PWM, waveform, ring, ADSR");
+ check((fragmentDecoded[0][23]&2)!=0&&fragmentDecoded[0][22]==77,"Fragment filter owner and destination routing");
+ check(!(fragmentDecoded[16][11]&1),"Fragment gate release");
+ for(size_t frame=0;frame<18;++frame){for(unsigned reg:{0u,1u,2u,3u,4u,5u,6u,14u,15u,16u,17u,18u,19u,20u})check(fragmentDecoded[frame][reg]==baselineDual[frame][reg],"other operators preserved");for(unsigned reg=32;reg<57;++reg)check(fragmentDecoded[frame][reg]==baselineDual[frame][reg],"other SID preserved");}
+ check(arranged.rowFrames[0][6]==std::ceil(6*grid-1e-8),"overlay seek coordinate");
+ check(hardProgram.patternFrames[0][1]==secondStart,"Pattern seek coordinate includes hard restart preroll");
+ TrackerSong seq=fs;seq.laneLengths[1]=2;auto& later=seq.atStep(1,1);later.insert(1);later.values[1]=1;later.values[6]=1;
+ auto sequential=compileSong(cc,std::array<const TrackerPatternBank*,2>{&backing,&backing},{&seq,&bg},&fragments);
+ check(sequential.rowFrames[1][1]==18,"next Pattern starts after fragment length");
+ Session fragmentSession(fragmentProgram,44100);std::vector<float> fragmentAudio(22050);check(fragmentSession.render(fragmentAudio.data(),nullptr,int(fragmentAudio.size())),"real 6510 fragment playback");double fragmentEnergy=0.;for(auto x:fragmentAudio)fragmentEnergy+=std::abs(x);check(fragmentEnergy>1.,"audible fragment");
+ // Faster silent batches and forward reuse must leave the exact same sample
+ // position and SID history as continuous output rendering.
+ Session played(hardProgram,44100),skipped(hardProgram,44100);std::vector<float> discard(8192);check(played.render(discard.data(),nullptr,8192)&&skipped.render(nullptr,nullptr,8192),"silent seek advance");check(played.render(aa.data(),nullptr,256)&&skipped.render(bb.data(),nullptr,256),"seek output");
+ double diff=0.;for(size_t i=0;i<aa.size();++i)diff=std::max(diff,double(std::abs(aa[i]-bb[i])));check(diff<.0002,"silent seek sample continuity");
+ std::cout<<"Fragment mapping, filter ownership, gate, timeline and real playback passed; seek max sample difference "<<diff<<"\n";
  std::cout<<"Native C64 compiler and actual 6510/reSIDfp playback passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

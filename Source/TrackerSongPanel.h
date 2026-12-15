@@ -37,6 +37,7 @@ public:
  std::function<void(bool)> onPresetBrowser;
 private:
  const shortcuts::Settings defaultShortcuts;
+ int lastNativeAuditionRow=-1,lastNativeAuditionLane=-1;unsigned lastNativeAuditionChip=99;
  struct Navigator:juce::ComboBox {
   explicit Navigator(TrackerSongPanel& p):owner(p){}
   bool keyPressed(const juce::KeyPress& k) override{return owner.handle(k,false);}

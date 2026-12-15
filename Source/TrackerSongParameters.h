@@ -30,12 +30,14 @@ inline constexpr std::array<TrackerSongParameter,18> songParameters{{
  {19,"Delay Volume",0,100,1},
  {20,"Delay Ping-Pong Depth",0,100,1}
 }};
+inline constexpr TrackerSongParameter nativeFragmentParameter{24,"SID Fragment",-1,65535*45-1,1};
 inline const TrackerSongParameter* songParam(int id){
+ if(id==24)return &nativeFragmentParameter;
  const auto it=std::find_if(songParameters.begin(),songParameters.end(),[id](const auto& p){return p.id==id;});
  return it==songParameters.end()?nullptr:&*it;
 }
 inline double songDefaultValue(int id){
- switch(id){case 1:return -1;case 2:case 4:case 6:case 10:case 12:case 13:case 14:return 1;
+ switch(id){case 24:case 1:return -1;case 2:case 4:case 6:case 10:case 12:case 13:case 14:return 1;
  case 11:return 7;case 19:return 100;case 23:return 3;default:return 0;}
 }
 inline double songClampValue(int id,double value){

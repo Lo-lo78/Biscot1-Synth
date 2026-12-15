@@ -4,8 +4,8 @@ r=Path(__file__).resolve().parents[1]
 p=(r/'Source/TrackerPatternPanel.cpp').read_text()
 s=(r/'Source/TrackerSongPanel.cpp').read_text()
 h=(r/'Source/TrackerSongPanel.h').read_text()
-assert 'if(page==1 && row>=0 && row<currentPattern().length)setTab(section)' in p
-assert "if(code=='4'||realStep())changeLane(code-'1')" in s
+assert 'if(page==1)setTab(section)' in p
+assert "changeLane(code-'1')" in s
 assert 'void TrackerSongPanel::followPlayingSong(bool speak)' in s
 assert 'void followPlayingSong(bool speak);' in h
 assert 'followPlayingSong(true);' in s

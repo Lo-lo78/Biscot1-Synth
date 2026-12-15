@@ -71,6 +71,7 @@ private:
  bool refreshing=false;
  bool stepRecording=false,recordSustainDown=false;
  int recordingNextStep=0,lastRealStep=0;
+ int lastNativeAuditionRow=-1;unsigned lastNativeAuditionChip=99;
  void timerCallback() override;
  void recordMidiStep(int midiNote,bool pause);
  void setStepRecording(bool enable);

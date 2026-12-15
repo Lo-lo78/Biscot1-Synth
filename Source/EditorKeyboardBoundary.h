@@ -35,9 +35,14 @@ inline bool finishEditorKey(juce::Component& boundary,const juce::KeyPress& key,
 // AlertWindows are separate JUCE peers: the main editor cannot catch their
 // unhandled keys. Every Biscot modal has result 0 for Cancel. Text fields
 // handle Escape themselves (rather than relying on a host-forwarded shortcut).
-class KeyboardAlertWindow : public juce::AlertWindow {
+class KeyboardAlertWindow : public juce::AlertWindow, private juce::KeyListener {
  int fieldOrder=0;
+ bool keyPressed(const juce::KeyPress& key,juce::Component*) override {
+  if(isPlainEscape(key)&&isCurrentlyModal()){exitModalState(0);return true;}return false;
+ }
 public:
+ void interceptEscapeFromChildren(){for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->addKeyListener(this);}
+ ~KeyboardAlertWindow() override{for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->removeKeyListener(this);}
  using juce::AlertWindow::AlertWindow;
  void addTextEditor(const juce::String& name,const juce::String& initial,
                     const juce::String& label={},bool password=false) {
