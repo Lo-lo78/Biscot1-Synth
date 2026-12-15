@@ -6,6 +6,7 @@
 #include <sidplayfp/SidTune.h>
 #include <sidplayfp/SidTuneInfo.h>
 #include <builders/residfp-builder/residfp.h>
+#include <builders/residfp-builder/residfp/FilterModelConfig.h>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -30,6 +31,17 @@ class Session {
  double rate=44100.,clock=985248.;
  unsigned nextRecord=0;
  unsigned tailSamples=0;
+ // reSIDfp's filter quantization dither advances a thread-local index. Keep
+ // it with this emulator across worker/audio handoffs and parked sessions.
+ int ditherPhase=0;
+ struct DitherScope {
+  int& phase;
+  const int previous;
+  explicit DitherScope(int& value) noexcept:phase(value),previous(reSIDfp::FilterModelConfig::biscotExchangeDitherPhase(value)){}
+  ~DitherScope() noexcept {phase=reSIDfp::FilterModelConfig::biscotExchangeDitherPhase(previous);}
+  DitherScope(const DitherScope&)=delete;
+  DitherScope& operator=(const DitherScope&)=delete;
+ };
  void observe()noexcept{
   const auto addr=program.tickAddress;
   const unsigned tick=player.trackerRamByte(addr)|(unsigned(player.trackerRamByte(addr+1))<<8);
@@ -52,6 +64,7 @@ public:
  Session(Program p,double sr,bool isSong=true,bool isMicro=false):bytes(p.sid()),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),chips(p.config.dual?2:1),rate(sr),clock(p.config.clock()),program(std::move(p)),wholeSong(isSong),micro(isMicro){
   if(!tune.getStatus())throw std::runtime_error(tune.statusString());
   if(sr<8000||sr>192000)throw std::invalid_argument("Unsupported preview rate");
+  DitherScope dither(ditherPhase);
   tune.selectSong(1);
   if(builder.create(chips)!=chips)throw std::runtime_error("Cannot create reSIDfp");
   auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(sr));cfg.playback=SidConfig::MONO;
@@ -64,6 +77,7 @@ public:
   return render(l,r,n,true);
  }
  bool render(float* l,float* r,int n,bool monitor=false)noexcept{
+  DitherScope dither(ditherPhase);
   const float a=monitor?monitorGain(program.config.model8580):1.f;
   const float b=monitor?monitorGain(program.config.dual?program.config.second8580:program.config.model8580):1.f;
   // Match the Player Original PSID v3 stereo matrix after per-chip calibration.

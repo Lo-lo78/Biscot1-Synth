@@ -2,6 +2,7 @@
 #include "../Source/TrackerC64Session.h"
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidPlayerParameters.h"
 using namespace biscot;
@@ -160,10 +161,30 @@ int main(){try{
  auto sequential=compileSong(cc,std::array<const TrackerPatternBank*,2>{&backing,&backing},{&seq,&bg},&fragments);
  check(sequential.rowFrames[1][1]==18,"next Pattern starts after fragment length");
  Session fragmentSession(fragmentProgram,44100);std::vector<float> fragmentAudio(22050);check(fragmentSession.render(fragmentAudio.data(),nullptr,int(fragmentAudio.size())),"real 6510 fragment playback");double fragmentEnergy=0.;for(auto x:fragmentAudio)fragmentEnergy+=std::abs(x);check(fragmentEnergy>1.,"audible fragment");
- // Faster silent batches and forward reuse must leave the exact same sample
- // position and SID history as continuous output rendering.
- Session played(hardProgram,44100),skipped(hardProgram,44100);std::vector<float> discard(8192);check(played.render(discard.data(),nullptr,8192)&&skipped.render(nullptr,nullptr,8192),"silent seek advance");check(played.render(aa.data(),nullptr,256)&&skipped.render(bb.data(),nullptr,256),"seek output");
- double diff=0.;for(size_t i=0;i<aa.size();++i)diff=std::max(diff,double(std::abs(aa[i]-bb[i])));check(diff<.0002,"silent seek sample continuity");
+ // Compare audible render with silent seek across threads and deliberately
+ // different ambient dither phases. Test both chips and mixed Dual SID.
+ double diff=0.;
+ for(bool dual:{false,true})for(bool model8580:{false,true}){
+  auto seekConfig=cc;seekConfig.dual=dual;seekConfig.model8580=model8580;seekConfig.second8580=!model8580;
+  auto seekProgram=compileSong(seekConfig,hr,{&hs,&hs});
+  using Dither=reSIDfp::FilterModelConfig;
+  const int originalPhase=Dither::biscotExchangeDitherPhase(37);
+  Session played(seekProgram,44100);
+  check(Dither::biscotExchangeDitherPhase(911)==37,"construction preserves ambient dither");
+  Session skipped(seekProgram,44100);
+  check(Dither::biscotExchangeDitherPhase(37)==911,"second construction preserves ambient dither");
+  std::vector<float> discard(8192);std::array<float,256> ar{},br{};
+  check(played.render(discard.data(),nullptr,8192),"continuous seek reference");
+  bool workerOk=false;
+  std::thread worker([&]{Dither::biscotExchangeDitherPhase(123);workerOk=skipped.render(nullptr,nullptr,4097)&&skipped.render(nullptr,nullptr,4095)&&Dither::biscotExchangeDitherPhase(0)==123;});worker.join();
+  check(workerOk,"silent seek advance across worker thread");
+  check(played.render(aa.data(),ar.data(),256)&&skipped.render(bb.data(),br.data(),256),"seek output");
+  check(played.samplePosition.load()==8448&&skipped.samplePosition.load()==8448&&played.currentFrame.load()==skipped.currentFrame.load(),"seek position after thread migration");
+  double caseDiff=0.;for(size_t i=0;i<aa.size();++i)caseDiff=std::max({caseDiff,double(std::abs(aa[i]-bb[i])),double(std::abs(ar[i]-br[i]))});
+  std::cout<<"Silent seek "<<(dual?"Dual ":"Single ")<<(model8580?"8580":"6581")<<" max sample difference "<<caseDiff<<"\n";
+  check(caseDiff<.0002,"silent seek sample continuity");diff=std::max(diff,caseDiff);
+  check(Dither::biscotExchangeDitherPhase(originalPhase)==37,"render preserves ambient dither");
+ }
  std::cout<<"Fragment mapping, filter ownership, gate, timeline and real playback passed; seek max sample difference "<<diff<<"\n";
  std::cout<<"Native C64 compiler and actual 6510/reSIDfp playback passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

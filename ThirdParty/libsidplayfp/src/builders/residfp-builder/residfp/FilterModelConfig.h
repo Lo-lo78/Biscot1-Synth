@@ -90,7 +90,14 @@ private:
             for (int i=0; i<1024; i++)
                 buffer[i] = unif(re);
         }
-        double getNoise() const { static thread_local int index=0; index = (index + 1) & 0x3ff; return buffer[index]; }
+        // Preserve the original thread-local sequence for ordinary callers.
+        static int& index() noexcept { static thread_local int value=0; return value; }
+        static int exchangeIndex(int next) noexcept
+        {
+            int& current=index(); const int previous=current;
+            current=next & 0x3ff; return previous;
+        }
+        double getNoise() const { int& i=index(); i = (i + 1) & 0x3ff; return buffer[i]; }
     };
 
 protected:
@@ -280,6 +287,9 @@ protected:
     }
 
 public:
+    // Biscot Tracker: a session may move between the seek and audio threads.
+    // Exchange only the calling thread's dither phase; shared tables stay immutable.
+    static int biscotExchangeDitherPhase(int phase) noexcept { return Randomnoise::exchangeIndex(phase); }
     unsigned short* getVolume() { return volume; }
     unsigned short* getResonance() { return resonance; }
     unsigned short* getSummer() { return summer; }
