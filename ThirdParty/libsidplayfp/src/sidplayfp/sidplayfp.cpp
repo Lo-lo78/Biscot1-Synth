@@ -143,6 +143,9 @@ uint_least16_t sidplayfp::getCia1TimerA() const
     return sidplayer.getCia1TimerA();
 }
 
+uint8_t sidplayfp::trackerRamByte(uint_least16_t address)
+{ return sidplayer.trackerRamByte(address); }
+
 bool sidplayfp::getSidStatus(unsigned int sidNum, uint8_t regs[32])
 {
     return sidplayer.getSidStatus(sidNum, regs);

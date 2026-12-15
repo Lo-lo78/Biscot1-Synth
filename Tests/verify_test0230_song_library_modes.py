@@ -11,6 +11,7 @@ for part in ['BISCOT1_SINGLE_SONG_BUNDLE_V3','BISCOT1_ALL_SONG_BUNDLE_V3',
 assert "songpkg::exportAllSongs(" in u
 assert "songpkg::exportSong(" in u
 assert 'file.hasFileExtension(".biscot1-all-song")' in browser
-assert "onPresetBrowser(true)" not in u
+assert "if(!editing&&m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}" in u
+assert "if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}" in u
 assert 'if(matches("songSaveAll"))' in u and 'if(matches("songSave"))' in u
 print('OK TEST0.2.35 song library modes')

@@ -3,6 +3,7 @@
 #include "ShortcutPreferences.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "TrackerC64Monitor.h"
 #include "TrackerParameterCatalog.h"
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
@@ -11,6 +12,7 @@
 #include <map>
 #include <array>
 #include <vector>
+#include <optional>
 
 namespace biscot {
 // Native F1 Pattern grid and Enter-opened parameter picker. The JUCE controls, not a Lua/GFX window,
@@ -29,6 +31,7 @@ public:
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
  void restoreAfterPreset();
+ void restoreNativeFocus(){navigator.grabKeyboardFocus();}
  std::function<void()> onClose;
  std::function<void()> onOpenSong;
  const shortcuts::Settings* shortcutSettings=nullptr;
@@ -55,6 +58,7 @@ private:
   TrackerPatternPanel& owner;
  } numeric;
  BiscotProcessor& processor;
+ TrackerC64Monitor monitor;
  juce::Label header,help;
  int page=1,tab=0,row=-1,cell=0,logicalCell=0,parameterIndex=0,paramHeight=8;
  std::array<int,3> lastLogicalCell{0,0,0};
@@ -81,6 +85,11 @@ private:
  ClipboardMode clipboardMode=ClipboardMode::none;
  std::vector<TrackerStep> stepClipboard;
  TrackerPattern wholePatternClipboard{false};
+ // Dedicated full-Pattern clipboard, separate from ordinary cell/step copy.
+ std::optional<TrackerPattern> fullPatternClipboard;
+ bool fullPatternClipboardNative=false;
+ int undoSlot() const noexcept {return processor.trackerEditPatterns().activePattern+
+  (processor.trackerNativeMode?(1+int(processor.trackerNativeChip))*TrackerPatternBank::maxPatterns:0); }
  int selectionAnchor=-1,selectionEnd=-1;
  IncrementalParameterSearch parameterSearch;
  void clearSelection() noexcept { selectionAnchor=-1;selectionEnd=-1; }
@@ -103,8 +112,8 @@ private:
  void playFromCursor();
  void pauseAtAudibleStep();
  void auditionCurrentStep();
- TrackerPattern& currentPattern(){return processor.trackerPatterns.at(processor.trackerPatterns.activePattern);}
- const TrackerPattern& currentPattern() const {return processor.trackerPatterns.at(processor.trackerPatterns.activePattern);}
+ TrackerPattern& currentPattern(){auto& b=processor.trackerEditPatterns();if(processor.trackerNativeMode&&!b.find(b.activePattern))b.patterns.emplace(b.activePattern,c64tracker::initialPattern());return b.at(b.activePattern);}
+ const TrackerPattern& currentPattern() const {auto& b=processor.trackerEditPatterns();if(processor.trackerNativeMode&&!b.find(b.activePattern))b.patterns.emplace(b.activePattern,c64tracker::initialPattern());return b.at(b.activePattern);}
  const TrackerParam* currentParameter() const;
  bool parameterAlreadyInStep(int id) const;
  TrackerCell* selectedCell();

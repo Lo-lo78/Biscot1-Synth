@@ -5,7 +5,7 @@ source = (Path(__file__).resolve().parents[1] / 'Source/TrackerSongPanel.cpp').r
 start = source.index('void TrackerSongPanel::currentValue(double value){')
 end = source.index('void TrackerSongPanel::adjustValue(', start)
 function = source[start:end]
-assert 'if(n>=0)processor.trackerSongs.at(n); // Ensure the Song End target exists.' in function
+assert 'if(n>=0)processor.trackerEditSongs().at(n); // Ensure the Song End target exists.' in function
 assert '}else if(row<0){' in function
 
 # Ignore comments and string literals while checking the block delimiter balance.

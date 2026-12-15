@@ -19,7 +19,7 @@ juce::String midiLabel(int n){
  return juce::String(n)+" "+names[n%12]+" "+juce::String(n/12-1);
 }
 }
-TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p){
+TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p),monitor(p){
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  title.setText("Biscot1 Tracker - F2 Song",juce::dontSendNotification);
@@ -34,6 +34,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
    if(realStep())logicalCell=cell;
    announce(positionText());}
  };
+ addAndMakeVisible(monitor);monitor.setVisible(false);
  addAndMakeVisible(navigator);
  numeric.setName("Song numeric edit");numeric.setMultiLine(false);numeric.setWantsKeyboardFocus(true);
  numeric.setExplicitFocusOrder(2);addAndMakeVisible(numeric);numeric.setVisible(false);
@@ -45,12 +46,14 @@ std::unique_ptr<juce::AccessibilityHandler> TrackerSongPanel::createAccessibilit
 void TrackerSongPanel::paint(juce::Graphics& g){g.fillAll(bg);g.setColour(fg);g.drawRect(getLocalBounds(),1);}
 void TrackerSongPanel::resized(){
  auto b=getLocalBounds().reduced(22);
- title.setBounds(b.removeFromTop(35));help.setBounds(b.removeFromBottom(34));
+ title.setBounds(b.removeFromTop(35));if(processor.trackerNativeMode)monitor.setBounds(b.removeFromTop(30));help.setBounds(b.removeFromBottom(34));
  b.removeFromTop(10);navigator.setBounds(b.removeFromTop(34));b.removeFromTop(12);
  numeric.setBounds(b.removeFromTop(34));
 }
 void TrackerSongPanel::announce(const juce::String& t){announceToActiveScreenReader(navigator,t);}
 void TrackerSongPanel::timerCallback(){
+ if(processor.trackerNativeMode)monitor.poll();
+ if(processor.trackerNativeMode)return;
  // Stop is handled by the audio thread at a later block. Do not let an
  // in-flight Song End position overwrite the cursor restored by Space Stop.
  if(awaitingManualStop){
@@ -68,9 +71,9 @@ void TrackerSongPanel::timerCallback(){
 void TrackerSongPanel::followPlayingSong(bool speak){
  const int playing=processor.playingSongNumber();
  if(playing<0||playing>=TrackerSongBank::maxSongs)return;
- if(playing!=processor.trackerSongs.activeSong){
-  processor.trackerSongs.activeSong=playing;
-  processor.trackerSongs.at(playing);
+ if(playing!=processor.trackerEditSongs().activeSong){
+  processor.trackerEditSongs().activeSong=playing;
+  processor.trackerEditSongs().at(playing);
   processor.commitSongState();
   picker=false;search.reset();clearSelection();
   if(lane==3)lane=lastOperatorLane;
@@ -81,7 +84,7 @@ void TrackerSongPanel::followPlayingSong(bool speak){
  lastObservedPlayingSong=playing;
 }
 void TrackerSongPanel::rememberManualPlayOrigin(){
- manualPlayOrigin.song=processor.trackerSongs.activeSong;
+ manualPlayOrigin.song=processor.trackerEditSongs().activeSong;
  manualPlayOrigin.lane=lane;
  manualPlayOrigin.row=row;
  manualPlayOrigin.cell=cell;
@@ -93,8 +96,8 @@ void TrackerSongPanel::rememberManualPlayOrigin(){
 }
 void TrackerSongPanel::restoreManualPlayOrigin(){
  if(!manualPlayOriginValid)return;
- processor.trackerSongs.activeSong=manualPlayOrigin.song;
- processor.trackerSongs.at(manualPlayOrigin.song);
+ processor.trackerEditSongs().activeSong=manualPlayOrigin.song;
+ processor.trackerEditSongs().at(manualPlayOrigin.song);
  lane=manualPlayOrigin.lane;
  row=manualPlayOrigin.row;
  cell=manualPlayOrigin.cell;
@@ -110,8 +113,10 @@ void TrackerSongPanel::restoreManualPlayOrigin(){
  processor.commitSongState();
  refresh(false);
 }
-void TrackerSongPanel::close(){stopTimer();processor.requestSongStop();manualPlayOriginValid=false;awaitingManualStop=false;setVisible(false);}
+void TrackerSongPanel::close(){
+ if(processor.trackerNativeMode)processor.stopNativeTracker();stopTimer();processor.requestSongStop();manualPlayOriginValid=false;awaitingManualStop=false;setVisible(false);}
 void TrackerSongPanel::open(){
+ monitor.setVisible(processor.trackerNativeMode);resized();
  processor.commitSongState();
  picker=false;search.reset();clearSelection();numeric.setVisible(false);refresh(false);setVisible(true);toFront(false);
  lastObservedPlayingSong=processor.songPlaybackStatus.load(std::memory_order_relaxed)==1?processor.playingSongNumber():-1;
@@ -121,14 +126,20 @@ void TrackerSongPanel::open(){
  juce::MessageManager::callAsync([safe]{if(safe!=nullptr&&safe->isShowing()){
   safe->navigator.grabKeyboardFocus();safe->announce(safe->positionText(true));}});
 }
-void TrackerSongPanel::suspendForLibrary(){stopTimer();setVisible(false);}
+void TrackerSongPanel::suspendForLibrary(){
+ if(processor.trackerNativeMode)processor.stopNativeTracker();stopTimer();setVisible(false);}
 void TrackerSongPanel::announceLibraryResult(const juce::String& s){announce(s);}
 void TrackerSongPanel::restoreAfterPreset(){
- picker=false;search.reset();history.clear();clipboard={};clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
+ picker=false;if(processor.trackerNativeMode&&lane==3){lane=0;row=-1;}search.reset();history.clear();clipboard={};clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
  readCursor();refresh();
 }
+const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()const{
+ static const std::vector<TrackerSongParameter> all(songParameters.begin(),songParameters.end());
+ static const auto native=[] {auto v=all;v.erase(std::remove_if(v.begin(),v.end(),[](auto& p){return !c64tracker::songParameterAllowed(p.id);}),v.end());return v;}();
+ return processor.trackerNativeMode?native:all;
+}
 int TrackerSongPanel::visibleCount()const{
- if(picker)return (int)songParameters.size();
+ if(picker)return (int)pickerParameters().size();
  if(lane==3)return 1;
  if(row<0)return 2;
  const int len=length();
@@ -147,7 +158,7 @@ int TrackerSongPanel::selectedParameter()const{
  return cell>=0&&cell<(int)ids.size()?ids[(size_t)cell]:-1;
 }
 juce::String TrackerSongPanel::paramLabel(int id,double v)const{
- const auto& pat=processor.trackerPatterns;
+ const auto& pat=processor.trackerEditPatterns();
  if(id==1)return v<0?"Pattern, Off":"Pattern, "+juce::String((int)v);
  if(id==23)return "Preview Steps, "+juce::String((int)v);
  if(id==5)return "Pattern Start, step "+juce::String((int)v);
@@ -180,10 +191,11 @@ bool TrackerSongPanel::parameterAlreadyInStep(int id)const{
  return entry!=nullptr && entry->contains(id);
 }
 juce::String TrackerSongPanel::positionText(bool full)const{
- const juce::String prefix=full?("Song "+juce::String(processor.trackerSongs.activeSong)+
+ const juce::String chip=processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+". ":juce::String{};
+ const juce::String prefix=full?(chip+"Song "+juce::String(processor.trackerEditSongs().activeSong)+
   (song().name.empty()?juce::String{}:" "+juce::String::fromUTF8(song().name.c_str()))+". "):juce::String{};
- if(picker){const auto& def=songParameters[(size_t)juce::jlimit(0,(int)songParameters.size()-1,pickerIndex)];
-  return "Song parameters. "+juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name;}
+ if(picker){const auto& def=pickerParameters()[(size_t)juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex)];
+  return (processor.trackerNativeMode?prefix:juce::String{})+"Song parameters. "+juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name;}
  if(lane==3)return prefix+"Global. Song End, "+(song().songEnd<0?juce::String("Off"):juce::String(song().songEnd));
  const juce::String laneText=prefix+(full?("Operator "+juce::String(lane+1)+". "):juce::String{});
  if(row<0)return laneText+(cell==0?"Length, "+juce::String(length()):"MIDI Note, "+midiLabel(song().midiNote));
@@ -200,7 +212,7 @@ juce::String TrackerSongPanel::positionText(bool full)const{
 }
 void TrackerSongPanel::readCursor(){
  const auto& state=processor.state.state;
- lane=juce::jlimit(0,3,(int)state.getProperty(juce::Identifier("trackerSongLane"),0));
+ lane=juce::jlimit(0,processor.trackerNativeMode?2:3,(int)state.getProperty(juce::Identifier("trackerSongLane"),0));
  lastOperatorLane=juce::jlimit(0,2,(int)state.getProperty(juce::Identifier("trackerSongLastOperator"),0));
  row=(int)state.getProperty(juce::Identifier("trackerSongRow"),-1);
  cell=juce::jmax(0,(int)state.getProperty(juce::Identifier("trackerSongCell"),0));
@@ -223,14 +235,15 @@ void TrackerSongPanel::persistCursor(){
   state.setProperty(juce::Identifier(juce::String("trackerSongLastStep")+juce::String(i)),lastStep[(size_t)i],nullptr);
 }
 void TrackerSongPanel::refresh(bool speak){
+ title.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+"F2 Song",juce::dontSendNotification);
  refreshing=true;
  navigator.clear(juce::dontSendNotification);
  if(picker){
-  for(int i=0;i<(int)songParameters.size();++i){
-   const auto& def=songParameters[(size_t)i];
+  for(int i=0;i<(int)pickerParameters().size();++i){
+   const auto& def=pickerParameters()[(size_t)i];
    navigator.addItem(juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name,i+1);
   }
-  pickerIndex=juce::jlimit(0,(int)songParameters.size()-1,pickerIndex);
+  pickerIndex=juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex);
   navigator.setSelectedId(pickerIndex+1,juce::dontSendNotification);
  }else if(lane==3){
   navigator.addItem("Song End, "+(song().songEnd<0?juce::String("Off"):juce::String(song().songEnd)),1);
@@ -263,6 +276,7 @@ void TrackerSongPanel::refresh(bool speak){
  repaint();if(speak){announce(positionText());previewCurrentStep();}
 }
 void TrackerSongPanel::previewCurrentStep(){
+ if(processor.trackerNativeMode)return;
  if(picker||!realStep()||processor.songPlaybackStatus.load(std::memory_order_acquire)==1)return;
  const auto* step=song().findStep(lane,row);
  if(!step||!step->contains(1)||step->values[1]<0)return;
@@ -270,7 +284,7 @@ void TrackerSongPanel::previewCurrentStep(){
  processor.requestSongPreview(lane,row,juce::jlimit(1,1024,length));
 }
 void TrackerSongPanel::changeLane(int next){
- if(next<0||next>3||next==lane)return;
+ if(next<0||next>3||next==lane||(processor.trackerNativeMode&&next==3))return;
  const int region=(lane==3?0:row<0?0:row<length()?1:row==length()?2:3);
  if(realStep())lastStep[(size_t)lane]=row;
  clearSelection();
@@ -288,9 +302,9 @@ void TrackerSongPanel::changeLane(int next){
 }
 void TrackerSongPanel::changeSong(int next){
  next=juce::jlimit(0,TrackerSongBank::maxSongs-1,next);
- if(next==processor.trackerSongs.activeSong)return;
+ if(next==processor.trackerEditSongs().activeSong)return;
  const int oldLength=length(),oldRow=row,oldCell=cell;
- processor.trackerSongs.activeSong=next;processor.trackerSongs.at(next);
+ processor.trackerEditSongs().activeSong=next;processor.trackerEditSongs().at(next);
  picker=false;search.reset();clearSelection();
  if(lane<3){
   if(oldRow<0)row=-1;
@@ -326,7 +340,7 @@ void TrackerSongPanel::navigateArea(int direction){
   else {lastStep[(size_t)lane]=row;row=length();cell=0;}
  }else{
   if(direction<0){row=lastStep[(size_t)lane];cell=0;logicalCell=0;}
-  else {lastOperatorLane=lane;lane=3;row=-1;cell=0;}
+  else if(!processor.trackerNativeMode){lastOperatorLane=lane;lane=3;row=-1;cell=0;}else return;
  }
  refresh(true);
 }
@@ -348,7 +362,7 @@ void TrackerSongPanel::currentValue(double value){
   const int n=juce::jlimit(-1,99,(int)std::round(value));
   if(n==s.songEnd)return;
   s.songEnd=n;
-  if(n>=0)processor.trackerSongs.at(n); // Ensure the Song End target exists.
+  if(n>=0)processor.trackerEditSongs().at(n); // Ensure the Song End target exists.
  }else if(row<0){
   if(cell==0){
    const int n=juce::jlimit(1,4096,(int)std::round(value));if(n==length())return;
@@ -375,7 +389,7 @@ void TrackerSongPanel::currentValue(double value){
   newValue=songClampValue(id,value);
   if(id==5||id==6){
    const int pn=(int)entry.values[1];
-   const auto* pattern=processor.trackerPatterns.find(pn);
+   const auto* pattern=processor.trackerEditPatterns().find(pn);
    const int maxLength=pattern?pattern->length:16;
    if(id==5){
     newValue=std::clamp(newValue,0.,(double)maxLength-1.);
@@ -386,7 +400,7 @@ void TrackerSongPanel::currentValue(double value){
   entry.values[(size_t)id]=newValue;
   if(id==1){
    const int pn=(int)newValue;
-   const auto* pattern=processor.trackerPatterns.find(pn);
+   const auto* pattern=processor.trackerEditPatterns().find(pn);
    entry.values[5]=0;entry.values[6]=pn>=0?(pattern?pattern->length:16):1;
   }
  }
@@ -424,7 +438,7 @@ void TrackerSongPanel::insertSelectedParameter(bool remain){
  if(!realStep()){announce("Select a Song step first");return;}
  const TrackerSong before=song();
  auto& entry=song().atStep(lane,row);
- const int id=songParameters[(size_t)juce::jlimit(0,(int)songParameters.size()-1,pickerIndex)].id;
+ const int id=pickerParameters()[(size_t)juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex)].id;
  const auto prior=entry.visible();
  const int insertPos=std::min(cell,(int)prior.size());
  int groupPos=0;
@@ -439,7 +453,7 @@ void TrackerSongPanel::insertSelectedParameter(bool remain){
  }
  if(!remain){picker=false;clearSelection();refresh(false);}
  else refresh(false); // Do not mask the insertion announcement with the picker label.
- announce(juce::String(songParameters[(size_t)pickerIndex].name)+(added?" inserted":" already present"));
+ announce(juce::String(pickerParameters()[(size_t)pickerIndex].name)+(added?" inserted":" already present"));
 }
 void TrackerSongPanel::eraseCurrent(){
  if(lane<3&&row<0&&cell==1&&song().midiNote>=0){
@@ -466,7 +480,7 @@ void TrackerSongPanel::resetCurrentValue(){
  currentValue(songDefaultValue(id));
 }
 void TrackerSongPanel::commitEdit(const TrackerSong& before){
- history.record(processor.trackerSongs.activeSong,before);
+ history.record(processor.trackerEditSongs().activeSong,before);
  processor.commitSongState();
 }
 void TrackerSongPanel::extendSelection(int delta){
@@ -481,14 +495,14 @@ void TrackerSongPanel::copySelected(bool cut){
  if(!realStep()){announce("Select a Song step");return;}
  if(selectionActive()){
   const auto [a,b]=selectionBounds();
-  clipboard.copySteps(processor.trackerSongs.activeSong,lane,a,b,song());
+  clipboard.copySteps(processor.trackerEditSongs().activeSong,lane,a,b,song());
   if(cut){const TrackerSong before=song();eraseSongSteps(song(),lane,a,b);commitEdit(before);clearSelection();refresh(false);}
   announce(juce::String(b-a+1)+(cut?" Song steps cut":" Song steps copied"));return;
  }
  const int id=selectedParameter();const auto* src=song().findStep(lane,row);
  if(!src||id<0){announce("Empty Song step");return;}
  if(id==7||id==8||id==21){announce("Read-only Pattern information");return;}
- clipboard.copyParameter(processor.trackerSongs.activeSong,lane,row,id,*src);
+ clipboard.copyParameter(processor.trackerEditSongs().activeSong,lane,row,id,*src);
  if(cut){eraseCurrent();announce("Song parameter cut");}else announce("Song parameter copied");
 }
 void TrackerSongPanel::pasteClipboard(){
@@ -505,7 +519,7 @@ void TrackerSongPanel::pasteClipboard(){
   clearSelection();commitEdit(before);refresh(true);announce(juce::String(n)+" Song steps pasted");return;
  }
  if(mode==TrackerSongClipboard::Mode::parameter){
-  if(clipboard.sourceSong==processor.trackerSongs.activeSong&&clipboard.sourceLane==lane&&clipboard.sourceStep==row){
+  if(clipboard.sourceSong==processor.trackerEditSongs().activeSong&&clipboard.sourceLane==lane&&clipboard.sourceStep==row){
    announce("Cannot paste parameter in its source step");return;
   }
   if(!clipboard.pasteParameter(song(),lane,row,cell)){announce("Song parameter already present");return;}
@@ -534,7 +548,7 @@ void TrackerSongPanel::reorder(int direction){
  commitEdit(before);refresh(true);
 }
 void TrackerSongPanel::undoRedo(bool redo){
- if(!history.restore(processor.trackerSongs.activeSong,song(),redo)){
+ if(!history.restore(processor.trackerEditSongs().activeSong,song(),redo)){
   announce(redo?"Nothing to redo":"Nothing to undo");return;
  }
  clearSelection();if(lane<3){row=juce::jlimit(-1,song().laneLengths[(size_t)lane],row);}
@@ -542,6 +556,7 @@ void TrackerSongPanel::undoRedo(bool redo){
  announce(redo?"Redo Song":"Undo Song");
 }
 void TrackerSongPanel::mixVolume(int delta){
+ if(processor.trackerNativeMode)return;
  const int op=lane<3?lane:lastOperatorLane;
  const TrackerSong before=song();const int next=juce::jlimit(0,100,song().mixerVolumes[(size_t)op]+delta);
  if(next==song().mixerVolumes[(size_t)op])return;
@@ -562,7 +577,7 @@ void TrackerSongPanel::toggleMuteSolo(bool solo){
   ((song().mixerMuteMask&(1<<op))?", mute":", mute off")));
 }
 void TrackerSongPanel::renameSong(){
- openNumeric(EditPurpose::songName,"Rename Song "+juce::String(processor.trackerSongs.activeSong),
+ openNumeric(EditPurpose::songName,"Rename Song "+juce::String(processor.trackerEditSongs().activeSong),
   juce::String::fromUTF8(song().name.c_str()));
 }
 bool TrackerSongPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
@@ -570,6 +585,17 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
  if(shortcuts::isHostUndoKey(k))return false;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
+ if(processor.trackerNativeMode&&!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
+ if(processor.trackerNativeMode&&!editing&&m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('h')){
+  if(processor.trackerNativeConfig.dual){
+   const int oldLength=length(),oldRow=row;
+   processor.switchTrackerNativeChip();history.clear();clipboard={};clearSelection();
+   if(oldRow>=0&&oldRow<oldLength)row=std::min(oldRow,length()-1);
+   else if(oldRow>=oldLength)row=length()+std::min(oldRow-oldLength,(song().laneRepeats[(size_t)lane]+9)/10);
+   refresh(false);announce(positionText(true));
+  }return true;
+ }
+ if(!editing&&m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('a')){if(onAbout)onAbout();return true;}
  if(editing){
   if(code==juce::KeyPress::returnKey){
@@ -584,7 +610,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
     const auto documents=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
     juce::String result;
     if(savingAll){
-     songpkg::exportAllSongs(processor.trackerSongs,processor.trackerPatterns,documents,result,input);
+     songpkg::exportAllSongs(processor.trackerEditSongs(),processor.trackerEditPatterns(),documents,result,input);
     }else{
      // Saving a named single Song updates its internal name only if the write succeeds.
      const TrackerSong before=song();
@@ -592,7 +618,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
      if(displayName.endsWithIgnoreCase(".biscot1-song"))
       displayName=displayName.dropLastCharacters(juce::String(".biscot1-song").length());
      song().name=displayName.toStdString();
-     if(songpkg::exportSong(processor.trackerSongs,processor.trackerPatterns,documents,result,input)){
+     if(songpkg::exportSong(processor.trackerEditSongs(),processor.trackerEditPatterns(),documents,result,input)){
       if(before.name!=song().name)commitEdit(before);
      }else song().name=before.name;
     }
@@ -630,6 +656,8 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   close();if(onExit)onExit();return true;
  }
  if(m.isAltDown()&&letter('q')){close();if(onExit)onExit();return true;}
+ if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey){if(onNativeExport)onNativeExport();return true;}
+ if(processor.trackerNativeMode&&code==32&&!m.isAltDown()&&!m.isShiftDown()){if(processor.nativeTrackerPlaying()||m.isCtrlDown()){processor.stopNativeTracker();announce("Song stopped");}else{const auto error=processor.startNativeTracker(false,0);announce(error.isEmpty()?"C64 Song playing":error);}return true;}
  const auto shortcut=shortcuts::fromKey(k);
  const auto& bindings=shortcutSettings?*shortcutSettings:defaultShortcuts;
  if(bindings.matches("trackerPagePattern",shortcut)){close();if(onPattern)onPattern();return true;}
@@ -650,7 +678,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
     // several songs, return to the exact song, lane, row and cell at Play.
     processor.requestSongStop();
     restoreManualPlayOrigin();
-    announce("Song "+juce::String(processor.trackerSongs.activeSong)+" stopped. Returned to Play start. "+positionText());
+    announce("Song "+juce::String(processor.trackerEditSongs().activeSong)+" stopped. Returned to Play start. "+positionText());
    }else{
     rememberManualPlayOrigin();
     processor.commitSongState();
@@ -669,24 +697,27 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   return legacyShift&&bindings.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::songScope)<0;
  };
  if(matches("songSaveAll")){
+  if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
   openNumeric(EditPurpose::saveAllSongsName,
    "Save all 100 Songs file name. Enter to save; Escape to cancel", "All_Songs");
   return true;
  }
  if(matches("songSave")){
+  if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
   const auto songName=juce::String::fromUTF8(song().name.c_str());
   openNumeric(EditPurpose::saveSongName,
    "Save current Song file name. Enter to save; Escape to cancel",
-   songName.isNotEmpty()?songName:"Song_"+juce::String(processor.trackerSongs.activeSong));
+   songName.isNotEmpty()?songName:"Song_"+juce::String(processor.trackerEditSongs().activeSong));
   return true;
  }
  if(matches("songOpen")){
+  if(processor.trackerNativeMode){announce("Use the complete Biscot1 preset for C64 projects");return true;}
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }
  if(!m.isCtrlDown()&&code==juce::KeyPress::tabKey){announce(positionText(true));return true;}
  if(m.isAltDown()&&code==juce::KeyPress::returnKey){
-  openNumeric(EditPurpose::songNumber,"Go to Song 0 to 99",juce::String(processor.trackerSongs.activeSong));return true;
+  openNumeric(EditPurpose::songNumber,"Go to Song 0 to 99",juce::String(processor.trackerEditSongs().activeSong));return true;
  }
  // Direct F1/F2-compatible numeric shortcuts. Keep the original cursor
  // and restore it after Enter or Escape, including when editing from steps.
@@ -708,7 +739,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
  if(!picker&&m.isCtrlDown()&&!m.isAltDown()&&
     (code==juce::KeyPress::upKey||code==juce::KeyPress::downKey)){
   const int direction=code==juce::KeyPress::upKey?-1:1;
-  if(m.isShiftDown())changeSong(processor.trackerSongs.activeSong+direction);
+  if(m.isShiftDown())changeSong(processor.trackerEditSongs().activeSong+direction);
   else navigateArea(direction);
   return true;
  }
@@ -726,7 +757,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   if(m.isCtrlDown()&&m.isAltDown()&&letter('z')){undoRedo(m.isShiftDown());return true;}
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('r')){renameSong();return true;}
   if(m.isCtrlDown()&&m.isShiftDown()&&m.isAltDown()&&letter('c')){
-   clipboard.copySong(processor.trackerSongs.activeSong,song());announce("Entire Song copied");return true;
+   clipboard.copySong(processor.trackerEditSongs().activeSong,song());announce("Entire Song copied");return true;
   }
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('c')){copySelected(false);return true;}
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('x')){copySelected(true);return true;}
@@ -765,19 +796,19 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
   if(code==juce::KeyPress::pageUpKey)move=-5;
   if(code==juce::KeyPress::pageDownKey)move=5;
   if(code==juce::KeyPress::homeKey)move=-(pickerIndex%8);
-  if(code==juce::KeyPress::endKey)move=std::min(7-pickerIndex%8,(int)songParameters.size()-1-pickerIndex);
+  if(code==juce::KeyPress::endKey)move=std::min(7-pickerIndex%8,(int)pickerParameters().size()-1-pickerIndex);
   if(m.isCtrlDown()&&code==juce::KeyPress::homeKey)move=-pickerIndex;
-  if(m.isCtrlDown()&&code==juce::KeyPress::endKey)move=(int)songParameters.size()-1-pickerIndex;
+  if(m.isCtrlDown()&&code==juce::KeyPress::endKey)move=(int)pickerParameters().size()-1-pickerIndex;
   if(move){
    // Match the F1 Pattern picker: a clamped movement that does not change
    // the selected parameter must be completely silent for NVDA/OSARA.
-   const int next=juce::jlimit(0,(int)songParameters.size()-1,pickerIndex+move);
+   const int next=juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex+move);
    if(next!=pickerIndex){pickerIndex=next;search.reset();refresh(true);}
    return true;
   }
   if(const auto ch=biscotParameterSearchCharacter(k);ch!=0){
-   const int found=search.next((wchar_t)ch,pickerIndex,(int)songParameters.size(),m.isShiftDown()?-1:1,
-    juce::Time::getMillisecondCounter(),[](int i){return std::wstring(juce::String(songParameters[(size_t)i].name).toWideCharPointer());});
+   const int found=search.next((wchar_t)ch,pickerIndex,(int)pickerParameters().size(),m.isShiftDown()?-1:1,
+    juce::Time::getMillisecondCounter(),[this](int i){return std::wstring(juce::String(pickerParameters()[(size_t)i].name).toWideCharPointer());});
    if(found>=0){pickerIndex=found;refresh(true);}return true;
   }
   return true;
@@ -790,7 +821,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& k,bool editing){
  if(m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::homeKey){extreme(true);return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::endKey){extreme(false);return true;}
  if(code==juce::KeyPress::returnKey){
-  if(realStep()){picker=true;search.reset();refresh(true);}else announce("Alt+E edits this Song value");
+  if(realStep()){picker=true;search.reset();refresh(true);}else openCurrentNumeric();
   return true;
  }
  if(!m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&

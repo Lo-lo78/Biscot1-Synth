@@ -269,6 +269,8 @@ public:
      * @since 2.2
      */
     bool getSidStatus(unsigned int sidNum, uint8_t regs[32]);
+    // Biscot Tracker: non-mutating RAM observation on the emulation thread.
+    uint8_t trackerRamByte(uint_least16_t address);
 };
 
 #endif // SIDPLAYFP_H

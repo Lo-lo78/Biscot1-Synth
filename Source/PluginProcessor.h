@@ -8,6 +8,7 @@
 #include "TrackerPatternPlayback.h"
 #include "SoundTrackerPerformance.h"
 #include "TrackerSongPlayback.h"
+#include "TrackerC64Song.h"
 #include "TrackerSongFxCore.h"
 #include <memory>
 #include <functional>
@@ -41,6 +42,7 @@
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
+#include "TrackerC64Session.h"
 #include "SidSeekCache.h"
 #include "SidSnapshotIndex.h"
 #include "SidFragment.h"
@@ -146,6 +148,34 @@ public:
  juce::AudioProcessorValueTreeState state;
  TrackerPatternBank trackerPatterns;
  TrackerSongBank trackerSongs; // 100 independent three-lane Songs, stored in .biscot and host state
+ // Native C64 projects never publish into the live Synth Pattern/MIDI maps.
+ bool trackerNativeMode=false;
+ unsigned trackerNativeChip=0;
+ c64tracker::Config trackerNativeConfig{};
+ std::array<TrackerPatternBank,2> trackerNativePatterns{c64tracker::initialBank(),c64tracker::initialBank()};
+ std::array<TrackerSongBank,2> trackerNativeSongs{};
+ TrackerPatternBank& trackerEditPatterns() noexcept{return trackerNativeMode?trackerNativePatterns[trackerNativeChip]:trackerPatterns;}
+ const TrackerPatternBank& trackerEditPatterns() const noexcept{return trackerNativeMode?trackerNativePatterns[trackerNativeChip]:trackerPatterns;}
+ TrackerSongBank& trackerEditSongs() noexcept{return trackerNativeMode?trackerNativeSongs[trackerNativeChip]:trackerSongs;}
+ const TrackerSongBank& trackerEditSongs() const noexcept{return trackerNativeMode?trackerNativeSongs[trackerNativeChip]:trackerSongs;}
+ const TrackerParam* trackerEditParameter(int id) const noexcept{return trackerNativeMode?c64tracker::parameter(id):findTrackerParam(id);}
+ void setTrackerNativeMode(bool enabled);
+ void switchTrackerNativeChip();
+ void commitNativeTrackerState();
+ void restoreNativeTrackerState(const juce::ValueTree&);
+ c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0);
+ juce::String startNativeTracker(bool pattern,int start=0,int limit=0);
+ void stopNativeTracker() noexcept;
+ bool nativeTrackerPlaying() const noexcept;
+ juce::String nativeTrackerMonitor(unsigned field,bool refresh=false);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ std::atomic<std::shared_ptr<c64tracker::Session>> nativeTrackerSession{};
+#endif
+ std::optional<c64tracker::Program> nativeTrackerReport;
+ juce::String nativeTrackerReportError;
+ std::atomic<unsigned> nativeTrackerPeak{0},nativeTrackerLastCycles{0};
+ bool nativeTrackerReportDirty=true;
+
  using TrackerRecordedMidiEvent=biscot::TrackerRecordedMidiEvent;
  std::atomic<bool> trackerStepRecording{false};
  bool popTrackerRecordedMidi(TrackerRecordedMidiEvent& e) noexcept {return trackerMidiQueue.pop(e);}

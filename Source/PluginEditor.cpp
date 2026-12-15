@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "EditorKeyboardBoundary.h"
 #include "SidFragmentControls.h"
 #include <algorithm>
 #include <cmath>
@@ -142,7 +143,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.35"
+  +"\nDevelopment build: TEST32.37"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -251,22 +252,23 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  songPanel->onPattern=[this]{
   lastTrackerWasSong=false;proc.state.state.setProperty(juce::Identifier("trackerLastMode"),0,nullptr);
   showSynthWidgets(false);if(trackerPanel){trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
- songPanel->onExit=[this]{songPanel->setVisible(false);showSynthWidgets(true);restorePageFocus();};
+ songPanel->onNativeExport=[this]{openC64TrackerExport();};
+ songPanel->onExit=[this]{proc.setTrackerNativeMode(false);songPanel->setVisible(false);showSynthWidgets(true);restorePageFocus();};
  songPanel->onPresetBrowser=[this](bool save){
   songBrowserReturn=true;songPanel->close();
   showSynthWidgets(true);openPresetBrowser(save);
  };
  trackerPanel->onOpenSong=[this]{
-  if(!songPanel)return;
+  if(!songPanel||!proc.trackerNativeMode)return;
   trackerPanel->suspendForSong();
   lastTrackerWasSong=true;
   songPanel->setCursorRegion(trackerPanel->cursorRegion());
   proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);
   songPanel->open();
  };
- trackerPanel->onClose=[this]{showSynthWidgets(true);restorePageFocus();};
+ trackerPanel->onClose=[this]{proc.setTrackerNativeMode(false);showSynthWidgets(true);restorePageFocus();};
  trackerPanel->onPresetBrowser=[this](bool save){
-  trackerBrowserReturn=true;trackerPanel->setVisible(false);
+  trackerBrowserReturn=true;proc.stopNativeTracker();trackerPanel->setVisible(false);
   showSynthWidgets(true);openPresetBrowser(save);
  };
  setSize(940,610);
@@ -285,7 +287,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  if(savedPanel==1||(!proc.state.state.hasProperty("editorLastPanel")&&proc.sidMode.load()&&proc.sidActive.load())){if(isSynthGroup(group))synthReturnGroup=group;showSynthWidgets(false);sidPanel->activate();}
  else
 #endif
- if(savedPanel==2||savedPanel==3){lastTrackerWasSong=savedPanel==3;openTracker();}
+ if(savedPanel==2||savedPanel==3){lastTrackerWasSong=savedPanel==3;openTracker(false);}
  focusMemoryReady=true;
  // No eager focus handoff: REAPER announces its own FX window once.
  // As soon as the editor receives keyboard focus, initialFocus() selects Grid.
@@ -1946,13 +1948,51 @@ void BiscotEditor::closeSidPlayer(){
  group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;parameterSearch.reset();populateGroup();showSynthWidgets(true);focus(Control::grid,true);
 }
 #endif
-void BiscotEditor::openTracker(){
+void BiscotEditor::openTracker(bool choose){
  if(!trackerPanel)return;
  if(presetBrowser && presetBrowser->active())return;
+ if(choose){juce::PopupMenu menu;menu.addItem(1,"Synth");menu.addItem(2,"Commodore 64");
+  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&grid),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
+   if(!safe||!result)return;
+   if(result==2){safe->openC64TrackerSetup();return;}
+   safe->proc.state.state.setProperty("c64TrackerLastMode",false,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
+  });return;
+ }
+ const bool native=bool(proc.state.state.getProperty("c64TrackerLastMode",false));
+ proc.setTrackerNativeMode(native);if(!native)lastTrackerWasSong=false;
  if(samplerPage()){rememberSamplerLocation();clearSamplerPreview();}
+ trackerPanel->restoreAfterPreset();if(songPanel)songPanel->restoreAfterPreset();
  showSynthWidgets(false);
- if(lastTrackerWasSong && songPanel)songPanel->open();
- else trackerPanel->open();
+ if(lastTrackerWasSong && songPanel)songPanel->open();else trackerPanel->open();
+}
+void BiscotEditor::openC64TrackerSetup(){
+ auto* d=new KeyboardAlertWindow("Commodore 64","Tracker project",juce::MessageBoxIconType::NoIcon,this);
+ const auto c=proc.trackerNativeConfig;
+ auto choice=[&](const char* id,const char* label,juce::StringArray items,bool selected){d->addComboBox(id,items,label);d->getComboBoxComponent(id)->setSelectedItemIndex(selected?1:0);};
+ choice("chips","SID Configuration",{"Single SID","Dual SID"},c.dual);
+ choice("clock","Clock",{"PAL","NTSC"},c.ntsc);
+ choice("model1","SID 1 Model",{"6581","8580"},c.model8580);
+ choice("model2","SID 2 Model",{"6581","8580"},c.second8580);
+ d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");d->addTextEditor("bpm",juce::String(c.bpm,2),"BPM");
+ d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
+ d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d](int result){if(!safe||result!=1)return;
+  auto& config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
+  config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
+  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.bpm=juce::jlimit(20.,400.,d->getTextEditorContents("bpm").getDoubleValue());
+  safe->proc.setTrackerNativeMode(true);safe->proc.commitNativeTrackerState();safe->proc.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
+ }),true);
+}
+void BiscotEditor::openC64TrackerExport(){
+ if(!proc.trackerNativeMode||!songPanel||!songPanel->isVisible())return;
+ juce::PopupMenu menu;menu.addItem(1,"Export SID");menu.addItem(2,"Export PRG");
+ menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
+  if(!safe||!result)return;
+  try{auto program=safe->proc.compileNativeTracker(false,0);auto data=std::make_shared<std::vector<uint8_t>>(result==1?program.sid():program.prg());const juce::String ext=result==1?"sid":"prg";
+   auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
+   safe->c64TrackerChooser=std::make_unique<juce::FileChooser>("Export entire Song",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(name+"."+ext),"*."+ext);
+   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe,data,ext](const juce::FileChooser& f){if(!safe)return;auto target=f.getResult();juce::MessageManager::callAsync([safe,data,ext,target]{if(!safe)return;safe->c64TrackerChooser.reset();safe->songPanel->restoreNativeFocus();if(target==juce::File{})return;const bool ok=target.withFileExtension(ext).replaceWithData(data->data(),data->size());safe->songPanel->announceLibraryResult(ok?"Song exported":"Export failed");});});
+  }catch(const std::exception& e){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(juce::String(e.what()));}
+ });
 }
 void BiscotEditor::openPresetBrowser(bool save){
  if(!presetBrowser)return;

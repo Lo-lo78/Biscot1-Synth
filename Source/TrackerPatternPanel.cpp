@@ -24,7 +24,7 @@ juce::String noteName(int n){
  n=juce::jlimit(0,127,n);return juce::String(n)+" "+names[n%12]+" "+juce::String(n/12-1);
 }
 }
-TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p){
+TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p),monitor(p){
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  header.setText("Biscot1 Tracker - F1 Patterns",juce::dontSendNotification);
@@ -43,6 +43,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
    announce(positionText());}
   else {parameterIndex=navigator.getSelectedId()-1;announce(positionText());}
  }};
+ addAndMakeVisible(monitor);monitor.setVisible(false);
  addAndMakeVisible(navigator);
  numeric.setName("Tracker numeric edit");numeric.setDescription({});numeric.setMultiLine(false);
  numeric.setWantsKeyboardFocus(true);numeric.setExplicitFocusOrder(2);
@@ -58,29 +59,34 @@ void TrackerPatternPanel::resized(){
  header.setBounds(bounds.removeFromTop(35));
  help.setBounds(bounds.removeFromBottom(32));
  bounds.removeFromTop(10);
+ if(processor.trackerNativeMode)monitor.setBounds(bounds.removeFromTop(30));
  navigator.setBounds(bounds.removeFromTop(34));
  bounds.removeFromTop(12);
  numeric.setBounds(bounds.removeFromTop(32));
 }
 void TrackerPatternPanel::announce(const juce::String& s){announceToActiveScreenReader(navigator,s);}
 void TrackerPatternPanel::open(){
+ monitor.setVisible(processor.trackerNativeMode);resized();
  startTimerHz(40);parameterSearch.reset();clearSelection();refresh();setVisible(true);toFront(false);
  juce::Component::SafePointer<TrackerPatternPanel> safe(this);
  juce::MessageManager::callAsync([safe]{if(safe!=nullptr && safe->isShowing()){
   safe->navigator.grabKeyboardFocus();safe->announce(safe->positionText(true));}});
 }
 void TrackerPatternPanel::suspendForLibrary(){
+ if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);setVisible(false);
 }
 void TrackerPatternPanel::announceLibraryResult(const juce::String& s){announce(s);}
 void TrackerPatternPanel::suspendForSong(){
+ if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);
 }
 void TrackerPatternPanel::restoreAfterPreset(){
  setStepRecording(false);patternExportFiles.clear();undo.clear();redo.clear();clearSelection();parameterSearch.reset();
- readCursor();refresh();
+ clipboardMode=ClipboardMode::none;hasClipboard=false;stepClipboard.clear();fullPatternClipboard.reset();readCursor();refresh();
 }
 void TrackerPatternPanel::close(){
+ if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);if(onClose)onClose();
 }
 void TrackerPatternPanel::readCursor(){
@@ -104,8 +110,8 @@ void TrackerPatternPanel::persistCursor(){
 }
 void TrackerPatternPanel::refreshParameterList(){
  parameterList.clear();
- if(tab>0)for(const int shared:{3,4,6})if(const auto* d=findTrackerParam(shared))parameterList.push_back(d);
- for(const auto& p:trackerCatalog)if(p.tab==tab+1)parameterList.push_back(&p);
+ if(tab>0)for(const int shared:{3,4,6})if(const auto* d=processor.trackerEditParameter(shared))parameterList.push_back(d);
+ if(processor.trackerNativeMode){for(const auto& p:c64tracker::catalog())if(p.tab==tab+1)parameterList.push_back(&p);}else for(const auto& p:trackerCatalog)if(p.tab==tab+1)parameterList.push_back(&p);
  parameterIndex=juce::jlimit(0,juce::jmax(0,(int)parameterList.size()-1),lastParam[(size_t)tab]);
 }
 const TrackerParam* TrackerPatternPanel::currentParameter() const{
@@ -125,13 +131,19 @@ TrackerCell* TrackerPatternPanel::selectedCell(){
 }
 juce::String TrackerPatternPanel::cellText(const TrackerCell& c) const{
  // Enumerations must speak their actual choice names, as the main synth does.
+ if(processor.trackerNativeMode){if(auto* d=processor.trackerEditParameter(c.id)){
+  if(c.id==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return juce::String(d->name)+", "+names[std::clamp(int(c.value),0,5)];}
+  if(c.id==2007||(c.id>=2008&&c.id<=2011)||c.id==1108||c.id==1109||c.id==1007)return juce::String(d->name)+", "+juce::String(c.value,0);
+  if(c.id==2028||c.id==2029)return juce::String(d->name)+", "+(c.value>.5?"On":"Off");
+ }}
  return juce::String(trackerCellLabel(c).c_str());
 }
 juce::String TrackerPatternPanel::positionText(bool includePattern) const{
- const juce::String prefix=includePattern?"Pattern "+juce::String(processor.trackerPatterns.activePattern)+". ":juce::String{};
- const int n=processor.trackerPatterns.activePattern;
- const auto& p=*processor.trackerPatterns.find(n);
- if(page==2){const auto* def=currentParameter();return "Parameters "+juce::String(sectionNames[tab])+". "+
+ const juce::String chip=processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+". ":juce::String{};
+ const juce::String prefix=includePattern?chip+"Pattern "+juce::String(processor.trackerEditPatterns().activePattern)+". ":juce::String{};
+ const int n=processor.trackerEditPatterns().activePattern;
+ const auto& p=*processor.trackerEditPatterns().find(n);
+ if(page==2){const auto* def=currentParameter();return (processor.trackerNativeMode?prefix:juce::String{})+"Parameters "+juce::String(sectionNames[tab])+". "+
   juce::String(def?(parameterAlreadyInStep(def->id)?"Set, ":""):"")+
   juce::String(def?def->name:"empty");}
  if(row==-1){return prefix+
@@ -162,14 +174,14 @@ void TrackerPatternPanel::refresh(bool speakPosition){
    navigator.addItem(juce::String(parameterAlreadyInStep(def->id)?"Set, ":"")+def->name,i+1);
   }
   navigator.setSelectedId(parameterIndex+1,juce::dontSendNotification);
-  header.setText("Biscot1 Tracker - "+juce::String(sectionNames[tab])+" parameter picker",juce::dontSendNotification);
+  header.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+juce::String(sectionNames[tab])+" parameter picker",juce::dontSendNotification);
  }else{
-  header.setText("Biscot1 Tracker - F1 Pattern "+juce::String(processor.trackerPatterns.activePattern)+" / "+sectionNames[tab],juce::dontSendNotification);
+  header.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+"F1 Pattern "+juce::String(processor.trackerEditPatterns().activePattern)+" / "+sectionNames[tab],juce::dontSendNotification);
   if(row==-1){
    navigator.addItem("Length, "+juce::String(pat.length),1);
    navigator.addItem("MIDI Note, "+(pat.midiNote<0?juce::String("Off"):noteName(pat.midiNote)),2);
    navigator.addItem("Step Recording, "+juce::String(stepRecording?"On":"Off"),3);
-   navigator.addItem("Release Arpeggio, "+juce::String(pat.releaseArp?"On":"Off"),4);
+   if(!processor.trackerNativeMode)navigator.addItem("Release Arpeggio, "+juce::String(pat.releaseArp?"On":"Off"),4);
   }else if(row==pat.length){
    navigator.addItem("Repeat, "+juce::String(pat.repeat),1);
   }else if(row>pat.length){
@@ -197,7 +209,7 @@ void TrackerPatternPanel::refresh(bool speakPosition){
 }
 // A named, independent library export. This never modifies the .biscot preset.
 void TrackerPatternPanel::saveCurrentPattern(const juce::String& requestedName){
- const int slot=processor.trackerPatterns.activePattern;
+ const int slot=processor.trackerEditPatterns().activePattern;
  auto baseName=trackerLibraryFileStem(requestedName);
  if(baseName.endsWithIgnoreCase(".biscot1-pattern"))
   baseName=trackerLibraryFileStem(baseName.dropLastCharacters(16));
@@ -234,7 +246,7 @@ void TrackerPatternPanel::saveCurrentPattern(const juce::String& requestedName){
  announce("Pattern "+juce::String(slot)+" saved to patterns, "+file.getFileName());
 }
 void TrackerPatternPanel::recordUndo(){
- const int n=processor.trackerPatterns.activePattern;
+ const int n=undoSlot();
  auto& stack=undo[n];if(stack.size()>=128)stack.erase(stack.begin());stack.push_back(currentPattern());redo[n].clear();
 }
 void TrackerPatternPanel::finishEdit(){processor.commitTrackerState();refresh(true);}
@@ -252,8 +264,8 @@ void TrackerPatternPanel::changeValue(double v){
  if(row==p.length){recordUndo();p.repeat=juce::jlimit(1,1000,(int)std::round(v));p.repeatSpeeds.resize((size_t)p.repeat,1.0);p.repeatTransposes.resize((size_t)p.repeat,0);finishEdit();return;}
  if(row>p.length){const int idx=(row-p.length-1)*5+cell/2;if(idx>=0&&idx<p.repeat){recordUndo();if(cell%2==0)p.repeatSpeeds[(size_t)idx]=juce::jlimit(0.25,16.0,v);else p.repeatTransposes[(size_t)idx]=juce::jlimit(-96,96,(int)std::round(v));finishEdit();}return;}
  if(auto* c=selectedCell()){
-  if(const auto* d=findTrackerParam(c->id)){
-   const double adjusted=juce::jlimit(d->min,d->max,v);
+  if(const auto* d=processor.trackerEditParameter(c->id)){
+   const double adjusted=processor.trackerNativeMode?c64tracker::clampValue(*d,v):juce::jlimit(d->min,d->max,v);
    // Exactly like Lua change_value(): no sound or undo entry at a value boundary.
    if(std::abs(c->value-adjusted)<1.0e-12)return;
    recordUndo();c->value=adjusted;finishEdit();
@@ -270,7 +282,7 @@ void TrackerPatternPanel::adjustValue(int direction,double multiplier){
  else if(row==p.length){old=p.repeat;}
  else if(row>p.length){const int idx=(row-p.length-1)*5+cell/2;if(idx<0||idx>=p.repeat)return;
   if(cell%2==0){old=p.repeatSpeeds[(size_t)idx];step=0.25;}else old=p.repeatTransposes[(size_t)idx];}
- else if(auto* c=selectedCell()){old=c->value;if(auto* def=findTrackerParam(c->id))step=def->step;}
+ else if(auto* c=selectedCell()){old=c->value;if(auto* def=processor.trackerEditParameter(c->id))step=def->step;}
  else return;
  changeValue(old+direction*multiplier*step);
 }
@@ -394,7 +406,7 @@ void TrackerPatternPanel::openSelectedValueEditor(){
   const auto* selected=selectedCell();
   if(selected==nullptr){announce("Empty step. Press Enter to add a parameter");return;}
   value=selected->value;
-  const auto* definition=findTrackerParam(selected->id);
+  const auto* definition=processor.trackerEditParameter(selected->id);
   name=definition!=nullptr?juce::String(definition->name):juce::String("Parameter");
  }
  openNumericEditor(NumericPurpose::value,"Edit "+name,juce::String(value,4));
@@ -409,7 +421,7 @@ void TrackerPatternPanel::openNumericEditor(NumericPurpose purpose,const juce::S
 }
 void TrackerPatternPanel::jumpToPattern(int target){
  if(target<0||target>=TrackerPatternBank::maxPatterns){announce("Invalid pattern number");return;}
- auto& bank=processor.trackerPatterns;
+ auto& bank=processor.trackerEditPatterns();
  if(target==bank.activePattern){announce("Pattern "+juce::String(target));return;}
  const int oldLength=currentPattern().length;
  const int oldRow=row,oldCell=cell;
@@ -435,7 +447,7 @@ void TrackerPatternPanel::jumpToSameParameter(int direction){
  const int parameterId=selected->id;
  const auto match=trackerFindMatchingParameter(currentPattern(),row,tab,parameterId,direction);
  if(match.first<0){
-  const auto* d=findTrackerParam(parameterId);
+  const auto* d=processor.trackerEditParameter(parameterId);
   announce(juce::String("No ")+(direction<0?"previous":"next")+
            " occurrence of "+juce::String(d?d->name:"parameter"));
   return;
@@ -464,7 +476,7 @@ void TrackerPatternPanel::resetCurrentCell(){
  if(row==pattern.length){changeValue(1.);return;}
  if(row>pattern.length){changeValue(cell%2==0?1.:0.);return;}
  auto* c=selectedCell();if(!c)return;
- const auto* def=findTrackerParam(c->id);if(!def)return;
+ const auto* def=processor.trackerEditParameter(c->id);if(!def)return;
  if(c->value==def->initial)return;
  recordUndo();c->value=def->initial;finishEdit();
  // Resetting a parameter with Backspace is an audible value edit too.
@@ -475,10 +487,11 @@ void TrackerPatternPanel::setCurrentValueExtreme(bool maximum){
  const auto& p=currentPattern();
  if(row==p.length){changeValue(maximum?1000:1);return;}
  if(row>p.length){changeValue(cell%2==0?(maximum?16.0:0.25):(maximum?96.0:-96.0));return;}
- if(const auto* c=selectedCell())if(const auto* def=findTrackerParam(c->id))
+ if(const auto* c=selectedCell())if(const auto* def=processor.trackerEditParameter(c->id))
   changeValue(maximum?def->max:def->min);
 }
 void TrackerPatternPanel::auditionCurrentStep(){
+ if(processor.trackerNativeMode)return;
  if(page!=1 || row<0 || row>=currentPattern().length)return;
  // As in the Lua tracker, visiting an actual step auditions just that step;
  // do not interrupt an intentionally running full Pattern.
@@ -487,16 +500,18 @@ void TrackerPatternPanel::auditionCurrentStep(){
   processor.requestTrackerStart(row,true);
 }
 void TrackerPatternPanel::playFromCursor(){
+ if(processor.trackerNativeMode){if(processor.nativeTrackerPlaying()){processor.stopNativeTracker();announce("Pattern stopped");}else{const auto error=processor.startNativeTracker(true,row>=0&&row<currentPattern().length?row:0);announce(error.isEmpty()?"C64 Pattern playing":error);}return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status==1){
   processor.requestTrackerStop();announce("Pattern stopped");return;
  }
  const int step=(row>=0 && row<currentPattern().length)?row:0;
  processor.requestTrackerStart(step,false);
- announce("Pattern "+juce::String(processor.trackerPatterns.activePattern)+
+ announce("Pattern "+juce::String(processor.trackerEditPatterns().activePattern)+
           " playing from step "+juce::String(step));
 }
 void TrackerPatternPanel::pauseAtAudibleStep(){
+ if(processor.trackerNativeMode){processor.stopNativeTracker();announce("Pattern stopped");return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status!=1 && status!=3){announce("Pattern not playing");return;}
  processor.requestTrackerPause();
@@ -515,7 +530,7 @@ void TrackerPatternPanel::pauseAtAudibleStep(){
  });
 }
 void TrackerPatternPanel::resetWholePattern(){
- recordUndo();currentPattern()=TrackerPattern{};
+ recordUndo();currentPattern()=processor.trackerNativeMode?c64tracker::initialPattern():TrackerPattern{};
  clearSelection();row=-1;cell=0;logicalCell=0;lastLogicalCell={0,0,0};finishEdit();announce("Pattern initialized");
 }
 bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
@@ -524,6 +539,19 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
   code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
+ if(processor.trackerNativeMode&&!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
+ if(processor.trackerNativeMode&&!editing&&m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('h')){
+  if(processor.trackerNativeConfig.dual){
+   const int oldLength=currentPattern().length,oldRow=row;
+   clearSelection();setStepRecording(false);processor.switchTrackerNativeChip();
+   const auto& target=currentPattern();
+   if(oldRow>=0&&oldRow<oldLength)row=std::min(oldRow,target.length-1);
+   else if(oldRow>=oldLength)row=target.length+std::min(oldRow-oldLength,(target.repeat+4)/5);
+   lastRealStep=std::clamp(lastRealStep,0,target.length-1);
+   refresh(false);announce(positionText(true));
+  }return true;
+ }
+ if(!editing&&m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('a')){if(onAbout)onAbout();return true;}
  if(editing){
   if(code==juce::KeyPress::returnKey){
@@ -572,12 +600,14 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   return legacyShift&&bindings.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
  };
  if(matches("patSave")){
+  if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
   openNumericEditor(NumericPurpose::savePatternName,
    "Save Pattern file name. Enter to save; Escape to cancel",
-   "Pattern_"+juce::String(processor.trackerPatterns.activePattern).paddedLeft('0',3));
+   "Pattern_"+juce::String(processor.trackerEditPatterns().activePattern).paddedLeft('0',3));
   return true;
  }
  if(matches("patOpen")){
+  if(processor.trackerNativeMode){announce("Use the complete Biscot1 preset for C64 projects");return true;}
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }
@@ -591,6 +621,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  }
  // F2 is reserved for the forthcoming Song page. The old F2 parameter
  // picker is now opened with Enter from an actual Pattern step.
+ if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::returnKey){announce("Export is available in F2 Song");return true;}
  if(bindings.matches("trackerPageSong",shortcut)){if(onOpenSong)onOpenSong();return true;}
  if(shortcut==shortcuts::Chord{juce::KeyPress::F1Key,0}||shortcut==shortcuts::Chord{juce::KeyPress::F2Key,0})return true;
  if(code>=juce::KeyPress::F3Key&&code<=juce::KeyPress::F6Key){announce("Song, browser and diagnostics arrive in later tracker versions");return true;}
@@ -605,7 +636,24 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  // It also works in the parameter picker without replacing its Enter-to-insert action.
  if(m.isAltDown() && !m.isCtrlDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey){
   openNumericEditor(NumericPurpose::patternNumber,"Go to Pattern 0 to 999",
-                    juce::String(processor.trackerPatterns.activePattern));return true;
+                    juce::String(processor.trackerEditPatterns().activePattern));return true;
+ }
+ // Ctrl+Shift+C/V copies the complete Pattern across slots and C64 chips.
+ // Do not touch the cell/step clipboard or reinterpret native hardware values
+ // in the extended Synth Tracker (or vice versa).
+ if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&letter('c')){
+  fullPatternClipboard=currentPattern();fullPatternClipboardNative=processor.trackerNativeMode;
+  announce("Entire Pattern copied");return true;
+ }
+ if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&letter('v')){
+  if(!fullPatternClipboard){announce("Pattern clipboard empty");return true;}
+  if(fullPatternClipboardNative!=processor.trackerNativeMode){announce("Pattern clipboard belongs to another Tracker mode");return true;}
+  recordUndo();
+  // MIDI key assignment belongs to the destination slot, not its musical data.
+  const int destinationMidi=currentPattern().midiNote;
+  currentPattern()=*fullPatternClipboard;currentPattern().midiNote=destinationMidi;
+  page=1;row=-1;cell=0;logicalCell=0;lastLogicalCell={0,0,0};lastRealStep=0;clearSelection();finishEdit();
+  announce("Entire Pattern pasted. "+positionText(true));return true;
  }
  if(page==2){
   if(m.isCtrlDown() && code==juce::KeyPress::homeKey){
@@ -666,12 +714,12 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   parameterSearch.reset();
   return true;
  }
- // Enter on a Pattern step opens the parameter list; Alt+E is the sole
- // numeric editor shortcut, also on Length / MIDI Note / Repeat / Speed.
+ // Enter on a Pattern step opens the parameter list; on header/repeat/speed
+ // fields it opens the same numeric editor as Alt+E.
  if(!m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey){
   if(row>=0 && row<currentPattern().length){
    clearSelection();page=2;parameterSearch.reset();refresh(true);
-  }else announce("Select a Pattern step to add a parameter. Alt+E edits this value");
+  }else openSelectedValueEditor();
   return true;
  }
  if(m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && letter('j')){
@@ -750,7 +798,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  if(m.isCtrlDown() && !m.isAltDown() &&
     (code==juce::KeyPress::upKey||code==juce::KeyPress::downKey)){
   if(m.isShiftDown()){
-   auto& bank=processor.trackerPatterns;
+   auto& bank=processor.trackerEditPatterns();
    const int next=juce::jlimit(0,999,bank.activePattern+(code==juce::KeyPress::upKey?-1:1));
    if(next!=bank.activePattern)jumpToPattern(next);
   }else{
@@ -769,7 +817,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   return true;
  }
  if(m.isCtrlDown() && m.isAltDown() && letter('z')){
-  const int n=processor.trackerPatterns.activePattern;
+  const int n=undoSlot();
   auto& from=m.isShiftDown()?redo[n]:undo[n];auto& to=m.isShiftDown()?undo[n]:redo[n];
   if(!from.empty()){
    to.push_back(currentPattern());currentPattern()=std::move(from.back());from.pop_back();finishEdit();
@@ -908,6 +956,7 @@ void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording)announce("Step Recording completed at step "+juce::String(recorded));
 }
 void TrackerPatternPanel::timerCallback(){
+ if(processor.trackerNativeMode)monitor.poll();
  BiscotProcessor::TrackerRecordedMidiEvent event;
  int count=0;
  while(count++<128 && processor.popTrackerRecordedMidi(event)){

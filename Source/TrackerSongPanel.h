@@ -3,6 +3,7 @@
 #include "ShortcutPreferences.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "TrackerC64Monitor.h"
 #include "TrackerSongParameters.h"
 #include "TrackerSongEditing.h"
 #include "IncrementalParameterSearch.h"
@@ -25,10 +26,11 @@ public:
  int cursorRegion() const;
  void setCursorRegion(int region);
  void restoreAfterPreset();
+ void restoreNativeFocus(){navigator.grabKeyboardFocus();}
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
  void close();
- std::function<void()> onPattern, onExit;
+ std::function<void()> onPattern, onExit,onNativeExport;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
@@ -55,6 +57,7 @@ private:
   TrackerSongPanel& owner;
  } numeric;
  BiscotProcessor& processor;
+ TrackerC64Monitor monitor;
  juce::Label title,help;
  // lane 0..2 => operators, lane 3 => Song global.
  int lane=0,row=-1,cell=0,logicalCell=0,rememberedRow=0,lastOperatorLane=0;
@@ -97,11 +100,12 @@ private:
  enum class EditPurpose { value, songNumber, stepNumber, songName, saveSongName, saveAllSongsName };
  EditPurpose editPurpose=EditPurpose::value;
  double valueNow() const;
- TrackerSong& song(){return processor.trackerSongs.at(processor.trackerSongs.activeSong);}
- const TrackerSong& song()const{return *processor.trackerSongs.find(processor.trackerSongs.activeSong);}
+ TrackerSong& song(){return processor.trackerEditSongs().at(processor.trackerEditSongs().activeSong);}
+ const TrackerSong& song()const{return *processor.trackerEditSongs().find(processor.trackerEditSongs().activeSong);}
  int length()const{return song().laneLengths[(size_t)juce::jlimit(0,2,lane)];}
  bool realStep()const{return lane<3&&row>=0&&row<length();}
  bool speedRow()const{return lane<3&&row>length();}
+ const std::vector<TrackerSongParameter>& pickerParameters()const;
  int visibleCount()const;
  int selectedParameter()const;
  bool parameterAlreadyInStep(int id) const;

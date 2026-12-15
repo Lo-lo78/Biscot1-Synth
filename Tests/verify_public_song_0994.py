@@ -6,9 +6,9 @@ h=(root/'Source/TrackerSongPanel.h').read_text()
 assert 'if(direction==0 || (lane<3 && row<0 && direction<0))return;' in s
 assert 'void TrackerSongPanel::rememberManualPlayOrigin()' in s
 assert 'void TrackerSongPanel::restoreManualPlayOrigin()' in s
-assert 'manualPlayOrigin.song=processor.trackerSongs.activeSong;' in s
+assert 'manualPlayOrigin.song=processor.trackerEditSongs().activeSong;' in s
 assert 'manualPlayOrigin.lastStep=lastStep;' in s
-assert 'processor.trackerSongs.activeSong=manualPlayOrigin.song;' in s
+assert 'processor.trackerEditSongs().activeSong=manualPlayOrigin.song;' in s
 assert 'lane=manualPlayOrigin.lane;' in s and 'row=manualPlayOrigin.row;' in s
 assert 'cell=manualPlayOrigin.cell;' in s
 assert 'manualPlayOriginValid=false;' in s

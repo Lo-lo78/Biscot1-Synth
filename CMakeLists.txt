@@ -301,6 +301,18 @@ if(BISCOT_NATIVE_SID_PLAYER)
   endif()
   add_subdirectory(ThirdParty/libsidplayfp)
   target_link_libraries(BiscotC64 PUBLIC BiscotResidFilter)
+  # Dedicated C64 Tracker: full reSIDfp, not Biscot's filter-only renderer.
+  set(BISCOT_RESIDFP_BUILDER ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/libsidplayfp/src/builders/residfp-builder)
+  target_sources(BiscotC64 PRIVATE
+    ${BISCOT_RESIDFP_BUILDER}/residfp-builder.cpp ${BISCOT_RESIDFP_BUILDER}/residfp-emu.cpp
+    ${BISCOT_RESIDFP_DIR}/SID.cpp ${BISCOT_RESIDFP_DIR}/EnvelopeGenerator.cpp
+    ${BISCOT_RESIDFP_DIR}/ExternalFilter.cpp ${BISCOT_RESIDFP_DIR}/Filter.cpp
+    ${BISCOT_RESIDFP_DIR}/Filter6581.cpp ${BISCOT_RESIDFP_DIR}/Filter8580.cpp
+    ${BISCOT_RESIDFP_DIR}/WaveformCalculator.cpp ${BISCOT_RESIDFP_DIR}/WaveformGenerator.cpp
+    ${BISCOT_RESIDFP_DIR}/resample/SincResampler.cpp)
+  target_include_directories(BiscotC64 PUBLIC ${BISCOT_RESIDFP_DIR} ${CMAKE_CURRENT_BINARY_DIR}/residfp ${CMAKE_CURRENT_BINARY_DIR})
+  target_compile_definitions(BiscotC64 PRIVATE VERSION="2.16.1")
+
   target_compile_definitions(Biscot1 PRIVATE BISCOT_NATIVE_SID_PLAYER=1 JUCE_PLUGINHOST_VST3=1)
   target_compile_definitions(BiscotShortcutSettingsTest PRIVATE BISCOT_NATIVE_SID_PLAYER=1)
   target_link_libraries(Biscot1 PRIVATE BiscotC64)
@@ -326,6 +338,8 @@ if(BISCOT_NATIVE_SID_PLAYER)
   target_link_libraries(SidPlaylistSourceRecoveryTest PRIVATE BiscotC64)
   add_executable(SidPlaylistExportTest Tests/SidPlaylistExportTest.cpp)
   target_link_libraries(SidPlaylistExportTest PRIVATE BiscotC64)
+  add_executable(TrackerC64ProgramTest Tests/TrackerC64ProgramTest.cpp)
+  target_link_libraries(TrackerC64ProgramTest PRIVATE BiscotC64)
   add_executable(SidFragmentTest Tests/SidFragmentTest.cpp)
   target_link_libraries(SidFragmentTest PRIVATE BiscotC64)
   add_executable(SidMultiDigiTest Tests/SidMultiDigiTest.cpp)

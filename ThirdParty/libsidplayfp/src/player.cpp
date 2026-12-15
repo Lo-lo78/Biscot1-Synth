@@ -716,6 +716,9 @@ void Player::sidParams(double cpuFreq, int frequency,
     }
 }
 
+uint8_t Player::trackerRamByte(uint_least16_t address)
+{ return m_c64.getMemInterface().readMemByte(address); }
+
 bool Player::getSidStatus(unsigned int sidNum, uint8_t regs[32])
 {
     sidemu *s = m_mixer.getSid(sidNum);

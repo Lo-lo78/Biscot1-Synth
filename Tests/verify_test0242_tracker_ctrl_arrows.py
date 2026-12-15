@@ -9,7 +9,7 @@ assert 'trackerF1EndTarget(row,pat.length,pat.repeat,lastRealStep)' in p
 assert 'Ctrl+Home/End no longer change tracker regions' in p
 assert 'jumpToStep(juce::jlimit(0,currentPattern().length-1' not in p
 assert 'if(!picker&&m.isCtrlDown()&&!m.isAltDown()&&' in s
-assert 'if(m.isShiftDown())changeSong(processor.trackerSongs.activeSong+direction)' in s
+assert 'if(m.isShiftDown())changeSong(processor.trackerEditSongs().activeSong+direction)' in s
 assert 'else navigateArea(direction)' in s
 assert 'Region navigation moved to Ctrl+Up/Down' in s
 assert 'Ctrl+Shift+Up/Down: Song' in s

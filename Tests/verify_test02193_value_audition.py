@@ -5,7 +5,7 @@ r=Path(__file__).resolve().parents[1]
 panel=(r/'Source/TrackerPatternPanel.cpp').read_text()
 clock=(r/'Source/TrackerPatternPlayback.h').read_text()
 workflow=(r/'.github/workflows/build-windows.yml').read_text()
-assert 'const double adjusted=juce::jlimit(d->min,d->max,v);' in panel
+assert 'const double adjusted=processor.trackerNativeMode?c64tracker::clampValue(*d,v):juce::jlimit(d->min,d->max,v);' in panel
 assert 'if(std::abs(c->value-adjusted)<1.0e-12)return;' in panel
 assert 'recordUndo();c->value=adjusted;finishEdit();' in panel
 # Ensure the audition happens after persistence & immutable snapshot publication.

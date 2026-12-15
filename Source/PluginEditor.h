@@ -284,7 +284,10 @@ private:
  void rememberLocation();
  void restoreLocation();
  void openPresetBrowser(bool save);
- void openTracker();
+ void openTracker(bool choose=true);
+ void openC64TrackerSetup();
+ void openC64TrackerExport();
+ std::unique_ptr<juce::FileChooser> c64TrackerChooser;
  void showSynthWidgets(bool showing);
  void focusBackFromPreset();
  bool handleKey(const juce::KeyPress&,Control);

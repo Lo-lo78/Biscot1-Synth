@@ -177,6 +177,7 @@ public:
     uint_least16_t getCia1TimerA() const { return m_c64.getCia1TimerA(); }
 
     bool getSidStatus(unsigned int sidNum, uint8_t regs[32]);
+    uint8_t trackerRamByte(uint_least16_t address);
 
     unsigned int installedSIDs() const { return m_c64.installedSIDs(); }
 
