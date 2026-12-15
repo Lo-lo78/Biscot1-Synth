@@ -3,11 +3,19 @@
 // ADSR bounds are expanded to the actual VST3 catalog.
 // 3 new LFO Square PWM cells use stable tracker IDs 1231-1233.
 #pragma once
+#include "TrackerPatternBank.h"
 #include <array>
 #include <algorithm>
 namespace biscot {
 struct TrackerParam { int id; const char* name; int tab; double min,max,step,initial; int synthIndex; };
-inline constexpr std::array<TrackerParam,138> trackerCatalog {{
+inline constexpr std::array<TrackerParam,145> trackerCatalog {{
+ {3040,"Polyphony",1,0,1,1,0,0},
+ {3041,"Note 1",1,-1,127,1,60,0},
+ {3042,"Gate 1",1,0,1,0.01,0.92,0},
+ {3043,"Note 2",1,-1,127,1,64,0},
+ {3044,"Gate 2",1,0,1,0.01,0.92,0},
+ {3045,"Note 3",1,-1,127,1,67,0},
+ {3046,"Gate 3",1,0,1,0.01,0.92,0},
  {1,"Note",1,0,127,1,60,0},
  {2,"Gate",1,0.01,1,0.01,0.92,0},
  {3,"Previous value",1,1,1,1,1,0},

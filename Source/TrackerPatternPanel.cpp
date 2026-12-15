@@ -108,10 +108,26 @@ void TrackerPatternPanel::persistCursor(){
  state.setProperty(juce::Identifier("trackerPatternLogicalCell"),logicalCell,nullptr);
  state.setProperty(juce::Identifier("trackerPatternLastStep"),lastRealStep,nullptr);
 }
+// Keep inactive Note/Gate/Subnote or chord cells in the preset, but never
+// expose them in the current step's navigation or picker.
+static std::vector<int> visibleTrackerCells(const TrackerPattern& p,int row,int tab){
+ return trackerVisibleIndices(p.view(row,tab),trackerStepPoly(p.view(row,0)));
+}
+static int rawTrackerCell(const TrackerPattern& p,int row,int tab,int cell){
+ const auto indices=visibleTrackerCells(p,row,tab);
+ return cell>=0&&cell<int(indices.size())?indices[size_t(cell)]:int(p.view(row,tab).size());
+}
+static int visibleTrackerCell(const TrackerPattern& p,int row,int tab,int raw){
+ const auto indices=visibleTrackerCells(p,row,tab);
+ const auto it=std::find(indices.begin(),indices.end(),raw);
+ return it==indices.end()?0:int(it-indices.begin());
+}
 void TrackerPatternPanel::refreshParameterList(){
  parameterList.clear();
  if(tab>0)for(const int shared:{3,4,6})if(const auto* d=processor.trackerEditParameter(shared))parameterList.push_back(d);
  if(processor.trackerNativeMode){for(const auto& p:c64tracker::catalog())if(p.tab==tab+1)parameterList.push_back(&p);}else for(const auto& p:trackerCatalog)if(p.tab==tab+1)parameterList.push_back(&p);
+ const bool poly=trackerStepPoly(currentPattern().view(row,0));
+ parameterList.erase(std::remove_if(parameterList.begin(),parameterList.end(),[poly](const TrackerParam* p){return !trackerCellVisible(p->id,poly);}),parameterList.end());
  parameterIndex=juce::jlimit(0,juce::jmax(0,(int)parameterList.size()-1),lastParam[(size_t)tab]);
 }
 const TrackerParam* TrackerPatternPanel::currentParameter() const{
@@ -126,8 +142,9 @@ bool TrackerPatternPanel::parameterAlreadyInStep(int id) const{
 TrackerCell* TrackerPatternPanel::selectedCell(){
  if(page!=1||row<0||row>=currentPattern().length)return nullptr;
  auto& values=currentPattern().cells(row,tab);
- if(cell<0||cell>=(int)values.size())return nullptr;
- return &values[(size_t)cell];
+ const int raw=rawTrackerCell(currentPattern(),row,tab,cell);
+ if(raw<0||raw>=(int)values.size())return nullptr;
+ return &values[(size_t)raw];
 }
 juce::String TrackerPatternPanel::cellText(const TrackerCell& c) const{
  // Enumerations must speak their actual choice names, as the main synth does.
@@ -159,8 +176,9 @@ juce::String TrackerPatternPanel::positionText(bool includePattern) const{
    (cell%2==0?juce::String(p.repeatSpeeds[(size_t)idx],2):juce::String(p.repeatTransposes[(size_t)idx]));
  }
  const auto& values=p.view(row,tab);
+ const auto indices=visibleTrackerCells(p,row,tab);
  return prefix+sectionNames[tab]+". step "+juce::String(row)+". "+
-  (values.empty()?juce::String("empty"):cellText(values[(size_t)juce::jlimit(0,(int)values.size()-1,cell)]));
+  (indices.empty()?juce::String("empty"):cellText(values[size_t(indices[size_t(juce::jlimit(0,int(indices.size())-1,cell))])]));
 }
 void TrackerPatternPanel::refresh(bool speakPosition){
  auto& pat=currentPattern();
@@ -194,8 +212,9 @@ void TrackerPatternPanel::refresh(bool speakPosition){
    }
   }else{
    const auto& a=pat.view(row,tab);
-   if(a.empty())navigator.addItem("step "+juce::String(row)+". empty",1);
-   else for(int i=0;i<(int)a.size();++i)navigator.addItem("step "+juce::String(row)+". "+cellText(a[(size_t)i]),i+1);
+   const auto indices=visibleTrackerCells(pat,row,tab);
+   if(indices.empty())navigator.addItem("step "+juce::String(row)+". empty",1);
+   else for(int i=0;i<(int)indices.size();++i)navigator.addItem("step "+juce::String(row)+". "+cellText(a[size_t(indices[size_t(i)])]),i+1);
   }
   if(row>=0 && row<pat.length)
    cell=trackerVisibleCell(logicalCell,navigator.getNumItems());
@@ -268,7 +287,10 @@ void TrackerPatternPanel::changeValue(double v){
    const double adjusted=processor.trackerNativeMode?c64tracker::clampValue(*d,v):juce::jlimit(d->min,d->max,v);
    // Exactly like Lua change_value(): no sound or undo entry at a value boundary.
    if(std::abs(c->value-adjusted)<1.0e-12)return;
-   recordUndo();c->value=adjusted;finishEdit();
+   const int editedId=c->id;const int raw=rawTrackerCell(p,row,tab,cell);
+   recordUndo();c->value=adjusted;
+   if(editedId==trackerPolyphonyId){cell=visibleTrackerCell(p,row,tab,raw);logicalCell=cell;lastLogicalCell[size_t(tab)]=cell;}
+   finishEdit();
    // Publish the fresh immutable snapshot first, then audition the edited
    // Note/Gate/OP/Filter/LFO value through the existing audio-thread clock.
    auditionCurrentStep();
@@ -478,6 +500,7 @@ void TrackerPatternPanel::resetCurrentCell(){
  auto* c=selectedCell();if(!c)return;
  const auto* def=processor.trackerEditParameter(c->id);if(!def)return;
  if(c->value==def->initial)return;
+ if(c->id==trackerPolyphonyId){changeValue(def->initial);return;}
  recordUndo();c->value=def->initial;finishEdit();
  // Resetting a parameter with Backspace is an audible value edit too.
  auditionCurrentStep();
@@ -684,14 +707,14 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
     // A cheap scratch copy avoids adding an Undo entry if the command is
     // already present, invalid, or the row has reached its cell limit.
     TrackerPattern candidate=pat;
-    const auto test=insertTrackerParameter(candidate,row,tab,*def,cell);
+    const auto test=insertTrackerParameter(candidate,row,tab,*def,rawTrackerCell(pat,row,tab,cell));
     if(test.status==TrackerInsertStatus::needsArpeggiator){announce("Sub Note requires OP Arp Mode");return true;}
     if(test.status==TrackerInsertStatus::full){announce("Step is full, 128 cells");return true;}
     if(test.status==TrackerInsertStatus::invalid){announce("Select a pattern step first");return true;}
     if(test.status==TrackerInsertStatus::inserted){
      recordUndo();pat=std::move(candidate);processor.commitTrackerState();
     }
-    cell=test.index;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
+    cell=visibleTrackerCell(pat,row,tab,test.index);logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
     if(!m.isCtrlDown()){page=1;refresh(false);}else refresh(false);
     announce(juce::String(def->name)+(test.status==TrackerInsertStatus::inserted?" inserted":" already present"));
    }
@@ -833,7 +856,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   if(hasStepSelection()){eraseSelectedSteps(true);return true;}
   if(const auto* c=selectedCell()){
    clipboard=*c;hasClipboard=true;clipboardMode=ClipboardMode::parameter;
-   recordUndo();currentPattern().erase(row,tab,cell);finishEdit();announce("Parameter cut");
+   recordUndo();currentPattern().erase(row,tab,rawTrackerCell(currentPattern(),row,tab,cell));finishEdit();announce("Parameter cut");
   }else announce("No parameter to cut");return true;
  }
  if(m.isCtrlDown() && letter('v')){
@@ -850,13 +873,13 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
    // Insert at the selected position, not after it. Use the same validated
    // message-thread operation as the parameter picker; no partial undo state.
    TrackerPattern candidate=pat;
-   const auto result=pasteTrackerParameter(candidate,row,tab,cell,clipboard);
+   const auto result=pasteTrackerParameter(candidate,row,tab,rawTrackerCell(pat,row,tab,cell),clipboard);
    if(result.status==TrackerInsertStatus::inserted){
     recordUndo();pat=std::move(candidate);
-    cell=result.index;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
+    cell=visibleTrackerCell(pat,row,tab,result.index);logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
     finishEdit();announce("Parameter pasted");
    }else if(result.status==TrackerInsertStatus::alreadyPresent){
-    cell=result.index;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
+    cell=visibleTrackerCell(pat,row,tab,result.index);logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;
     refresh(true);announce("Parameter already present");
    }else if(result.status==TrackerInsertStatus::needsArpeggiator){
     announce("Sub Note requires OP Arp Mode before this cell");
@@ -867,12 +890,12 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
                 "Clipboard empty":"Select a step before pasting");return true;
  }
  if(m.isCtrlDown() && code==juce::KeyPress::leftKey && row>=0 && row<currentPattern().length){
-  auto& a=currentPattern().cells(row,tab);if(cell>0&&cell<(int)a.size()){
-   recordUndo();std::swap(a[(size_t)cell],a[(size_t)(cell-1)]);--cell;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;finishEdit();}return true;
+  auto& a=currentPattern().cells(row,tab);const auto ids=visibleTrackerCells(currentPattern(),row,tab);if(cell>0&&cell<(int)ids.size()){
+   recordUndo();std::swap(a[size_t(ids[size_t(cell)])],a[size_t(ids[size_t(cell-1)])]);--cell;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;finishEdit();}return true;
  }
  if(m.isCtrlDown() && code==juce::KeyPress::rightKey && row>=0 && row<currentPattern().length){
-  auto& a=currentPattern().cells(row,tab);if(cell>=0&&cell+1<(int)a.size()){
-   recordUndo();std::swap(a[(size_t)cell],a[(size_t)(cell+1)]);++cell;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;finishEdit();}return true;
+  auto& a=currentPattern().cells(row,tab);const auto ids=visibleTrackerCells(currentPattern(),row,tab);if(cell>=0&&cell+1<(int)ids.size()){
+   recordUndo();std::swap(a[size_t(ids[size_t(cell)])],a[size_t(ids[size_t(cell+1)])]);++cell;logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;finishEdit();}return true;
  }
  if(m.isAltDown()){
   // Alt+E performs numeric editing (including Pattern header and Speed rows).
@@ -895,8 +918,8 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   eraseSelectedSteps(false);return true;
  }
  if(code==juce::KeyPress::deleteKey && row>=0 && row<currentPattern().length){
-  if(currentPattern().view(row,tab).empty())return true;
-  recordUndo();currentPattern().erase(row,tab,cell);finishEdit();return true;
+  if(visibleTrackerCells(currentPattern(),row,tab).empty())return true;
+  recordUndo();currentPattern().erase(row,tab,rawTrackerCell(currentPattern(),row,tab,cell));finishEdit();return true;
  }
  if(code==juce::KeyPress::upKey){changeRow(-1);return true;}
  if(code==juce::KeyPress::downKey){changeRow(1);return true;}
@@ -941,7 +964,9 @@ void TrackerPatternPanel::setStepRecording(bool enable){
 }
 void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording || page!=1 || row<0 || row>=currentPattern().length)return;
- auto& pat=currentPattern();recordUndo();
+ auto& pat=currentPattern();
+ if(trackerStepPoly(pat.view(row,0))){announce("Polyphonic step: edit Note 1, Note 2 or Note 3 manually");return;}
+ recordUndo();
  // Lua fills skipped recording positions with Pause if the user moves the cursor ahead.
  for(int st=recordingNextStep;st<row;++st)trackerRecordStep(pat,st,0,true);
  trackerRecordStep(pat,row,midiNote,pause);

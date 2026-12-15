@@ -51,7 +51,9 @@ inline double trackerCurveEventValue(const TrackerAutomatedParameter& a,int step
 }
 inline std::vector<TrackerCell> trackerFlatten(const TrackerPattern& p,int st){
  std::vector<TrackerCell> r;
+ const bool poly=trackerStepPoly(p.view(st,0));
  for(int tab=0;tab<3;++tab)for(const auto& c:p.view(st,tab)){
+  if(!trackerCellVisible(c.id,poly))continue;
   if(r.size()>=128)break;
   r.push_back(c);
  }

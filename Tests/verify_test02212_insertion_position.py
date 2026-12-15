@@ -8,8 +8,8 @@ cmake=(r/'CMakeLists.txt').read_text()
 workflow=(r/'.github/workflows/build-windows.yml').read_text()
 assert release_cmake in cmake
 assert release_test in (r/'Source/PluginEditor.cpp').read_text()
-assert 'insertTrackerParameter(candidate,row,tab,*def,cell)' in panel
-assert 'pasteTrackerParameter(candidate,row,tab,cell,clipboard)' in panel
+assert 'insertTrackerParameter(candidate,row,tab,*def,rawTrackerCell(pat,row,tab,cell))' in panel
+assert 'pasteTrackerParameter(candidate,row,tab,rawTrackerCell(pat,row,tab,cell),clipboard)' in panel
 assert 'const int at=cell+1;' not in panel
 assert 'trackerInsertionPosition(requestedPosition,(int)cells.size())' in ins
 assert 'cells.insert(cells.begin()+at,{d.id,initial})' in ins

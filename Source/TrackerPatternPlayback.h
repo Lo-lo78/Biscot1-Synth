@@ -11,7 +11,30 @@
 namespace biscot {
 // Message-thread compiled, immutable Pattern snapshot. The audio thread never
 // visits the editable TrackerPatternBank/map or allocates Pattern rows.
+struct TrackerPolyVoice {int note=-1; float gate=.92f; bool gateExplicit=false;
+ bool claims() const noexcept{return note>=0||gateExplicit;}
+};
+// A full gate survives the exact next step boundary. Missing Note AND Gate
+// is transparent; an explicit zero Gate owns the operator but closes it.
+struct TrackerPolyGateState {
+ bool claimed=false,gate=false;int note=-1;double remaining=0.;unsigned generation=0;
+ void begin(const TrackerPolyVoice* cell,int transpose,double duration,int fallback=-1) noexcept {
+  const bool held=claimed&&gate&&remaining>=-1e-8;
+  const int old=note;
+  if(!cell||!cell->claims()){claimed=false;gate=false;note=-1;remaining=0.;return;}
+  claimed=true;
+  if(cell->note>=0)note=std::clamp(cell->note+transpose,0,127);
+  else if(!held)note=fallback;
+  gate=note>=0&&cell->gate>0;
+  remaining=gate?std::max(1.,cell->gate>=1.f?std::ceil(duration):std::floor(duration*cell->gate)):0.;
+  if(gate&&(!held||old!=note))++generation;
+ }
+ void expire() noexcept {if(gate&&remaining<=0.)gate=false;}
+ void advance() noexcept {if(gate)--remaining;}
+};
 struct TrackerPlayableRow {
+ bool poly=false;
+ std::array<TrackerPolyVoice,3> polyVoices{};
  std::vector<TrackerCell> ordered;
  int note=-1;
  float gate=0.92f;
@@ -45,9 +68,13 @@ inline TrackerPlayablePattern compileTrackerPattern(const TrackerPattern& patter
   out.automation=std::move(automation[(size_t)i]);
   for(int a=0;a<(int)out.automation.size();++a)
    if(out.automation[(size_t)a].active())out.curveIndices.push_back(a);
+  out.poly=trackerStepPoly(pattern.view(i,0));
   bool arpeggiatorEnabled=false; // Sub Notes require an earlier active Arp Mode (Lua 0.166).
   for(int tab=0;tab<3;++tab)
    for(const auto& c:pattern.view(i,tab)){
+    if(out.poly && trackerPolyNote(c.id)){auto& v=out.polyVoices[size_t((c.id-3041)/2)];v.note=std::clamp(int(std::lround(c.value)),-1,127);if(v.note>=0)result.hasNotes=true;}
+    if(out.poly && trackerPolyGate(c.id)){auto& v=out.polyVoices[size_t((c.id-3042)/2)];v.gate=float(std::clamp(c.value,0.,1.));v.gateExplicit=true;}
+    if(!trackerCellVisible(c.id,out.poly))continue;
     if(out.ordered.size()<128)out.ordered.push_back(c);
     if(c.id==1){out.note=std::clamp((int)std::lround(c.value),0,127);result.hasNotes=true;}
     if(c.id==2){out.gate=(float)std::clamp(c.value,0.01,1.);out.gateExplicit=true;}
@@ -57,7 +84,7 @@ inline TrackerPlayablePattern compileTrackerPattern(const TrackerPattern& patter
      out.subNotes.push_back(std::clamp((int)std::lround(c.value),0,127));
    }
   // The Lua's Previous value at the next step preserves the preceding gate.
-  if(i+1<result.length)for(int tab=0;tab<3;++tab)
+  if(!out.poly&&i+1<result.length)for(int tab=0;tab<3;++tab)
    for(const auto& c:pattern.view(i+1,tab))
     if(c.id==3 && c.value<1.5)out.holdIntoNext=true;
  }
@@ -75,7 +102,7 @@ inline bool trackerStepHasAuditionNote(const TrackerPattern& pattern,int step){
  if(step<0 || step>=pattern.length)return false;
  for(int tab=0;tab<3;++tab)
   for(const auto& c:pattern.view(step,tab))
-   if(c.id==1)return true;
+   if(trackerStepPoly(pattern.view(step,0))?trackerPolyNote(c.id)&&c.value>=0:c.id==1)return true;
  return false;
 }
 // Status 1 is a user-started complete Pattern: editing must not interrupt it.

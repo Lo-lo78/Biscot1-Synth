@@ -2209,7 +2209,9 @@ void BiscotProcessor::prepareSynthEngine(double sr){
   voices[(size_t)i].pingPongPan.prepare(sampleRateHz);}
 
  filterEnvelope={};pedalDown.fill(false);sustainedArp.clear();arpReleaseCounts.fill(0);lastPlaying=false;idleSleep.reset();arpPoolCache.invalidate();
- soundTrackerLanes={};soundTrackerOverrideOwner.fill(-1);soundTrackerActiveMode=0;soundTrackerVoice=false;soundTrackerKeepOverrides=false;soundTrackerPitchSmooth.fill(0.f);
+ soundTrackerLanes={};soundPolyMask=soundPolySources=0;soundPolyOwner.fill(-1);soundPolyParamMask.fill(false);soundPolyDirty=soundPolyBypass=false;soundPolyClock=0;
+ soundTrackerOverrideOwner.fill(-1);soundTrackerActiveMode=0;soundTrackerVoice=false;soundTrackerKeepOverrides=false;soundTrackerPitchSmooth.fill(0.f);
+ trackerPolyPreview={};trackerPolyPreviewNotes.fill(-1);trackerPolyPreviewMask.store(0);
  trackerTransport.stop();trackerPlaybackSnapshot.reset();trackerAudibleStep.store(-1);trackerPlaybackStatus.store(0);
  trackerRequested.store(0);trackerClearOverrides();
  trackerReleaseArpActive=false;trackerMidiTriggerNote=-1;
@@ -2326,7 +2328,11 @@ void BiscotProcessor::noteOff(int channel,int note){
  if(result.filterReleased){
   bool pedalHolding=false;
   for(const auto& v:voices)pedalHolding|=v.pedalLatched;
-  if(!pedalHolding)filterEnvelope.noteOff(param(121),sampleRateHz);
+  // While a backing Note Off is processed in the logical voice bank,
+  // the temporarily substituted physical chord may still hold the filter.
+  bool polyHolding=false;
+  if(soundPolyBypass)for(int op=0;op<3;++op)if(soundPolyMask&(1u<<op))polyHolding|=soundPolyBaseVoice[size_t(op)].gate;
+  if(!pedalHolding&&!polyHolding)filterEnvelope.noteOff(param(121),sampleRateHz);
  }
 }
 // Called on CC64 release, also at block start when a user disables a pedal
@@ -2413,6 +2419,18 @@ void BiscotProcessor::rebuildArpPools(bool captureRelease){
  arpPoolCache.didRefresh(settings);
 }
 void BiscotProcessor::onMidi(const juce::MidiMessage& m){
+ if(soundTrackerRenderOwner==this&&soundPolyMask&&!soundPolyBypass){
+  // Ordinary MIDI updates the masked logical voices, never the active chord.
+  const unsigned mask=soundPolyMask;soundPolyBypass=true;
+  for(int op=0;op<3;++op)if(mask&(1u<<op)){std::swap(voices[size_t(op)],soundPolyBaseVoice[size_t(op)]);std::swap(sidSeq[size_t(op)],soundPolyBaseSeq[size_t(op)]);std::swap(arpReleaseCounts[size_t(op)],soundPolyBaseReleaseCount[size_t(op)]);}
+  onMidiBase(m);
+  if(m.isPitchWheel())for(int op=0;op<3;++op)if(mask&(1u<<op))soundPolyBaseVoice[size_t(op)].bend=voices[size_t(op)].bend;
+  for(int op=0;op<3;++op)if(mask&(1u<<op)){std::swap(voices[size_t(op)],soundPolyBaseVoice[size_t(op)]);std::swap(sidSeq[size_t(op)],soundPolyBaseSeq[size_t(op)]);std::swap(arpReleaseCounts[size_t(op)],soundPolyBaseReleaseCount[size_t(op)]);}
+  soundPolyBypass=false;return;
+ }
+ onMidiBase(m);
+}
+void BiscotProcessor::onMidiBase(const juce::MidiMessage& m){
  const int ch=m.getChannel(), mode=integer(param(3));
  if(m.isAllNotesOff()||m.isAllSoundOff()){
   for(auto& row:pressed)row.fill(0);
@@ -2628,6 +2646,7 @@ bool BiscotProcessor::renderSynthSample(float& left,float& right,std::array<floa
   advanceSoundTrackerPitch();
   // Reuse the proven live DSP specializations with the Pattern-aware reader.
   // The legacy Pattern/Song preview still uses the generic reference below.
+  if(soundPolyMask)return renderOne<SynthParamPath::generic>(left,right,stems);
   if(dualRenderOwner==this)return renderOne<SynthParamPath::trackerDual>(left,right,stems);
   return renderOne<SynthParamPath::trackerSingle>(left,right,stems);
  }
@@ -3068,7 +3087,7 @@ bool BiscotProcessor::requestLibraryPatternPreview(const TrackerPattern& source,
  trackerRequested.store(3073+start,std::memory_order_release);
  return true;
 }
-void BiscotProcessor::trackerReleaseNote() noexcept {
+void BiscotProcessor::trackerReleaseMono() noexcept {
  for(int i=trackerTransport.activeSubCount-1;i>=0;--i)
   onMidi(juce::MidiMessage::noteOff(1,trackerTransport.activeSubNotes[(size_t)i]));
  trackerTransport.activeSubCount=0;
@@ -3077,20 +3096,58 @@ void BiscotProcessor::trackerReleaseNote() noexcept {
   trackerTransport.activeNote=-1;
  }
 }
+void BiscotProcessor::trackerReleaseNote() noexcept {
+ trackerReleaseMono();
+ for(int op=0;op<3;++op){const int old=trackerPolyPreviewNotes[size_t(op)];if(old>=0)onMidi(juce::MidiMessage::noteOff(op+1,old));}
+ trackerPolyPreview={};trackerPolyPreviewNotes.fill(-1);trackerPolyPreviewMask.store(0,std::memory_order_relaxed);
+}
+void BiscotProcessor::trackerSyncPolyPreview() noexcept {
+ unsigned mask=0;for(int op=0;op<3;++op)if(trackerPolyPreview[size_t(op)].claimed)mask|=1u<<op;
+ // Keep the old arp bypass for releasing the previous chord; activate the
+ // new one before the first Note On, restore it once the gate is closed.
+ trackerPolyPreviewMask.fetch_or(mask,std::memory_order_relaxed);
+ for(int op=0;op<3;++op){auto& st=trackerPolyPreview[size_t(op)];auto& old=trackerPolyPreviewNotes[size_t(op)];
+  st.expire();const int desired=st.gate?st.note:-1;
+  if(old!=desired){
+   if(old>=0&&desired>=0&&param(10+op)>.5f){onMidi(juce::MidiMessage::noteOn(op+1,desired,static_cast<uint8_t>(100)));onMidi(juce::MidiMessage::noteOff(op+1,old));}
+   else{if(old>=0)onMidi(juce::MidiMessage::noteOff(op+1,old));if(desired>=0)onMidi(juce::MidiMessage::noteOn(op+1,desired,static_cast<uint8_t>(100)));}
+   old=desired;
+  }
+  st.advance();
+ }
+ trackerPolyPreviewMask.store(mask,std::memory_order_relaxed);
+}
+void BiscotProcessor::trackerPreviewValue(const TrackerPlayableRow& row,int index,float value) noexcept {
+ if(!row.poly){trackerSetOverride(index,value);return;}
+ if(trackerSongSharedResource(index)>=0){trackerSetOverride(index,value);return;}
+ for(int op=0;op<3;++op)if(row.polyVoices[size_t(op)].claims()){
+  const int mapped=soundTrackerOperatorParameter(index,op);if(mapped>=0)trackerSetOverride(mapped,value);
+ }
+}
 void BiscotProcessor::trackerApplyStep(const TrackerPlayableRow& row,int transpose,double samples){
  // Lua stores ordered commands: OP, then Filter, then LFO. These dynamic
  // overrides are private to the audio thread, never written into APVTS.
  for(const auto& a:row.automation){
   // A carried Curve must resume at its correct fractional value when a
   // Pattern starts in the middle (Space from the editing cursor).
-  trackerSetOverride(a.synthIndex,(float)trackerCurveAt(a,trackerTransport.currentStep,0.0));
+  trackerPreviewValue(row,a.synthIndex,(float)trackerCurveAt(a,trackerTransport.currentStep,0.0));
  }
  // Preview Pattern's generic OP maps to Op1, as in the old Tracker JSFX.
  // Don't change the user's saved MIDI Mode or the sound outside playback.
  trackerSetOverride(3,2.f);
- if(row.pause){trackerReleaseNote();return;}
+ if(row.poly){
+  const int oldMono=trackerTransport.activeNote;
+  if(row.polyVoices[0].claims())trackerReleaseMono();
+  for(int op=0;op<3;++op)trackerPolyPreview[size_t(op)].begin(&row.polyVoices[size_t(op)],transpose,samples,op==0?oldMono:voices[size_t(op)].note);
+  lfoUsedCached=determineUsedLfos([this](int index){return param(index);});return;
+ }
+ // Clear only the chord overlay, not the normal Pattern gate. Do it before
+ // a new mono Note On so identical pitches never remove its fresh hold.
+ for(auto& st:trackerPolyPreview)st.begin(nullptr,0,0);
+ if(trackerPolyPreviewMask.load(std::memory_order_relaxed))trackerSyncPolyPreview();
+ if(row.pause){trackerReleaseMono();return;}
  if(row.note>=0){
-  trackerReleaseNote();
+  trackerReleaseMono();
   const int note=juce::jlimit(0,127,row.note+transpose);
   onMidi(juce::MidiMessage::noteOn(1,note,static_cast<uint8_t>(100)));
   trackerTransport.activeNote=note;trackerTransport.lastNote=note;
@@ -3202,7 +3259,7 @@ void BiscotProcessor::trackerRunCurveEvents(const TrackerPlayableRow& row) noexc
   const int end=a.segments();
   const int due=trackerCurveDueSegment(trackerTransport.stepLength,elapsed,end);
   if(due<next)continue;
-  trackerSetOverride(a.synthIndex,(float)trackerCurveEventValue(a,trackerTransport.currentStep,due));
+  trackerPreviewValue(row,a.synthIndex,(float)trackerCurveEventValue(a,trackerTransport.currentStep,due));
   next=due+1;
   anyChanged=true;
  }
@@ -3460,7 +3517,7 @@ void BiscotProcessor::prepareSoundTrackerMode(int mode){
  if(soundTrackerActiveMode==mode)return;
  if(soundTrackerActiveMode)clearSoundTrackerEngine();
  if(!mode)return;
- soundTrackerActiveMode=mode;
+ soundTrackerActiveMode=mode;clearSoundTrackerPoly();
  for(auto& lane:soundTrackerLanes){lane.keys.clear();lane.clock.stop();lane.direct=false;lane.pitchTarget=0.f;lane.subNotes.fill(false);lane.overrideMask.fill(false);lane.resourceFlags=0;}
  soundTrackerOverrideOwner.fill(-1);soundTrackerOwners.fill(0);
  withSoundTrackerContext([](BiscotProcessor& e){
@@ -3475,6 +3532,7 @@ void BiscotProcessor::clearSoundTracker() noexcept{
 }
 void BiscotProcessor::clearSoundTrackerEngine() noexcept{
  if(!soundTrackerActiveMode)return;
+ clearSoundTrackerPoly();
  for(auto& lane:soundTrackerLanes){lane.clock.stop();lane.keys.clear();lane.direct=false;lane.pitchTarget=0.f;lane.subNotes.fill(false);lane.overrideMask.fill(false);lane.resourceFlags=0;}
  soundTrackerOverrideOwner.fill(-1);soundTrackerOwners.fill(0);
  withSoundTrackerContext([](BiscotProcessor& e){
@@ -3498,7 +3556,8 @@ void BiscotProcessor::releaseSoundTrackerNotes(int op) noexcept{
  t.activeSubCount=0;t.activeNote=-1;updateSoundTrackerFilterKey();
 }
 void BiscotProcessor::stopSoundTrackerPhrase(int op) noexcept{
- releaseSoundTrackerNotes(op);soundTrackerLanes[size_t(op)].clock.stop();
+ releaseSoundTrackerNotes(op);auto& stopped=soundTrackerLanes[size_t(op)];stopped.clock.stop();
+ if(stopped.polyRow){stopped.polyRow=nullptr;stopped.poly={};soundPolySources&=~(1u<<op);soundPolyDirty=true;}
  soundTrackerKeepOverrides=soundTrackerRunning();
  resolveSoundTrackerResources();
  if(!soundTrackerKeepOverrides&&idleSleep.asleep){trackerClearOverrides();soundTrackerOverrideOwner.fill(-1);for(auto& lane:soundTrackerLanes)lane.overrideMask.fill(false);}
@@ -3528,15 +3587,16 @@ void BiscotProcessor::setSoundTrackerLanePitch(int op,bool immediate) noexcept{
 void BiscotProcessor::updateSoundTrackerFilterKey() noexcept{
  // Match Song Filter Owner; sequenced notes include the chromatic shift.
  const int op=soundTrackerOwners[0];const auto& lane=soundTrackerLanes[size_t(op)];
- const int base=lane.direct?heldNotes.voices[size_t(op)].top():lane.clock.transport.activeNote;
- if(base>=0)filterKeyNote=std::clamp(base+(lane.direct?0:int(lane.pitchTarget)),0,127);
+ const int src=soundPolyOwner[size_t(op)];
+ const int base=src>=0&&!soundPolyBypass?voices[size_t(op)].note:(lane.direct?heldNotes.voices[size_t(op)].top():lane.clock.transport.activeNote);
+ if(base>=0)filterKeyNote=std::clamp(base+(src>=0&&!soundPolyBypass?int(soundTrackerLanes[size_t(src)].pitchTarget):(lane.direct?0:int(lane.pitchTarget))),0,127);
 }
 void BiscotProcessor::setSoundTrackerPitch(bool immediate) noexcept{
  withSoundTrackerContext([&](BiscotProcessor& e){for(int op=0;op<3;++op)e.setSoundTrackerLanePitch(op,immediate);});
 }
 void BiscotProcessor::advanceSoundTrackerPitch() noexcept{
  for(int op=0;op<3;++op){
-  auto& value=soundTrackerPitchSmooth[size_t(op)];const float target=soundTrackerLanes[size_t(op)].pitchTarget;
+  auto& value=soundTrackerPitchSmooth[size_t(op)];const int src=soundPolyOwner[size_t(op)];const float target=soundTrackerLanes[size_t(src>=0?src:op)].pitchTarget;
   if(value==target)continue;
   const float port=opSharedParam(46,op);
   if(port<=0.f)value=target;
@@ -3593,8 +3653,64 @@ void BiscotProcessor::applySoundTrackerValue(int op,int index,float value) noexc
  else if(owner>=0&&owner<op)return;
  owner=op;trackerSetOverride(index,value);
 }
+void BiscotProcessor::clearSoundTrackerPoly() noexcept {
+ for(int op=0;op<3;++op)if(soundPolyMask&(1u<<op)){
+  voices[size_t(op)]=soundPolyBaseVoice[size_t(op)];sidSeq[size_t(op)]=soundPolyBaseSeq[size_t(op)];arpReleaseCounts[size_t(op)]=soundPolyBaseReleaseCount[size_t(op)];
+ }
+ soundPolyMask=soundPolySources=0;soundPolyOwner.fill(-1);soundPolyParamMask.fill(false);soundPolyDirty=soundPolyBypass=false;
+ for(auto& lane:soundTrackerLanes){lane.polyRow=nullptr;lane.poly={};}
+}
+void BiscotProcessor::syncSoundTrackerPoly() noexcept {
+ std::array<int,3> selected{-1,-1,-1};
+ for(int src=0;src<3;++src)if(soundPolySources&(1u<<src)){
+  auto& lane=soundTrackerLanes[size_t(src)];
+  for(int op=0;op<3;++op){auto& st=lane.poly[size_t(op)];st.expire();
+   if(st.claimed&&(selected[size_t(op)]<0||lane.polyOrder>soundTrackerLanes[size_t(selected[size_t(op)])].polyOrder))selected[size_t(op)]=src;
+  }
+ }
+ const unsigned oldMask=soundPolyMask;unsigned mask=0;
+ for(int op=0;op<3;++op){const unsigned bit=1u<<op;
+  if(selected[size_t(op)]>=0){mask|=bit;if(!(oldMask&bit)){soundPolyBaseVoice[size_t(op)]=voices[size_t(op)];soundPolyBaseSeq[size_t(op)]=sidSeq[size_t(op)];soundPolyBaseReleaseCount[size_t(op)]=arpReleaseCounts[size_t(op)];}}
+  else if(oldMask&bit){voices[size_t(op)]=soundPolyBaseVoice[size_t(op)];sidSeq[size_t(op)]=soundPolyBaseSeq[size_t(op)];arpReleaseCounts[size_t(op)]=soundPolyBaseReleaseCount[size_t(op)];}
+ }
+ const bool rebuild=soundPolyDirty||selected!=soundPolyOwner;
+ soundPolyOwner=selected;soundPolyMask=mask;soundPolyDirty=false;
+ if(rebuild){
+  soundPolyParamMask.fill(false);
+  for(int op=0;op<3;++op)if(selected[size_t(op)]>=0){const auto& lane=soundTrackerLanes[size_t(selected[size_t(op)])];
+   for(int id=0;id<trackerSynthSlots;++id)if(lane.polyMask[size_t(id)]){
+    const int mapped=soundTrackerOperatorParameter(id,op);if(mapped<0||mapped>=trackerSynthSlots||(mapped>=114&&mapped<=116))continue;
+    const int resource=trackerSongSharedResource(mapped);if(resource>=0&&soundTrackerOwners[size_t(resource)]!=op)continue;
+    soundPolyParamMask[size_t(mapped)]=true;soundPolyParamValues[size_t(mapped)]=lane.polyValues[size_t(id)];
+   }
+  }
+  lfoUsedCached=determineUsedLfos([this](int index){return param(index);});
+ }
+ for(int op=0;op<3;++op)if(selected[size_t(op)]>=0){
+  auto& lane=soundTrackerLanes[size_t(selected[size_t(op)])];const auto& st=lane.poly[size_t(op)];auto& v=voices[size_t(op)];
+  if(st.gate){
+   if(!v.gate||v.note!=st.note){const bool legato=v.gate&&param(10+op)>.5f;
+    v.vel=float(lane.velocity)/127.f;v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
+    noteOn(op,st.note,op+1,legato,false);triggerFilterAndLfos(st.note,!legato,op+1);
+   }
+  }else if(v.gate){v.gate=false;v.pedalLatched=false;v.amp.noteOff(opSharedParam(43,op),sampleRateHz);v.mod.noteOff(param(73+op),sampleRateHz);}
+ }
+ if(rebuild||mask)updateSoundTrackerFilterKey();
+ // The underlying envelopes continue in time while a physical oscillator is
+ // occupied. No hidden oscillator audio is generated or mixed.
+ soundPolyBypass=true;
+ for(int op=0;op<3;++op)if(mask&(1u<<op)){auto& v=soundPolyBaseVoice[size_t(op)];
+  v.amp.tickTrigger(param(256+op)>.5f,v.gate,opSharedParam(34,op),opSharedParam(249,op),opSharedParam(37,op),opSharedParam(40,op),opSharedParam(43,op),sampleRateHz);
+  v.mod.tick(param(64+op),param(252+op),param(67+op),param(70+op),param(73+op),sampleRateHz);
+ }
+ soundPolyBypass=false;
+ for(int src=0;src<3;++src)if(soundPolySources&(1u<<src))for(auto& st:soundTrackerLanes[size_t(src)].poly)st.advance();
+ if(mask&&std::none_of(voices.begin(),voices.end(),[](const Voice& v){return v.gate||v.pedalLatched;}))filterEnvelope.noteOff(param(121),sampleRateHz);
+}
 void BiscotProcessor::tickSoundTracker(double hostBpm){
+ ++soundPolyClock;
  for(int op=0;op<3;++op)if(soundTrackerLanes[size_t(op)].clock.transport.running)tickSoundTrackerLane(op,hostBpm);
+ if(soundPolyMask||soundPolySources||soundPolyDirty)syncSoundTrackerPoly();
 }
 void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
  auto& lane=soundTrackerLanes[size_t(op)];auto& t=lane.clock.transport;
@@ -3608,8 +3724,15 @@ void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
  bool changed=false;
  if(event.startStep>=0){
   const auto& row=pattern.rows[size_t(event.startStep)];
-  for(const auto& a:row.automation){applySoundTrackerValue(op,a.synthIndex,float(trackerCurveAt(a,event.startStep,0.)));changed=true;}
   lane.curves.fill(1);
+  if(row.poly){
+   lane.polyRow=&row;lane.polyOrder=soundPolyClock;lane.polyMask.fill(false);soundPolySources|=1u<<op;soundPolyDirty=true;
+   for(int target=0;target<3;++target){const int fallback=(soundPolyMask&(1u<<target))?soundPolyBaseVoice[size_t(target)].note:voices[size_t(target)].note;
+    lane.poly[size_t(target)].begin(&row.polyVoices[size_t(target)],lane.clock.transpose(pattern),t.stepLength,fallback);}
+   for(const auto& a:row.automation)if(a.synthIndex>0&&a.synthIndex<trackerSynthSlots){lane.polyMask[size_t(a.synthIndex)]=true;lane.polyValues[size_t(a.synthIndex)]=float(trackerCurveAt(a,event.startStep,0.));}
+  }else{
+   if(lane.polyRow){lane.polyRow=nullptr;lane.poly={};soundPolySources&=~(1u<<op);soundPolyDirty=true;}
+   for(const auto& a:row.automation){applySoundTrackerValue(op,a.synthIndex,float(trackerCurveAt(a,event.startStep,0.)));changed=true;}
   if(row.pause)releaseSoundTrackerNotes(op);
   else if(row.note>=0||(!pattern.hasNotes&&event.startStep==0)){
    releaseSoundTrackerNotes(op);
@@ -3619,11 +3742,13 @@ void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
    withSoundTrackerContext([&](BiscotProcessor& e){
     e.soundTrackerInternalMode=2;
     e.onMidi(juce::MidiMessage::noteOn(op+1,base,static_cast<uint8_t>(lane.velocity)));
-    if(integer(e.param(76+op))>0)for(int n=0;n<t.activeSubCount;++n){lane.subNotes[size_t(n)]=true;e.onMidi(juce::MidiMessage::noteOn(op+1,t.activeSubNotes[size_t(n)],static_cast<uint8_t>(lane.velocity)));}
+    const bool bypass=e.soundPolyBypass;e.soundPolyBypass=true;const bool arpOn=integer(e.param(76+op))>0;e.soundPolyBypass=bypass;
+    if(arpOn)for(int n=0;n<t.activeSubCount;++n){lane.subNotes[size_t(n)]=true;e.onMidi(juce::MidiMessage::noteOn(op+1,t.activeSubNotes[size_t(n)],static_cast<uint8_t>(lane.velocity)));}
     e.soundTrackerInternalMode=0;e.updateSoundTrackerFilterKey();
    });
   }
   if(t.activeNote>=0&&(row.note>=0||row.gateExplicit))t.gateFor(t.stepLength*row.gate,row.holdIntoNext);
+  }
  }
  if(t.running&&t.currentStep>=0){
   const auto& row=pattern.rows[size_t(t.currentStep)];const double elapsed=t.stepLength-t.stepRemaining-1.;
@@ -3631,7 +3756,10 @@ void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
    const auto& a=row.automation[size_t(index)];const int segments=a.segments();
    int& next=lane.curves[size_t(index)];if(next>segments)continue;
    const int due=trackerCurveDueSegment(t.stepLength,elapsed,segments);if(due<next)continue;
-   applySoundTrackerValue(op,a.synthIndex,float(trackerCurveEventValue(a,t.currentStep,due)));next=due+1;changed=true;
+   const float value=float(trackerCurveEventValue(a,t.currentStep,due));
+   if(row.poly){if(a.synthIndex>0&&a.synthIndex<trackerSynthSlots){lane.polyMask[size_t(a.synthIndex)]=true;lane.polyValues[size_t(a.synthIndex)]=value;soundPolyDirty=true;}}
+   else{applySoundTrackerValue(op,a.synthIndex,value);changed=true;}
+   next=due+1;
   }
  }
  if(changed)withSoundTrackerContext([](BiscotProcessor& e){e.lfoUsedCached=determineUsedLfos([&e](int index){return e.param(index);});});
@@ -3646,6 +3774,7 @@ bool BiscotProcessor::handleSoundTrackerMidi(const juce::MidiMessage& m){
  if(m.getChannel()!=channel)return true;
  if(m.isAllNotesOff()||m.isAllSoundOff()){
   for(int op=0;op<3;++op){soundTrackerLanes[size_t(op)].keys.clear();stopSoundTrackerPhrase(op);}
+  clearSoundTrackerPoly();
   withSoundTrackerContext([&](BiscotProcessor& e){auto event=m;event.setChannel(1);e.onMidi(event);if(m.isAllSoundOff()){e.enterColdIdle();e.idleSleep.reset();}});
   return true;
  }
@@ -4358,7 +4487,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
   }
   if(playback && trackerTransport.running){
    const auto event=trackerTransport.tick(*playback,sampleRateHz,tempoBpm);
-   if(event.gateOff)trackerReleaseNote();
+   if(event.gateOff)trackerReleaseMono();
    if(event.startStep>=0){
     const int step=event.startStep;
     trackerAudibleStep.store(step,std::memory_order_relaxed);
@@ -4373,6 +4502,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     const auto& row=playback->rows[(size_t)trackerTransport.currentStep];
     if(!row.curveIndices.empty())trackerRunCurveEvents(row);
    }
+   if(!event.finished&&(trackerPolyPreviewMask.load(std::memory_order_relaxed)|| (event.startStep>=0&&playback->rows[size_t(event.startStep)].poly)))trackerSyncPolyPreview();
    if(event.finished){
     trackerReleaseNote();
     if(playback->releaseArp && !playback->rows.empty()){

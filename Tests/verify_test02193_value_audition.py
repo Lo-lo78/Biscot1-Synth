@@ -7,10 +7,12 @@ clock=(r/'Source/TrackerPatternPlayback.h').read_text()
 workflow=(r/'.github/workflows/build-windows.yml').read_text()
 assert 'const double adjusted=processor.trackerNativeMode?c64tracker::clampValue(*d,v):juce::jlimit(d->min,d->max,v);' in panel
 assert 'if(std::abs(c->value-adjusted)<1.0e-12)return;' in panel
-assert 'recordUndo();c->value=adjusted;finishEdit();' in panel
-# Ensure the audition happens after persistence & immutable snapshot publication.
-assert 'recordUndo();c->value=adjusted;finishEdit();' in panel
-assert panel.index('recordUndo();c->value=adjusted;finishEdit();') < panel.index('auditionCurrentStep();', panel.index('recordUndo();c->value=adjusted;finishEdit();'))
+# Retain undo, edit, focus restoration, publication and audition in order.
+edit=panel.split('void TrackerPatternPanel::changeValue(double v)',1)[1].split('void TrackerPatternPanel::adjustValue',1)[0]
+assert 'recordUndo();c->value=adjusted;' in edit
+pos=edit.index('recordUndo();c->value=adjusted;')
+assert pos < edit.index('finishEdit();',pos) < edit.index('auditionCurrentStep();',pos)
+assert 'editedId==trackerPolyphonyId' in edit and 'visibleTrackerCell' in edit
 assert 'auditionCurrentStep();' in panel.split('void TrackerPatternPanel::changeValue(double v)',1)[1].split('void TrackerPatternPanel::adjustValue',1)[0]
 assert 'recordUndo();c->value=def->initial;finishEdit();' in panel
 assert 'if(trackerCanAuditionStep(currentPattern(),row,status))' in panel

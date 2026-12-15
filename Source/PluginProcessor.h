@@ -200,6 +200,11 @@ public:
  float param(int i) const noexcept {
   if(dualLocalControl(i)){auto* p=dualControlValues[size_t(i-dualConfig)];return p?p->load(std::memory_order_relaxed):dualControls[size_t(i-dualConfig)].initial;}
   if(dualSecondParameter(i)){auto* p=dualSecondValues[size_t(i-dualSecondBase)];return p?p->load(std::memory_order_relaxed):catalog[size_t(i-dualSecondBase-2)].initial;}
+  if(i>=76&&i<=78&&(trackerPolyPreviewMask.load(std::memory_order_relaxed)&(1u<<(i-76))))return 0.f;
+  if(soundTrackerRenderOwner==this&&soundPolyMask&&!soundPolyBypass&&i>=0&&i<trackerSynthSlots){
+   if(i>=76&&i<=78&&(soundPolyMask&(1u<<(i-76))))return 0.f;
+   if(soundPolyParamMask[size_t(i)])return soundPolyParamValues[size_t(i)];
+  }
   if(i==3&&soundTrackerRenderOwner==this)return float(soundTrackerInternalMode);
   if((i==3||i==2||(i>=265&&i<=268))&&dualRenderOwner==this){if(i==3)return float(dualRenderMode);return 0.f;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -701,10 +706,30 @@ private:
  std::atomic<int> trackerRequested{0}; // +3073..4096: isolated library preview
  std::atomic<std::shared_ptr<const TrackerPlayablePattern>> trackerLibraryPlayable{};
  std::atomic<int> trackerLibraryPreviewSteps{0}; // 0: full Pattern, including all repeats
+ std::array<TrackerPolyGateState,3> trackerPolyPreview{};
+ std::array<int,3> trackerPolyPreviewNotes{-1,-1,-1};
+ std::atomic<unsigned> trackerPolyPreviewMask{0};
+ void trackerReleaseMono() noexcept;
+ void trackerSyncPolyPreview() noexcept;
+ void trackerPreviewValue(const TrackerPlayableRow&,int,float) noexcept;
  TrackerPatternTransport trackerTransport{}; // audio thread only
  // MIDI-instrument transport is separate from the editor and Song transports.
  std::atomic<std::shared_ptr<const SoundTrackerBank>> soundTrackerBank{};
  std::array<SoundTrackerLane,3> soundTrackerLanes{};
+ // A chord uses physical oscillators; their underlying logical Pattern/MIDI
+ // state keeps advancing independently. Only the audible layer is overridden.
+ unsigned soundPolyMask=0,soundPolySources=0;
+ bool soundPolyBypass=false,soundPolyDirty=false;
+ uint64_t soundPolyClock=0;
+ std::array<int,3> soundPolyOwner{-1,-1,-1};
+ std::array<Voice,3> soundPolyBaseVoice{};
+ std::array<SidSeqMemory,3> soundPolyBaseSeq{};
+ std::array<int,3> soundPolyBaseReleaseCount{};
+ std::array<bool,trackerSynthSlots> soundPolyParamMask{};
+ std::array<float,trackerSynthSlots> soundPolyParamValues{};
+ void syncSoundTrackerPoly() noexcept;
+ void clearSoundTrackerPoly() noexcept;
+ void onMidiBase(const juce::MidiMessage&);
  std::array<int,349> soundTrackerOverrideOwner{}; // -1 none
  std::array<int,4> soundTrackerOwners{}; // zero-based Filter, LFO1/2/3
  void resolveSoundTrackerResources(bool preserveTail=true) noexcept;

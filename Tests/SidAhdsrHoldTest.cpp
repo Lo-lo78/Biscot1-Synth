@@ -17,7 +17,7 @@ int main(){
  static_assert(catalog.size()==347);
  static_assert(catalog[293].index==295);
  static_assert(catalog[305].initial==0.f);
- static_assert(trackerCatalog.size()==138);
+ static_assert(trackerCatalog.size()==145);
  for (int i=0;i<7;++i){
   const auto& def=catalog[(size_t)(247+i)];
   assert(def.index==249+i && def.low==0.f && def.high==5.f && def.step==0.001f && def.initial==0.f);

@@ -21,7 +21,7 @@ assert 'for(int index=249;index<=261;++index)' in p
 assert 'if(idx>=259&&idx<=261)return idx==259?idx+lane:-1;' in p
 assert 'const int pingPong=259+i,basePan=19+i;' in e
 assert '{3019,"OP Ping Pong Pan",1,-1,1,0.01,0,259}' in t
-assert 'std::array<TrackerParam,138>' in t
+assert 'std::array<TrackerParam,145>' in t
 assert 'std::array<bool,trackerSynthSlots>' in s
 assert (r/'Source/PluginProcessor.cpp').read_text().index('"trackerSongTransport"') < p.index('if(d.index>=256&&d.index<=261)addCatalogParameter')
 print('OK: three signed pan parameters append-only, accessible, tracker/song, original IDs preserved')

@@ -11,6 +11,15 @@ namespace biscot {
 // Pure-data, JUCE-free port of the Lua tracker Pattern/step/cell memory.
 // Step cells stay ordered within OP, Filter and LFO; no allocation in processBlock.
 struct TrackerCell { int id=0; double value=0; };
+inline constexpr int trackerPolyphonyId=3040;
+inline constexpr int trackerPolyNoteId(int op) noexcept{return 3041+2*op;}
+inline constexpr int trackerPolyGateId(int op) noexcept{return 3042+2*op;}
+inline constexpr bool trackerPolyNote(int id) noexcept{return id>=3041&&id<=3045&&(id&1);}
+inline constexpr bool trackerPolyGate(int id) noexcept{return id>=3042&&id<=3046&&!(id&1);}
+inline constexpr bool trackerPolyCell(int id) noexcept{return id>=3040&&id<=3046;}
+inline bool trackerStepPoly(const std::vector<TrackerCell>& cells) noexcept {for(const auto& c:cells)if(c.id==trackerPolyphonyId)return c.value>=.5;return false;}
+inline bool trackerCellVisible(int id,bool poly) noexcept {if(poly)return id!=1&&id!=2&&id!=7&&!(id>=2022&&id<=2026);return !trackerPolyNote(id)&&!trackerPolyGate(id);}
+inline std::vector<int> trackerVisibleIndices(const std::vector<TrackerCell>& cells,bool poly){std::vector<int> out;for(int i=0;i<int(cells.size());++i)if(trackerCellVisible(cells[size_t(i)].id,poly))out.push_back(i);return out;}
 struct TrackerStep { std::array<std::vector<TrackerCell>,3> tabs{}; };
 struct TrackerPattern {
  std::string name;

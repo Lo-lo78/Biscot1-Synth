@@ -10,7 +10,7 @@ core=(r/'Source/SidLfoCore.h').read_text()
 editor=(r/'Source/PluginEditor.cpp').read_text()
 native=json.loads((r/'Reference/NativeParameters.json').read_text())
 assert 'std::array<ParameterDef,347>' in cat
-assert 'std::array<TrackerParam,138>' in tracker
+assert 'std::array<TrackerParam,145>' in tracker
 assert 'std::array<std::atomic<float>*,349>' in h
 assert [d['index'] for d in native if 234<=d['index']<=248]==list(range(234,249))
 for i in range(1,4):

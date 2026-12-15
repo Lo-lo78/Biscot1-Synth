@@ -30,6 +30,8 @@ inline bool trackerArpActiveBefore(const std::vector<TrackerCell>& cells,int pos
 inline TrackerInsertResult pasteTrackerParameter(TrackerPattern& p,int step,int tab,
                                                  int requestedPosition,TrackerCell copied){
  if(step<0||step>=p.length||tab<0||tab>2)return {TrackerInsertStatus::invalid,-1};
+ if(trackerPolyCell(copied.id)&&tab!=0)return {TrackerInsertStatus::invalid,-1};
+ if(!trackerCellVisible(copied.id,trackerStepPoly(p.view(step,0))))return {TrackerInsertStatus::invalid,-1};
  auto& cells=p.cells(step,tab);
  const int at=trackerInsertionPosition(requestedPosition,(int)cells.size());
  if(copied.id!=7){
@@ -47,6 +49,8 @@ inline TrackerInsertResult pasteTrackerParameter(TrackerPattern& p,int step,int 
 inline TrackerInsertResult insertTrackerParameter(TrackerPattern& p,int step,int tab,
                                                    const TrackerParam& d,int requestedPosition=-1) {
  if(step<0||step>=p.length||tab<0||tab>2)return {TrackerInsertStatus::invalid,-1};
+ if(trackerPolyCell(d.id)&&tab!=0)return {TrackerInsertStatus::invalid,-1};
+ if(!trackerCellVisible(d.id,trackerStepPoly(p.view(step,0))))return {TrackerInsertStatus::invalid,-1};
  auto& cells=p.cells(step,tab);
  if(d.id!=7){
   const int existing=trackerFindCell(cells,d.id);

@@ -37,6 +37,37 @@ int main(){try{
  b2.at(7)=b2.at(0);b2.at(7).cells(0,0)[0].value=55;
  check(b2.at(0).view(0,0)[0].value==72,"independent copied destination slot");
  std::cout<<"Independent SID Pattern banks passed\n";
+ // Logical Song overlay: row six, not after the eight-step backing clip.
+ TrackerPatternBank backing;for(int slot=0;slot<4;++slot)backing.patterns[slot]=TrackerPattern(false);
+ for(int slot=0;slot<3;++slot){auto& pat=backing.at(slot);pat.length=8;for(int row=0;row<8;++row)pat.cells(row,0)={{1,double(40+slot*10+row)},{2,1},{2004,2}};}
+ auto& chord=backing.at(3);chord.length=1;chord.cells(0,0)={{3040,1},{3041,72},{3042,1},{3045,76},{3046,1}};
+ TrackerSong bg;bg.laneLengths={8,1,1};for(int op=0;op<3;++op){auto& e=bg.atStep(op,0);e.insert(1);e.values[1]=op;e.values[6]=8;}
+ auto with=bg;auto& overlay=with.atStep(0,6);overlay.insert(1);overlay.values[1]=3;overlay.values[6]=1;
+ Config cc;cc.bpm=120;auto baseline=compileSong(cc,backing,{&bg,&bg});auto arranged=compileSong(cc,backing,{&with,&bg});
+ auto decode=[](const Program& prog){std::vector<std::array<unsigned,64>> result;std::array<unsigned,64> state{};for(auto address:prog.recordAddresses){const auto off=address-loadAddress;if(off>=prog.image.size()||prog.image[off]==255)break;for(unsigned i=0;i<prog.image[off];++i)state[prog.image[off+1+2*i]]=prog.image[off+2+2*i];result.push_back(state);}return result;};
+ auto normal=decode(baseline),layered=decode(arranged);const double grid=cc.frameRate()*15./cc.bpm;
+ auto f=[](const auto& state,int op){return state[op*7]|(state[op*7+1]<<8);};
+ const size_t start=size_t(std::ceil(6*grid)),end=size_t(std::ceil(7*grid));
+ check(f(layered[start],0)==frequency(72,cc)&&f(layered[start],2)==frequency(76,cc),"overlay claims operators 1 and 3 at Song row six");
+ check(f(layered[start],1)==f(normal[start],1),"unassigned operator 2 preserved");
+ check(f(layered[end],0)==f(normal[end],0)&&f(layered[end],2)==f(normal[end],2),"underlying pattern resumes at advanced cursor");
+ Config dc=cc;dc.dual=true;auto dualOverlay=decode(compileSong(dc,backing,{&with,&bg}));auto dualBase=decode(compileSong(dc,backing,{&bg,&bg}));
+ for(size_t frame=start;frame<end;++frame)for(int reg=32;reg<57;++reg)check(dualOverlay[frame][reg]==dualBase[frame][reg],"other SID unchanged");
+ chord.cells(0,0).push_back({3044,0});auto muted=decode(compileSong(cc,backing,{&with,&bg}));check((muted[start][11]&1)==0,"explicit gate off claims otherwise unassigned voice");
+ // Full six-note chord, two independent hardware chips. Consecutive
+ // identical full gates do not generate a low-high edge at the join.
+ TrackerPatternBank chords;chords.patterns[0]=TrackerPattern(false);auto& cp=chords.at(0);cp.length=2;
+ for(int row=0;row<2;++row)cp.cells(row,0)={{3040,1},{3041,60},{3042,1},{3043,64},{3044,1},{3045,67},{3046,1}};
+ auto rightChords=chords;for(int row=0;row<2;++row)for(auto& cell:rightChords.at(0).cells(row,0))if(trackerPolyNote(cell.id))cell.value+=12;
+ TrackerSong chordSong;chordSong.laneLengths={1,1,1};auto& cs=chordSong.atStep(0,0);cs.insert(1);cs.values[1]=0;cs.values[6]=2;
+ auto six=compileSong(dc,{&chords,&rightChords},{&chordSong,&chordSong});auto decoded=decode(six);
+ for(int chip=0;chip<2;++chip)for(int op=0;op<3;++op){const int reg=chip*32+op*7;const int note=std::array<int,3>{60,64,67}[op]+12*chip;
+  check((decoded[0][reg]|(decoded[0][reg+1]<<8))==frequency(note,dc)&& (decoded[0][reg+4]&1),"six independent simultaneous notes");
+  const auto off=six.recordAddresses[size_t(std::ceil(grid))]-loadAddress;for(unsigned i=0;i<six.image[off];++i)check(six.image[off+1+2*i]!=reg+4|| (six.image[off+2+2*i]&1),"held chord does not retrigger");
+ }
+ Session chordSession(std::move(six),44100);std::vector<float> cl(44100),cr(44100);for(size_t at=0;at<cl.size();at+=128)check(chordSession.render(cl.data()+at,cr.data()+at,int(std::min<size_t>(128,cl.size()-at))),"chord rendering");
+ double le=0,re=0;for(size_t i=0;i<cl.size();++i){le+=std::abs(cl[i]);re+=std::abs(cr[i]);}check(le>1&&re>1,"audible six-voice stereo output");
+ std::cout<<"Selective polyphonic Song overlay passed\n";
  // A real hardware LFO destination must change the emitted writes, not just metadata.
  auto plain=compileSong(Config{},b,{&s,&second});
  p.cells(0,2)={{1123,4},{1124,0},{1133,12}};

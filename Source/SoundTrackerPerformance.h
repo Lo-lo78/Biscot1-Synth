@@ -114,6 +114,11 @@ struct SoundTrackerLane {
  std::array<bool,349> overrideMask{};
  std::array<float,349> overrideValues{};
  int resourceFlags=0;
+ const TrackerPlayableRow* polyRow=nullptr;
+ std::array<TrackerPolyGateState,3> poly{};
+ std::array<bool,trackerSynthSlots> polyMask{};
+ std::array<float,trackerSynthSlots> polyValues{};
+ uint64_t polyOrder=0;
  int velocity=100;
  float pitchTarget=0.f;
  bool direct=false;

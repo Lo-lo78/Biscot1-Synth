@@ -45,6 +45,9 @@ inline std::string trackerChoiceAt(std::string_view options,int at){
  return std::string(options.substr(start,end==std::string_view::npos?std::string_view::npos:end-start));
 }
 inline std::string trackerCellValue(int id,double value){
+ if(id==trackerPolyphonyId)return value>=.5?"3 Operators":"Off";
+ if(trackerPolyNote(id))return value<0?"Off":trackerNoteName(value);
+ if(trackerPolyGate(id)&&value<=0)return "Off";
  if(id==1||id==7)return trackerNoteName(value);
  if(id==3)return "Previous value";
  if(id==6)return "Pause";

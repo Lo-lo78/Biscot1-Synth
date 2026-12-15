@@ -66,5 +66,18 @@ int main(){
   if(tick.finished){libraryFinished=true;break;}
  }
  require(libraryFinished && played==3,"library preview stops after three steps");
+ TrackerPattern chord(false);chord.length=2;
+ chord.cells(0,0)={{1,55},{2,.5},{2022,1},{7,59},{3040,1},{3041,60},{3042,1},{3045,67},{3046,0}};
+ chord.cells(1,0)={{1,62}};
+ auto poly=compileTrackerPattern(chord);
+ require(poly.rows[0].poly&&poly.rows[0].note==-1&&poly.rows[0].subNotes.empty(),"poly hides mono and subnotes");
+ require(poly.rows[0].polyVoices[0].note==60&&!poly.rows[0].polyVoices[1].claims()&&poly.rows[0].polyVoices[2].gate==0,"independent voice claims and gate off");
+ require(!poly.rows[1].poly&&poly.rows[1].note==62,"next row stays mono");
+ TrackerPolyGateState gate;gate.begin(&poly.rows[0].polyVoices[0],0,4);auto generation=gate.generation;
+ for(int i=0;i<4;++i)gate.advance();gate.begin(&poly.rows[0].polyVoices[0],0,4);
+ require(gate.gate&&gate.generation==generation,"full same-note gate ties across steps");
+ gate.begin(nullptr,0,0);require(!gate.claimed&&!gate.gate,"unassigned releases override");
+ chord.cells(0,0)[4].value=0;poly=compileTrackerPattern(chord);
+ require(!poly.rows[0].poly&&poly.rows[0].note==55&&poly.rows[0].subNotes.size()==1,"mono data restored");
  std::cout<<"TrackerPatternPlaybackTest OK\n";
 }

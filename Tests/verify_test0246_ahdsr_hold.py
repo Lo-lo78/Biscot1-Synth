@@ -9,7 +9,7 @@ editor=(r/'Source/PluginEditor.cpp').read_text()
 core=(r/'Source/SidAmpEnvelope.h').read_text()
 assert len(re.findall(r'^  \{\d+, "',cat,re.M))==347
 assert 'std::array<ParameterDef,347>' in cat
-assert 'std::array<TrackerParam,138>' in tracker
+assert 'std::array<TrackerParam,145>' in tracker
 assert 'std::array<std::atomic<float>*,349>' in head
 old=(r/'Reference/ParameterCatalog.json')
 assert [x['index'] for x in json.loads(old.read_text())]==list(range(2,226))

@@ -17,7 +17,7 @@ assert 'trackerRunCurveEvents(row)' in processor
 assert 'trackerCurveNextSegments.fill(1)' in processor
 assert 'trackerCurveDueSegment' in cat
 assert 'trackerCurveAt' in processor and 'trackerCurveEventValue' in processor
-assert 'insertTrackerParameter(candidate,row,tab,*def,cell)' in panel
+assert 'insertTrackerParameter(candidate,row,tab,*def,rawTrackerCell(pat,row,tab,cell))' in panel
 assert 'for(const int shared:{3,4,6})' in panel
 assert 'Sub Note requires OP Arp Mode' in panel
 assert 'std::make_shared<const TrackerPlayablePattern>' in processor
