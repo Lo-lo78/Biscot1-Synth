@@ -7,11 +7,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <unordered_map>
+#include <limits>
 namespace biscot::c64tracker {
 // Conservative contiguous RAM below BASIC ROM; screen, stack, KERNAL/PSID
 // driver and I/O are not counted as usable music RAM. Same image for SID/PRG.
 inline constexpr unsigned loadAddress=0x0801, endAddress=0xa000;
 inline constexpr unsigned ramTotal=endAddress-loadAddress;
+inline constexpr unsigned maxSongFrames=65534;
 struct Config {
  bool dual=false,ntsc=false,model8580=true,second8580=true,loop=false;
  double bpm=120.;
@@ -37,7 +40,7 @@ struct Program {
  Monitor monitor;
  std::vector<uint8_t> image;
  std::vector<unsigned> recordAddresses;
- uint16_t init=0,play=0,data=0;
+ uint16_t init=0,play=0,data=0,tickAddress=0;
  bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
  std::vector<uint8_t> prg()const {
   if(!fits())throw std::runtime_error("C64 RAM or CPU budget exceeded");
@@ -56,12 +59,59 @@ struct Program {
   be(0x76,flags);out.insert(out.end(),image.begin(),image.end());return out;
  }
 };
-// Native 6510 driver. Each raster tick consumes one ordered register-write
-// record. $fb/$fc are the cursor and $fd the remaining pair count. No self-
-// modifying code. PRG and PSID use identical init/play routines. The PRG runs
-// with BASIC/KERNAL ROM disabled, I/O enabled, IRQ off, screen blanked.
+// Intern ordered register records, then reuse contiguous sequences of them.
+// A descriptor contains a record address, frame count and repeat count. It
+// is independent of the musical state: only byte-identical writes are shared.
+struct PackedFrames {
+ struct Block {unsigned first,count,repeats;};
+ std::vector<unsigned> pool,logical;
+ std::vector<Block> blocks;
+};
+inline PackedFrames packFrames(const std::vector<Frame>& frames){
+ PackedFrames out;
+ std::unordered_map<std::string,unsigned> ids;
+ std::vector<unsigned> keys;keys.reserve(frames.size());
+ for(const auto& frame:frames){std::string key;for(auto w:frame){key+=char(w.reg);key+=char(w.value);}auto [it,inserted]=ids.emplace(std::move(key),unsigned(ids.size()));keys.push_back(it->second);}
+ std::vector<std::vector<unsigned>> positions(ids.size());
+ auto match=[&](size_t at){unsigned best=0,n=0;const auto& pos=positions[keys[at]];
+  auto tryAt=[&](unsigned p){unsigned k=0;while(k<255&&at+k<keys.size()&&p+k<out.pool.size()&&keys[out.pool[p+k]]==keys[at+k])++k;if(k>n){best=p;n=k;}};
+  if(!pos.empty()){tryAt(pos.front());for(size_t i=pos.size();i>0&&i+32>pos.size()&&n<255;--i)tryAt(pos[i-1]);}
+  return std::pair{best,n};};
+ auto bytes=[&](size_t at,unsigned n){size_t sum=0;for(unsigned i=0;i<n;++i)sum+=1+2*frames[at+i].size();return sum;};
+ auto run=[&](size_t at,unsigned n){unsigned reps=1;while(reps<255&&at+size_t(reps+1)*n<=keys.size()&&std::equal(keys.begin()+at,keys.begin()+at+n,keys.begin()+at+size_t(reps)*n))++reps;return reps;};
+ for(size_t at=0;at<frames.size();){auto [first,n]=match(at);unsigned reps=n?run(at,n):1;
+  const unsigned singleRun=run(at,1);
+  // Detect complete repeated phrases before splitting their silent ticks.
+  unsigned motif=0,motifRepeats=1;size_t motifSavings=0;
+  if(singleRun==1)for(unsigned period=1;period<=255&&at+2*period<=keys.size();++period){
+   if(keys[at]!=keys[at+period])continue;const unsigned times=run(at,period);
+   if(times<2)continue;const auto savings=bytes(at,period)*(times-1);
+   if(savings>motifSavings){motifSavings=savings;motif=period;motifRepeats=times;}
+  }
+  if(motif&&motifSavings>4&&motif*motifRepeats>n*reps){
+   first=unsigned(out.pool.size());n=motif;reps=motifRepeats;
+   for(unsigned k=0;k<n;++k){positions[keys[at+k]].push_back(unsigned(out.pool.size()));out.pool.push_back(unsigned(at+k));}
+  }
+  // Long repeated empty records (and any other identical frame) need only
+  // one record plus a descriptor, even on their first occurrence.
+  else if(singleRun>1&&(n==0||singleRun>n*reps)){n=1;reps=singleRun;if(positions[keys[at]].empty()){first=unsigned(out.pool.size());positions[keys[at]].push_back(first);out.pool.push_back(unsigned(at));}else first=positions[keys[at]].front();}
+  else if(!n||bytes(at,n)*reps<=4){first=unsigned(out.pool.size());n=0;reps=1;
+   do{positions[keys[at+n]].push_back(unsigned(out.pool.size()));out.pool.push_back(unsigned(at+n));++n;
+    if(at+n>=frames.size()||n==255)break;const auto m=match(at+n);if(run(at+n,1)>4||(m.second&&bytes(at+n,m.second)>4))break;
+   }while(true);
+   reps=run(at,n);
+  }
+  out.blocks.push_back({first,n,reps});for(unsigned r=0;r<reps;++r)for(unsigned i=0;i<n;++i)out.logical.push_back(first+i);at+=size_t(n)*reps;
+ }
+ return out;
+}
+// Native 6510 driver. The PSID and PRG share the same init/play routine.
+// $fb/$fc record cursor, $fd pair count, $f7/$f8 descriptor cursor.
+// The remaining state is private RAM in the emitted program, not zero page.
 inline Program compile(const Config& cfg,const std::vector<Frame>& frames){
- if(frames.empty())throw std::invalid_argument("Empty Song");
+ if(frames.empty()||frames.size()>maxSongFrames)throw std::invalid_argument("C64 Song frame capacity exceeded");
+ for(const auto& frame:frames){if(frame.size()>126)throw std::invalid_argument("Too many writes in one C64 frame");for(auto w:frame)if(w.reg>=25&&(!cfg.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid SID register");}
+ const auto packed=packFrames(frames);
  Program p;p.config=cfg;auto& a=p.image;
  auto pc=[&](){return unsigned(loadAddress+a.size());};
  auto emit=[&](std::initializer_list<unsigned> v){for(auto x:v)a.push_back(uint8_t(x));};
@@ -69,7 +119,11 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames){
  auto abs=[&](unsigned op,unsigned addr){emit({op});word(addr);};
  auto patchWord=[&](size_t pos,unsigned v){a[pos]=uint8_t(v);a[pos+1]=uint8_t(v>>8);};
  auto branch=[&](unsigned op,unsigned target){const int offset=int(target)-int(pc()+2);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");emit({op,unsigned(offset)&255});};
- // BASIC: 10 SYS2061, terminator. Entry $080d.
+ auto forward=[&](unsigned op){emit({op,0});return a.size()-1;};
+ auto patchBranch=[&](size_t pos){const int offset=int(pc())-int(loadAddress+pos+1);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");a[pos]=uint8_t(offset);};
+ enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,varCount};
+ std::array<std::vector<size_t>,varCount> fix;
+ auto variable=[&](unsigned op,Var v){emit({op});fix[v].push_back(a.size());word(0);};
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  emit({0x78,0xa9,0x35,0x85,0x01,0xa9,0});emit({0x20});auto initPatch=a.size();word(0);
  abs(0xad,0xd011);emit({0x29,0xef});abs(0x8d,0xd011);
@@ -78,30 +132,38 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames){
  auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);abs(0x4c,wait);
  p.init=uint16_t(pc());patchWord(initPatch,p.init);
  emit({0xa9,0,0xa2,24});auto clear=pc();abs(0x9d,0xd400);if(cfg.dual)abs(0x9d,0xd420);emit({0xca});branch(0x10,clear);
- // pointer reset helper is also the Song loop target.
- const auto reset=pc();emit({0xa9});auto dataLo=a.size();emit({0,0x85,0xfb,0xa9});auto dataHi=a.size();emit({0,0x85,0xfc,0x60});
+ const auto reset=pc();emit({0xa9});auto dataLo=a.size();emit({0,0x85,0xf7,0xa9});auto dataHi=a.size();emit({0,0x85,0xf8,0xa9,0});
+ for(auto v:{left,reps,tickLo,tickHi})variable(0x8d,v);emit({0x60});
  p.play=uint16_t(pc());patchWord(playPatch,p.play);
- emit({0xa0,0,0xb1,0xfb,0xc9,0xff});auto normalBranch=a.size();emit({0xd0,0});if(cfg.loop){abs(0x20,reset);emit({0xb1,0xfb});}else emit({0x60});
- a[normalBranch+1]=uint8_t(pc()-(loadAddress+normalBranch+2));
- emit({0x85,0xfd,0xc8,0xc9,0});auto emptyBranch=a.size();emit({0xf0,0});
- auto loop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,loop);
- a[emptyBranch+1]=uint8_t(pc()-(loadAddress+emptyBranch+2));
- emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,0x02,0xe6,0xfc,0x60});
+ variable(0xad,left);auto active=forward(0xd0);
+ variable(0xad,reps);auto repeat=forward(0xd0);
+ const auto newBlock=pc();emit({0xa0,2,0xb1,0xf7});auto nonEnd=forward(0xd0);
+ if(cfg.loop){abs(0x20,reset);abs(0x4c,newBlock);}else emit({0x60});
+ patchBranch(nonEnd);variable(0x8d,blockCount);emit({0xc8,0xb1,0xf7});variable(0x8d,reps);
+ emit({0xa0,0,0xb1,0xf7});variable(0x8d,blockLo);emit({0xc8,0xb1,0xf7});variable(0x8d,blockHi);
+ emit({0x18,0xa5,0xf7,0x69,4,0x85,0xf7,0x90,2,0xe6,0xf8});
+ patchBranch(repeat);variable(0xad,blockCount);variable(0x8d,left);variable(0xad,blockLo);emit({0x85,0xfb});variable(0xad,blockHi);emit({0x85,0xfc});
+ patchBranch(active);
+ emit({0xa0,0,0xb1,0xfb,0x85,0xfd,0xc8,0xc9,0});auto empty=forward(0xf0);
+ const auto loop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,loop);
+ patchBranch(empty);emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});
+ variable(0xce,left);auto more=forward(0xd0);variable(0xce,reps);patchBranch(more);
+ variable(0xee,tickLo);auto noCarry=forward(0xd0);variable(0xee,tickHi);patchBranch(noCarry);emit({0x60});
+ for(unsigned v=0;v<varCount;++v){if(v==tickLo)p.tickAddress=uint16_t(pc());for(auto pos:fix[v])patchWord(pos,pc());emit({0});}
  p.data=uint16_t(pc());a[dataLo]=uint8_t(p.data);a[dataHi]=uint8_t(p.data>>8);
- // Exact instruction cycles for the emitted play routine (including RTS),
- // including indexed-indirect page crossings, pointer carry and loop reset.
- // External raster IRQ/PSID driver overhead and VIC bus steals are excluded.
- for(size_t f=0;f<frames.size();++f){
-  const auto& frame=frames[f];if(frame.size()>126)throw std::invalid_argument("Too many writes in one C64 frame");
-  p.recordAddresses.push_back(pc());
-  const unsigned base=pc()&255u,n=unsigned(frame.size());
-  unsigned cycles=2+5+2+3+3+2+2+(n?2:3); // LDY,LDA,CMP,BNE,STA,INY,CMP,BEQ
-  for(unsigned i=0;i<n;++i){cycles+=5+2+2+5+5+2+5+(i+1<n?3:2);if(base+1+2*i>=256)++cycles;if(base+2+2*i>=256)++cycles;}
-  cycles+=2+2+3+3+((base+1+2*n>=256)?7:3)+6;
-  // At wrap, BNE not taken instead of taken, JSR + reset helper + LDA.
-  if(f==0&&cfg.loop)cycles+=6+2+3+2+3+6+5-1;
-  p.monitor.frameCycles.push_back(cycles);p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
-  emit({n});for(const auto w:frame){if(w.reg>=25&&(!cfg.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid SID register");emit({w.reg,w.value});}
+ const size_t table=a.size();a.resize(a.size()+packed.blocks.size()*4+4,0);
+ std::vector<unsigned> addr;addr.reserve(packed.pool.size());
+ for(auto index:packed.pool){addr.push_back(pc());const auto& f=frames[index];emit({unsigned(f.size())});for(auto w:f)emit({w.reg,w.value});}
+ size_t f=0;for(size_t b=0;b<packed.blocks.size();++b){const auto& block=packed.blocks[b];const size_t off=table+4*b;patchWord(off,addr[block.first]);a[off+2]=uint8_t(block.count);a[off+3]=uint8_t(block.repeats);
+  for(unsigned r=0;r<block.repeats;++r)for(unsigned k=0;k<block.count;++k,++f){const unsigned address=addr[block.first+k];p.recordAddresses.push_back(address);const unsigned n=unsigned(frames[f].size()),base=address&255u;
+   // Conservative cycle budget including page crossing and descriptor setup.
+   // Does not include external IRQ/PSID driver overhead or VIC bus steals.
+   unsigned cycles= (k==0?(r==0?128u:48u):8u)+2+5+3+2+2+(n?2:3);
+   for(unsigned i=0;i<n;++i){cycles+=5+2+2+5+5+2+5+(i+1<n?3:2);if(base+1+2*i>=256)++cycles;if(base+2+2*i>=256)++cycles;}
+   cycles+=2+2+3+3+((base+1+2*n>=256)?7:3)+6+(k+1==block.count?8:3)+6+8+6;
+   if(f==0&&cfg.loop)cycles+=48;
+   p.monitor.frameCycles.push_back(cycles);p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
+  }
  }
  p.recordAddresses.push_back(pc());emit({0xff});p.monitor.used=unsigned(a.size());return p;
 }

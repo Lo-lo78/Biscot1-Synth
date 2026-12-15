@@ -43,7 +43,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
  for(int cycle=0;cycle<song.repeats[k];++cycle){size_t ci=0;const double speed=cycle<int(song.laneSpeeds[k].size())?song.laneSpeeds[k][cycle]:1.;const double cycleStart=std::max(t.end,t.polyEnd);
   t.end=cycleStart;
   for(int row=0;row<song.lengths[k];++row){
-   if(t.end>double(ramTotal))throw std::runtime_error("Song exceeds C64 frame capacity");
+   if(t.end>double(maxSongFrames-1))throw std::runtime_error("Song exceeds C64 frame capacity");
    if(auto it=song.fxRows[k].find(row);it!=song.fxRows[k].end())t.fx.emplace_back(t.end,&it->second);
    if(ci>=clips.size()||clips[ci].songRow!=row){t.end+=grid/speed;continue;}
    const auto& c=clips[ci++];const auto& p=*c.pattern;
@@ -56,7 +56,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const int tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
     const double d=grid/(speed*c.speed*ps);
     if(d<1.)throw std::runtime_error("Pattern step faster than one video frame; reduce speed");
-    for(int step=0;step<c.playLength;++step){if(position>double(ramTotal)||events.size()>=ramTotal)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,c.transpose+tr});position+=d;}
+    for(int step=0;step<c.playLength;++step){if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,c.transpose+tr});position+=d;}
    }
    if(overlay){t.polyEnd=std::max(t.polyEnd,position);t.end+=grid/speed;}else t.end=position;
   }
@@ -109,7 +109,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid);length=std::max({length,t.end,t.polyEnd});}
  }
  const unsigned count=std::max(1u,unsigned(std::ceil(length)))+1;
- if(count>ramTotal)throw std::runtime_error("Song exceeds C64 RAM even before register writes");
+ if(count>maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");
  std::vector<Frame> frames(count);std::array<uint8_t,64> previous{};
  std::array<std::array<SidLfoCore,3>,2> lfos{};
  std::array<int,2> filterOwner{},filterMask{};std::array<std::array<int,3>,2> lfoOwners{};

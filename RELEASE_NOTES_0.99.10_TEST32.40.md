@@ -1,0 +1,7 @@
+# TEST32.40 – C64 Tracker monitor calibration against Player Original
+
+- Retain all TEST32.39 compiler compression, native micro auditions and Step Recording/MIDI ownership.
+- Monitor-only fixed per-chip coefficients: 6581 2.57937 (+8.23 dB), 8580 2.96206 (+9.43 dB), replacing the previous calibration against the live Synth. Reference: the identical generated PSID rendered through SidNativeSession with Player Original/F9 factory controls, unity player Master and Width, no effects. Fitted mean dB ratio for dry triangle, saw, pulse (50%) and noise at MIDI 48, 60 and 72, full sustain, PAL, 44100 Hz. No dynamic gain, limiter or per-wave normalization.
+- Dual SID monitor now uses the same legacy two-SID crossfeed matrix as Player Original (not the previous hard L/R). Per-model gains precede that matrix. Raw reSIDfp render, PSID/PRG bytes, D418 hardware volume, Player DSP, and the final Global Output Volume remain unchanged. The same monitor path serves Pattern, Song and micro/recording auditions.
+- Native Linux regression passed: 24 dry tone comparisons (worst absolute RMS error 0.245 dB), mixed-model Dual SID pulse comparison (L +0.142 dB, R +0.066 dB), plus existing 6510/reSIDfp playback, bank, overlay and compression checks. Independent DSP engines need not be sample-identical, and filtered/complex songs can differ. Windows VST3, portable build, NVDA and MIDI remain to be tested in host.
+- Both executable build identifiers TEST32.40.

@@ -143,7 +143,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.38"
+  +"\nDevelopment build: TEST32.40"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -313,6 +313,7 @@ BiscotEditor::~BiscotEditor(){
  if(sidPanel&&sidPanel->isVisible())panel=1;
 #endif
  if(panel==0&&samplerPage())rememberSamplerLocation();
+ if(proc.trackerNativeMode)proc.setTrackerNativeMode(false);
  proc.state.state.setProperty("editorLastPanel",panel,nullptr);proc.state.state.setProperty("editorLastGroup",group,nullptr);focusMemoryReady=false;
  stopTimer();clearSamplerPreview();digiExportJob.reset();proc.samplerAuditionPage.store(0);proc.mappingListen.store(false);digiList.setModel(nullptr);
 #if defined(BISCOT_NATIVE_SID_PLAYER)

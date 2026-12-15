@@ -276,7 +276,13 @@ void TrackerSongPanel::refresh(bool speak){
  repaint();if(speak){announce(positionText());previewCurrentStep();}
 }
 void TrackerSongPanel::previewCurrentStep(){
- if(processor.trackerNativeMode)return;
+ if(processor.trackerNativeMode){
+  if(picker||!realStep()||processor.nativeTrackerPlaying())return;
+  const auto* step=song().findStep(lane,row);
+  if(!step||!step->contains(1)||step->values[1]<0){processor.stopNativeTracker();return;}
+  const int length=step->contains(23)?(int)step->values[23]:3;
+  processor.startNativeTracker(false,row,juce::jlimit(1,1024,length),lane);return;
+ }
  if(picker||!realStep()||processor.songPlaybackStatus.load(std::memory_order_acquire)==1)return;
  const auto* step=song().findStep(lane,row);
  if(!step||!step->contains(1)||step->values[1]<0)return;

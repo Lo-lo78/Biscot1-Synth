@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TrackerC64Program.h"
+#include "SidChipCapacity.h"
 #include <sidplayfp/sidplayfp.h>
 #include <sidplayfp/SidTune.h>
 #include <sidplayfp/SidTuneInfo.h>
@@ -8,6 +9,15 @@
 #include <atomic>
 #include <memory>
 namespace biscot::c64tracker {
+// Fixed gain fitted to the Player Original (F9) dry register playback, not live synth.
+// Mean dB ratio for triangle/saw/pulse/noise at MIDI 48, 60, 72, full sustain.
+// Monitor only: PSID/PRG and raw reSIDfp output are unchanged.
+inline constexpr float monitorGain(bool model8580) noexcept{return model8580?2.96206f:2.57937f;}
+inline constexpr std::array<float,2> monitorStereo(float left,float right,bool dual) noexcept {
+ if(!dual)return {left,right};
+ return {left*sidChipMixGain(2,0,false)+right*sidChipMixGain(2,1,false),
+         left*sidChipMixGain(2,0,true)+right*sidChipMixGain(2,1,true)};
+}
 // Dedicated real 6510 + full reSIDfp session. No playlist or Biscot DSP.
 class Session {
  std::vector<uint8_t> bytes;
@@ -18,25 +28,23 @@ class Session {
  std::array<std::array<float,2>,1024> pending{};
  double rate=44100.,clock=985248.;
  unsigned nextRecord=0;
- bool seenStart=false;
+ unsigned tailSamples=0;
  void observe()noexcept{
-  const unsigned pointer=player.trackerRamByte(0xfb)|(unsigned(player.trackerRamByte(0xfc))<<8);
-  const auto& addresses=program.recordAddresses;
+  const auto addr=program.tickAddress;
+  const unsigned tick=player.trackerRamByte(addr)|(unsigned(player.trackerRamByte(addr+1))<<8);
   const unsigned n=unsigned(program.monitor.frameCycles.size());if(!n||nextRecord>=n)return;
-  if(!seenStart){if(pointer==addresses[0]||pointer==addresses[1])seenStart=true;else return;}
-  // Each short emulator burst is less than one raster frame. Only accept
-  // the expected next pointer; ignore the transient low/high-byte update.
-  if(pointer==addresses[nextRecord+1]){currentFrame.store(nextRecord,std::memory_order_relaxed);
+  // The counter advances once per completed play call, regardless of record reuse.
+  if(tick==nextRecord+1){currentFrame.store(nextRecord,std::memory_order_relaxed);
    peakObserved.store(std::max(peakObserved.load(std::memory_order_relaxed),program.monitor.frameCycles[nextRecord]),std::memory_order_relaxed);
    if(++nextRecord==n){finished.store(true,std::memory_order_relaxed);if(program.config.loop)nextRecord=0;}
   }
  }
 public:
  const Program program;
- const bool wholeSong;
+ const bool wholeSong,micro;
  std::atomic<unsigned> currentFrame{unsigned(-1)},peakObserved{0};
  std::atomic<bool> failed{false},finished{false};
- Session(Program p,double sr,bool isSong=true):bytes(p.sid()),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),chips(p.config.dual?2:1),rate(sr),clock(p.config.clock()),program(std::move(p)),wholeSong(isSong){
+ Session(Program p,double sr,bool isSong=true,bool isMicro=false):bytes(p.sid()),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),chips(p.config.dual?2:1),rate(sr),clock(p.config.clock()),program(std::move(p)),wholeSong(isSong),micro(isMicro){
   if(!tune.getStatus())throw std::runtime_error(tune.statusString());
   if(sr<8000||sr>192000)throw std::invalid_argument("Unsupported preview rate");
   tune.selectSong(1);
@@ -45,8 +53,23 @@ public:
   cfg.defaultC64Model=SidConfig::PAL;cfg.forceC64Model=false;cfg.defaultSidModel=SidConfig::MOS8580;cfg.forceSidModel=false;cfg.powerOnDelay=0x1000;cfg.samplingMethod=SidConfig::INTERPOLATE;
   if(!player.config(cfg)||!player.load(&tune)||player.installedSIDs()!=chips)throw std::runtime_error(player.error());
  }
- bool render(float* l,float* r,int n)noexcept{
+ bool renderMonitor(float* l,float* r,int n)noexcept{
+  return render(l,r,n,true);
+ }
+ bool render(float* l,float* r,int n,bool monitor=false)noexcept{
+  const float a=monitor?monitorGain(program.config.model8580):1.f;
+  const float b=monitor?monitorGain(program.config.dual?program.config.second8580:program.config.model8580):1.f;
+  // Match the Player Original PSID v3 stereo matrix after per-chip calibration.
+  // Raw render retains independent left/right hardware output.
+  const bool stereoMix=monitor&&chips==2;
+
   for(int i=0;i<n;++i){
+   if(finished.load(std::memory_order_relaxed)&&!program.config.loop){
+    // Allow the hardware release to decay. Micro previews are deliberately
+    // bounded so cursor audition never leaves an expensive silent emulator.
+    if(micro&&tailSamples>=unsigned(rate*.35)){if(l)l[i]=0;if(r)r[i]=0;continue;}
+    if(micro)++tailSamples;
+   }
    if(cursor==available){int count=0;cursor=available=0;
     for(int tries=0;tries<8&&count==0;++tries){count=player.play(std::max(1u,unsigned(std::ceil(64.*clock/rate))));if(count<0){failed.store(true);return false;}}
     observe();
@@ -55,7 +78,9 @@ public:
     for(int k=0;k<count;++k){const float a=samples[0][k]/32768.f,b=chips==2?samples[1][k]/32768.f:a;pending[size_t(k)]={a,b};}
     available=unsigned(count);
    }
-   const auto& f=pending[cursor++];if(l)l[i]=f[0];if(r)r[i]=f[1];
+   const auto& f=pending[cursor++];const float fade=micro&&tailSamples>unsigned(rate*.33)?std::max(0.f,float((rate*.35-tailSamples)/(rate*.02))):1.f;const auto mix=monitorStereo(f[0]*a,f[1]*b,stereoMix);
+   if(l)l[i]=mix[0]*fade;
+   if(r)r[i]=mix[1]*fade;
   }
   return true;
  }

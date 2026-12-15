@@ -149,7 +149,8 @@ public:
  TrackerPatternBank trackerPatterns;
  TrackerSongBank trackerSongs; // 100 independent three-lane Songs, stored in .biscot and host state
  // Native C64 projects never publish into the live Synth Pattern/MIDI maps.
- bool trackerNativeMode=false;
+ std::atomic<bool> trackerNativeMode{false};
+ bool trackerNativeAudioActive=false; // audio thread only
  unsigned trackerNativeChip=0;
  c64tracker::Config trackerNativeConfig{};
  std::array<TrackerPatternBank,2> trackerNativePatterns{c64tracker::initialBank(),c64tracker::initialBank()};
@@ -163,8 +164,8 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void restoreNativeTrackerState(const juce::ValueTree&);
- c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0);
- juce::String startNativeTracker(bool pattern,int start=0,int limit=0);
+ c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1);
+ juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
  void stopNativeTracker() noexcept;
  bool nativeTrackerPlaying() const noexcept;
  juce::String nativeTrackerMonitor(unsigned field,bool refresh=false);

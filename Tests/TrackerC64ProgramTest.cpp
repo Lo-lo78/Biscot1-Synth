@@ -2,9 +2,13 @@
 #include "../Source/TrackerC64Session.h"
 #include <iostream>
 #include <stdexcept>
+#include "../Source/SidNativeSession.h"
+#include "../Source/SidPlayerParameters.h"
 using namespace biscot;
 using namespace biscot::c64tracker;
 static void check(bool b,const char* why){if(!b)throw std::runtime_error(why);}
+// Reproduce the Player Original factory controls using the same NativeSidSession.
+static void original(SidNativeSession& s){for(unsigned c=0;c<s.chipCount();++c){s.selectChip(c);const auto v=[&](size_t i){return sidPlayerParameters[sidChipParameter(i,c)].initial;};s.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);s.setVoice(i,v(j)/100.,false,0);const auto k=sidEventPanIndex(i);s.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));const auto sh=sidShapeIndex(i);s.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));s.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v),true);}s.setVoice(3,sidPlayerDigiLevel(v(28),unsigned(v(sidFilterEngineIndex))),false);s.setDigiBoost(v(32)>0);s.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));s.setDelaySends(0,0,0,0);s.setCutoffDepth(v(sidCutoffDepthIndex)/100.);s.setFilter(0,0,0,0,0,false);s.setFilterEngine(unsigned(v(sidFilterEngineIndex)));s.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);s.setFilterIO(0,0);s.setOutputRouting({});}s.selectChip(0);}
 int main(){try{
  auto b=initialBank();auto& p=b.at(0);p.length=4;
  p.cells(0,0)={{1,60},{2004,2},{2008,2},{2009,4},{2010,10},{2011,3},{2007,2048}};
@@ -73,5 +77,49 @@ int main(){try{
  p.cells(0,2)={{1123,4},{1124,0},{1133,12}};
  auto mod=compileSong(Config{},b,{&s,&second});check(mod.image!=plain.image,"LFO register writes");
  check(parameter(2003)==nullptr&&parameter(2007)->max==4095&&parameter(2008)->max==15,"native catalog");
+ // 100 repetitions of the same 42-frame phrase: store the phrase once.
+ std::vector<Frame> repeated;
+ for(int i=0;i<100;++i){repeated.push_back({{0,12},{1,45}});for(int j=0;j<20;++j)repeated.push_back({});repeated.push_back({{0,34},{1,56}});for(int j=0;j<20;++j)repeated.push_back({});}
+ auto packed=compile(Config{},repeated);size_t raw=0;for(const auto& frame:repeated)raw+=1+2*frame.size();
+ check(packed.image.size()<raw/5,"repeated register blocks compress strongly");
+ for(size_t i=0;i<repeated.size();++i){const auto at=packed.recordAddresses[i]-loadAddress;check(packed.image[at]==repeated[i].size(),"packed frame count");for(size_t j=0;j<repeated[i].size();++j)check(packed.image[at+1+j*2]==repeated[i][j].reg&&packed.image[at+2+j*2]==repeated[i][j].value,"ordered writes retained");}
+ std::cout<<"Repeated phrase: "<<raw<<" uncompressed data bytes, "<<packed.image.size()<<" compressed program bytes\n";
+ // A real repeated block plays across the 8-bit counter rollover.
+ Config echo;std::vector<Frame> pulse(80);const auto freq=frequency(60,echo);
+ pulse[0]={{0,uint8_t(freq)},{1,uint8_t(freq>>8)},{2,0},{3,8},{5,0},{6,0xf0},{24,15},{4,0x41}};
+ std::vector<Frame> longPulse=pulse;longPulse.resize(340);
+ Session repeatSession(compile(echo,longPulse),44100);std::array<float,256> rl{},rr{};
+ for(int i=0;i<1200;++i)check(repeatSession.render(rl.data(),rr.data(),256),"repeated driver rendering");
+ check(repeatSession.currentFrame.load()>255&&repeatSession.currentFrame.load()<340,"frame counter across reused block and carry");
+ // Compare identical exported PSIDs through real reSIDfp and the Player Original engine.
+ // One fixed coefficient per chip; no per-note or per-wave normalization.
+ for(bool model8580:{false,true}){
+  double sumDb=0.,maxDb=0.;unsigned count=0;
+  for(int wave:{0x10,0x20,0x40,0x80})for(int note:{48,60,72}){
+   Config conf;conf.model8580=model8580;auto frames=pulse;const auto f=frequency(note,conf);
+   frames[0][0].value=uint8_t(f);frames[0][1].value=uint8_t(f>>8);frames[0].back().value=uint8_t(wave|1);
+   auto program=compile(conf,frames);Session calibrated(program,44100,false);SidNativeSession ref(program.sid(),44100);original(ref);
+   std::vector<float> l(44100),r(44100);check(calibrated.renderMonitor(l.data(),nullptr,44100),"calibrated monitor render");check(ref.render(r.data(),nullptr,44100,1.f),"Player Original render");
+   double native=0,reference=0;for(size_t i=22050;i<l.size();++i){native+=l[i]*l[i];reference+=r[i]*r[i];}
+   const auto db=10.*std::log10(native/reference);sumDb+=db;maxDb=std::max(maxDb,std::abs(db));++count;
+  }
+  check(std::abs(sumDb/count)<.2&&maxDb<.6,"C64 monitor vs Player Original RMS");
+  std::cout<<(model8580?"8580":"6581")<<" Original RMS mean difference "<<sumDb/count<<" dB, worst "<<maxDb<<" dB\n";
+ }
+ // Verify mixed-model Dual SID monitor uses precisely the Player Original matrix,
+ // without changing the raw per-chip output or the compiled register image.
+ Config mixCfg;mixCfg.dual=true;mixCfg.model8580=false;mixCfg.second8580=true;
+ auto mixFrames=pulse;const auto f2=frequency(72,mixCfg);auto secondFrame=pulse[0];secondFrame[0].value=uint8_t(f2);secondFrame[1].value=uint8_t(f2>>8);
+ for(auto w:secondFrame){w.reg+=32;mixFrames[0].push_back(w);}
+ const auto leftOnly=monitorStereo(1.f,0.f,true),rightOnly=monitorStereo(0.f,1.f,true);
+ check(leftOnly[0]==sidChipMixGain(2,0,false)&&leftOnly[1]==sidChipMixGain(2,0,true),"Dual left calibration matrix");
+ check(rightOnly[0]==sidChipMixGain(2,1,false)&&rightOnly[1]==sidChipMixGain(2,1,true),"Dual right calibration matrix");
+ auto mixProg=compile(mixCfg,mixFrames);Session mon(mixProg,44100);SidNativeSession dualRef(mixProg.sid(),44100);original(dualRef);
+ std::vector<float> ml(44100),mr(44100),pl(44100),pr(44100);
+ check(mon.renderMonitor(ml.data(),mr.data(),44100),"monitor Dual");check(dualRef.render(pl.data(),pr.data(),44100,1.f),"Player Original Dual");
+ auto rmsDb=[](const auto& a,const auto& b){double x=0,y=0;for(size_t i=22050;i<a.size();++i){x+=a[i]*a[i];y+=b[i]*b[i];}return 10.*std::log10(x/y);};
+ const auto leftDb=rmsDb(ml,pl),rightDb=rmsDb(mr,pr);
+ check(std::abs(leftDb)<.6&&std::abs(rightDb)<.6,"mixed-model Dual Original RMS");
+ std::cout<<"Dual Original RMS differences L "<<leftDb<<" R "<<rightDb<<" dB\n";
  std::cout<<"Native C64 compiler and actual 6510/reSIDfp playback passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

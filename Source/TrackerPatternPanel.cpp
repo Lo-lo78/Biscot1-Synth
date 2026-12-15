@@ -485,7 +485,7 @@ void TrackerPatternPanel::jumpToNonemptyStep(int direction){
   const auto it=p.steps.find(next);
   if(it!=p.steps.end() && (!it->second.tabs[0].empty() || !it->second.tabs[1].empty()
                            || !it->second.tabs[2].empty())){
-   clearSelection();row=next;refresh(true);return;
+   clearSelection();row=next;refresh(true);auditionCurrentStep();return;
   }
  }
 }
@@ -514,7 +514,12 @@ void TrackerPatternPanel::setCurrentValueExtreme(bool maximum){
   changeValue(maximum?def->max:def->min);
 }
 void TrackerPatternPanel::auditionCurrentStep(){
- if(processor.trackerNativeMode)return;
+ if(processor.trackerNativeMode){
+  if(page!=1||row<0||row>=currentPattern().length||processor.nativeTrackerPlaying())return;
+  if(trackerStepHasAuditionNote(currentPattern(),row))processor.startNativeTracker(true,row,1);
+  else processor.stopNativeTracker();
+  return;
+ }
  if(page!=1 || row<0 || row>=currentPattern().length)return;
  // As in the Lua tracker, visiting an actual step auditions just that step;
  // do not interrupt an intentionally running full Pattern.
@@ -960,7 +965,7 @@ void TrackerPatternPanel::setStepRecording(bool enable){
  }
  stepRecording=enable;recordSustainDown=false;
  processor.trackerStepRecording.store(enable,std::memory_order_release);
- if(enable)processor.requestTrackerStop();
+ if(enable){processor.requestTrackerStop();if(processor.trackerNativeMode)processor.stopNativeTracker();}
 }
 void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording || page!=1 || row<0 || row>=currentPattern().length)return;
@@ -978,6 +983,7 @@ void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(row+1<pat.length){++row;lastRealStep=row;}
  else setStepRecording(false);
  processor.commitTrackerState();refresh(true);
+ if(processor.trackerNativeMode){if(!pause)processor.startNativeTracker(true,recorded,1);else processor.stopNativeTracker();}
  if(!stepRecording)announce("Step Recording completed at step "+juce::String(recorded));
 }
 void TrackerPatternPanel::timerCallback(){
