@@ -60,8 +60,16 @@ print('OK TEST31.77: recall-only digits, forwarded Escape, conditional chip anno
 assert 'new PlaylistCloseAlert("Save playlist?"' in close
 assert 'dialog->armEscape();' in close
 alert=panel.split('class PlaylistCloseAlert final',1)[1].split('juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;',1)[0]
-assert 'getChildComponent(i)->addKeyListener(this)' in alert
-assert 'getChildComponent(i)->removeKeyListener(this)' in alert
+# The shared alert owns its KeyListener: never add a second base or import
+# its private overload into PlaylistCloseAlert (MSVC C2594 / C2876).
+assert ': public KeyboardAlertWindow, private juce::Timer' in alert
+assert 'using KeyboardAlertWindow::keyPressed' not in alert
+assert 'interceptEscapeFromChildren();' in alert
+assert '~PlaylistCloseAlert() override {stopTimer();}' in alert
+shared=(Path(__file__).resolve().parents[1]/'Source/EditorKeyboardBoundary.h').read_text(encoding='utf-8')
+assert 'getChildComponent(i)->addKeyListener(this)' in shared
+assert 'getChildComponent(i)->removeKeyListener(this)' in shared
+assert 'if(isPlainEscape(key)&&isCurrentlyModal()){exitModalState(0);return true;}' in shared
 assert 'down&&!escapeWasDown' in alert and 'getCurrentlyModalComponent()!=this' in alert
 assert '!hasKeyboardFocus(true)&&(!peer||!peer->isFocused())' in alert
 assert 'stopTimer();exitModalState(0);' in alert

@@ -128,11 +128,8 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  // This alert is a separate peer, not an editor child. Listen at the
  // actual focused buttons as well as the alert, and provide a scoped
  // physical Escape fallback when a Windows host filters the key event.
- class PlaylistCloseAlert final : public KeyboardAlertWindow, private juce::KeyListener, private juce::Timer {
+ class PlaylistCloseAlert final : public KeyboardAlertWindow, private juce::Timer {
   bool escapeWasDown=false;
-  bool keyPressed(const juce::KeyPress& key,juce::Component*) override {
-   if(isCurrentlyModal()&&isPlainEscape(key)){stopTimer();exitModalState(0);return true;}return false;
-  }
   void timerCallback() override {
    if(!isCurrentlyModal()){stopTimer();return;}
    const bool down=juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey);
@@ -147,14 +144,10 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   }
  public:
   using KeyboardAlertWindow::KeyboardAlertWindow;
-  using KeyboardAlertWindow::keyPressed;
-  ~PlaylistCloseAlert() override {
-   stopTimer();removeKeyListener(this);
-   for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->removeKeyListener(this);
-  }
+  ~PlaylistCloseAlert() override {stopTimer();}
   void armEscape(){
-   addKeyListener(this);
-   for(int i=0;i<getNumChildComponents();++i)getChildComponent(i)->addKeyListener(this);
+   // KeyboardAlertWindow already owns the sole KeyListener and unregisters it.
+   interceptEscapeFromChildren();
    escapeWasDown=juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey);
 #if JUCE_WINDOWS
    startTimer(10);
