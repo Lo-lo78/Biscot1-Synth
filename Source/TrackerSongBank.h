@@ -51,6 +51,7 @@ struct TrackerSong {
  std::string name;
  std::array<int,3> laneLengths{16,16,16};
  int midiNote=-1,songEnd=-1,loopTarget=-1;
+ int songRepeat=1; // native C64 arrangement repeat count
  bool chainLoop=false;
  std::array<int,3> laneRepeats{1,1,1};
  std::array<std::vector<double>,3> laneSpeeds{{{1.0},{1.0},{1.0}}};

@@ -29,10 +29,10 @@ inline bool atomicWrite(const juce::File& target,const juce::String& text){
 }
 inline std::string encode(const TrackerSong& s,int original,const std::map<int,juce::String>& paths){
  std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
- o<<"BISCOT1_SONG_PACKAGE_V1\n"<<original<<'\n'<<detail::hexBytes(s.name)<<'\n';
+ o<<(s.songRepeat==1?"BISCOT1_SONG_PACKAGE_V1\n":"BISCOT1_SONG_PACKAGE_V2\n")<<original<<'\n'<<detail::hexBytes(s.name)<<'\n';
  o<<s.midiNote<<' '<<s.songEnd<<' '<<s.loopTarget<<' '<<(s.chainLoop?1:0)<<' '<<s.filterOwner<<' '<<s.filterMask<<' ';
  for(int n:s.lfoOwners)o<<n<<' ';for(int n:s.mixerVolumes)o<<n<<' ';
- o<<s.mixerMuteMask<<' '<<s.mixerSoloLane<<'\n';
+ o<<s.mixerMuteMask<<' '<<s.mixerSoloLane;if(s.songRepeat!=1)o<<' '<<s.songRepeat;o<<'\n';
  o<<paths.size()<<'\n';
  for(auto& [id,path]:paths)o<<id<<' '<<detail::hexBytes(path.toStdString())<<'\n';
  for(int l=0;l<3;++l){
@@ -55,7 +55,7 @@ inline bool decode(const std::string& text,TrackerSong& song,int& original,std::
  if(text.size()>16*1024*1024)return false;
  std::istringstream in(text);in.imbue(std::locale::classic());
  std::string magic,hex,numberLine;
- if(!std::getline(in,magic)||magic!="BISCOT1_SONG_PACKAGE_V1"||!std::getline(in,numberLine)||!detail::integer(numberLine,original)||!std::getline(in,hex))return false;
+ if(!std::getline(in,magic)||(magic!="BISCOT1_SONG_PACKAGE_V1"&&magic!="BISCOT1_SONG_PACKAGE_V2")||!std::getline(in,numberLine)||!detail::integer(numberLine,original)||!std::getline(in,hex))return false;
  if(original<0||original>=100||!detail::decodeHex(hex,song.name))return false;
  int loop=0;
  if(!(in>>song.midiNote>>song.songEnd>>song.loopTarget>>loop>>song.filterOwner>>song.filterMask))return false;
@@ -63,6 +63,8 @@ inline bool decode(const std::string& text,TrackerSong& song,int& original,std::
  for(int& n:song.lfoOwners)if(!(in>>n))return false;
  for(int& n:song.mixerVolumes)if(!(in>>n))return false;
  if(!(in>>song.mixerMuteMask>>song.mixerSoloLane))return false;
+ if(magic=="BISCOT1_SONG_PACKAGE_V2"&&!(in>>song.songRepeat))return false;
+ if(song.songRepeat<1||song.songRepeat>256)return false;
  if(song.midiNote< -1||song.midiNote>127||song.songEnd< -1||song.songEnd>99||song.loopTarget< -1||song.loopTarget>99||
     loop<0||loop>1||song.filterOwner<1||song.filterOwner>3||song.filterMask<0||song.filterMask>7||
     song.mixerMuteMask<0||song.mixerMuteMask>7||song.mixerSoloLane<0||song.mixerSoloLane>3)return false;

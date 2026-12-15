@@ -168,13 +168,18 @@ public:
  juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
  void stopNativeTracker() noexcept;
  void stopNativeTrackerAudition() noexcept;
+ void haltNativeTrackerPlayback() noexcept;
  juce::String toggleNativeTracker(bool pattern,int start=0,bool pauseOnly=false,int lane=0);
- juce::String seekNativeTracker(bool pattern,double seconds,bool rewind=false,int step=-1,int lane=0);
+ juce::String seekNativeTracker(bool pattern,double seconds,bool rewind=false,int step=-1,int lane=0,bool startPlayback=false);
  void followNativeTrackerStep(bool pattern,int step,int lane=0);
  std::vector<int> nativeFragmentChoices() const;
  juce::String nativeFragmentLabel(int id) const;
  std::atomic<int> nativeTrackerSeekSeconds{5};
  int nativeTrackerCursorRow=-1,nativeTrackerCursorLane=0;bool nativeTrackerCursorPattern=true;
+ unsigned nativeTrackerCursorChip=0;int nativeTrackerCursorSlot=-1;
+ std::atomic<bool> nativeTrackerPausedByUser{false};
+ double nativeTrackerAnchorSeconds=-1.; // explicit scrub anchor; negative = grid row
+ std::atomic<bool> nativeTrackerRunRequested{false};
  std::atomic<bool> nativeTrackerSeekFailed{false};
  bool nativeTrackerPlaying() const noexcept;
  juce::String nativeTrackerMonitor(unsigned field,bool refresh=false);

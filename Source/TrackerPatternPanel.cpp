@@ -42,9 +42,9 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
    cell=requested;
    if(row>=0 && row<currentPattern().length){logicalCell=cell;lastLogicalCell[(size_t)tab]=logicalCell;}
    announce(positionText());}
-  else {parameterIndex=navigator.getSelectedId()-1;announce(positionText());}
+  else {const int next=navigator.getSelectedId()-1;if(next==parameterIndex)return;parameterIndex=next;announce(positionText());}
  }};
- addAndMakeVisible(monitor);monitor.setVisible(false);
+ addAndMakeVisible(monitor);monitor.setVisible(false);monitor.configuredSettings=&shortcutSettings;monitor.shortcutScope=shortcuts::patternScope;
  monitor.onSection=[this](int section){navigator.grabKeyboardFocus();setTab(section);};
  addAndMakeVisible(navigator);
  numeric.setName("Tracker numeric edit");numeric.setDescription({});numeric.setMultiLine(false);
@@ -154,7 +154,8 @@ juce::String TrackerPatternPanel::cellText(const TrackerCell& c) const{
   if(c.id==3050)return juce::String(d->name)+", "+juce::String::fromUTF8(trackerCellValue(c.id,c.value).c_str());
   if(c.id==2004&&c.value>=15)return juce::String(d->name)+", Off";
   if(c.id==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return juce::String(d->name)+", "+names[std::clamp(int(c.value),0,5)];}
-  if(c.id==2007||(c.id>=2008&&c.id<=2011)||c.id==1108||c.id==1109||c.id==1007)return juce::String(d->name)+", "+juce::String(c.value,0);
+  if(c.id==2007||(c.id>=2008&&c.id<=2011)||c.id==1108||c.id==1109||c.id==1007||(c.id>=3051&&c.id<=3055))return juce::String(d->name)+", "+juce::String(c.value,0);
+  if(c.id==3056||c.id==3057)return juce::String(d->name)+", "+(c.value>.5?"On":"Off");
   if(c.id==2028||c.id==2029)return juce::String(d->name)+", "+(c.value>.5?"On":"Off");
  }}
  return juce::String(trackerCellLabel(c).c_str());
@@ -346,6 +347,7 @@ void TrackerPatternPanel::extendStepSelection(int delta){
   selectionEnd=next;row=next;
  }
  refresh();
+ if(processor.trackerNativeMode)auditionCurrentStep();
  const int lo=juce::jmin(selectionAnchor,selectionEnd);
  const int hi=juce::jmax(selectionAnchor,selectionEnd);
  announce(lo==hi?"Step "+juce::String(lo)+" selected":
@@ -397,7 +399,7 @@ void TrackerPatternPanel::resetCurrentStep(){
  pat.steps[row].tabs[(size_t)tab].clear();
  if(tab==0){
   const TrackerPattern defaults;
-  pat.steps[row].tabs[0]=defaults.view(0,0);
+  pat.steps[row].tabs[0]=processor.trackerNativeMode?c64tracker::defaultNativeStep():defaults.view(0,0);
  }
  clearSelection();cell=0;logicalCell=0;lastLogicalCell[(size_t)tab]=0;finishEdit();announce("Step "+juce::String(row)+" "+sectionNames[tab]+" initialized");
 }
@@ -519,8 +521,8 @@ void TrackerPatternPanel::setCurrentValueExtreme(bool maximum){
 }
 void TrackerPatternPanel::auditionCurrentStep(){
  if(processor.trackerNativeMode){
-  if(page!=1||row<0||row>=currentPattern().length)return;
-  const bool moved=row!=lastNativeAuditionRow||lastNativeAuditionChip!=processor.trackerNativeChip;lastNativeAuditionRow=row;lastNativeAuditionChip=processor.trackerNativeChip;
+  if(page!=1||row<0||row>=currentPattern().length){lastNativeAuditionRow=-1;return;}
+  const bool moved=row!=lastNativeAuditionRow||lastNativeAuditionChip!=processor.trackerNativeChip||processor.nativeTrackerCursorSlot!=processor.trackerEditPatterns().activePattern||!processor.nativeTrackerCursorPattern;lastNativeAuditionRow=row;lastNativeAuditionChip=processor.trackerNativeChip;
   if(moved)processor.followNativeTrackerStep(true,row);
   if(processor.nativeTrackerPlaying())return;
   if(trackerStepHasAuditionNote(currentPattern(),row))processor.startNativeTracker(true,row,1);
@@ -535,7 +537,7 @@ void TrackerPatternPanel::auditionCurrentStep(){
   processor.requestTrackerStart(row,true);
 }
 void TrackerPatternPanel::playFromCursor(){
- if(processor.trackerNativeMode){announce(processor.toggleNativeTracker(true,row>=0&&row<currentPattern().length?row:0));return;}
+ if(processor.trackerNativeMode){const auto message=processor.toggleNativeTracker(true,row>=0&&row<currentPattern().length?row:0);if(message.isNotEmpty())announce(message);return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status==1){
   processor.requestTrackerStop();announce("Pattern stopped");return;
@@ -546,7 +548,7 @@ void TrackerPatternPanel::playFromCursor(){
           " playing from step "+juce::String(step));
 }
 void TrackerPatternPanel::pauseAtAudibleStep(){
- if(processor.trackerNativeMode){announce(processor.toggleNativeTracker(true,0,true));return;}
+ if(processor.trackerNativeMode){const auto message=processor.toggleNativeTracker(true,row>=0&&row<currentPattern().length?row:0,true);if(message.isNotEmpty())announce(message);return;}
  const int status=processor.trackerPlaybackStatus.load(std::memory_order_relaxed);
  if(status!=1 && status!=3){announce("Pattern not playing");return;}
  processor.requestTrackerPause();
@@ -569,13 +571,17 @@ void TrackerPatternPanel::resetWholePattern(){
  clearSelection();row=-1;cell=0;logicalCell=0;lastLogicalCell={0,0,0};finishEdit();announce("Pattern initialized");
 }
 bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
-bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
- if(shortcuts::isHostUndoKey(k))return false;
+bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
+ if(shortcuts::isHostUndoKey(inputKey))return false;
+ const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
+ const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,page==2);
+ if(!mapped)return true;const auto& k=*mapped;
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
   code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
- if(processor.trackerNativeMode&&!editing&&!m.isShiftDown()&&m.isCtrlDown()&&m.isAltDown()){
+ if(processor.trackerNativeMode&&!editing&&!m.isShiftDown()&&m.isCtrlDown()&&m.isAltDown()&&(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey||code==juce::KeyPress::spaceKey)){
+  if(processor.nativeTrackerCursorSlot!=processor.trackerEditPatterns().activePattern||processor.nativeTrackerCursorPattern!=true||processor.nativeTrackerCursorChip!=processor.trackerNativeChip)processor.followNativeTrackerStep(true,row>=0&&row<currentPattern().length?row:0,0);
   if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){const auto message=processor.seekNativeTracker(true,(code==juce::KeyPress::leftKey?-1:1)*processor.nativeTrackerSeekSeconds.load());if(message.isNotEmpty())announce(message);return true;}
   if(code==juce::KeyPress::spaceKey){const auto message=processor.seekNativeTracker(true,0,true);if(message.isNotEmpty())announce(message);return true;}
  }
@@ -636,14 +642,14 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  if(code==juce::KeyPress::escapeKey && page==2){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==juce::KeyPress::escapeKey || (m.isAltDown() && letter('q'))){parameterSearch.reset();clearSelection();close();return true;}
  const auto shortcut=shortcuts::fromKey(k);
- const auto& bindings=shortcutSettings?*shortcutSettings:defaultShortcuts;
+ const auto& bindings=defaultShortcuts;
  const auto matches=[&](const char* id){
   if(bindings.matches(id,shortcut))return true;
   // Preserve the legacy Shift variants when the original assignment is unchanged.
   const int index=shortcuts::indexOf(id);
   const auto original=shortcuts::definitions[size_t(index)].original;
   const bool legacyShift=juce::String(id)=="patSavePreset";
-  return legacyShift&&bindings.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
+  return legacyShift&&configured.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
  };
  if(matches("patSave")){
   if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
@@ -703,11 +709,10 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
  }
  if(page==2){
   if(m.isCtrlDown() && code==juce::KeyPress::homeKey){
-   parameterSearch.reset();parameterIndex=0;lastParam[(size_t)tab]=parameterIndex;refresh(true);return true;
+   if(parameterIndex!=0){parameterSearch.reset();parameterIndex=0;lastParam[(size_t)tab]=parameterIndex;refresh(true);}return true;
   }
   if(m.isCtrlDown() && code==juce::KeyPress::endKey){
-   parameterSearch.reset();parameterIndex=juce::jmax(0,(int)parameterList.size()-1);
-   lastParam[(size_t)tab]=parameterIndex;refresh(true);return true;
+   const int next=juce::jmax(0,(int)parameterList.size()-1);if(next!=parameterIndex){parameterSearch.reset();parameterIndex=next;lastParam[(size_t)tab]=parameterIndex;refresh(true);}return true;
   }
   const int count=(int)parameterList.size();if(count==0)return true;
   if(biscotParameterSearchCharacter(k)==0)parameterSearch.reset();
@@ -718,8 +723,8 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& k,bool editing){
   if(code==juce::KeyPress::rightKey)move=paramHeight;
   if(code==juce::KeyPress::pageUpKey)move=-5;
   if(code==juce::KeyPress::pageDownKey)move=5;
-  if(m.isCtrlDown() && code==juce::KeyPress::leftKey){paramHeight=juce::jmax(1,paramHeight-1);announce("Grid "+juce::String(paramHeight));return true;}
-  if(m.isCtrlDown() && code==juce::KeyPress::rightKey){paramHeight=juce::jmin(100,paramHeight+1);announce("Grid "+juce::String(paramHeight));return true;}
+  if(m.isCtrlDown() && code==juce::KeyPress::leftKey){if(paramHeight>1){--paramHeight;announce("Grid "+juce::String(paramHeight));}return true;}
+  if(m.isCtrlDown() && code==juce::KeyPress::rightKey){if(paramHeight<100){++paramHeight;announce("Grid "+juce::String(paramHeight));}return true;}
   if(code==juce::KeyPress::homeKey){move=-parameterIndex%paramHeight;}
   if(code==juce::KeyPress::endKey){move=juce::jmin(count-1-parameterIndex,paramHeight-1-parameterIndex%paramHeight);}
   if(move!=0){const int next=juce::jlimit(0,count-1,parameterIndex+move);if(next!=parameterIndex){parameterIndex=next;lastParam[(size_t)tab]=next;refresh(true);}return true;}

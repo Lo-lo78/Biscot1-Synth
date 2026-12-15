@@ -92,6 +92,37 @@ int main(){try{
  Session repeatSession(compile(echo,longPulse),44100);std::array<float,256> rl{},rr{};
  for(int i=0;i<1200;++i)check(repeatSession.render(rl.data(),rr.data(),256),"repeated driver rendering");
  check(repeatSession.currentFrame.load()>255&&repeatSession.currentFrame.load()<340,"frame counter across reused block and carry");
+ // Execute the actual 6510 section commands, not just the host timeline.
+ // A repeats 256 times, then B twice, then C; B and C loop forever.
+ for(bool dual:{false,true})for(bool ntsc:{false,true}){
+  Config cfg;cfg.dual=dual;cfg.ntsc=ntsc;
+  std::vector<Frame> data;
+  for(uint8_t v:{11,12,21,22,31,32}){Frame frame{{0,v}};if(dual)frame.push_back({32,uint8_t(v+60)});data.push_back(frame);}
+  const std::vector<Section> sections{{2,256},{4,2},{6,1}};
+  auto prog=compile(cfg,data,sections,1);
+  check(prog.arranged&&prog.config.loop&&prog.loopFrame==512&&prog.monitor.frameCycles.size()==518,"section timeline");
+  auto once=compile(cfg,data,{{2,1},{4,1},{6,1}},1);
+  check(prog.image.size()==once.image.size()+8,"256 plays cost one four-byte descriptor");
+  auto sid=prog.sid();check(sid[14]==0&&sid[15]==1,"arrangement single subsong");
+  Session sess(std::move(prog),8000);unsigned tick=0,last=unsigned(-1);
+  for(unsigned i=0;i<140000&&tick<540;++i){
+   check(sess.render(nullptr,nullptr,1),"section driver render");const auto at=sess.currentFrame.load();if(at==last)continue;last=at;
+   const unsigned expectedAt=tick<518?tick:512+(tick-518)%6;check(at==expectedAt,"section position / loop");
+   const uint8_t expected=at<512?uint8_t(11+at%2):at<516?uint8_t(21+(at-512)%2):uint8_t(31+(at-516)%2);
+   std::array<uint8_t,32> regs{};check(sess.readRegisters(0,regs)&&regs[0]==expected,"6510 register order across section repeat / jump");
+   if(dual)check(sess.readRegisters(1,regs)&&regs[0]==expected+60,"dual SID section synchronization");
+   ++tick;
+  }
+  check(tick==540&&!sess.finished.load(),"infinite section loop keeps playing");
+  Session finite(compile(cfg,data,{{2,3},{4,2},{6,1}},-1),8000);for(int i=0;i<100;++i)check(finite.render(nullptr,nullptr,64),"finite arrangement render");
+  check(finite.finished.load()&&finite.currentFrame.load()==11,"finite arrangement ends");
+ }
+ TrackerSongBank chain;chain.at(0)=s;chain.at(2)=s;chain.at(1)=s;chain.at(4)=s;chain.at(5)=s;
+ chain.at(0).songEnd=2;chain.at(2).songEnd=1;chain.at(1).songEnd=4;chain.at(4).songEnd=5;chain.at(5).songEnd=4;
+ auto plan=planArrangement(chain,0);check(plan.songs==std::vector<int>({0,2,1,4,5})&&plan.loopSection==3,"nonsequential chain");
+ auto chainProgram=compileArrangement(Config{}, {&b,&b}, {&chain,&chain},0);
+ check(chainProgram.fits()&&chainProgram.arranged&&chainProgram.config.loop,"compile reachable Songs");
+ std::cout<<"Native Song chain, repeat 256, loop target, single/dual SID PAL/NTSC and stop passed\n";
  // Compare identical exported PSIDs through real reSIDfp and the Player Original engine.
  // One fixed coefficient per chip; no per-note or per-wave normalization.
  for(bool model8580:{false,true}){
@@ -122,6 +153,29 @@ int main(){try{
  const auto leftDb=rmsDb(ml,pl),rightDb=rmsDb(mr,pr);
  check(std::abs(leftDb)<.6&&std::abs(rightDb)<.6,"mixed-model Dual Original RMS");
  std::cout<<"Dual Original RMS differences L "<<leftDb<<" R "<<rightDb<<" dB\n";
+ // Native ADSR is stored and edited as four 4-bit values, not the Synth seconds/level.
+ for(int id=2008;id<=2011;++id){const auto* d=parameter(id);check(d&&d->min==0&&d->max==15&&d->step==1,"native ADSR integer range");check(clampValue(*d,7.6)==8&&clampValue(*d,99)==15,"native ADSR quantization");}
+ TrackerPatternBank envBank=initialBank();auto& ep=envBank.at(0);ep.length=1;ep.cells(0,0)=defaultNativeStep();
+ TrackerSong envSong;envSong.laneLengths={1,1,1};auto& ee=envSong.atStep(0,0);ee.insert(1);ee.values[1]=0;ee.values[6]=1;
+ auto setEnv=[&](int a,int d,int sus,int rel){for(auto& cell:ep.cells(0,0)){if(cell.id==2008)cell.value=a;if(cell.id==2009)cell.value=d;if(cell.id==2010)cell.value=sus;if(cell.id==2011)cell.value=rel;}};
+ setEnv(0,0,15,12);auto longRelease=compileSong(cc,envBank,{&envSong,&envSong});auto er=decode(longRelease);
+ check(er[0][5]==0&&er[0][6]==0xfc,"native normal ADSR registers");check(longRelease.previewReleaseSeconds>3.,"audition retains long hardware release");
+ setEnv(0,0,15,0);auto shortRelease=compileSong(cc,envBank,{&envSong,&envSong});check(shortRelease.previewReleaseSeconds<.1,"short release tail");
+ Session longAudition(longRelease,44100,false,true),shortAudition(shortRelease,44100,false,true);std::vector<float> longAudio(44100),shortAudio(44100);
+ check(longAudition.renderMonitor(longAudio.data(),nullptr,44100)&&shortAudition.renderMonitor(shortAudio.data(),nullptr,44100),"native ADSR audition render");
+ double longEnergy=0.,shortEnergy=0.;for(size_t k=22050;k<longAudio.size();++k){longEnergy+=std::abs(longAudio[k]);shortEnergy+=std::abs(shortAudio[k]);}
+ check(longEnergy>1.&&shortEnergy==0.,"audible release difference after 500 ms");
+ setEnv(10,9,7,5);auto varied=decode(compileSong(cc,envBank,{&envSong,&envSong}));check(varied[0][5]==0xa9&&varied[0][6]==0x75,"all native ADSR edits reach hardware registers");
+ // Test Attack, Decay and Sustain with a longer gate so their physical
+ // timing is observable (a fast 1/16 note cannot complete a 1s attack).
+ ee.values[2]=.25;
+ auto audioFor=[&](int a,int d,int sus){setEnv(a,d,sus,0);Session preview(compileSong(cc,envBank,{&envSong,&envSong}),44100,false,true);std::vector<float> audio(22050);check(preview.renderMonitor(audio.data(),nullptr,int(audio.size())),"ADSR amplitude render");return audio;};
+ auto fastAttack=audioFor(0,0,15),slowAttack=audioFor(12,0,15),lowSustain=audioFor(0,0,3),slowDecay=audioFor(0,12,3);
+ auto energy=[](const auto& audio,size_t begin,size_t end){double sum=0;for(size_t i=begin;i<end;++i)sum+=double(audio[i])*audio[i];return sum;};
+ check(energy(fastAttack,3000,6000)>2*energy(slowAttack,3000,6000),"Attack changes actual waveform amplitude");
+ check(energy(fastAttack,8000,14000)>2*energy(lowSustain,8000,14000),"Sustain changes actual waveform amplitude");
+ check(energy(slowDecay,8000,14000)>2*energy(lowSustain,8000,14000),"Decay changes actual waveform amplitude");
+ std::cout<<"Native ADSR quantization, registers and audible release passed\n";
  // Native trigger modes: exact register ordering, pre-roll and waveform gate.
  TrackerPatternBank hr;hr.patterns[0]=TrackerPattern(false);auto& hp=hr.at(0);hp.length=3;
  hp.cells(0,0)={{1,60},{2,1},{2004,2},{2008,1},{2009,4},{2010,12},{2011,3},{3050,2},{3051,2}};

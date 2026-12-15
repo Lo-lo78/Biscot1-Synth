@@ -78,8 +78,9 @@ private:
  void timerCallback()override;
  void followPlayingSong(bool speak);
  void previewCurrentStep();
- TrackerSongHistory history;
+ TrackerSongHistory history,pairedHistory;
  TrackerSongClipboard clipboard;
+ std::optional<TrackerSong> otherSongClipboard;
  int selectionAnchor=-1,selectionEnd=-1;
  int preferredSongParameter=-1;
  bool selectionActive()const{return selectionAnchor>=0&&selectionEnd>=0;}
@@ -87,6 +88,7 @@ private:
  std::pair<int,int> selectionBounds()const{return {std::min(selectionAnchor,selectionEnd),std::max(selectionAnchor,selectionEnd)};}
  void extendSelection(int delta);
  void copySelected(bool cut);
+ void copyWholeSong();
  void pasteClipboard();
  void clearSelected();
  void resetCurrentValue();

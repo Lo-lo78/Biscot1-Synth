@@ -102,3 +102,6 @@ TEST32.40: supersede TEST32.39 monitor gain reference with Player Original/F9 dr
 
 ### TEST32.41
 Native C64 Trigger Mode, per-voice hard restart preparation, waveform gate, frame-rate modulation envelopes, native filter routing and LFO cross modulation. Preserve normal SID semantics and exported register values; no Hold or separate sequencer. Global navigation digits except text editing, setup Escape/OK focus, independent temporal preview seek. See RELEASE_NOTES_0.99.10_TEST32.41.md. Preserve full VST3 and portable player build/test workflow.
+
+### TEST32.44 native arrangement
+Native F2 Song End has global Song Repeat (1–256) and Next Song (Off/0–99). Compile reachable Songs to a single PSID subsong; detect cycles and use native descriptor jumps/counters. Ctrl+T uses compiled RAM, not an uncompressed estimate. Preserve silent grid borders, manual transport anchor and Step preview separation. All exposed tracker action bindings belong in Edit Shortcuts. See RELEASE_NOTES_0.99.10_TEST32.44.md for tests and current limitations.

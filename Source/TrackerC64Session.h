@@ -29,7 +29,7 @@ class Session {
  unsigned chips=1,available=0,cursor=0;
  std::array<std::array<float,2>,1024> pending{};
  double rate=44100.,clock=985248.;
- unsigned nextRecord=0;
+ unsigned nextRecord=0,observedTick=0;
  unsigned tailSamples=0;
  // reSIDfp's filter quantization dither advances a thread-local index. Keep
  // it with this emulator across worker/audio handoffs and parked sessions.
@@ -47,9 +47,10 @@ class Session {
   const unsigned tick=player.trackerRamByte(addr)|(unsigned(player.trackerRamByte(addr+1))<<8);
   const unsigned n=unsigned(program.monitor.frameCycles.size());if(!n||nextRecord>=n)return;
   // The counter advances once per completed play call, regardless of record reuse.
-  if(tick==nextRecord+1){currentFrame.store(nextRecord,std::memory_order_relaxed);
+  const unsigned expected=program.arranged?((observedTick+1)&65535u):nextRecord+1;
+  if(tick==expected){observedTick=tick;currentFrame.store(nextRecord,std::memory_order_relaxed);
    peakObserved.store(std::max(peakObserved.load(std::memory_order_relaxed),program.monitor.frameCycles[nextRecord]),std::memory_order_relaxed);
-   if(++nextRecord==n){finished.store(true,std::memory_order_relaxed);if(program.config.loop)nextRecord=0;}
+   if(++nextRecord==n){if(program.config.loop){nextRecord=program.loopFrame;if(!program.arranged)finished.store(true,std::memory_order_relaxed);}else finished.store(true,std::memory_order_relaxed);}
   }
  }
 public:
@@ -57,8 +58,9 @@ public:
  const Program program;
  const bool wholeSong,micro;
  std::atomic<unsigned> currentFrame{unsigned(-1)},peakObserved{0};
- std::atomic<bool> failed{false},finished{false},paused{false};
+ std::atomic<bool> failed{false},finished{false},paused{false},monitorFinished{false};
  std::atomic<uint64_t> samplePosition{0};
+ bool readRegisters(unsigned chip,std::array<uint8_t,32>& out){std::lock_guard lock(renderMutex);return player.getSidStatus(chip,out.data());}
  double sampleRate()const noexcept{return rate;}
  uint64_t durationSamples()const noexcept{return uint64_t(std::ceil(program.monitor.frameCycles.size()*rate/program.config.frameRate()));}
  Session(Program p,double sr,bool isSong=true,bool isMicro=false):bytes(p.sid()),tune(bytes.data(),static_cast<uint_least32_t>(bytes.size())),chips(p.config.dual?2:1),rate(sr),clock(p.config.clock()),program(std::move(p)),wholeSong(isSong),micro(isMicro){
@@ -88,8 +90,8 @@ public:
    if(finished.load(std::memory_order_relaxed)&&!program.config.loop){
     // Allow the hardware release to decay. Micro previews are deliberately
     // bounded so cursor audition never leaves an expensive silent emulator.
-    if(micro&&tailSamples>=unsigned(rate*.35)){if(l)l[i]=0;if(r)r[i]=0;continue;}
-    if(micro)++tailSamples;
+    if((micro||monitor)&&tailSamples>=unsigned(rate*program.previewReleaseSeconds)){monitorFinished.store(true,std::memory_order_release);if(l)l[i]=0;if(r)r[i]=0;continue;}
+    if(micro||monitor)++tailSamples;
    }
    if(cursor==available){int count=0;cursor=available=0;
     for(int tries=0;tries<8&&count==0;++tries){const unsigned batch=std::max(1u,std::min(unsigned(std::ceil(64.*clock/rate)),program.config.cyclesPerFrame()/2));count=player.play(batch);if(count<0){failed.store(true);return false;}}
@@ -100,7 +102,7 @@ public:
     available=unsigned(count);
    }
    if(!l&&!r&&!micro){const int skip=std::min(n-i,int(available-cursor));cursor+=unsigned(skip);i+=skip-1;continue;}
-   const auto& f=pending[cursor++];const float fade=micro&&tailSamples>unsigned(rate*.33)?std::max(0.f,float((rate*.35-tailSamples)/(rate*.02))):1.f;const auto mix=monitorStereo(f[0]*a,f[1]*b,stereoMix);
+   const auto& f=pending[cursor++];const double tailEnd=rate*program.previewReleaseSeconds;const float fade=(micro||monitor)&&tailSamples>tailEnd-rate*.02?std::max(0.f,float((tailEnd-tailSamples)/(rate*.02))):1.f;const auto mix=monitorStereo(f[0]*a,f[1]*b,stereoMix);
    if(l)l[i]=mix[0]*fade;
    if(r)r[i]=mix[1]*fade;
   }

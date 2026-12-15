@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
 #include <string_view>
+#include <optional>
 
 namespace biscot::shortcuts
 {
@@ -244,6 +245,155 @@ inline const std::array definitions {
     Definition {"songSave", "Tracker Song: Save current Song", {'S', ctrl}},
     Definition {"songSaveAll", "Tracker Song: Save all Songs", {'S', alt}},
     Definition {"songOpen", "Tracker Song: Open tracker library", {'O', ctrl}},
+    Definition {"patKeyClose", "Tracker Pattern: Close tracker / picker", {K::escapeKey, 0}},
+    Definition {"patKeyExit", "Tracker Pattern: Exit tracker", {'Q', alt}},
+    Definition {"patKeyAbout", "Tracker Pattern: About", {'A', alt}},
+    Definition {"patKeyMonitor", "Tracker Pattern: C64 monitor", {'T', ctrl}},
+    Definition {"patKeyMonitorAlias", "Tracker Pattern: C64 monitor (alternate)", {'T', alt}},
+    Definition {"patKeyChip", "Tracker Pattern: Switch SID chip", {'H', alt}},
+    Definition {"patKeyScrubBack", "Tracker Pattern: C64 scrub backwards", {K::leftKey, ctrl|alt}},
+    Definition {"patKeyScrubForward", "Tracker Pattern: C64 scrub forwards", {K::rightKey, ctrl|alt}},
+    Definition {"patKeyRewind", "Tracker Pattern: C64 rewind", {K::spaceKey, ctrl|alt}},
+    Definition {"patKeyScrubInterval", "Tracker Pattern: C64 scrub interval", {'V', alt}},
+    Definition {"patKeyPlay", "Tracker Pattern: Play / Stop", {K::spaceKey, 0}},
+    Definition {"patKeyPause", "Tracker Pattern: Play / Pause", {K::spaceKey, ctrl}},
+    Definition {"patKeyPosition", "Tracker Pattern: Announce position", {K::tabKey, 0}},
+    Definition {"patKeyGoSlot", "Tracker Pattern: Go to slot", {K::returnKey, alt}},
+    Definition {"patKeyGoStep", "Tracker Pattern: Go to step", {'J', ctrl}},
+    Definition {"patKeyRegionUp", "Tracker Pattern: Previous region", {K::upKey, ctrl}},
+    Definition {"patKeyRegionDown", "Tracker Pattern: Next region", {K::downKey, ctrl}},
+    Definition {"patKeySlotPrev", "Tracker Pattern: Previous slot", {K::upKey, ctrl|shift}},
+    Definition {"patKeySlotNext", "Tracker Pattern: Next slot", {K::downKey, ctrl|shift}},
+    Definition {"patKeyUndo", "Tracker Pattern: Undo tracker edit", {'Z', ctrl|alt}},
+    Definition {"patKeyRedo", "Tracker Pattern: Redo tracker edit", {'Z', ctrl|alt|shift}},
+    Definition {"patKeyCopy", "Tracker Pattern: Copy selection / parameter", {'C', ctrl}},
+    Definition {"patKeyCut", "Tracker Pattern: Cut selection / parameter", {'X', ctrl}},
+    Definition {"patKeyPaste", "Tracker Pattern: Paste clipboard", {'V', ctrl}},
+    Definition {"patKeyCopyWhole", "Tracker Pattern: Copy entire Pattern", {'C', ctrl|alt|shift}},
+    Definition {"patKeyClearWhole", "Tracker Pattern: Initialize entire Pattern", {K::deleteKey, ctrl|alt|shift}},
+    Definition {"patKeyClearLane", "Tracker Pattern: Clear current section", {K::deleteKey, ctrl|shift}},
+    Definition {"patKeyClearStep", "Tracker Pattern: Clear current step", {K::deleteKey, ctrl}},
+    Definition {"patKeyDelete", "Tracker Pattern: Delete selection / parameter", {K::deleteKey, 0}},
+    Definition {"patKeyReset", "Tracker Pattern: Reset value", {K::backspaceKey, 0}},
+    Definition {"patKeySelectUp", "Tracker Pattern: Extend selection up", {K::upKey, shift}},
+    Definition {"patKeySelectDown", "Tracker Pattern: Extend selection down", {K::downKey, shift}},
+    Definition {"patKeySelectPageUp", "Tracker Pattern: Extend selection page up", {K::pageUpKey, shift}},
+    Definition {"patKeySelectPageDown", "Tracker Pattern: Extend selection page down", {K::pageDownKey, shift}},
+    Definition {"patKeyReorderLeft", "Tracker Pattern: Move parameter left", {K::leftKey, ctrl}},
+    Definition {"patKeyReorderRight", "Tracker Pattern: Move parameter right", {K::rightKey, ctrl}},
+    Definition {"patKeyEdit", "Tracker Pattern: Edit value", {'E', alt}},
+    Definition {"patKeyValueUp", "Tracker Pattern: Increase value", {K::upKey, alt}},
+    Definition {"patKeyValueDown", "Tracker Pattern: Decrease value", {K::downKey, alt}},
+    Definition {"patKeyValuePageUp", "Tracker Pattern: Increase value (large)", {K::pageUpKey, alt}},
+    Definition {"patKeyValuePageDown", "Tracker Pattern: Decrease value (large)", {K::pageDownKey, alt}},
+    Definition {"patKeyValueMax", "Tracker Pattern: Maximum value", {K::homeKey, alt}},
+    Definition {"patKeyValueMin", "Tracker Pattern: Minimum value", {K::endKey, alt}},
+    Definition {"patKeyEnter", "Tracker Pattern: Open / insert parameter", {K::returnKey, 0}},
+    Definition {"patKeyInsertKeep", "Tracker Pattern: Insert parameter and stay in picker", {K::returnKey, ctrl}},
+    Definition {"patKeyUp", "Tracker Pattern: Previous row / picker item", {K::upKey, 0}},
+    Definition {"patKeyDown", "Tracker Pattern: Next row / picker item", {K::downKey, 0}},
+    Definition {"patKeyLeft", "Tracker Pattern: Previous cell", {K::leftKey, 0}},
+    Definition {"patKeyRight", "Tracker Pattern: Next cell", {K::rightKey, 0}},
+    Definition {"patKeyPageUp", "Tracker Pattern: Previous page", {K::pageUpKey, 0}},
+    Definition {"patKeyPageDown", "Tracker Pattern: Next page", {K::pageDownKey, 0}},
+    Definition {"patKeyHome", "Tracker Pattern: First item in region", {K::homeKey, 0}},
+    Definition {"patKeyEnd", "Tracker Pattern: Last item in region", {K::endKey, 0}},
+    Definition {"patKeyPickerFirst", "Tracker Pattern: First picker parameter", {K::homeKey, ctrl}},
+    Definition {"patKeyPickerLast", "Tracker Pattern: Last picker parameter", {K::endKey, ctrl}},
+    Definition {"patKeySection1", "Tracker Pattern: Section 1", {'1', 0}},
+    Definition {"patKeySection2", "Tracker Pattern: Section 2", {'2', 0}},
+    Definition {"patKeySection3", "Tracker Pattern: Section 3", {'3', 0}},
+    Definition {"patKeyCopyPattern", "Tracker Pattern: Copy entire Pattern across slots", {'C', ctrl|shift}},
+    Definition {"patKeyPastePattern", "Tracker Pattern: Paste entire Pattern", {'V', ctrl|shift}},
+    Definition {"patKeySamePrev", "Tracker Pattern: Previous step with same parameter", {K::upKey, ctrl|alt}},
+    Definition {"patKeySameNext", "Tracker Pattern: Next step with same parameter", {K::downKey, ctrl|alt}},
+    Definition {"patKeyNonemptyPrev", "Tracker Pattern: Previous nonempty step", {K::pageUpKey, ctrl}},
+    Definition {"patKeyNonemptyNext", "Tracker Pattern: Next nonempty step", {K::pageDownKey, ctrl}},
+    Definition {"patKeyJumpLess", "Tracker Pattern: Decrease navigation step", {K::leftKey, alt}},
+    Definition {"patKeyJumpMore", "Tracker Pattern: Increase navigation step", {K::rightKey, alt}},
+    Definition {"patKeyNextSection", "Tracker Pattern: Next picker section", {K::tabKey, ctrl}},
+    Definition {"patKeyPrevSection", "Tracker Pattern: Previous picker section", {K::tabKey, ctrl|shift}},
+    Definition {"patKeyLength", "Tracker Pattern: Edit Length", {'L', 0}},
+    Definition {"patKeyMidi", "Tracker Pattern: Edit MIDI Note", {'M', 0}},
+    Definition {"patKeyRecord", "Tracker Pattern: Edit step recording", {'S', 0}},
+    Definition {"patKeyRelease", "Tracker Pattern: Edit release arpeggio", {'R', 0}},
+    Definition {"patKeyRepeat", "Tracker Pattern: Edit Pattern Repeat", {'P', 0}},
+    Definition {"patKeySpeed", "Tracker Pattern: Edit next Speed", {'D', 0}},
+    Definition {"patKeySpeedPrev", "Tracker Pattern: Edit previous Speed", {'D', shift}},
+    Definition {"patKeyTranspose", "Tracker Pattern: Edit next Transpose", {'T', 0}},
+    Definition {"patKeyTransposePrev", "Tracker Pattern: Edit previous Transpose", {'T', shift}},
+    Definition {"songKeyClose", "Tracker Song: Close tracker / picker", {K::escapeKey, 0}},
+    Definition {"songKeyExit", "Tracker Song: Exit tracker", {'Q', alt}},
+    Definition {"songKeyAbout", "Tracker Song: About", {'A', alt}},
+    Definition {"songKeyMonitor", "Tracker Song: C64 monitor", {'T', ctrl}},
+    Definition {"songKeyMonitorAlias", "Tracker Song: C64 monitor (alternate)", {'T', alt}},
+    Definition {"songKeyChip", "Tracker Song: Switch SID chip", {'H', alt}},
+    Definition {"songKeyScrubBack", "Tracker Song: C64 scrub backwards", {K::leftKey, ctrl|alt}},
+    Definition {"songKeyScrubForward", "Tracker Song: C64 scrub forwards", {K::rightKey, ctrl|alt}},
+    Definition {"songKeyRewind", "Tracker Song: C64 rewind", {K::spaceKey, ctrl|alt}},
+    Definition {"songKeyScrubInterval", "Tracker Song: C64 scrub interval", {'V', alt}},
+    Definition {"songKeyPlay", "Tracker Song: Play / Stop", {K::spaceKey, 0}},
+    Definition {"songKeyPause", "Tracker Song: Play / Pause", {K::spaceKey, ctrl}},
+    Definition {"songKeyPosition", "Tracker Song: Announce position", {K::tabKey, 0}},
+    Definition {"songKeyGoSlot", "Tracker Song: Go to slot", {K::returnKey, alt}},
+    Definition {"songKeyGoStep", "Tracker Song: Go to step", {'J', ctrl}},
+    Definition {"songKeyRegionUp", "Tracker Song: Previous region", {K::upKey, ctrl}},
+    Definition {"songKeyRegionDown", "Tracker Song: Next region", {K::downKey, ctrl}},
+    Definition {"songKeySlotPrev", "Tracker Song: Previous slot", {K::upKey, ctrl|shift}},
+    Definition {"songKeySlotNext", "Tracker Song: Next slot", {K::downKey, ctrl|shift}},
+    Definition {"songKeyUndo", "Tracker Song: Undo tracker edit", {'Z', ctrl|alt}},
+    Definition {"songKeyRedo", "Tracker Song: Redo tracker edit", {'Z', ctrl|alt|shift}},
+    Definition {"songKeyCopy", "Tracker Song: Copy selection / parameter", {'C', ctrl}},
+    Definition {"songKeyCut", "Tracker Song: Cut selection / parameter", {'X', ctrl}},
+    Definition {"songKeyPaste", "Tracker Song: Paste clipboard", {'V', ctrl}},
+    Definition {"songKeyCopyWhole", "Tracker Song: Copy entire Song", {'C', ctrl|alt|shift}},
+    Definition {"songKeyClearWhole", "Tracker Song: Initialize entire Song", {K::deleteKey, ctrl|alt|shift}},
+    Definition {"songKeyClearLane", "Tracker Song: Clear current section", {K::deleteKey, ctrl|shift}},
+    Definition {"songKeyClearStep", "Tracker Song: Clear current step", {K::deleteKey, ctrl}},
+    Definition {"songKeyDelete", "Tracker Song: Delete selection / parameter", {K::deleteKey, 0}},
+    Definition {"songKeyReset", "Tracker Song: Reset value", {K::backspaceKey, 0}},
+    Definition {"songKeySelectUp", "Tracker Song: Extend selection up", {K::upKey, shift}},
+    Definition {"songKeySelectDown", "Tracker Song: Extend selection down", {K::downKey, shift}},
+    Definition {"songKeySelectPageUp", "Tracker Song: Extend selection page up", {K::pageUpKey, shift}},
+    Definition {"songKeySelectPageDown", "Tracker Song: Extend selection page down", {K::pageDownKey, shift}},
+    Definition {"songKeyReorderLeft", "Tracker Song: Move parameter left", {K::leftKey, ctrl}},
+    Definition {"songKeyReorderRight", "Tracker Song: Move parameter right", {K::rightKey, ctrl}},
+    Definition {"songKeyEdit", "Tracker Song: Edit value", {'E', alt}},
+    Definition {"songKeyValueUp", "Tracker Song: Increase value", {K::upKey, alt}},
+    Definition {"songKeyValueDown", "Tracker Song: Decrease value", {K::downKey, alt}},
+    Definition {"songKeyValuePageUp", "Tracker Song: Increase value (large)", {K::pageUpKey, alt}},
+    Definition {"songKeyValuePageDown", "Tracker Song: Decrease value (large)", {K::pageDownKey, alt}},
+    Definition {"songKeyValueMax", "Tracker Song: Maximum value", {K::homeKey, alt}},
+    Definition {"songKeyValueMin", "Tracker Song: Minimum value", {K::endKey, alt}},
+    Definition {"songKeyEnter", "Tracker Song: Open / insert parameter", {K::returnKey, 0}},
+    Definition {"songKeyInsertKeep", "Tracker Song: Insert parameter and stay in picker", {K::returnKey, ctrl}},
+    Definition {"songKeyUp", "Tracker Song: Previous row / picker item", {K::upKey, 0}},
+    Definition {"songKeyDown", "Tracker Song: Next row / picker item", {K::downKey, 0}},
+    Definition {"songKeyLeft", "Tracker Song: Previous cell", {K::leftKey, 0}},
+    Definition {"songKeyRight", "Tracker Song: Next cell", {K::rightKey, 0}},
+    Definition {"songKeyPageUp", "Tracker Song: Previous page", {K::pageUpKey, 0}},
+    Definition {"songKeyPageDown", "Tracker Song: Next page", {K::pageDownKey, 0}},
+    Definition {"songKeyHome", "Tracker Song: First item in region", {K::homeKey, 0}},
+    Definition {"songKeyEnd", "Tracker Song: Last item in region", {K::endKey, 0}},
+    Definition {"songKeyPickerFirst", "Tracker Song: First picker parameter", {K::homeKey, ctrl}},
+    Definition {"songKeyPickerLast", "Tracker Song: Last picker parameter", {K::endKey, ctrl}},
+    Definition {"songKeySection1", "Tracker Song: Section 1", {'1', 0}},
+    Definition {"songKeySection2", "Tracker Song: Section 2", {'2', 0}},
+    Definition {"songKeySection3", "Tracker Song: Section 3", {'3', 0}},
+    Definition {"songKeyPasteWhole", "Tracker Song: Paste entire Song", {'V', ctrl|shift}},
+    Definition {"songKeyExport", "Tracker Song: Export SID / PRG", {K::returnKey, shift}},
+    Definition {"songKeyRename", "Tracker Song: Rename Song", {'R', ctrl}},
+    Definition {"songKeySection4", "Tracker Song: Song End / Global", {'4', 0}},
+    Definition {"songKeyLength", "Tracker Song: Edit Length", {'L', 0}},
+    Definition {"songKeyMidi", "Tracker Song: Edit MIDI Note", {'M', 0}},
+    Definition {"songKeyRepeat", "Tracker Song: Edit lane Repeat", {'P', 0}},
+    Definition {"songKeyRepeatAlias", "Tracker Song: Edit lane Repeat (alternate)", {'R', 0}},
+    Definition {"songKeySpeed", "Tracker Song: Edit Speed", {'D', 0}},
+    Definition {"songKeySpeedAlias", "Tracker Song: Edit Speed (alternate)", {'S', 0}},
+    Definition {"songKeyMute", "Tracker Song: Toggle lane mute", {'M', shift}},
+    Definition {"songKeySolo", "Tracker Song: Toggle lane solo", {'S', shift}},
+    Definition {"songKeyVolumeUp", "Tracker Song: Increase lane volume", {'+', 0}},
+    Definition {"songKeyVolumeDown", "Tracker Song: Decrease lane volume", {'-', 0}},
 };
 inline Chord fromKey (const K& key)
 {
@@ -321,11 +471,12 @@ inline bool assignable (Chord chord, int scope=synthScope)
     // The existing command defaults are valid, including the few reserved navigation chords.
     for (size_t i=0;i<definitions.size();++i) if ((commandScope(i)==scope || (sidContext(commandScope(i))&&sidContext(scope))) && chord == definitions[i].original) return true;
     if(sidContext(scope) && chord.code=='E'&&chord.mods==alt) return false;
-    // Tracker library bindings must not take over fixed editing/navigation keys.
     if(trackerScope(scope)){
-        if(scope!=trackerNavScope && isFunctionKey(chord.code))return false;
-        if((chord.mods&alt)&&juce::String("ABEQ").containsChar(static_cast<juce::juce_wchar>(chord.code)))return false;
-        if((chord.mods&ctrl)&&juce::String("ACVXYZJR").containsChar(static_cast<juce::juce_wchar>(chord.code)))return false;
+        if(chord.code==K::F4Key&&(chord.mods&alt))return false;
+        if(isFunctionKey(chord.code))return true;
+        const bool nav=chord.code==K::upKey||chord.code==K::downKey||chord.code==K::leftKey||chord.code==K::rightKey||chord.code==K::homeKey||chord.code==K::endKey||chord.code==K::pageUpKey||chord.code==K::pageDownKey||chord.code==K::returnKey||chord.code==K::escapeKey||chord.code==K::tabKey||chord.code==K::spaceKey||chord.code==K::deleteKey||chord.code==K::backspaceKey;
+        if(nav)return true;
+        return chord.code>=32&&chord.code<=126&&(chord.mods&(alt|ctrl|shift|command));
     }
     if (chord.code == K::F4Key && (chord.mods & alt)) return false;
     if (isFunctionKey (chord.code)) return true;
@@ -519,6 +670,13 @@ public:
             for(size_t j=0;j<result.values.size();++j)if(j!=row&&scopesOverlap(commandScope(row),commandScope(j))&&result.values[j]==candidate){used=true;break;}
             result.values[row]=used?disabledChord:candidate;
         }
+        // A newly exposed tracker key must not overwrite an existing user assignment.
+        for(size_t row=0;row<definitions.size();++row){
+            const std::string_view id=definitions[row].id;if(!id.starts_with("patKey")&&!id.starts_with("songKey"))continue;
+            bool explicitKey=false;for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==definitions[row].id)explicitKey=true;
+            if(explicitKey)continue;
+            for(size_t i=0;i<result.values.size();++i)if(i!=row&&result.values[row]!=disabledChord&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[row]==result.values[i]){result.values[row]=disabledChord;break;}
+        }
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
@@ -554,4 +712,15 @@ public:
 private:
     std::array<Chord, definitions.size()> values {};
 };
+// Translate the configured chord into the stable factory action. A removed
+// factory chord is consumed, so it cannot fall through to a hard-coded action.
+inline std::optional<K> trackerActionKey(const Settings& settings,const K& input,int scope,bool picker){
+ auto chord=fromKey(input);
+ if(chord.mods&ctrl){const auto text=input.getTextCharacter();if((chord.code==3||chord.code==10||chord.code==18||chord.code==22||chord.code==24||chord.code==26)&&text==chord.code)chord.code='A'+chord.code-1;}
+ const bool search=picker&&(chord.mods==0||chord.mods==shift)&&((chord.code>='A'&&chord.code<='Z')||(chord.code>='0'&&chord.code<='9'));
+ if(search)return input;
+ if(const int assigned=settings.assigned(chord,scope);assigned>=0)return toKey(definitions[size_t(assigned)].original);
+ if(settings.original(chord,scope)>=0)return std::nullopt;
+ return input;
+}
 }

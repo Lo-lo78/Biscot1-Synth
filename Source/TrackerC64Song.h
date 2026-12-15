@@ -2,6 +2,7 @@
 #pragma once
 #include "TrackerC64Program.h"
 #include <memory>
+#include <iterator>
 #include "TrackerSongPlayback.h"
 #include "SidLfoCore.h"
 #include "SidLfoLace.h"
@@ -35,6 +36,7 @@ inline const std::vector<TrackerParam>& catalog(){
 }
 inline const TrackerParam* parameter(int id){for(const auto& p:catalog())if(p.id==id)return &p;return nullptr;}
 inline double clampValue(const TrackerParam& p,double v){if(!std::isfinite(v))return p.initial;return std::clamp(p.min+std::round((v-p.min)/p.step)*p.step,p.min,p.max);}
+inline std::vector<TrackerCell> defaultNativeStep(){return {{1,60},{2,.92},{2004,2},{2008,0},{2009,5},{2010,10},{2011,0}};}
 inline TrackerPattern initialPattern(){TrackerPattern p(false);return p;}
 inline TrackerPatternBank initialBank(){TrackerPatternBank b;b.patterns[0]=initialPattern();return b;}
 inline void sanitize(TrackerPatternBank& b){for(auto& [slot,p]:b.patterns)for(auto& [step,row]:p.steps)for(auto& tab:row.tabs){tab.erase(std::remove_if(tab.begin(),tab.end(),[](auto& c){return !parameter(c.id);}),tab.end());for(auto& c:tab)c.value=clampValue(*parameter(c.id),c.value);}}
@@ -167,7 +169,7 @@ struct PolyOverlay {
   if(double(tick)+1e-8>=gateEnd)gate=false;
  }
 };
-inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr){
+inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr){
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
  const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=rate*15./cfg.bpm;
  std::array<TrackerPlayableSong,2> song;
@@ -179,7 +181,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  std::array<int,6> previousNote{-1,-1,-1,-1,-1,-1};
  double length=0;
  for(unsigned c=0;c<chips;++c){if(!source[c]||!banks[c])throw std::invalid_argument("Missing Song or Pattern bank");
-  if(source[c]->songEnd>=0||source[c]->chainLoop)throw std::invalid_argument("Native export supports one Song, not Song End chains");
+  if(!rendered&&(source[c]->songEnd>=0||source[c]->chainLoop||source[c]->songRepeat!=1))throw std::invalid_argument("Use native arrangement compiler for Song End / Repeat");
   song[c]=compileTrackerSong(*source[c],0,*banks[c]);
   // Native Filter routing belongs to the selected shared filter owner;
   // native LFO extras claim the same owner as their corresponding LFO.
@@ -320,9 +322,10 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      const unsigned f=quantize(rawFreq*e->voice->sourceClock/cfg.clock()*std::exp2(e->transpose/12.),65535);
      regs[o]=uint8_t(f);regs[o+1]=uint8_t(f>>8);
      if(previousFragment[c*3+op]!=e&&(regs[o+4]&1))forceGateOff(o+4);
-    }else if(mode>=4&&tick+1<count){ // Precharged envelope; waveform articulation, not an electrical bypass.
+    }else if(mode>=4){ // Precharged envelope; waveform articulation, not an electrical bypass.
      regs[o+5]=0;regs[o+6]=uint8_t(quantize(x[40],15)*16);regs[o+4]|=1;
      if(!audible){regs[o+4]&=15;if(mode==5)regs[o+4]|=8;}
+     if(tick+1==count)regs[o+4]&=0x0e; // stop without exposing a spurious waveform during release
      if(audible&&previousMode[c*3+op]<4)restarts.push_back({tick,o,std::max(1u,quantize(x[350],4)),mode,0,regs[o+6]});
     }else if(retrigger[op]&&audible){
      if(mode==0)forceGateOff(o+4);
@@ -356,12 +359,62 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
  }
  applyRestarts(frames,restarts);
- auto result=compile(cfg,frames);const auto preroll=frames.size()-count;
+ const auto preroll=frames.size()-count;
+ Program result;
+ if(rendered){
+  // Each compiled section has an explicit initial register state. In the
+  // existing cold-start compiler missing first writes mean zero. Materialize
+  // those zeroes so a jump from another section cannot inherit stale values.
+  // Do not clear the chip or reset its internal oscillator/envelope phase.
+  std::array<bool,64> written{};for(auto w:frames.front())written[w.reg]=true;
+  Frame init;for(unsigned c=0;c<chips;++c)for(unsigned r=0;r<25;++r)if(!written[c*32+r])init.push_back({uint8_t(c*32+r),0});
+  init.insert(init.end(),frames.front().begin(),frames.front().end());frames.front()=std::move(init);
+  *rendered=std::move(frames);
+ }else result=compile(cfg,frames);
  for(unsigned i=0;i<chips*3;++i){result.rowFrames[i]=std::move(lanes[i].rowFrames);for(auto& t:result.rowFrames[i])t=std::ceil(t-1e-8)+preroll;
   auto& steps=result.patternFrames[i];auto collect=[&](const auto& events){for(const auto& e:events){if(e.clip->songRow!=0)continue;if(size_t(e.step)>=steps.size())steps.resize(size_t(e.step)+1,-1.);if(steps[size_t(e.step)]<0.)steps[size_t(e.step)]=std::ceil(e.at-1e-8)+preroll;}};collect(lanes[i].events);collect(lanes[i].polyEvents);
  }
  // Pattern preview is a single clip on row zero; its individual event times
  // are available separately to the host transport.
+ return result;
+}
+// A single deterministic traversal is sufficient for a functional graph:
+// the first repeated Song is the loop target, not a second copy of its data.
+struct ArrangementPlan {std::vector<int> songs;int loopSection=-1;};
+inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
+ if(start<0||start>=100)throw std::invalid_argument("Invalid starting Song");
+ ArrangementPlan plan;std::array<int,100> visited{};visited.fill(-1);
+ for(int slot=start;slot>=0;){
+  if(slot>=100)throw std::invalid_argument("Invalid Next Song");
+  if(visited[slot]>=0){plan.loopSection=visited[slot];break;}
+  const auto* song=global.find(slot);if(!song)throw std::invalid_argument("Missing Next Song "+std::to_string(slot));
+  visited[slot]=int(plan.songs.size());plan.songs.push_back(slot);
+  slot=song->songEnd;
+ }
+ return plan;
+}
+inline Program compileArrangement(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,
+ const std::array<const TrackerSongBank*,2>& songBanks,int start,const NativeFragmentBank* fragments=nullptr){
+ if(!songBanks[0]||(cfg.dual&&!songBanks[1]))throw std::invalid_argument("Missing Song bank");
+ const auto plan=planArrangement(*songBanks[0],start);
+ TrackerSong empty;empty.laneLengths={1,1,1};
+ auto get=[&](unsigned chip,int slot)->const TrackerSong*{const auto* b=songBanks[chip];const auto* s=b?b->find(slot):nullptr;return s?s:&empty;};
+ if(plan.songs.size()==1&&plan.loopSection<0&&get(0,start)->songRepeat==1){
+  // Preserve the established single-Song byte stream and audition timing.
+  auto a=*get(0,start),b=*get(1,start);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;
+  return compileSong(cfg,banks,{&a,&b},fragments);
+ }
+ std::vector<Frame> frames;std::vector<Section> sections;Program first;uint64_t total=0;
+ for(int slot:plan.songs){
+  std::vector<Frame> block;auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&block);
+  const unsigned repeat=unsigned(std::clamp(get(0,slot)->songRepeat,1,256));
+  total+=uint64_t(block.size())*repeat;if(total>maxArrangementFrames)throw std::runtime_error("C64 arrangement exceeds host timeline capacity");
+  if(sections.empty())first=std::move(info);
+  frames.insert(frames.end(),std::make_move_iterator(block.begin()),std::make_move_iterator(block.end()));
+  sections.push_back({unsigned(frames.size()),repeat});
+ }
+ auto result=compile(cfg,frames,sections,plan.loopSection);
+ result.rowFrames=std::move(first.rowFrames);result.patternFrames=std::move(first.patternFrames);
  return result;
 }
 // Shared-bank overload for historical tests and callers.
