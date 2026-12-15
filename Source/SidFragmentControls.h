@@ -13,7 +13,7 @@ inline constexpr bool fragmentNoiseFollowControl(int id) noexcept{return id>=fra
 inline constexpr int fragmentKeyFollowBase=13100;
 inline constexpr int fragmentKeyFollowId(unsigned op,unsigned chip=0) noexcept{return fragmentKeyFollowBase+int(chip*3+op);}
 inline constexpr bool fragmentKeyFollowControl(int id) noexcept{return id>=fragmentKeyFollowBase&&id<fragmentKeyFollowBase+int(sidMaxChips*3);}
-inline constexpr int fragmentFixedNoteBase=13200,fragmentLoopStartId=1016,fragmentLoopEndId=1017,fragmentDivisionId=1018,fragmentOrderId=1019;
+inline constexpr int fragmentFixedNoteBase=13200,fragmentLoopStartId=1016,fragmentLoopEndId=1017,fragmentDivisionId=1018,fragmentOrderId=1019,fragmentBpmDetectionId=1020,fragmentBeatsId=1021;
 inline constexpr int fragmentFixedNoteId(unsigned op,unsigned chip=0) noexcept{return fragmentFixedNoteBase+int(chip*3+op);}
 inline constexpr bool fragmentFixedNoteControl(int id) noexcept{return id>=fragmentFixedNoteBase&&id<fragmentFixedNoteBase+int(sidMaxChips*3);}
 inline constexpr bool fragmentLoopBoundary(int id) noexcept{return id==fragmentLoopStartId||id==fragmentLoopEndId;}
@@ -44,7 +44,7 @@ template<class Bank> inline decltype(auto) fragmentEnvField(Bank& b,unsigned f) 
 }
 inline constexpr int fragmentCurveBase=30000,fragmentCurveLimit=19000;
 inline constexpr bool fragmentCurveId(int id) noexcept{return id>=fragmentCurveBase&&id<fragmentCurveBase+fragmentCurveLimit;}
-inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentCurveId(id)|| fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)||fragmentKeyFollowControl(id)||fragmentFixedNoteControl(id)||fragmentLoopBoundary(id)||id==fragmentDivisionId||id==fragmentOrderId|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
+inline constexpr bool fragmentLocalId(int id) noexcept{return fragmentCurveId(id)|| fragmentArpControl(id)||fragmentCrossControl(id)||fragmentEnvControl(id)||fragmentLfoControl(id)||fragmentNoiseFollowControl(id)||fragmentKeyFollowControl(id)||fragmentFixedNoteControl(id)||fragmentLoopBoundary(id)||id==fragmentDivisionId||id==fragmentOrderId||id==fragmentBpmDetectionId||id==fragmentBeatsId|| (id>=1000&&id<=fragmentRootId)||(id>=fragmentMixBase&&id<fragmentMixBase+int(sidPlayerParameters.size()));}
 inline constexpr bool fragmentBaseMix(size_t i) noexcept {
  if(i<sidSingleParameterCount)return sidIsMixParameter(i);
  return i==sidFilterEngineIndex||(i>=sidDelaySendFirst&&i<sidDelaySendFirst+4)||(i>=sidEventPanFirst&&i<sidEventPanFirst+sidEventPanPerChip)||i==sidNoiseCharacterIndex||(i>=sidNoisePitchIndex&&i<sidNoisePitchIndex+3)||i==sidStereoPositionIndex||(i>=sidShapeFirst&&i<sidShapeFirst+sidShapeStride)||(i>=sidCombinedWaveFirst&&i<sidCombinedWaveFirst+sidCombinedWaveStride)||(i>=sidNoiseSynthesisFirst&&i<sidNoiseSynthesisFirst+sidNoiseSynthesisStride);

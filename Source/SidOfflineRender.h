@@ -113,7 +113,7 @@ public:
  void setChipTraceRecorder(unsigned c,SidTraceRecorder* t) requires requires {session.setChipTraceRecorder(c,t);} {session.setChipTraceRecorder(c,t);}
  void setTraceRecorder(SidTraceRecorder* t) requires requires {session.setTraceRecorder(t);} {session.setTraceRecorder(t);}
  double systemClock()const requires requires {session.systemClock();} {return session.systemClock();}
- void jumpFragmentPoint(std::uint64_t at,const std::array<SidRegisterSynth::Snapshot,sidMaxChips>& states)noexcept requires requires {session.jumpFragmentPoint(at,states);} {session.jumpFragmentPoint(at,states);}
+ void jumpFragmentPoint(std::uint64_t at,const std::vector<SidRegisterSynth::Snapshot>& states)noexcept requires requires {session.jumpFragmentPoint(at,states);} {session.jumpFragmentPoint(at,states);}
  void markLoopPoint() noexcept requires requires {session.markLoopPoint();} {session.markLoopPoint();}
  void rewindLoopPoint() noexcept requires requires {session.rewindLoopPoint();} {session.rewindLoopPoint();delay.clearDelay();}
  void markSustainPoint()noexcept requires requires {session.markSustainPoint();} {session.markSustainPoint();}

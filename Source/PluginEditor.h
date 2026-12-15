@@ -100,6 +100,10 @@ private:
  bool samplerGridAvailable()const;
  void updateSamplerControls();
  bool samplerGridOpen=false,digiPreviewArmed=false,fragmentPreviewArmed=false;
+ struct SamplerLocation {bool grid=false;int id=-1,page=0,endpoint=0;unsigned chip=0;Control control=Control::grid;};
+ std::array<SamplerLocation,2> samplerLocations{};
+ void rememberSamplerLocation();
+ void restoreSamplerLocation();
  void toggleSamplerPreview(int slot,int action=0);
  void clearSamplerPreview();
  void samplerListTab(juce::Component*,bool);

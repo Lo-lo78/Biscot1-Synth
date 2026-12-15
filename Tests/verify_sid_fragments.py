@@ -187,3 +187,11 @@ assert 'groups[13].push_back(fragmentOrderId)' in ui and 'fragmentRootId,fragmen
 assert 'n.setProperty("playbackOrder",int(f.playbackOrder)' in p and 'n.getProperty("playbackOrder",0)' in p
 assert 'window.playbackOrder=FragmentOrder::forward' in p and 'fragmentOrderLayoutEqual(*fragmentSynthAudioSource,f)' in p
 print('OK TEST32.34: non-automatable playback order, independent local audition, saved mode and synth preparation')
+# TEST32.35: prewarm before notes, exact division index, focus and tempo calibration.
+assert 'fragmentBpmDetectionId' in ui and 'fragmentBeatsId' in ui and '|508|510|512' in ui
+assert 'fragmentPreparationEqual(*e.source,*source)' in p and 'startPreparedMappedFragment(i,note' in p
+assert 'requestFragment(slot,note,false)' in p and 'fragmentStatus.store(2)' in p
+assert 'fragmentCalibrationBpm.store' in p and 'calibrateFragmentBpm(*f,fragmentCalibrationBpm.load())' in p
+assert 'rememberSamplerLocation();clearSamplerPreview()' in ui and 'restoreSamplerLocation()' in ui
+assert 'n.setProperty("bpmDetection",f.bpmDetection' in p and 'n.getProperty("fragmentBeats",4.)' in p
+print('OK TEST32.35: preprepared ordered MIDI, 512 divisions, independent focus and BPM calibration')

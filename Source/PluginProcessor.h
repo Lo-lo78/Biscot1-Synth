@@ -350,6 +350,7 @@ public:
  std::atomic<int> sidDurationMs{-1},sidStartMs{0};
  std::atomic<double> sidCapturedSeconds{-1.};
  std::atomic<double> sidCurrentBpm{120.};
+ std::atomic<double> fragmentCalibrationBpm{120.};
  std::array<std::atomic<int>,3> sidNavigationPending{};
  std::atomic<bool> sidMode{false};
  bool songTransportBlocksSid() const noexcept {return (songTransportLock.load() || songPlaybackStatus.load()!=0 || songRequested.load()>0);}
@@ -407,12 +408,14 @@ private:
  void restoreFragments(juce::ValueTree);
  std::thread fragmentWorker,fragmentCaptureWorker,fragmentSynthWorker;
  std::atomic<float>* fragmentSynthModeParam=nullptr;
- std::atomic<uint64_t> fragmentSynthRequest{0};
- std::atomic<std::shared_ptr<const SidFragment>> fragmentSynthWanted{};
  std::shared_ptr<const SidFragment> fragmentSynthAudioSource;
  std::mutex fragmentSynthMutex;
  std::unique_ptr<PreparedSidFragment> fragmentSynthEngine;
- uint64_t fragmentSynthPrepared=0,fragmentSynthSeen=0;
+ std::shared_ptr<const SidFragment> fragmentSynthPreparedSource;
+ double fragmentSynthPreparedRate=0.;
+ struct MappedFragmentReady {int slot=-1;double rate=0.;std::shared_ptr<const SidFragment> source;std::shared_ptr<PreparedSidFragment> engine;};
+ std::vector<MappedFragmentReady> mappedFragmentReady; // guarded by fragmentEngineMutex
+ bool startPreparedMappedFragment(int slot,int note,const std::shared_ptr<const SidFragment>& source) noexcept;
  SidHeldStack fragmentSynthKeys;
  SidFragmentArp fragmentSynthArp;
  int fragmentSynthNote=-1,fragmentSynthSlot=-1;
@@ -443,12 +446,12 @@ private:
  std::atomic<bool> fragmentHeld{false},fragmentOneShot{false};
  std::atomic<float> fragmentVelocity{1};
  std::mutex fragmentEngineMutex;
- std::unique_ptr<PreparedSidFragment> fragmentEngine;
+ std::shared_ptr<PreparedSidFragment> fragmentEngine;
  std::shared_ptr<const SidFragment> fragmentPlaying;
  uint64_t fragmentEngineRequest=0;
  SidAmpEnvelope fragmentEnv;
  bool fragmentReleased=false;
- void requestFragment(int,int) noexcept;
+ void requestFragment(int,int,bool wake=true) noexcept;
  void fragmentWorkerLoop();
  void renderFragmentBlock(juce::AudioBuffer<float>&,const juce::MidiBuffer&,bool* auxiliaryRenderNeeded=nullptr);
  bool fragmentConsumes(const juce::MidiMessage&)const noexcept;

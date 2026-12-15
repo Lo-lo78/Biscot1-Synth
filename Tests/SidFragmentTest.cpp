@@ -3,6 +3,7 @@
 #include "../Source/SidFragmentArrangement.h"
 #include "../Source/SidFragmentControls.h"
 #include "../Source/SidFragmentTempoContinuity.h"
+#include "../Source/SidFragmentBpm.h"
 #include "../Source/DualSidSynth.h"
 #include "../Source/SidCaptureRegions.h"
 #include <fstream>
@@ -327,5 +328,17 @@ int main(int argc,char** argv)try{
  auto localOn=std::make_unique<PreparedSidFragment>(*orderedClip,48000.,60),localOff=std::make_unique<PreparedSidFragment>(*withoutLanes,48000.,60);
  if(localOn->render(a,256)!=256||localOff->render(b,256)!=256||a==b)return 171;
  std::cout<<"Subslice orders, shuffle bag, local automation bypass and return to Forward, block partition and seek: OK\n";
+ // TEST32.35: no host-dependent recalc after calibration; exact beat
+ // count and gate-based auto on a deterministic synthetic trace.
+ auto calibration=std::make_unique<SidFragment>();auto pulse=std::make_shared<SidTrace>();pulse->initial.clock=1000000.;pulse->cycles=3840000;
+ for(int beat=0;beat<8;++beat){pulse->events.push_back({std::uint64_t(beat)*480000,4,0x21});pulse->events.push_back({std::uint64_t(beat)*480000+100000,4,0x20});}
+ calibration->trace=pulse;calibration->startSeconds=0.;calibration->endSeconds=3.84;calibration->bpmDetection=2;calibration->beats=8.;
+ if(!calibrateFragmentBpm(*calibration,120.)||std::abs(calibration->mix[sidSourceBpmIndex]-125.)>.0001)return 172;
+ calibration->bpmDetection=1;if(!calibrateFragmentBpm(*calibration,120.)||calibration->beats!=8.||std::abs(calibration->mix[sidSourceBpmIndex]-125.)>.0001)return 173;
+ if(!fragmentSelectDivision(*calibration,256)||calibration->subslices->regions.size()!=512)return 174;
+ for(size_t i=1;i<calibration->subslices->regions.size();++i)if(std::abs(calibration->subslices->regions[i].start-calibration->subslices->regions[i-1].end)>1.e-12)return 175;
+ auto saved=calibration->subslices;if(!fragmentSelectDivision(*calibration,2)||!fragmentSelectDivision(*calibration,256)||calibration->subslices!=saved)return 176;
+ calibration->playbackOrder=FragmentOrder::reverse;auto ready=std::make_unique<PreparedSidFragment>(*calibration,48000.,60);if(!ready->rewindCaptured(*calibration)||std::abs(ready->positionSeconds()-saved->regions.back().start)>1.e-8||ready->render(a,32)!=32)return 177;
+ std::cout<<"512 subdivisions, calibration 125 BPM and preprepared reverse restart: OK\n";
  return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 10;}

@@ -41,7 +41,7 @@ public:
  struct ScrubPoint {std::array<SidTraceSession::LoopPoint,sidMaxChips> states{};size_t part=0;double position=0.;bool needsReset=false;SidTraceSession::LoopPoint& operator[](size_t i){return states[i];}const SidTraceSession::LoopPoint& operator[](size_t i)const{return states[i];}};
  void captureScrubPoint(ScrubPoint& point)const noexcept{if(!parts.empty()){parts[part]->captureScrubPoint(point);point.part=part;point.position=position;point.needsReset=needsReset;return;}for(size_t i=0;i<chips.size();++i)point[i]=chips[i]->capturePoint();}
  void restoreScrubPoint(const ScrubPoint& point)noexcept{if(!parts.empty()){part=std::min(point.part,parts.size()-1);position=point.position;needsReset=point.needsReset;parts[part]->restoreScrubPoint(point);return;}for(size_t i=0;i<chips.size();++i)chips[i]->restorePoint(point[i]);}
- void jumpFragmentPoint(std::uint64_t at,const std::array<SidRegisterSynth::Snapshot,sidMaxChips>& states)noexcept{for(size_t i=0;i<chips.size();++i)chips[i]->jumpFragmentPoint(at,states[i]);}
+ void jumpFragmentPoint(std::uint64_t at,const std::vector<SidRegisterSynth::Snapshot>& states)noexcept{for(size_t i=0;i<chips.size();++i)chips[i]->jumpFragmentPoint(at,states[i]);}
  void markLoopPoint()noexcept{for(auto& c:chips)c->markLoopPoint();}
  void rewindLoopPoint()noexcept{for(auto& c:chips)c->rewindLoopPoint();}
  void markSustainPoint()noexcept{for(auto& c:chips)c->markSustainPoint();}

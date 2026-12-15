@@ -73,7 +73,7 @@ struct SidFragmentSubslices {
  }
  bool recall()noexcept{if(current())return true;if(regions.empty())return false;selected=0;return true;}
  bool divide(int count,double low,double high){
-  if(count<2||count>32||(count%2)||!std::isfinite(low)||!std::isfinite(high)||(high-low)/count<minimum-1.e-9)return false;
+  if(count<2||count>512||(count%2)||!std::isfinite(low)||!std::isfinite(high)||(high-low)/count<minimum-1.e-9)return false;
   regions.clear();regions.reserve(size_t(count));for(int i=0;i<count;++i)regions.push_back({low+(high-low)*i/count,i+1==count?high:low+(high-low)*(i+1)/count});selected=0;draft=-1.;return true;
  }
  bool erase(){if(!current())return false;regions.erase(regions.begin()+selected);selected=std::min(selected,int(regions.size())-1);draft=-1;return true;}

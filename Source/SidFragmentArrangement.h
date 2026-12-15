@@ -10,7 +10,7 @@ inline bool fragmentDivisionMemoryFits(const SidFragment& f){
  if(!add(f.traces()))return false;if(f.divisionBank)for(const auto& m:*f.divisionBank)if(!add(m.traces))return false;return true;
 }
 inline bool fragmentSelectDivision(SidFragment& f,int index){
- if(!f.trace||index<0||index>16||index==f.division)return false;
+ if(!f.trace||index<0||index>256||index==f.division)return false;
  auto bank=f.divisionBank?std::make_shared<SidFragment::DivisionBank>(*f.divisionBank):std::make_shared<SidFragment::DivisionBank>();
  (*bank)[size_t(f.division)]={f.subslices,f.traces(),f.traceStart,f.startSeconds,f.endSeconds,f.loopStart,f.loopEnd};
  const auto& saved=(*bank)[size_t(index)];

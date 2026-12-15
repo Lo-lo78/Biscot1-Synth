@@ -49,9 +49,11 @@ struct SidFragment {
  SidFragmentLfoBank modulation{};
  SidFragmentArpConfig arp{};
  FragmentOrder playbackOrder=FragmentOrder::forward;
- int division=0; // 0 manual, 1..16 = 2..32 equally spaced parts.
+ int bpmDetection=0; // Manual, Auto, Beats
+ double beats=4.;
+ int division=0; // 0 manual, 1..256 = 2..512 equally spaced parts.
  struct DivisionMemory {std::shared_ptr<const SidFragmentSubslices> slices;SidTraceSet traces;double traceStart=0.,start=0.,end=0.,loopStart=-1.,loopEnd=-1.;};
- using DivisionBank=std::array<DivisionMemory,17>;
+ using DivisionBank=std::array<DivisionMemory,257>;
  std::shared_ptr<const DivisionBank> divisionBank;
  std::shared_ptr<const SidFragmentSubslices> subslices=std::make_shared<const SidFragmentSubslices>();
  std::array<SidFragmentEnvelopeBank,sidMaxChips> envelopes{};
@@ -71,6 +73,9 @@ inline bool fragmentOrderLayoutEqual(const SidFragment& a,const SidFragment& b)n
  if(a.playbackOrder!=b.playbackOrder)return false;if(a.playbackOrder==FragmentOrder::forward)return true;
  if(a.subslices==b.subslices)return true;const auto& x=a.subslices->regions;const auto& y=b.subslices->regions;
  if(x.size()!=y.size())return false;for(size_t i=0;i<x.size();++i)if(x[i].start!=y[i].start||x[i].end!=y[i].end)return false;return true;
+}
+inline bool fragmentPreparationEqual(const SidFragment& a,const SidFragment& b)noexcept{
+ return &a==&b||(a.trace==b.trace&&a.extraTraces==b.extraTraces&&a.traceStart==b.traceStart&&a.startSeconds==b.startSeconds&&(a.endSeconds==b.endSeconds||(b.playbackOrder==FragmentOrder::forward&&b.loopStart<0.&&b.loopEnd<0.))&&a.loopStart==b.loopStart&&a.loopEnd==b.loopEnd&&fragmentOrderLayoutEqual(a,b));
 }
 // Capture executes the C64 once. Legacy descriptors still pre-roll on playback.
 // New fragments replay only the captured chip-state and register sequence.
@@ -116,7 +121,7 @@ class PreparedSidFragment {
  std::shared_ptr<const SidFragmentSubslices> localSlices;
  SidFragment baseSound,localSound;
  int localFrames=0;
- struct OrderPoint {double start=0.,end=0.;std::uint64_t cycle=0;std::array<SidRegisterSynth::Snapshot,sidMaxChips> states{};};
+ struct OrderPoint {double start=0.,end=0.;std::uint64_t cycle=0;std::vector<SidRegisterSynth::Snapshot> states;};
  std::vector<OrderPoint> orderPoints;
  FragmentOrderSequence orderSequence;
  FragmentOrder orderMode=FragmentOrder::forward;
@@ -130,7 +135,7 @@ class PreparedSidFragment {
   if(!traceEngine||clip.playbackOrder==FragmentOrder::forward||!clip.subslices)return;
   const auto clock=clip.trace->initial.clock;std::vector<std::uint64_t> cycles;
   for(const auto& r:clip.subslices->regions){const double a=std::max(r.start,clip.startSeconds),b=std::min(r.end,clip.endSeconds);if(b-a<.001-1.e-9)continue;
-   OrderPoint point;point.start=a;point.end=b;point.cycle=std::uint64_t(std::llround(std::max(0.,a-clip.traceStart)*clock));cycles.push_back(point.cycle);orderPoints.push_back(std::move(point));}
+   OrderPoint point;point.start=a;point.end=b;point.cycle=std::uint64_t(std::llround(std::max(0.,a-clip.traceStart)*clock));point.states.resize(clip.chipCount());cycles.push_back(point.cycle);orderPoints.push_back(std::move(point));}
   if(orderPoints.empty())return;
   const auto traces=clip.traces();for(size_t c=0;c<traces.size();++c){auto states=fragmentOrderStates(*traces[c],cycles,cancelled);for(size_t i=0;i<states.size();++i)orderPoints[i].states[c]=states[i];}
   orderMode=clip.playbackOrder;customLoop=false;restartOrder();
@@ -199,14 +204,15 @@ public:
   if(clip.trace){traceEngine=std::make_unique<SidTraceRender>(clip.traces(),rate,0,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());capturedStart=clip.traceStart;}
   else{if(!clip.sid||clip.sid->empty())throw std::invalid_argument("Missing SID source");engine=std::make_unique<SidOfflineRender>(*clip.sid,rate,clip.subsong,clip.mix,clip.referenceHostBpm,false,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch,clip.fixedFrequencies());}
   const double speed=traceEngine?traceEngine->playbackRate():engine->playbackRate();
+  const bool orderRequested=traceEngine&&clip.playbackOrder!=FragmentOrder::forward&&clip.subslices&&std::any_of(clip.subslices->regions.begin(),clip.subslices->regions.end(),[&](const auto& r){return std::min(r.end,clip.endSeconds)-std::max(r.start,clip.startSeconds)>=.001-1.e-9;});
   const auto start=frameAt(std::max(0.,clip.startSeconds-capturedStart),rate,speed),end=frameAt(clip.endSeconds-capturedStart,rate,speed);
   if(end<=start)throw std::invalid_argument("Fragment shorter than one sample");
   SidOfflineRender::AudioBlock discard{};
-  for(std::uint64_t pos=0;pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!(traceEngine?traceEngine->renderBuses(discard,n):engine->renderBuses(discard,n)))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
+  for(std::uint64_t pos=0;!orderRequested&&pos<start;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(start-pos,SidOfflineRender::blockSize));if(!(traceEngine?traceEngine->renderBuses(discard,n):engine->renderBuses(discard,n)))throw std::runtime_error("Cannot prepare SID fragment");pos+=n;}
   sampleRate=rate;midiNote=note;midiPitchSet=note>=0;sourcePosition=capturedStart*rate+start*speed;sourceEnd=clip.endSeconds*rate;preparedStart=clip.startSeconds;preparedPosition=sourcePosition;if(traceEngine){
    traceEngine->markLoopPoint();const auto loop=fragmentLoopBounds(clip.startSeconds,clip.endSeconds,clip.loopStart,clip.loopEnd);
    preparedLoopPosition=preparedPosition;preparedLoopEnd=loop[1]*rate;customLoop=clip.loopStart>=0.||clip.loopEnd>=0.;
-   if(customLoop){const auto frames=traceEngine->framesUntil(loop[0]*rate-sourcePosition);for(std::uint64_t pos=0;pos<frames;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(frames-pos,SidOfflineRender::blockSize));double advanced=0.;if(!traceEngine->renderBuses(discard,n,&advanced))throw std::runtime_error("Cannot prepare fragment loop");preparedLoopPosition+=advanced;pos+=n;}traceEngine->markSustainPoint();traceEngine->rewindLoopPoint();}
+   if(customLoop&&!orderRequested){const auto frames=traceEngine->framesUntil(loop[0]*rate-sourcePosition);for(std::uint64_t pos=0;pos<frames;){if(cancelled&&cancelled())throw std::runtime_error("Cancelled");const int n=int(std::min<std::uint64_t>(frames-pos,SidOfflineRender::blockSize));double advanced=0.;if(!traceEngine->renderBuses(discard,n,&advanced))throw std::runtime_error("Cannot prepare fragment loop");preparedLoopPosition+=advanced;pos+=n;}traceEngine->markSustainPoint();traceEngine->rewindLoopPoint();}
   }
   prepareOrder(clip,cancelled);modulationChips=std::min<unsigned>(clip.chipCount(),sidMaxChips);configureEnvelopes(clip);configureModulation(clip);if(clip.subslices&&clip.subslices->hasLanes())updateControls(clip);
  }
@@ -265,7 +271,7 @@ public:
  bool rewindCaptured(const SidFragment& clip)noexcept{return rewindCapturedRange(clip,clip.startSeconds,clip.endSeconds);}
  bool rewindCapturedRange(const SidFragment& clip,double start,double end)noexcept{
   if(!traceEngine||std::abs(start-preparedStart)>0.000001)return false;
-  if(ordered())restartOrder();else{traceEngine->rewindLoopPoint();sourcePosition=preparedPosition;}localFrames=0;updateControls(clip);configureEnvelopes(localSlices?localSound:clip,true);updateEnd(end);return true;
+  if(ordered()){traceEngine->rewindLoopPoint();restartOrder();}else{traceEngine->rewindLoopPoint();sourcePosition=preparedPosition;}localFrames=0;updateControls(clip);configureEnvelopes(localSlices?localSound:clip,true);updateEnd(end);return true;
  }
  // Returns actual frames generated. Any unused frames are zeroed.
  // All seven stereo buses are retained, following the captured routing.
