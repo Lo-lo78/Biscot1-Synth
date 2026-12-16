@@ -4860,6 +4860,45 @@ void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
  c.bpm=std::clamp(double(tree.getProperty("c64TrackerBPM",120.)),20.,400.);
  c.title=tree.getProperty("c64TrackerTitle").toString().toStdString();c.author=tree.getProperty("c64TrackerAuthor").toString().toStdString();c.released=tree.getProperty("c64TrackerReleased").toString().toStdString();
 }
+namespace {
+// Match the portable C64Tracker XML format, without copying the extended
+// Synth Song bank (trackerSongsV1) into or out of a native project.
+bool c64ProjectProperty(const juce::Identifier& id){
+ const auto name=id.toString();
+ return name.startsWith("c64Tracker")||name=="trackerLastMode"||
+  (name.startsWith("trackerSong")&&name!="trackerSongsV1");
+}
+}
+bool BiscotProcessor::saveC64TrackerProject(const juce::File& file){
+ if(!bool(state.state.getProperty("c64TrackerProjectOpen",false)))return false;
+ commitNativeTrackerState();
+ juce::ValueTree tree("C64Tracker");
+ for(int i=0;i<state.state.getNumProperties();++i){const auto id=state.state.getPropertyName(i);if(c64ProjectProperty(id))tree.setProperty(id,state.state.getProperty(id),nullptr);}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ tree.addChild(snapshotTrackerFragments(),-1,nullptr);
+#endif
+ auto xml=tree.createXml();return xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
+}
+bool BiscotProcessor::loadC64TrackerProject(const juce::File& file){
+ if(!file.existsAsFile()||file.getSize()>64LL*1024*1024)return false;
+ auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("C64Tracker"))return false;
+ const auto tree=juce::ValueTree::fromXml(*xml);
+ // Validate both banks before stopping or replacing the current project.
+ TrackerPatternBank patterns;TrackerSongBank songs;
+ if(!readTrackerBank(tree.getProperty("c64TrackerPatterns").toString(),patterns)||
+    !readSongBank(tree.getProperty("c64TrackerSongs1").toString(),songs))return false;
+ if(tree.hasProperty("c64TrackerPatterns2")&&!readTrackerBank(tree.getProperty("c64TrackerPatterns2").toString(),patterns))return false;
+ if(tree.hasProperty("c64TrackerSongs2")&&!readSongBank(tree.getProperty("c64TrackerSongs2").toString(),songs))return false;
+ stopNativeTracker();
+ auto& target=state.state;
+ for(int i=target.getNumProperties()-1;i>=0;--i){const auto id=target.getPropertyName(i);if(c64ProjectProperty(id))target.removeProperty(id,nullptr);}
+ for(int i=0;i<tree.getNumProperties();++i){const auto id=tree.getPropertyName(i);if(c64ProjectProperty(id))target.setProperty(id,tree.getProperty(id),nullptr);}
+ restoreNativeTrackerState(tree);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ restoreTrackerFragments(tree.getChildWithName("SIDFragments"));
+#endif
+ target.setProperty("c64TrackerProjectOpen",true,nullptr);return true;
+}
 std::vector<int> BiscotProcessor::nativeFragmentChoices() const {
  std::vector<int> choices{-1};
 #if defined(BISCOT_NATIVE_SID_PLAYER)

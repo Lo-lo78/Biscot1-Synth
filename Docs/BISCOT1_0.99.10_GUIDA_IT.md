@@ -664,3 +664,9 @@ In F1 regolare SID Original BPM secondo il tempo del materiale catturato e attiv
 
 ### TEST32.30 — None nelle forme d’onda del Player
 F2–F4: Waveform e tutti i quindici selettori Replace per operatore ora comprendono None prima di Original SID, per tutti i chip, in Global e Slice. None silenzia l’intero operatore in Waveform o soltanto la forma originale specificata in Replace (rimane la protezione TEST/THCM). I valori di playlist e slice precedenti non cambiano; le automazioni normalizzate della DAW relative alle forme d’onda possono richiedere una rimappatura. F9 Original resta invariato.
+
+## TEST32.55: progetti C64 interoperabili e filtro
+
+Nel VST3, entra nel tracker con Alt+Q e usa Ctrl+O sia nei Pattern sia in F2 Song per aprire un file `.biscot-c64project` creato dal Player. In F2 Song, Shift+Invio apre il menu con Export SID, Export PRG, Load C64 project e Save C64 project (oltre a Open SID se disponibile). Ctrl+S continua a salvare il preset Biscot1 completo. Lo stato REAPER resta indipendente. Il progetto C64 contiene i banchi nativi, le impostazioni del SID e i Fragment incorporati; il caricamento sostituisce il progetto corrente e la libreria Fragment condivisa, non il banco Song del Synth. Nel Player portable Ctrl+O e Ctrl+S mantengono il comportamento precedente.
+
+Nel tracker nativo il cutoff può continuare a essere modulato mentre gli altri operatori suonano senza filtro. Le destinazioni locali Pitch/PWM non assegnano il generatore LFO condiviso; la profondità del cutoff è distinta dall'Owner del generatore. Filter Owner e Filter Operators restano indipendenti.

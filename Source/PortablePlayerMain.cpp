@@ -55,22 +55,12 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;
  bool lastTrackerWasSong=false;
  static juce::File trackerProjectFile(){return portableSettings().getChildFile("LastC64Project.xml");}
- static bool trackerProperty(const juce::Identifier& id){const auto name=id.toString();return name.startsWith("c64Tracker")||name.startsWith("trackerSong")||name=="trackerLastMode";}
  bool saveTrackerProject(const juce::File& file){
-  if(!bool(processor.state.state.getProperty("c64TrackerProjectOpen",false)))return true;
-  juce::ValueTree tree("C64Tracker");const auto& state=processor.state.state;
-  for(int i=0;i<state.getNumProperties();++i){auto id=state.getPropertyName(i);if(trackerProperty(id))tree.setProperty(id,state.getProperty(id),nullptr);}
-  tree.addChild(processor.snapshotTrackerFragments(),-1,nullptr);
-  auto xml=tree.createXml();return xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
+  return !bool(processor.state.state.getProperty("c64TrackerProjectOpen",false))||processor.saveC64TrackerProject(file);
  }
  bool loadTrackerProject(const juce::File& file){
-  if(!file.existsAsFile()||file.getSize()>64LL*1024*1024)return false;
-  auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("C64Tracker"))return false;
-  const auto tree=juce::ValueTree::fromXml(*xml);if(!tree.hasProperty("c64TrackerPatterns")||!tree.hasProperty("c64TrackerSongs1"))return false;
-  auto& state=processor.state.state;
-  for(int i=state.getNumProperties()-1;i>=0;--i){auto id=state.getPropertyName(i);if(trackerProperty(id))state.removeProperty(id,nullptr);}
-  for(int i=0;i<tree.getNumProperties();++i){auto id=tree.getPropertyName(i);if(trackerProperty(id))state.setProperty(id,tree.getProperty(id),nullptr);}
-  processor.restoreNativeTrackerState(tree);processor.restoreTrackerFragments(tree.getChildWithName("SIDFragments"));if(trackerPanel)trackerPanel->restoreAfterPreset();if(songPanel)songPanel->restoreAfterPreset();state.setProperty("c64TrackerProjectOpen",true,nullptr);return true;
+  if(!processor.loadC64TrackerProject(file))return false;
+  if(trackerPanel)trackerPanel->restoreAfterPreset();if(songPanel)songPanel->restoreAfterPreset();return true;
  }
  static juce::File c64DialogLocation(const juce::String& key,const juce::File& fallback){const auto text=portableSettings().getChildFile(key+".txt").loadFileAsString().trim();if(juce::File::isAbsolutePath(text)){juce::File f(text);if(f.exists())return f;}return fallback;}
  static void rememberC64Dialog(const juce::String& key,const juce::File& file){if(portableSettings().createDirectory().wasOk())portableSettings().getChildFile(key+".txt").replaceWithText(file.getFullPathName());}
@@ -270,7 +260,7 @@ public:
   trackerPanel->onOpenSong=[this]{trackerPanel->suspendForSong();processor.state.state.setProperty("trackerLastMode",1,nullptr);songPanel->setCursorRegion(trackerPanel->cursorRegion());songPanel->open();};
   songPanel->onPattern=[this]{processor.state.state.setProperty("trackerLastMode",0,nullptr);trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();};
   songPanel->onNativeExport=[this]{openC64TrackerExport();};
-  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.54\nCommodore 64 Tracker and SID Player.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.55\nCommodore 64 Tracker and SID Player.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
   trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
   panel.onOpenTracker=[this]{openTracker();};
@@ -310,7 +300,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.54";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.55";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

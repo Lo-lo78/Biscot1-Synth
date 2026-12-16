@@ -666,3 +666,9 @@ In F1, set SID Original BPM to match the captured sequence and enable SID BPM Sy
 
 ### TEST32.30 — Player waveform None
 F2–F4: Waveform and all fifteen exact Replace selectors per operator now include None before Original SID, for all chips and for Global and Slice. None silences the entire operator in Waveform or only the specified original waveform in Replace (existing TEST/THCM protection remains). Old playlist and slice values are retained; existing normalized host waveform automation may need remapping. F9 Original is unchanged.
+
+## TEST32.55: C64 project interchange and filter
+
+In the VST3, open the C64 tracker with Alt+Q and use Ctrl+O in Pattern or F2 Song to load a `.biscot-c64project` created by the Player. In F2 Song, Shift+Enter offers Export SID, Export PRG, Load C64 project and Save C64 project (plus Open SID when available). Ctrl+S continues to save the complete Biscot1 preset; REAPER host state remains independent. Native projects include the native banks, SID settings and embedded Fragments; loading replaces the current native project and shared Fragment library, not the extended Synth Song bank. Portable Ctrl+O/Ctrl+S are unchanged.
+
+In the native tracker, cutoff modulation continues while unfiltered operators play. Local Pitch/PWM destinations do not claim a shared LFO generator, and cutoff-depth ownership is separate from generator ownership. Filter Owner and Filter Operators remain independent.

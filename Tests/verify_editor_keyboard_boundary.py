@@ -84,10 +84,21 @@ print('OK TEST31.79: playlist modal button Escape and scoped Windows fallback')
 portable=read('PortablePlayerMain.cpp')
 assert 'trackerPanel->restoreAfterPreset(false);songPanel->restoreAfterPreset(false)' in portable
 assert 'trackerPanel->onOpenFragment=songPanel->onOpenFragment' in portable
-assert 'tree.addChild(processor.snapshotTrackerFragments(),-1,nullptr)' in portable
-assert 'processor.restoreTrackerFragments(tree.getChildWithName("SIDFragments"))' in portable
+assert 'tree.addChild(snapshotTrackerFragments(),-1,nullptr)' in proc
+assert 'restoreTrackerFragments(tree.getChildWithName("SIDFragments"))' in proc
 assert 'trackerPanel->onOpenFragment=songPanel->onOpenFragment' in editor
 assert 'fragmentReturnToTracker=true;' in editor and 'openTracker(false);return;}' in editor
 assert 'fragmentApplyRegionSound(*localSound,regions[regionIndex],position)' in proc
 assert 'fragmentApplyRegionSound(localSound,r,pos)' in read('SidFragment.h')
 print('OK TEST32.51: tracker-only Undo, portable fragment persistence, shared region automation')
+
+# TEST32.55: identical project codec in both products; full preset save stays unchanged.
+assert 'processor.saveC64TrackerProject(file)' in portable and 'processor.loadC64TrackerProject(file)' in portable
+assert 'safe->proc.saveC64TrackerProject(target)' in editor and 'safe->proc.loadC64TrackerProject(file)' in editor
+assert editor.count('if(!save&&proc.trackerNativeMode){openC64ProjectDialog(false);return;}')==2
+assert 'menu.addItem(4,"Load C64 project")' in editor and 'menu.addItem(5,"Save C64 project")' in editor
+assert 'name!="trackerSongsV1"' in proc
+for panel,key in [('TrackerPatternPanel.cpp','patOpen'),('TrackerSongPanel.cpp','songOpen')]:
+    source=read(panel);start=source.index('if(matches("'+key+'"))');block=source[start:start+300]
+    assert 'if(onPresetBrowser)onPresetBrowser(false);' in block and 'BISCOT_PORTABLE_PLAYER' not in block
+print('OK TEST32.55: shared C64 project codec and native VST load/save routing')

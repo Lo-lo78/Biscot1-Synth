@@ -165,6 +165,8 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void restoreNativeTrackerState(const juce::ValueTree&);
+ bool saveC64TrackerProject(const juce::File&);
+ bool loadC64TrackerProject(const juce::File&);
  c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1);
  juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
  void stopNativeTracker() noexcept;

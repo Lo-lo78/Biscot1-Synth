@@ -293,6 +293,7 @@ private:
  void openSynthPatterns();
  void openC64TrackerSetup();
  void openC64TrackerExport();
+ void openC64ProjectDialog(bool save);
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;
  void showSynthWidgets(bool showing);
  void focusBackFromPreset();

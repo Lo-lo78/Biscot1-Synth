@@ -663,7 +663,13 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  };
  if(matches("patSave")){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(matches("patSavePatternFile")){
-  if(processor.trackerNativeMode){announce("Use the complete Biscot1 preset for C64 projects");return true;}
+  if(processor.trackerNativeMode){
+#if defined(BISCOT_PORTABLE_PLAYER)
+   announce("Use Control S to save the C64 project");
+#else
+   announce("Use F2 Song, Shift Enter, Save C64 project");
+#endif
+   return true;}
   openNumericEditor(NumericPurpose::savePatternName,
    "Save Pattern file name. Enter to save; Escape to cancel",
    "Pattern_"+juce::String(processor.trackerEditPatterns().activePattern).paddedLeft('0',3));
@@ -671,11 +677,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  }
  if(matches("patOpen")){
   if(processor.trackerNativeMode){
-#if defined(BISCOT_PORTABLE_PLAYER)
    if(onPresetBrowser)onPresetBrowser(false);
-#else
-   announce("Use the complete Biscot1 preset for C64 projects");
-#endif
    return true;}
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;

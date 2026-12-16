@@ -232,12 +232,19 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  for(unsigned c=0;c<chips;++c){if(!source[c]||!banks[c])throw std::invalid_argument("Missing Song or Pattern bank");
   if(!rendered&&(source[c]->songEnd>=0||source[c]->chainLoop||source[c]->songRepeat!=1))throw std::invalid_argument("Use native arrangement compiler for Song End / Repeat");
   song[c]=compileTrackerSong(*source[c],0,*banks[c]);
-  // Native Filter routing belongs to the selected shared filter owner;
-  // native LFO extras claim the same owner as their corresponding LFO.
-  for(auto& lane:song[c].clips)for(auto& clip:lane)for(const auto& row:clip.pattern->rows)for(const auto& a:row.automation){
-   const int id=a.synthIndex;if((id>=114&&id<=116)||id==376||id==377)clip.resourceFlags|=1;
-   if(id>=231&&id<=233)clip.resourceFlags|=2<<(id-231);
-   if(id>=234&&id<=248)clip.resourceFlags|=2<<((id-234)/5);
+  // Native hardware ownership: routing alone is not a filter-control claim;
+  // OP pitch/PWM depths are destinations, not shared LFO generator controls.
+  // Bits 5..7 independently claim cutoff depths, bit 4 is routing fallback.
+  for(auto& lane:song[c].clips)for(auto& clip:lane){clip.resourceFlags=0;
+   for(const auto& row:clip.pattern->rows)for(const auto& a:row.automation){
+    const int id=a.synthIndex;const int resource=trackerSongSharedResource(id);
+    if(id>=114&&id<=116)clip.resourceFlags|=16;
+    else if(resource==0||id==376||id==377)clip.resourceFlags|=1;
+    else if(resource>0&&resource<=3){const int l=resource-1;
+     if(id==132+23*l)clip.resourceFlags|=32<<l;
+     else clip.resourceFlags|=2<<l;
+    }
+   }
   }
   for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid,source[c],fragments,cfg.bpm);length=std::max({length,t.end,t.polyEnd});}
  }
@@ -269,11 +276,16 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    // New Song LFO controls can claim a generator even without a Pattern.
    // Resolve those claims before triggering, so Mode/Phase/One Shot use the
    // same owner as the actual shared LFO calculation later in this frame.
-   std::array<int,3> songLfoClaim{};int songFilterClaim=0;
+   std::array<int,3> songLfoClaim{},songCutoffClaim{};int songFilterClaim=0,songRoutingClaim=0;
    for(unsigned op=0;op<3;++op){auto& a=songAutomation[c*3+op];a.advance(lanes[c*3+op].automation,tick);
     for(const auto& [id,point]:a.active){
-     const int resource=(id>=114&&id<=116)||id==376||id==377?0:trackerSongSharedResource(id);
-     if(resource==0)songFilterClaim|=1<<op;else if(resource>0&&resource<=3)songLfoClaim[resource-1]|=1<<op;
+     const int resource=id==376||id==377?0:trackerSongSharedResource(id);
+     if(id>=114&&id<=116)songRoutingClaim|=1<<op;
+     else if(resource==0)songFilterClaim|=1<<op;
+     else if(resource>0&&resource<=3){const int l=resource-1;
+      if(id==132+23*l){songCutoffClaim[l]|=1<<op;}
+      else songLfoClaim[l]|=1<<op;
+     }
     }
    }
    std::array<bool,3> baseRetrigger{};
@@ -289,7 +301,6 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      else if(r.note>=0){const bool retrigger=!e.clip->legato||v.note<0||(!v.gate&&tick>=v.releaseUntil);
       if(retrigger)baseRetrigger[op]=true;
       v.note=std::clamp(r.note+e.transpose,0,127);v.gate=true;if(retrigger)v.age=0;
-      if(retrigger)for(unsigned l=0;l<3;++l)if(!songLfoClaim[l]&&lfoOwners[c][l]==int(op+1)){auto b=122+23*l;lfos[c][l].noteTrigger(automation.value(b,tick,v.v[b])>.5,automation.value(b+7,tick,v.v[b+7])>.5,automation.value(b+9,tick,v.v[b+9]));}
      }
      if(v.gate&&(r.note>=0||r.gateExplicit))v.gateEnd=r.holdIntoNext?-1:e.at+e.duration*r.gate;
     }
@@ -338,14 +349,15 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      v.v[76]=0; // Subnotes / arpeggiation are a different step mode.
      automation.apply(v.v,tick);
      if(ov.retrigger&&!(previousSource[c*3+op]!=selected[op]&&previousNote[c*3+op]==v.note&&(previous[base+op*7+4]&1)))retrigger[op]=true;
-     if(ov.retrigger)for(unsigned l=0;l<3;++l)if(!songLfoClaim[l]&&lfoOwners[c][l]==int(op+1)){auto b=122+23*l;lfos[c][l].noteTrigger(v.v[b]>.5,v.v[b+7]>.5,v.v[b+9]);}
     }else {automation.apply(v.v,tick);if(baseRetrigger[op])retrigger[op]=true;}
     previousSource[c*3+op]=selected[op];previousNote[c*3+op]=v.note;
    }
-   int filterClaim=0;std::array<int,3> lfoClaim{};
-   for(unsigned op=0;op<3;++op){const auto& v=sounding[op];const auto& t=lanes[c*3+op];if(v.current&&(selected[op]>=0||tick<t.end||tick<v.releaseUntil)){const int flags=v.current->clip->resourceFlags;if(flags&1)filterClaim|=1<<op;for(unsigned l=0;l<3;++l)if(flags&(2<<l))lfoClaim[l]|=1<<op;}}
+   int filterClaim=0,routingClaim=0;std::array<int,3> lfoClaim{},cutoffClaim{};
+   for(unsigned op=0;op<3;++op){const auto& v=sounding[op];const auto& t=lanes[c*3+op];if(v.current&&(selected[op]>=0||tick<t.end||tick<v.releaseUntil)){const int flags=v.current->clip->resourceFlags;if(flags&1)filterClaim|=1<<op;if(flags&16)routingClaim|=1<<op;for(unsigned l=0;l<3;++l){if(flags&(2<<l))lfoClaim[l]|=1<<op;if(flags&(32<<l))cutoffClaim[l]|=1<<op;}}}
    if(songFilterClaim)filterClaim=songFilterClaim;
-   for(unsigned l=0;l<3;++l)if(songLfoClaim[l])lfoClaim[l]=songLfoClaim[l];
+   for(unsigned l=0;l<3;++l){if(songLfoClaim[l])lfoClaim[l]=songLfoClaim[l];if(songCutoffClaim[l])cutoffClaim[l]=songCutoffClaim[l];if(!lfoClaim[l])lfoClaim[l]=cutoffClaim[l];}
+   if(!filterClaim)for(int mask:cutoffClaim)filterClaim|=mask;
+   if(!filterClaim)filterClaim=songRoutingClaim?songRoutingClaim:routingClaim;
    const int filterSource=songOwnsFilter[c]?filterOwner[c]:(filterClaim?trackerSongResolveOwner(filterClaim,filterOwner[c]):lastFilterOwner[c]);
    lastFilterOwner[c]=filterSource;
    std::array<double,3> mod{};std::array<double,3> rateMod{};
@@ -355,10 +367,14 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    std::array<double,3> lfo{},prior{};for(unsigned l=0;l<3;++l)prior[l]=lfos[c][l].output;double cutoffDepth=0.;
    for(unsigned l=0;l<3;++l){const int b=122+23*l;const int ownerIndex=songOwnsLfo[c][l]?lfoOwners[c][l]:(lfoClaim[l]?trackerSongResolveOwner(lfoClaim[l],lfoOwners[c][l]):lastLfoOwner[c][l]);
     lastLfoOwner[c][l]=ownerIndex;const auto& owner=sounding[ownerIndex-1].v;
-    if(songLfoClaim[l]&&retrigger[ownerIndex-1])lfos[c][l].noteTrigger(owner[b]>.5,owner[b+7]>.5,owner[b+9]);
+    if(retrigger[ownerIndex-1])lfos[c][l].noteTrigger(owner[b]>.5,owner[b+7]>.5,owner[b+9]);
     lfo[l]=lfos[c][l].tick(cfg.bpm/240.*std::max(.125,owner[b+1])*std::pow(2.,std::clamp(rateMod[l],-8.,8.))/rate,int(owner[b+2]),owner[b+5],owner[b+6],owner[b+7]>.5,owner[b+8],owner[b+3],owner[b+4],rate,owner[231+l],owner[234+5*l],int(owner[235+5*l]));
     const int lace=int(owner[236+5*l]);if(lace>=1&&lace<=3&&lace!=int(l+1))lfo[l]=sidLfoLace(lfo[l],prior[lace-1],lfos[c][l].phase,int(owner[237+5*l]),owner[238+5*l]);lfos[c][l].output=float(lfo[l]);
-    cutoffDepth+=lfo[l]*owner[b+10]*2047.;
+    // A shared generator can modulate pitch/PWM on other operators without
+    // stealing the filter destination. Explicit cutoff automation wins;
+    // otherwise prefer the resolved filter owner among depth claimants.
+    const int depthOwner=cutoffClaim[l]?trackerSongResolveOwner(cutoffClaim[l],filterSource):ownerIndex;
+    cutoffDepth+=lfo[l]*sounding[depthOwner-1].v[b+10]*2047.;
    }
    std::array<const NativeFragmentEvent*,3> activeFragment{};
    std::array<const std::array<uint8_t,25>*,3> fragmentRegs{};

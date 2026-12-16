@@ -1,4 +1,5 @@
 #include "../Source/TrackerC64Song.h"
+#include "TrackerC64FilterOwnershipRegression.h"
 #include "../Source/TrackerC64Session.h"
 #include <iostream>
 #include <stdexcept>
@@ -12,6 +13,7 @@ static void check(bool b,const char* why){if(!b)throw std::runtime_error(why);}
 // Reproduce the Player Original factory controls using the same NativeSidSession.
 static void original(SidNativeSession& s){for(unsigned c=0;c<s.chipCount();++c){s.selectChip(c);const auto v=[&](size_t i){return sidPlayerParameters[sidChipParameter(i,c)].initial;};s.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);s.setVoice(i,v(j)/100.,false,0);const auto k=sidEventPanIndex(i);s.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));const auto sh=sidShapeIndex(i);s.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));s.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v),true);}s.setVoice(3,sidPlayerDigiLevel(v(28),unsigned(v(sidFilterEngineIndex))),false);s.setDigiBoost(v(32)>0);s.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));s.setDelaySends(0,0,0,0);s.setCutoffDepth(v(sidCutoffDepthIndex)/100.);s.setFilter(0,0,0,0,0,false);s.setFilterEngine(unsigned(v(sidFilterEngineIndex)));s.setFilterGains(v(47)/100.,v(48)/100.,v(49)/100.);s.setFilterIO(0,0);s.setOutputRouting({});}s.selectChip(0);}
 int main(){try{
+ testNativeSharedFilterLfo();
  auto b=initialBank();auto& p=b.at(0);p.length=4;
  p.cells(0,0)={{1,60},{2004,2},{2008,2},{2009,4},{2010,10},{2011,3},{2007,2048}};
  p.cells(1,0)={{1,64}};p.cells(2,0)={{1,67}};p.cells(3,0)={{1,72}};
