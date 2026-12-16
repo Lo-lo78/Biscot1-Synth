@@ -18,7 +18,9 @@ struct TrackerSongValues {
  double& operator[](size_t id){return id<base.size()?base[id]:automation[int(id)];}
  double operator[](size_t id)const{if(id<base.size())return base[id];auto it=automation.find(int(id));return it==automation.end()?0.:it->second;}
 };
-inline constexpr size_t maxSongStepCells=128;
+// Sparse cells: the native catalogue alone already exceeds the old 128 limit.
+// This shared ceiling also protects binary Song deserialization; no fixed audio buffer.
+inline constexpr size_t maxSongStepCells=256;
 struct TrackerSongStep {
  // _order from Lua: only explicitly inserted parameters are present.
  // Pattern (1) is one indivisible ordered group; its auxiliary controls

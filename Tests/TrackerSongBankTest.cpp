@@ -2,8 +2,9 @@
 #include "../Source/TrackerSongBank.h"
 #include "../Source/TrackerSongParameters.h"
 #include <cstdlib>
+#include <cstdio>
 using namespace biscot;
-static void check(bool result){if(!result)std::abort();}
+#define check(...) do { if(!(__VA_ARGS__)) { std::fprintf(stderr,"TrackerSongBankTest:%d: %s\n",__LINE__,#__VA_ARGS__); std::exit(1); } } while(false)
 int main(){
  TrackerSongBank b;
  check(b.songs.size()==1&&b.activeSong==0);
@@ -26,11 +27,21 @@ int main(){
   const auto* def=c64tracker::songCell(param.id);check(def!=nullptr&&native.insert(param.id));
   check(native.values[param.id]==def->initial&&songParam(param.id)==&param);
  }
- check(native.order.size()>18&&native.order.size()<=maxSongStepCells);
+ check(native.order.size()==nativeSongAutomationParameters().size());
+ check(native.order.size()<=maxSongStepCells);
+ // The complete native catalogue and legacy F4 groups must coexist in one
+ // sparse step, with exactly the same capacity used by Song deserialization.
+ auto full=native;
+ for(const auto& param:songParameters)check(full.insert(param.id));
+ check(full.order.size()==nativeSongAutomationParameters().size()+songParameters.size());
+ check(full.order.size()<=maxSongStepCells);
+ for(int id:full.order)check(full.contains(id)&&!full.insert(id));
+ check(full.insert(24)&&!full.contains(1)&&full.contains(24));
  check(!native.insert(c64tracker::songCellOffset+1)); // Note is a Pattern command
  const int pw=c64tracker::songCellOffset+2007;check(songClampValue(pw,5000)==4095);
  const auto clone=native;native.values[pw]=3000;check(clone.values[pw]==2048);
  check(native.erase(pw)&&!native.contains(pw)&&native.insert(pw)&&native.values[pw]==2048);
  b.reset();check(b.songs.size()==1&&b.find(23)==nullptr);
+ std::printf("OK: %zu native automation cells plus %zu legacy Song groups; capacity %zu\n",nativeSongAutomationParameters().size(),songParameters.size(),maxSongStepCells);
  return 0;
 }
