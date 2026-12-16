@@ -21,6 +21,16 @@ int main(){
  check(songParameters.size()==18&&songParam(1)!=nullptr&&songParam(21)==nullptr&&songParam(23)!=nullptr);
  check(songClampValue(1,9999)==999&&songClampValue(22,38)==31);
  check(songClampValue(3,-120)==-96&&songClampValue(2,1.17)==1.25);
+ // All hardware synth parameters are available in the native Song picker.
+ TrackerSongStep native;for(const auto& param:nativeSongAutomationParameters()){
+  const auto* def=c64tracker::songCell(param.id);check(def!=nullptr&&native.insert(param.id));
+  check(native.values[param.id]==def->initial&&songParam(param.id)==&param);
+ }
+ check(native.order.size()>18&&native.order.size()<=maxSongStepCells);
+ check(!native.insert(c64tracker::songCellOffset+1)); // Note is a Pattern command
+ const int pw=c64tracker::songCellOffset+2007;check(songClampValue(pw,5000)==4095);
+ const auto clone=native;native.values[pw]=3000;check(clone.values[pw]==2048);
+ check(native.erase(pw)&&!native.contains(pw)&&native.insert(pw)&&native.values[pw]==2048);
  b.reset();check(b.songs.size()==1&&b.find(23)==nullptr);
  return 0;
 }

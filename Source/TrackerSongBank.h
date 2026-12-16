@@ -6,16 +6,25 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "TrackerC64Catalog.h"
 
 namespace biscot {
 // Native, sparse port of the Lua 0.166 Song memory. This module never runs
 // from processBlock(): the audio engine will later use immutable snapshots.
+// Keep the legacy fixed cells cheap; native automation is sparse, like the Pattern bank.
+struct TrackerSongValues {
+ std::array<double,25> base{};
+ std::map<int,double> automation;
+ double& operator[](size_t id){return id<base.size()?base[id]:automation[int(id)];}
+ double operator[](size_t id)const{if(id<base.size())return base[id];auto it=automation.find(int(id));return it==automation.end()?0.:it->second;}
+};
+inline constexpr size_t maxSongStepCells=128;
 struct TrackerSongStep {
  // _order from Lua: only explicitly inserted parameters are present.
  // Pattern (1) is one indivisible ordered group; its auxiliary controls
  // (5/6 and read-only 7/8/21) are exposed by the editor, not separately ordered.
  std::vector<int> order;
- std::array<double,25> values{};
+ TrackerSongValues values;
  TrackerSongStep() {
   values[1]=-1;values[24]=-1;values[2]=1;values[4]=1;values[6]=1;
   values[10]=1;values[11]=7;values[12]=values[13]=values[14]=1;
@@ -26,7 +35,8 @@ struct TrackerSongStep {
   return std::find(order.begin(),order.end(),id)!=order.end();
  }
  bool insert(int id,int pos=-1){
-  if(id<1||id>24||id==5||id==6||id==7||id==8||id==21||contains(id)||order.size()>=18)return false;
+  if(id<1||(id>24&&!c64tracker::songCell(id))||id==5||id==6||id==7||id==8||id==21||contains(id)||order.size()>=maxSongStepCells)return false;
+  if(const auto* def=c64tracker::songCell(id))values[id]=def->initial;
   if(id==24)erase(1);else if(id==1)erase(24);
   order.insert(order.begin()+(pos<0?(int)order.size():std::clamp(pos,0,(int)order.size())),id);
   return true;
@@ -35,7 +45,7 @@ struct TrackerSongStep {
   if(id==5||id==6||id==7||id==8||id==21)id=1;
   const auto it=std::find(order.begin(),order.end(),id);
   if(it==order.end())return false;
-  order.erase(it);return true;
+  order.erase(it);values.automation.erase(id);return true;
  }
  std::vector<int> visible() const {
   std::vector<int> result;

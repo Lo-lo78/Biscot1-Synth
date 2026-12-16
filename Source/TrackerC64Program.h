@@ -25,6 +25,8 @@ struct Config {
  unsigned cyclesPerFrame()const noexcept{return ntsc?17095u:19656u;}
  double frameRate()const noexcept{return clock()/cyclesPerFrame();}
 };
+// Nominal full-scale hardware Release durations at 1 MHz.
+inline constexpr std::array<double,16> releaseTimes{.006,.024,.048,.072,.114,.168,.204,.240,.300,.750,1.5,2.4,3.,9.,15.,24.};
 struct Write {uint8_t reg=0,value=0;}; // chip two registers are 32..56 ($d420..$d438)
 using Frame=std::vector<Write>;
 struct Monitor {
@@ -128,7 +130,6 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
  Program p;p.config=cfg;p.arranged=!sections.empty();if(p.arranged)p.config.loop=loopSection>=0;auto& a=p.image;
  // SID's 16 hardware decay/release times (nominal at 1 MHz). Allow the
  // final gated note to release in an audition, even for long envelopes.
- constexpr std::array<double,16> releaseTimes{.006,.024,.048,.072,.114,.168,.204,.240,.300,.750,1.5,2.4,3.,9.,15.,24.};
  std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
  for(const auto& frame:frames)for(auto w:frame){final[w.reg]=w.value;const unsigned chip=w.reg/32,reg=w.reg%32;if(reg<21&&reg%7==4&&(w.value&0xf1)>0x10&&(w.value&1))sounded[chip*3+reg/7]=true;}
  for(unsigned i=0;i<(cfg.dual?6u:3u);++i){const unsigned o=(i/3)*32+(i%3)*7;if(sounded[i]&&(final[o+4]&0xf0)&&!(final[o+4]&1))p.previewReleaseSeconds=std::max(p.previewReleaseSeconds,releaseTimes[final[o+6]&15]*1000000./cfg.clock()+.05);}

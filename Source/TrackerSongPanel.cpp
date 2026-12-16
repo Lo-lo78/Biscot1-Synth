@@ -6,6 +6,7 @@
 #include "TrackerManualNumeric.h"
 #include "TrackerShortcutKey.h"
 #include "TrackerSongPackage.h"
+#include "TrackerCellPresentation.h"
 #include "ParameterSearchKey.h"
 #include <algorithm>
 #include <cmath>
@@ -138,7 +139,7 @@ void TrackerSongPanel::restoreAfterPreset(){
 }
 const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()const{
  static const std::vector<TrackerSongParameter> all(songParameters.begin(),songParameters.end());
- static const auto native=[] {auto v=all;v.erase(std::remove_if(v.begin(),v.end(),[](auto& p){return !c64tracker::songParameterAllowed(p.id);}),v.end());v.insert(v.begin()+1,nativeFragmentParameter);return v;}();
+ static const auto native=[] {auto v=all;v.erase(std::remove_if(v.begin(),v.end(),[](auto& p){return !c64tracker::songParameterAllowed(p.id);}),v.end());v.insert(v.begin()+1,nativeFragmentParameter);const auto& automation=nativeSongAutomationParameters();v.insert(v.end(),automation.begin(),automation.end());return v;}();
  return processor.trackerNativeMode?native:all;
 }
 int TrackerSongPanel::visibleCount()const{
@@ -162,6 +163,15 @@ int TrackerSongPanel::selectedParameter()const{
 }
 juce::String TrackerSongPanel::paramLabel(int id,double v)const{
  const auto& pat=processor.trackerEditPatterns();
+ if(const auto* def=c64tracker::songCell(id)){
+  const auto patternId=def->id;const juce::String label=def->name;
+  if(patternId==3)return label;
+  if(patternId==2004&&v>=15)return label+", Off";
+  if(patternId==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return label+", "+names[std::clamp(int(v),0,5)];}
+  if(patternId==2007||(patternId>=2008&&patternId<=2011)||patternId==1108||patternId==1109||patternId==1007||(patternId>=3051&&patternId<=3055))return label+", "+juce::String(v,0);
+  if(patternId==2028||patternId==2029)return label+", "+(v>.5?"On":"Off");
+  return label+", "+juce::String::fromUTF8(trackerCellValue(patternId,v).c_str());
+ }
  if(id==24)return processor.nativeFragmentLabel(int(v));
  if(id==1)return v<0?"Pattern, Off":"Pattern, "+juce::String((int)v);
  if(id==23)return "Preview Steps, "+juce::String((int)v);

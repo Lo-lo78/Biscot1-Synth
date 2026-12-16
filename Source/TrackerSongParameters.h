@@ -31,16 +31,26 @@ inline constexpr std::array<TrackerSongParameter,18> songParameters{{
  {20,"Delay Ping-Pong Depth",0,100,1}
 }};
 inline constexpr TrackerSongParameter nativeFragmentParameter{24,"SID Fragment",-1,65535*45-1,1};
+inline const std::vector<TrackerSongParameter>& nativeSongAutomationParameters(){
+ static const auto list=[] {std::vector<TrackerSongParameter> v;for(const auto& p:c64tracker::catalog()){
+  const int id=c64tracker::songCellOffset+p.id;
+  if(c64tracker::songCell(id))v.push_back({id,p.name,p.min,p.max,p.step});
+ }return v;}();return list;
+}
 inline const TrackerSongParameter* songParam(int id){
+ if(id>=c64tracker::songCellOffset){const auto& v=nativeSongAutomationParameters();const auto it=std::find_if(v.begin(),v.end(),[id](const auto& p){return p.id==id;});return it==v.end()?nullptr:&*it;}
+
  if(id==24)return &nativeFragmentParameter;
  const auto it=std::find_if(songParameters.begin(),songParameters.end(),[id](const auto& p){return p.id==id;});
  return it==songParameters.end()?nullptr:&*it;
 }
 inline double songDefaultValue(int id){
+ if(const auto* p=c64tracker::songCell(id))return p->initial;
  switch(id){case 24:case 1:return -1;case 2:case 4:case 6:case 10:case 12:case 13:case 14:return 1;
  case 11:return 7;case 19:return 100;case 23:return 3;default:return 0;}
 }
 inline double songClampValue(int id,double value){
+ if(const auto* p=c64tracker::songCell(id))return c64tracker::clampValue(*p,value);
  if(!std::isfinite(value))return songDefaultValue(id);
  if(id==5)return std::clamp(std::round(value),0.,1023.);
  if(id==6)return std::clamp(std::round(value),1.,1024.);

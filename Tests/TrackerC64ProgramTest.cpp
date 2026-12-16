@@ -5,6 +5,7 @@
 #include <thread>
 #include "../Source/SidNativeSession.h"
 #include "../Source/SidPlayerParameters.h"
+#include <builders/residfp-builder/residfp/EnvelopeGenerator.h>
 using namespace biscot;
 using namespace biscot::c64tracker;
 static void check(bool b,const char* why){if(!b)throw std::runtime_error(why);}
@@ -73,6 +74,48 @@ int main(){try{
  Session chordSession(std::move(six),44100);std::vector<float> cl(44100),cr(44100);for(size_t at=0;at<cl.size();at+=128)check(chordSession.render(cl.data()+at,cr.data()+at,int(std::min<size_t>(128,cl.size()-at))),"chord rendering");
  double le=0,re=0;for(size_t i=0;i<cl.size();++i){le+=std::abs(cl[i]);re+=std::abs(cr[i]);}check(le>1&&re>1,"audible six-voice stereo output");
  std::cout<<"Selective polyphonic Song overlay passed\n";
+ // Native Song automation is a separate, persistent layer above Pattern
+ // values. Rows 1..4 act while the long held Pattern is still running.
+ {
+  const auto id=[](int patternId){return songCellOffset+patternId;};
+  auto cell=[](TrackerSongStep& row,int key,double value){check(row.insert(key),"insert Song automation cell");row.values[key]=value;};
+  TrackerPatternBank bank;bank.patterns[0]=TrackerPattern(false);auto& pat=bank.at(0);pat.length=8;
+  pat.cells(0,0)={{1,60},{2,1},{2004,3},{2007,1024},{2011,5}};pat.cells(1,0)={{3,1}};
+  pat.cells(2,0)={{2007,500}}; // Pattern write must not overwrite Song PWM
+  TrackerSong song;song.laneLengths={5,5,1};
+  auto& startRow=song.atStep(0,0);cell(startRow,1,0);startRow.values[6]=8;
+  cell(startRow,id(4),100);cell(startRow,3,0);cell(startRow,id(2007),1200);
+  auto& endRow=song.atStep(0,4);cell(endRow,3,12);cell(endRow,id(2007),3200);
+  auto& filt=song.atStep(1,0);cell(filt,10,2);cell(filt,11,1);cell(filt,id(4),100);cell(filt,id(1108),200);
+  auto& filtEnd=song.atStep(1,4);cell(filtEnd,id(1108),1800);
+  const auto readPW=[](const auto& r,unsigned base){return r[base+2]|((r[base+3]&15)<<8);};
+  const auto cutoff=[](const auto& r,unsigned base){return (r[base+21]&7)|(r[base+22]<<3);};
+  for(bool dual:{false,true})for(bool ntsc:{false,true}){
+   Config cfg;cfg.dual=dual;cfg.ntsc=ntsc;cfg.bpm=120;
+   auto program=compileSong(cfg,bank,{&song,&song});auto frames=decode(program);
+   const auto at=[&](int row){return size_t(std::ceil(row*cfg.frameRate()*15./cfg.bpm-1.e-8));};
+   for(unsigned base:{0u,32u}){if(base&&!dual)continue;
+    auto freq=[&](size_t k){return frames[k][base]|(frames[k][base+1]<<8);};
+    check(freq(0)==frequency(60,cfg)&&freq(at(4))==frequency(72,cfg),"Song transpose curve endpoints");
+    check(freq(at(2))>freq(0)&&freq(at(2))<freq(at(4)),"Song transpose across empty rows");
+    check(readPW(frames[0],base)==1200&&readPW(frames[at(4)],base)==3200&&readPW(frames[at(2)],base)>1200,"Song PWM priority over Pattern");
+    check(cutoff(frames[0],base)==200&&cutoff(frames[at(4)],base)==1800&&cutoff(frames[at(2)],base)>200,"Song-only cutoff curve");
+    for(size_t t=0;t<=at(4);++t)check((frames[t][base+4]&1)&&(frames[t][base+23]&7)==1,"Song automation keeps Gate and independent routing");
+   }
+   check(program.rowFrames[0][4]==double(at(4)),"automation cursor aligned to Song grid");
+   // Run the exported 6510, not just the host-generated register trace.
+   Session session(std::move(program),8000);bool reached=false;
+   for(unsigned i=0;i<100000;++i){check(session.render(nullptr,nullptr,1),"Song automation 6510 render");if(session.currentFrame.load()>=at(4)){
+    std::array<uint8_t,32> regs{};check(session.readRegisters(0,regs)&&readPW(regs,0)==3200&&cutoff(regs,0)==1800,"actual 6510 Song curve endpoint");reached=true;break;}}
+   check(reached,"Song automation endpoint reached");
+  }
+  // Previous value and curve resolution/ratio retain the Pattern semantics.
+  TrackerSong inherited;inherited.laneLengths={5,1,1};cell(inherited.atStep(0,0),id(2007),1000);
+  auto& r=inherited.atStep(0,1);cell(r,id(3),1);cell(r,id(4),100);cell(r,id(8),8);cell(r,id(9),2);cell(r,id(2007),3000);
+  cell(inherited.atStep(0,4),id(2007),2000);
+  auto points=compileSongAutomation(inherited,0);check(points[1][0].from==1000&&points[1][0].to==2000&&points[1][0].targetStep==4&&points[1][0].resolution==8&&points[1][0].ratio==2,"Song inherited curve semantics");
+  std::cout<<"Native Song automation, independent grid, curve markers, filter ownership and actual 6510 passed\n";
+ }
  // A real hardware LFO destination must change the emitted writes, not just metadata.
  auto plain=compileSong(Config{},b,{&s,&second});
  p.cells(0,2)={{1123,4},{1124,0},{1133,12}};
@@ -176,6 +219,44 @@ int main(){try{
  check(energy(fastAttack,8000,14000)>2*energy(lowSustain,8000,14000),"Sustain changes actual waveform amplitude");
  check(energy(slowDecay,8000,14000)>2*energy(lowSustain,8000,14000),"Decay changes actual waveform amplitude");
  std::cout<<"Native ADSR quantization, registers and audible release passed\n";
+ // Gate-off must not freeze any native modulation, including a short lane
+ // with a shared LFO owner different from the default, and the final tail.
+ TrackerPatternBank tailBank=initialBank();auto& tp=tailBank.at(0);tp.length=1;
+ tp.cells(0,0)={{1,60},{2,.5},{2004,4},{2007,2048},{2008,0},{2009,0},{2010,15},{2011,10},
+  {2014,5},{2015,.15},{2016,1},{2017,.5},{2018,0},{2019,0},{2020,1},{2021,1}};
+ tp.cells(0,1)={{1108,1024},{1117,200},{1118,0},{1119,0},{1120,1},{1121,1},{1114,1},{1115,1},{1116,1}};
+ tp.cells(0,2)={{1123,4},{1124,0},{1132,.25},{1133,2},{1136,.4},{1146,3},{1156,1},{1159,.1},{1169,2},{1178,.1},{1182,.1}};
+ TrackerSong tailSong;tailSong.laneLengths={4,1,1};auto& te=tailSong.atStep(2,0);te.insert(1);te.values[1]=0;te.values[6]=1;
+ auto& tr=tailSong.atStep(0,0);tr.insert(10);tr.values[10]=3;tr.insert(11);tr.values[11]=4;
+ for(bool dual:{false,true})for(bool ntsc:{false,true}){
+  Config cfg=cc;cfg.dual=dual;cfg.ntsc=ntsc;
+  std::vector<Frame> body;auto meta=compileSong(cfg,{&tailBank,&tailBank},{&tailSong,&tailSong},nullptr,&body,false);
+  auto prog=compileSong(cfg,tailBank,{&tailSong,&tailSong});auto regs=decode(prog);
+  check(regs.size()>body.size()+10,"terminal release compiled into SID");
+  const unsigned laneEnd=unsigned(std::ceil(cfg.frameRate()*15./cfg.bpm));
+  for(unsigned chip=0;chip<(dual?2u:1u);++chip){const unsigned o=chip*32+14,base=chip*32;
+   for(auto interval:{std::pair<unsigned,unsigned>{laneEnd+1,unsigned(body.size())-1}, {unsigned(body.size()),unsigned(body.size())+10}}){
+    const auto& a=regs[interval.first];bool pw=false,pitch=false,cutoff=false;
+    for(unsigned i=interval.first;i<interval.second;++i){const auto& r=regs[i];
+     check(!(r[o+4]&1)&&(r[o+4]&0xf0),"release has waveform but no Gate");
+     check((r[base+23]&7)==4,"release keeps explicit routing");
+     pw|=r[o+2]!=a[o+2]||r[o+3]!=a[o+3];pitch|=r[o]!=a[o]||r[o+1]!=a[o+1];cutoff|=r[base+21]!=a[base+21]||r[base+22]!=a[base+22];
+    }check(pw&&pitch&&cutoff,"PWM, pitch and cutoff continue after lane and Song end");
+   }
+  }
+  TrackerSongBank sb;sb.at(0)=tailSong;sb.at(0).songRepeat=2;
+  auto repeatedTail=compileArrangement(cfg,{&tailBank,&tailBank},{&sb,&sb},0);
+  check(repeatedTail.monitor.frameCycles.size()==prog.monitor.frameCycles.size()+body.size(),"terminal tail once after final repeat");
+  sb.at(0).songEnd=0;auto looping=compileArrangement(cfg,{&tailBank,&tailBank},{&sb,&sb},0);
+  check(looping.config.loop&&looping.monitor.frameCycles.size()==2*body.size(),"no terminal tail inside loop");
+  Session sess(std::move(prog),8000);std::array<uint8_t,32> a{},z{};
+  for(unsigned i=0;i<20000&&sess.currentFrame.load()!=body.size()+1;++i)check(sess.render(nullptr,nullptr,1),"modulated tail 6510 render");
+  check(sess.currentFrame.load()==body.size()+1&&sess.readRegisters(0,a),"actual 6510 tail position");
+  for(unsigned i=0;i<20000&&sess.currentFrame.load()!=body.size()+7;++i)check(sess.render(nullptr,nullptr,1),"continued 6510 tail render");
+  check(sess.currentFrame.load()==body.size()+7&&sess.readRegisters(0,z),"actual 6510 later tail position");
+  check(!(z[18]&1)&&(a[16]!=z[16]||a[17]!=z[17]),"actual SID PWM continues in Release");
+ }
+ std::cout<<"Native modulated Release after lane and Song end, repeat and loop timing passed\n";
  // Native trigger modes: exact register ordering, pre-roll and waveform gate.
  TrackerPatternBank hr;hr.patterns[0]=TrackerPattern(false);auto& hp=hr.at(0);hp.length=3;
  hp.cells(0,0)={{1,60},{2,1},{2004,2},{2008,1},{2009,4},{2010,12},{2011,3},{3050,2},{3051,2}};
@@ -198,6 +279,45 @@ int main(){try{
  check(continuous.render(aa.data(),nullptr,256)&&seeked.render(bb.data(),nullptr,256)&&continuous.samplePosition.load()==seeked.samplePosition.load()&&continuous.currentFrame.load()==seeked.currentFrame.load(),"seek preserves time and frame state");
  seeked.paused.store(true);check(seeked.renderMonitor(bb.data(),nullptr,256)&&seeked.samplePosition.load()==8448&&std::all_of(bb.begin(),bb.end(),[](float v){return v==0;}),"pause freezes cursor");
  std::cout<<"Hard Restart, Waveform Gate and exact temporal seek passed\n";
+ // Explicit F2 routing is authoritative even when another lane claims the
+ // filter and contains persistent Op To Filter cells. Dual masks are independent.
+ auto filterBank=backing;filterBank.at(1).cells(0,1)={{1114,1},{1115,1},{1116,1},{1108,55}};
+ filterBank.at(2).cells(0,1)={{1108,1700}};
+ auto filterSong=bg;auto& routing=filterSong.atStep(0,0);routing.insert(10);routing.values[10]=3;routing.insert(11);routing.values[11]=4;
+ auto filtered=decode(compileSong(dc,filterBank,{&filterSong,&bg}));
+ for(const auto& regs:filtered){check((regs[23]&7)==4,"Song Operator 3 mask is exclusive and persistent");check((regs[21]|(regs[22]<<3))==1700,"explicit Song filter owner wins");}
+ check((filtered.front()[55]&7)==7,"other chip independent routing");
+ auto offSong=filterSong;offSong.atStep(0,0).values[11]=0;auto offFilter=decode(compileSong(cc,filterBank,{&offSong,&offSong}));check((offFilter.front()[23]&7)==0,"Song filter Off is authoritative");
+ // The owner need not be routed into its own filter, and the target need
+ // not have any filter parameters of its own.
+ auto independentFilter=filterSong;independentFilter.atStep(0,0).values[10]=2;
+ auto withoutFilter=filterBank;withoutFilter.at(2).cells(0,1).clear();
+ auto independentRegs=decode(compileSong(cc,withoutFilter,{&independentFilter,&independentFilter}));
+ for(const auto& regs:independentRegs){check((regs[23]&7)==4,"unfiltered owner can control filtered voice without filter cells");check((regs[21]|(regs[22]<<3))==55,"filter owner 2 drives only voice 3 routing");}
+ independentFilter.atStep(0,0).values[11]=1;
+ auto movedRegs=decode(compileSong(cc,withoutFilter,{&independentFilter,&independentFilter}));
+ for(const auto& regs:movedRegs){check((regs[23]&7)==1,"filter moved to voice 1 without pattern filter");check((regs[21]|(regs[22]<<3))==55,"routing independent of owner");}
+ // A hard-restart parameter alone activates HR, unless a Trigger Mode was
+ // explicitly stored. The packed 6510 stream must preserve the temporary AD,
+ // Gate edge, musical AD, and final SR order (not just final register bytes).
+ auto implicit=hr;auto& cells=implicit.at(0).cells(0,0);cells.erase(std::remove_if(cells.begin(),cells.end(),[](auto cell){return cell.id==3050;}),cells.end());
+ auto autoHR=compileSong(cc,implicit,{&hs,&hs});check(autoHR.patternFrames[0][0]==2,"HR settings opt into native HR");
+ const auto onset=autoHR.recordAddresses[2]-loadAddress;std::vector<std::pair<unsigned,unsigned>> ordered;
+ for(unsigned i=0;i<autoHR.image[onset];++i){const unsigned reg=autoHR.image[onset+1+2*i];if(reg>=4&&reg<=6)ordered.emplace_back(reg,autoHR.image[onset+2+2*i]);}
+ check(ordered==std::vector<std::pair<unsigned,unsigned>>({{5,0x11},{4,0x41},{5,0x14},{6,0xc3}}),"transient equal AD and musical restore order retained by 6510 packer");
+ cells.push_back({3050,0});auto noHR=compileSong(cc,implicit,{&hs,&hs});check(noHR.patternFrames[0][0]==0,"explicit Normal disables HR");
+ // Real reSIDfp digital envelope: vary the previous release rate and
+ // counter phase, with the same write order as the compiled 6510 driver.
+ // Three PAL/NTSC frames allow the worst release-counter wrap to finish.
+ unsigned cases=0;for(int cycles:{19656,17095})for(int rel:{0,1,3,7,10,15})for(int phase=0;phase<32768;phase+=997){
+  reSIDfp::EnvelopeGenerator env;env.reset();auto clock=[&](int n){while(n-->0)env.clock();};clock(40000);
+  env.writeATTACK_DECAY(0x0f);env.writeSUSTAIN_RELEASE(uint8_t(0xf0|rel));env.writeCONTROL_REG(1);clock(5000+phase);
+  env.writeATTACK_DECAY(0x0f);clock(26);env.writeSUSTAIN_RELEASE(0);clock(26);env.writeCONTROL_REG(0);clock(cycles*3-52);
+  check(env.output()==0,"three-frame HR discharges envelope");env.writeATTACK_DECAY(0);clock(26);env.writeCONTROL_REG(1);clock(26);env.writeATTACK_DECAY(4);clock(26);env.writeSUSTAIN_RELEASE(uint8_t(0xf0|rel));
+  unsigned delay=0;while(env.output()<200&&delay<40000){env.clock();++delay;}check(delay<3000,"fast attack avoids ADSR comparator wrap");++cases;
+ }
+ std::cout<<"Explicit filter routing, implicit HR, ordered attack and "<<cases<<" reSIDfp envelope phases passed\n";
+
  // C64 Fragment voice selection: source chip's Op3 goes to target Op2;
  // Op1/Op3 and the other SID retain their own Pattern data.
  NativeFragmentBank fragments;NativeFragmentVoice voice;voice.sourceOperator=2;voice.sourceClock=cc.clock();voice.frames.resize(18);

@@ -4653,10 +4653,11 @@ bool readTrackerBank(const juce::String& text,TrackerPatternBank& result){
 // Song serialization is independent of Pattern V1. Old .biscot files remain
 // readable; missing trackerSongsV1 means an empty Song bank. No audio thread IO.
 namespace {
-constexpr int trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS2 / BTS1
+constexpr int trackerSongAutomationMagic=0x42545333, trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS3 / BTS2 / BTS1
 void writeSongBank(const TrackerSongBank& b,juce::MemoryOutputStream& out){
- const bool hasRepeat=std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){return entry.second.songRepeat!=1;});
- out.writeInt(hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
+ bool hasAutomation=false;for(const auto& [slot,song]:b.songs)for(const auto& lane:song.lanes)for(const auto& [row,step]:lane)if(std::any_of(step.order.begin(),step.order.end(),[](int id){return c64tracker::songCell(id)!=nullptr;}))hasAutomation=true;
+ const bool hasRepeat=hasAutomation||std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){return entry.second.songRepeat!=1;});
+ out.writeInt(hasAutomation?trackerSongAutomationMagic:hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
  for(const auto& [slot,s]:b.songs){
   out.writeInt(slot);out.writeString(juce::String::fromUTF8(s.name.c_str()));
   out.writeInt(s.midiNote);out.writeInt(s.songEnd);out.writeInt(s.loopTarget);out.writeInt(s.chainLoop?1:0);
@@ -4690,7 +4691,7 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
  juce::MemoryInputStream in(binary,false);
  const auto available=[&](int64_t n){return n>=0 && in.getPosition()<=in.getDataSize() &&
     n<=(int64_t)(in.getDataSize()-in.getPosition());};
- if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic==trackerSongMagic;
+ if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;
  TrackerSongBank fresh;fresh.songs.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=100||count<0||count>100)return false;
@@ -4728,11 +4729,11 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
    for(int r=0;r<rows;++r){
     if(!available(8))return false;
     const int step=in.readInt(),entries=in.readInt();
-    if(step<0||step>=4096||entries<1||entries>18||a.count(step)||!available((int64_t)entries*12))return false;
+    if(step<0||step>=4096||entries<1||entries>(magic==trackerSongAutomationMagic?int(maxSongStepCells):18)||a.count(step)||!available((int64_t)entries*12))return false;
     TrackerSongStep entry;
     for(int k=0;k<entries;++k){
      const int id=in.readInt();const double value=in.readDouble();
-     if(!std::isfinite(value)||!entry.insert(id))return false;
+     if(!std::isfinite(value)||(id>24&&magic!=trackerSongAutomationMagic)||!entry.insert(id))return false;
      if(const auto* def=songParam(id)){
       if(value<def->min-1.0e-7||value>def->max+1.0e-7)return false;
      }
