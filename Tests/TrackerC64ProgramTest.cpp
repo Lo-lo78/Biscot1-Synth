@@ -145,8 +145,9 @@ int main(){try{
   const std::vector<Section> sections{{320,2},{520,1}};
   auto optimized=compile(cfg,trace,sections);auto oldCfg=cfg;oldCfg.optimize=false;auto legacy=compile(oldCfg,trace,sections);
   check(optimized.image.size()<legacy.image.size()/2,"native modulation and shared dictionary save RAM");
-  check(!optimized.templateAddresses.empty(),"dictionary emitted");
-  check(std::find(optimized.recordSteps.begin(),optimized.recordSteps.end(),100)!=optimized.recordSteps.end(),"native affine loop emitted");
+  const auto dictionaryProgram=compileVariant(cfg,trace,sections,-1,true,true,false,true);
+  check(!dictionaryProgram.templateAddresses.empty(),"dictionary emitted by legacy backend");
+  check(std::find(dictionaryProgram.recordSteps.begin(),dictionaryProgram.recordSteps.end(),100)!=dictionaryProgram.recordSteps.end(),"native affine loop emitted by legacy backend");
   std::array<uint8_t,64> expected{};Session session(std::move(optimized),8000);unsigned tick=0,last=unsigned(-1);
   for(unsigned i=0;i<200000&&tick<840;++i){check(session.render(nullptr,nullptr,1),"optimized 6510 render");auto now=session.currentFrame.load();if(now==last)continue;last=now;check(now==tick,"optimized tick continuity");
    const auto& original=trace[tick<640?tick%320:320+tick-640];const auto decoded=session.program.writesAt(tick);check(decoded.size()==original.size(),"optimized ordered count");
@@ -163,6 +164,7 @@ int main(){try{
   std::vector<uint8_t> affine,cyclic;for(unsigned i=0;i<6000;++i){affine.push_back(uint8_t(i*3));cyclic.push_back(uint8_t(i%37*5));}
   check(packRegisterStream(affine).size()==5&&unpackRegisterStream(packRegisterStream(affine))==affine,"16-bit affine duration");
   check(packRegisterStream(cyclic).size()<50&&unpackRegisterStream(packRegisterStream(cyclic))==cyclic,"16-bit cyclic duration");
+  for(const auto* values:{&v,&affine,&cyclic}){auto native=packNativeStream(*values);check(native.size()<values->size()&&unpackNativeStream(native,values->size())==*values,"exact native occurrence stream round trip");}
   std::vector<Frame> longTrace;
   for(unsigned i=0;i<6000;++i){Frame f{{0,uint8_t(i%37*5)},{2,uint8_t(i%41*3)},{7,uint8_t(i%53*4)},{9,uint8_t(i%61*3)},{21,uint8_t(i%7)},{22,uint8_t(i%47*2)}};if(i%19==0)f.insert(f.end(),{{4,0x40},{5,0},{4,0x41},{6,0xc0}});longTrace.push_back(std::move(f));}
   Config c;auto opt=compile(c,longTrace);auto old=compileVariant(c,longTrace,{},-1,true,true,false,true);

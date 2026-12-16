@@ -5162,6 +5162,8 @@ juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
  const auto ramNote=report&&m.ramWarning()?juce::String(". Warning: RAM at or above 95 percent"):juce::String{};
  const auto cpuNote=report&&m.cpuWarning(report->config)?juce::String(". Warning: CPU peak at or above 95 percent"):juce::String{};
  const auto cpu=[&](double cycles){return juce::String(100.*cycles/trackerNativeConfig.cyclesPerFrame(),2)+" percent";};
+ if(field==5){if(!report)return "SID file size unavailable. "+nativeTrackerReportError;
+  const auto bytes=report->sidFileSize();return "SID file size, "+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(report->fits()?juce::String{}:juce::String(". Not exportable: RAM or CPU budget exceeded"));}
  if(!report&&field<3)return "RAM unavailable. "+nativeTrackerReportError;
  switch(field){case 0:return "RAM Used, "+juce::String(m.used)+" bytes"+ramNote;case 1:return "RAM Free, "+juce::String(m.free())+" bytes"+ramNote;case 2:return "RAM Total, "+juce::String(m.total)+" bytes";case 3:return juce::String(currentMeasured?"CPU Current nominal, ":"CPU Current estimate, ")+cpu(current)+cpuNote;default:
   if(!m.nominalFrameCycles.empty())return "CPU Peak measured, "+cpu(m.nominalPeakCycles)+", mean "+cpu(m.nominalMeanCycles)+", nominal, estimate "+cpu(std::max(observed,m.peakCycles))+cpuNote;

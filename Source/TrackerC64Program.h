@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <limits>
 #include "SidV5Metadata.h"
+#include "TrackerC64NativeStreams.h"
 namespace biscot::c64tracker {
 // Contiguous music image; keep screen, stack, PSID driver space, I/O and
 // KERNAL/vector space outside it. Larger images bank out BASIC only while
@@ -58,7 +59,7 @@ struct Program {
  std::vector<unsigned> recordSteps;
  std::vector<unsigned> templateAddresses;
  std::vector<Frame> streamFrames; // host-only decoded independent streams
- bool independentStreams=false;
+ bool independentStreams=false,nativeOccurrencePrograms=false;
  Frame writesAt(size_t frame)const {
   if(independentStreams)return frame<recordSteps.size()&&recordSteps[frame]<streamFrames.size()?streamFrames[recordSteps[frame]]:Frame{};
   if(frame>=recordAddresses.size())return {};
@@ -80,6 +81,7 @@ struct Program {
   std::vector<uint8_t> out{uint8_t(loadAddress&255),uint8_t(loadAddress>>8)};
   out.insert(out.end(),image.begin(),image.end());return out;
  }
+ size_t sidFileSize()const noexcept{return 0x7c+image.size();}
  std::vector<uint8_t> sid()const {
   if(!fits())throw std::runtime_error("C64 RAM or CPU budget exceeded");
   std::vector<uint8_t> out(0x7c,0);out[0]='P';out[1]='S';out[2]='I';out[3]='D';
@@ -105,6 +107,26 @@ struct PackedFrames {
  std::vector<Block> blocks;
  std::vector<unsigned> sectionBlocks;
 };
+inline std::vector<std::vector<unsigned>> sharedSectionCuts(const std::vector<Frame>& frames,const std::vector<Section>& sections){
+  const unsigned sectionCount=sections.empty()?1u:unsigned(sections.size());
+  std::vector<std::vector<unsigned>> cuts(sectionCount);
+  if(sectionCount>1){
+   auto same=[](const Frame& a,const Frame& b){return a.size()==b.size()&&std::equal(a.begin(),a.end(),b.begin(),[](Write x,Write y){return x.reg==y.reg&&x.value==y.value;});};
+   std::vector<unsigned> starts(sectionCount+1);for(unsigned i=0;i<sectionCount;++i)starts[i+1]=sections[i].end;
+   // Bound pairwise scanning. Prefer exact common prefix/suffix of complete
+   // sections, including those with one or more differing boundary ticks.
+   uint64_t budget=4000000;
+   for(unsigned i=0;i<sectionCount&&budget;++i)for(unsigned j=i+1;j<sectionCount&&budget;++j){
+    const unsigned ni=starts[i+1]-starts[i],nj=starts[j+1]-starts[j],n=std::min(ni,nj);if(n<32)continue;
+    unsigned k=0;while(k<n&&budget){--budget;if(!same(frames[starts[i]+k],frames[starts[j]+k]))break;++k;}
+    if(k>=32){if(k<ni)cuts[i].push_back(k);if(k<nj)cuts[j].push_back(k);}
+    unsigned z=0;while(z<n-k&&budget){--budget;if(!same(frames[starts[i+1]-1-z],frames[starts[j+1]-1-z]))break;++z;}
+    if(z>=32){if(z<ni)cuts[i].push_back(ni-z);if(z<nj)cuts[j].push_back(nj-z);}
+   }
+   for(auto& c:cuts){std::sort(c.begin(),c.end());c.erase(std::unique(c.begin(),c.end()),c.end());}
+  }
+ return cuts;
+}
 inline PackedFrames packFrames(const std::vector<Frame>& frames,const std::vector<Section>& sections={},bool nativeRamps=false){
  PackedFrames out;
  std::unordered_map<std::string,unsigned> ids;
@@ -220,7 +242,7 @@ inline std::vector<uint8_t> unpackRegisterStream(const std::vector<uint8_t>& dat
 // Native 6510 driver. The PSID and PRG share the same init/play routine.
 // $fb/$fc record cursor, $fd pair count, $f7/$f8 descriptor cursor.
 // The remaining state is private RAM in the emitted program, not zero page.
-inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255){
+inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255,bool phraseColumns=false,bool nativeStreams=false,bool selectiveFields=false){
  if(frames.empty()||frames.size()>(sections.empty()?maxSongFrames:maxArrangementFrames))throw std::invalid_argument("C64 Song frame capacity exceeded");
  for(const auto& frame:frames){if(frame.size()>126)throw std::invalid_argument("Too many writes in one C64 frame");for(auto w:frame)if(w.reg>=25&&(!cfg.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid SID register");}
  if(!sections.empty()){
@@ -234,20 +256,61 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  PackedFrames packed;
  std::vector<Frame> streamShapes;std::unordered_map<std::string,unsigned> streamShapeIds;
  std::vector<unsigned> streamTags;
- struct StreamBlock {std::vector<uint8_t> shapes;std::vector<std::vector<uint8_t>> data;};
+ struct StreamBlock {std::vector<uint8_t> shapes;std::vector<std::vector<uint8_t>> data;std::vector<NativeStream> native;std::vector<unsigned> counts;bool raw=false;};
  std::vector<StreamBlock> streamBlocks;
+ if(nativeStreams&&(!buffered||!columns))throw std::invalid_argument("Native streams require buffered columns");
+ struct NativeField{uint8_t kind=0,value=0;}; // 0 stream, 1 constant, 2 earlier write in this tick
+ std::vector<std::vector<NativeField>> nativeFields;
+ std::array<uint8_t,64> nativeStreamIds{};unsigned nativeStateCount=streamCount;std::vector<bool> usedNativeShapes;
  if(columns){
   if(!columnBlockSize||columnBlockSize>65535)throw std::invalid_argument("Invalid independent stream block length");
   // Keep the existing section repeat/jump semantics, but make each stream
   // block self-contained so a jump/repeat never inherits a stale cursor.
   for(const auto& frame:frames){std::string key;for(auto w:frame)key+=char(w.reg);auto [it,fresh]=streamShapeIds.emplace(key,unsigned(streamShapes.size()));if(fresh)streamShapes.push_back(frame);streamTags.push_back(it->second);}
   if(streamShapes.size()>128)throw std::invalid_argument("Too many independent stream shapes");
-  unsigned begin=0;for(unsigned sec=0;sec<(sections.empty()?1u:unsigned(sections.size()));++sec){const unsigned end=sections.empty()?unsigned(frames.size()):sections[sec].end;packed.sectionBlocks.push_back(unsigned(packed.blocks.size()));
-   for(unsigned start=begin;start<end;){const unsigned count=std::min(columnBlockSize,end-start);packed.blocks.push_back({start,count,1,true});StreamBlock block;block.data.resize(streamCount);std::vector<std::vector<uint8_t>> values(registerCount);
-    for(unsigned k=0;k<count;++k){block.shapes.push_back(uint8_t(streamTags[start+k]));for(auto w:frames[start+k])values[w.reg].push_back(w.value);}
-    for(unsigned r=0;r<registerCount;++r)block.data[r]=packRegisterStream(values[r]);block.data[registerCount]=packRegisterStream(block.shapes);streamBlocks.push_back(std::move(block));start+=count;
+  if(nativeStreams){
+   // Specialize each ordered shape, not just each register. Constants and
+   // equal earlier occurrences become native instructions with no stream
+   // data, even when a register is written more than once in a tick.
+   struct FieldProof{bool constant=true;std::vector<unsigned> sources;};
+   std::vector<std::vector<FieldProof>> proof(streamShapes.size());nativeFields.resize(streamShapes.size());
+   for(unsigned i=0;i<streamShapes.size();++i){const auto& shape=streamShapes[i];proof[i].resize(shape.size());nativeFields[i].resize(shape.size());
+    for(unsigned j=0;j<shape.size();++j)for(unsigned k=0;k<j;++k)if(shape[k].value==shape[j].value)proof[i][j].sources.push_back(k);}
+   for(unsigned t=0;t<frames.size();++t){const auto id=streamTags[t];const auto& frame=frames[t];for(unsigned j=0;j<frame.size();++j){auto& p=proof[id][j];p.constant=p.constant&&frame[j].value==streamShapes[id][j].value;
+    p.sources.erase(std::remove_if(p.sources.begin(),p.sources.end(),[&](unsigned k){return frame[k].value!=frame[j].value;}),p.sources.end());}}
+   for(unsigned i=0;i<streamShapes.size();++i)for(unsigned j=0;j<streamShapes[i].size();++j){const auto& p=proof[i][j];if(p.constant)nativeFields[i][j]={1,streamShapes[i][j].value};else if(!p.sources.empty())nativeFields[i][j]={2,uint8_t(p.sources.front())};}
+   if(selectiveFields){
+    // Preserve uniform occurrence cadence for continuous frequency/PWM/
+    // cutoff recurrences unless every occurrence can be folded away.
+    std::array<bool,64> dynamic{};for(unsigned i=0;i<streamShapes.size();++i)for(unsigned j=0;j<streamShapes[i].size();++j)if(!nativeFields[i][j].kind)dynamic[streamShapes[i][j].reg]=true;
+    for(unsigned i=0;i<streamShapes.size();++i)for(unsigned j=0;j<streamShapes[i].size();++j){const unsigned r=streamShapes[i][j].reg,local=r%32;const bool mod=local==21||local==22||(local<21&&local%7<4);if(mod&&dynamic[r])nativeFields[i][j]={};}
+   }
+  }
+
+  // Split almost-identical Song bodies at the boundary where their ordered
+  // writes diverge (e.g. a different hard-restart preparation). All chunks
+  // remain inside their original section, so section repeats/jumps are unchanged.
+  const unsigned sectionCount=sections.empty()?1u:unsigned(sections.size());
+  auto cuts=phraseColumns?sharedSectionCuts(frames,sections):std::vector<std::vector<unsigned>>(sectionCount);
+  if(nativeStreams){unsigned begin=0;for(unsigned sec=0;sec<sectionCount;++sec){const unsigned end=sections.empty()?unsigned(frames.size()):sections[sec].end;
+    if(end-begin>=32&&frames[begin].size()>=16){unsigned k=1;while(k<8&&frames[begin+k].size()>=16)++k;cuts[sec].push_back(k);std::sort(cuts[sec].begin(),cuts[sec].end());cuts[sec].erase(std::unique(cuts[sec].begin(),cuts[sec].end()),cuts[sec].end());}begin=end;}}
+  unsigned begin=0;for(unsigned sec=0;sec<sectionCount;++sec){const unsigned end=sections.empty()?unsigned(frames.size()):sections[sec].end;packed.sectionBlocks.push_back(unsigned(packed.blocks.size()));
+   for(unsigned start=begin;start<end;){unsigned count=std::min(columnBlockSize,end-start);
+    if(phraseColumns){auto cut=std::upper_bound(cuts[sec].begin(),cuts[sec].end(),start-begin);if(cut!=cuts[sec].end())count=std::min(count,begin+*cut-start);}packed.blocks.push_back({start,count,1,true});StreamBlock block;block.data.resize(streamCount);std::vector<std::vector<uint8_t>> values(registerCount);
+    for(unsigned k=0;k<count;++k){block.shapes.push_back(uint8_t(streamTags[start+k]));for(unsigned j=0;j<frames[start+k].size();++j){const auto w=frames[start+k][j];if(!nativeStreams||nativeFields[streamTags[start+k]][j].kind==0)values[w.reg].push_back(w.value);}}
+    if(nativeStreams){
+     block.native.resize(streamCount);block.counts.resize(streamCount);values.push_back(block.shapes);
+     size_t estimate=3,rawSize=3;for(unsigned r=0;r<streamCount;++r)if(!values[r].empty()){block.counts[r]=unsigned(values[r].size());block.native[r]=packNativeStream(values[r]);block.data[r]=nativeStreamKey(block.native[r]);estimate+=8+block.native[r].size();}
+     for(unsigned k=0;k<count;++k)rawSize+=1+2*frames[start+k].size();
+     // A few boundary frames are cheaper as ordinary pairs; avoid
+     // starting twenty independent machines for a single restart tick.
+     block.raw=rawSize<=estimate||count<8;
+    }else{for(unsigned r=0;r<registerCount;++r)block.data[r]=packRegisterStream(values[r]);block.data[registerCount]=packRegisterStream(block.shapes);}
+    streamBlocks.push_back(std::move(block));start+=count;
    }begin=end;
   }
+  if(nativeStreams){std::array<bool,64> active{};usedNativeShapes.assign(streamShapes.size(),false);for(const auto& block:streamBlocks)if(!block.raw){for(unsigned r=0;r<streamCount;++r)if(block.counts[r])active[r]=true;for(auto tag:block.shapes)usedNativeShapes[tag]=true;}
+   nativeStateCount=0;nativeStreamIds.fill(255);for(unsigned r=0;r<streamCount;++r)if(active[r])nativeStreamIds[r]=uint8_t(nativeStateCount++);if(!nativeStateCount)throw std::invalid_argument("No native occurrence programs");}
  }else packed=packFrames(frames,sections,ramps);
  struct Shape {std::vector<unsigned> members;std::vector<Write> first;std::vector<bool> constant;unsigned saving=0;};
  std::vector<Shape> shapes;std::unordered_map<std::string,unsigned> shapeIds;
@@ -262,7 +325,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   for(unsigned i=0;i<chosen.size();++i)for(auto member:shapes[chosen[i]].members)tags[member]=int(i);
  }
  const bool dictionary=!chosen.empty();const bool nativeRamp=!columns&&std::any_of(packed.blocks.begin(),packed.blocks.end(),[](auto b){return b.ramp;});
- Program p;p.independentStreams=columns;p.config=cfg;p.arranged=!sections.empty();if(p.arranged)p.config.loop=loopSection>=0;auto& a=p.image;
+ Program p;p.independentStreams=columns;p.nativeOccurrencePrograms=nativeStreams;p.config=cfg;p.arranged=!sections.empty();if(p.arranged)p.config.loop=loopSection>=0;auto& a=p.image;
  // SID's 16 hardware decay/release times (nominal at 1 MHz). Allow the
  // final gated note to release in an audition, even for long envelopes.
  std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
@@ -277,7 +340,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  auto branch=[&](unsigned op,unsigned target){const int offset=int(target)-int(pc()+2);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");emit({op,unsigned(offset)&255});};
  auto forward=[&](unsigned op){emit({op,0});return a.size()-1;};
  auto patchBranch=[&](size_t pos){const int offset=int(pc())-int(loadAddress+pos+1);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");a[pos]=uint8_t(offset);};
- enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,queueReady,queueSavedY,varCount};
+ enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,queueReady,queueSavedY,streamRaw,bitResult,bitCount,readerY,varCount};
  std::array<std::vector<size_t>,varCount> fix;
  auto variable=[&](unsigned op,Var v){emit({op});fix[v].push_back(a.size());word(0);};
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
@@ -379,8 +442,29 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
  } // original decoder
  std::array<std::vector<size_t>,12> streamFix;
- std::vector<size_t> streamShapeFix;
- if(columns){
+
+ std::vector<size_t> streamShapeFix,nativeIdFix;size_t nativeShapeCountFix=0;
+ std::vector<uint8_t> nativePool;std::vector<unsigned> nativeShapeOffsets;std::vector<std::vector<unsigned>> nativePayloadOffsets;
+ if(nativeStreams){
+  // Immutable byte spans may overlap or be substrings even when their
+  // native programs have different modes, biases, or loop positions.
+  // Keep the address/length metadata separate from the pooled bytes.
+  struct Span{std::vector<uint8_t> bytes;unsigned* offset;};std::vector<Span> spans;
+  nativeShapeOffsets.resize(streamShapes.size());nativePayloadOffsets.resize(streamBlocks.size());
+  for(unsigned i=0;i<streamShapes.size();++i)if(usedNativeShapes[i]){std::vector<uint8_t> bytes;for(unsigned j=0;j<streamShapes[i].size();++j){const auto w=streamShapes[i][j];const auto field=nativeFields[i][j];bytes.push_back(uint8_t(w.reg|(field.kind==1?128u:field.kind==2?64u:0u)));if(field.kind)bytes.push_back(uint8_t(field.kind==1?field.value:2u*field.value+1));}spans.push_back({std::move(bytes),&nativeShapeOffsets[i]});}
+  for(unsigned b=0;b<streamBlocks.size();++b){const auto& block=streamBlocks[b];nativePayloadOffsets[b].resize(streamCount);if(block.raw)continue;for(unsigned r=0;r<streamCount;++r)if(block.counts[r]){const auto& ns=block.native[r];auto bytes=ns.table;bytes.insert(bytes.end(),ns.bytes.begin(),ns.bytes.end());bytes.insert(bytes.end(),ns.escapes.begin(),ns.escapes.end());spans.push_back({std::move(bytes),&nativePayloadOffsets[b][r]});}}
+  std::stable_sort(spans.begin(),spans.end(),[](const auto& x,const auto& y){return x.bytes.size()>y.bytes.size();});
+  // Bounded exact substring search. For large/irregular songs, interning
+  // remains useful without repeatedly scanning an unbounded pool.
+  uint64_t budget=24000000;std::unordered_map<std::string,unsigned> exact;
+  for(auto& span:spans){if(span.bytes.empty()){*span.offset=0;continue;}std::string key(span.bytes.begin(),span.bytes.end());if(auto it=exact.find(key);it!=exact.end()){*span.offset=it->second;continue;}
+   size_t found=nativePool.size(),overlap=0;const auto work=uint64_t(nativePool.size())*std::min<size_t>(span.bytes.size(),16);
+   if(work<=budget){budget-=work;const auto it=std::search(nativePool.begin(),nativePool.end(),span.bytes.begin(),span.bytes.end());if(it!=nativePool.end())found=size_t(it-nativePool.begin());}
+   if(found==nativePool.size()){for(size_t n=std::min({nativePool.size(),span.bytes.size()-1,size_t(256)});n>0;--n)if(std::equal(nativePool.end()-n,nativePool.end(),span.bytes.begin())){overlap=n;break;}found-=overlap;nativePool.insert(nativePool.end(),span.bytes.begin()+overlap,span.bytes.end());}
+   *span.offset=unsigned(found);exact.emplace(std::move(key),unsigned(found));
+  }
+ }
+ if(columns&&!nativeStreams){
   enum State{ptrLo,ptrHi,remain,mode,value,delta,period,phase,tableLo,tableHi,predictOrder,remainHi};
   auto state=[&](unsigned op,State v){emit({op});streamFix[v].push_back(a.size());word(0);};
   auto jsr=[&](){emit({0x20});auto at=a.size();word(0);return at;};
@@ -437,6 +521,69 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   patchWord(skip,pc());
   for(const auto& shape:streamShapes)scratchBytes=std::max(scratchBytes,unsigned(shape.size()*2));
  }
+
+ if(nativeStreams){
+  enum State{ptrLo,ptrHi,mode,auxLo,auxHi,endLo,endHi,bits,value,delta,phase};
+  auto state=[&](unsigned op,State v){emit({op});streamFix[v].push_back(a.size());word(0);};
+  auto jsr=[&](){emit({0x20});auto at=a.size();word(0);return at;};
+  auto jmp=[&](){emit({0x4c});auto at=a.size();word(0);return at;};
+  // Block header: 16-bit duration, active stream count. Zero denotes a
+  // short raw-pair block. Otherwise each entry carries the prelinked
+  // native program's mode, payload, table/loop and end addresses.
+  variable(0xad,streamNew);emit({0xd0,3});auto already=jmp();emit({0xa9,0});variable(0x8d,streamNew);
+  emit({0xa0,0,0xb1,0xfb});variable(0x8d,left);emit({0xc8,0xb1,0xfb});variable(0x8d,leftHi);emit({0xc8,0xb1,0xfb,0x85,0xfd});
+  emit({0x18,0xa5,0xfb,0x69,3,0x85,0xfb,0x90,2,0xe6,0xfc,0xa5,0xfd});auto columnSetup=forward(0xd0);
+  emit({0xa9,1});variable(0x8d,streamRaw);auto rawSetupDone=jmp();
+  patchBranch(columnSetup);emit({0xa9,0});variable(0x8d,streamRaw);
+  const auto setup=pc();emit({0xa0,0,0xb1,0xfb,0xaa});
+  for(auto v:{mode,ptrLo,ptrHi,auxLo,auxHi,endLo,endHi}){emit({0xc8,0xb1,0xfb});state(0x9d,v);}
+  emit({0xa9,128});state(0x9d,bits);emit({0xa9,0});state(0x9d,value);state(0x9d,delta);state(0x9d,phase);
+  emit({0x18,0xa5,0xfb,0x69,8,0x85,0xfb,0x90,2,0xe6,0xfc,0xc6,0xfd});branch(0xd0,setup);
+  patchWord(already,pc());patchWord(rawSetupDone,pc());
+  variable(0xad,streamRaw);auto nonRaw=forward(0xf0);
+  emit({0xa0,0,0xb1,0xfb,0x85,0xfd,0xc8,0xc9,0});auto emptyRaw=forward(0xf0);
+  const auto rawLoop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});writePair();emit({0xc8,0xc6,0xfd});branch(0xd0,rawLoop);
+  patchBranch(emptyRaw);emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});doneFix.push_back(jmp());
+  patchBranch(nonRaw);
+  // Ordered shape index is a native stream as well. Keep the hardware
+  // writer and its 28-cycle spacing unchanged, including duplicate writes.
+  emit({0xa2,nativeStreamIds[registerCount]});auto shapeValue=jsr();emit({0xaa,0xbd});nativeShapeCountFix=a.size();word(0);emit({0x85,0xfd,0x8a,0x0a,0xaa});
+  emit({0xbd});streamShapeFix.push_back(a.size());word(0);emit({0x8d});auto shapeLo=a.size();word(0);emit({0x8d});auto extraLo=a.size();word(0);emit({0xbd});streamShapeFix.push_back(a.size());word(0);emit({0x8d});auto shapeHi=a.size();word(0);emit({0x8d});auto extraHi=a.size();word(0);emit({0xa5,0xfd});
+  emit({0xc9,0,0xd0,3});doneFix.push_back(jmp());
+  emit({0xa9,0});variable(0x8d,tempIndex);
+  const auto gather=pc();variable(0xac,tempIndex);emit({0xb9});patchWord(shapeLo,pc());patchWord(shapeHi,pc()+1);word(0);emit({0xaa,0x29,63});variable(0xee,tempIndex);
+  variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);
+  // Constants and aliases are shape instructions. The latter read an
+  // already staged value (not a final register snapshot).
+  emit({0x8a,0x29,192});auto own=forward(0xf0);emit({0x8a,0x48});variable(0xac,tempIndex);emit({0xb9});const auto extraOperand=pc();word(0);patchWord(extraLo,extraOperand);patchWord(extraHi,extraOperand+1);variable(0xee,tempIndex);emit({0xa8,0x68});auto constant=forward(0x30);emit({0xb9});scratchFix.push_back(a.size());word(0);auto aliasReady=jmp();patchBranch(constant);emit({0x98});auto constantReady=jmp();
+  patchBranch(own);emit({0xbd});nativeIdFix.push_back(a.size());word(0);emit({0xaa});auto getValue=jsr();patchWord(aliasReady,pc());patchWord(constantReady,pc());
+  // Patch both indexed shape-read operands from the same table entry.
+  // The first operand is already updated at dispatch; update the second
+  // with the same two bytes before entering the gather loop.
+  variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);emit({0xc6,0xfd});branch(0xd0,gather);doneFix.push_back(jmp());
+  // X=stream. Only its mode-specific arithmetic runs. No count/tag decoder
+  // on the hot path: a periodic raw program simply rewinds its pointer.
+  patchWord(getValue,pc());patchWord(shapeValue,pc());state(0xbd,ptrLo);emit({0x85,0xf9});state(0xbd,ptrHi);emit({0x85,0xfa});state(0xbd,mode);emit({0x29,15});auto packed=forward(0xd0);
+  std::vector<size_t> readCalls,bitCalls;auto read=[&](){readCalls.push_back(jsr());};auto readBits=[&](){bitCalls.push_back(jsr());};
+  emit({0xa0,0,0xb1,0xf9,0x48});state(0xfe,ptrLo);auto noCarry=forward(0xd0);state(0xfe,ptrHi);patchBranch(noCarry);state(0xbd,ptrLo);state(0xdd,endLo);auto noRewindLo=forward(0xd0);state(0xbd,ptrHi);state(0xdd,endHi);auto noRewindHi=forward(0xd0);state(0xbd,auxLo);state(0x9d,ptrLo);state(0xbd,auxHi);state(0x9d,ptrHi);patchBranch(noRewindHi);patchBranch(noRewindLo);auto rawIntegrate=jmp();
+  patchBranch(packed);emit({0xa8,0xc9,4});auto not4=forward(0xd0);
+  state(0xbd,phase);auto lowNibble=forward(0xd0);read();state(0x9d,bits);emit({0xa9,1});state(0x9d,phase);state(0xbd,bits);emit({0x4a,0x4a,0x4a,0x4a});auto lookup4=jmp();
+  patchBranch(lowNibble);emit({0xa9,0});state(0x9d,phase);state(0xbd,bits);emit({0x29,15});auto lookupLow=jmp();
+  patchBranch(not4);emit({0xc9,2});auto not2=forward(0xd0);state(0xbd,phase);auto haveTwo=forward(0xd0);read();state(0x9d,bits);emit({0xa9,4});state(0x9d,phase);patchBranch(haveTwo);state(0xbd,bits);state(0x1e,bits);state(0x1e,bits);emit({0x4a,0x4a,0x4a,0x4a,0x4a,0x4a});state(0xde,phase);auto lookup2=jmp();
+  patchBranch(not2);readBits();patchWord(lookup4,pc());patchWord(lookupLow,pc());patchWord(lookup2,pc());emit({0x48});state(0xbd,mode);auto full=forward(0x30);emit({0x29,15,0xa8,0x68,0xd9});const auto maskFix=a.size();word(0);auto lookup=forward(0xd0);
+  // Escape literals live in a separate side stream. Codes never lose
+  // alignment, so the fast nibble/2-bit readers work even with escapes.
+  state(0xbd,endLo);emit({0x85,0xfb});state(0xbd,endHi);emit({0x85,0xfc,0xa0,0,0xb1,0xfb,0x48});state(0xfe,endLo);auto escapeCarry=forward(0xd0);state(0xfe,endHi);patchBranch(escapeCarry);emit({0x68});auto escaped=jmp();patchBranch(full);emit({0x68});patchBranch(lookup);emit({0xa8});state(0xbd,mode);emit({0x29,64});auto dictionary=forward(0xf0);emit({0x98,0x18});state(0x7d,auxLo);auto biased=jmp();patchBranch(dictionary);state(0xbd,auxLo);emit({0x85,0xfb});state(0xbd,auxHi);emit({0x85,0xfc,0xb1,0xfb});
+  patchWord(biased,pc());patchWord(escaped,pc());emit({0x48,0xa5,0xf9});state(0x9d,ptrLo);emit({0xa5,0xfa});state(0x9d,ptrHi);patchWord(rawIntegrate,pc());
+  state(0xbd,mode);emit({0x29,0x30});auto noOrder=forward(0xf0);emit({0xc9,0x20});auto noSecond=forward(0xd0);emit({0x68,0x18});state(0x7d,delta);state(0x9d,delta);emit({0x48});patchBranch(noSecond);
+  emit({0x68,0x18});state(0x7d,value);auto store=jmp();patchBranch(noOrder);emit({0x68});patchWord(store,pc());state(0x9d,value);emit({0x60});
+  // MSB-first sentinel bit reader. ASL consumes the next bit; when only
+  // the sentinel remains, refill and ROL in that sentinel. Read preserves C.
+  for(auto at:bitCalls)patchWord(at,pc());emit({0xa9,0});variable(0x8d,bitResult);const auto bitLoop=pc();state(0x1e,bits);auto haveBit=forward(0xd0);read();emit({0x2a});state(0x9d,bits);patchBranch(haveBit);variable(0x2e,bitResult);emit({0x88});branch(0xd0,bitLoop);variable(0xad,bitResult);emit({0x60});
+  for(auto at:readCalls)patchWord(at,pc());variable(0x8c,readerY);emit({0xa0,0,0xb1,0xf9,0xe6,0xf9,0xd0,2,0xe6,0xfa});variable(0xac,readerY);emit({0x60});
+  patchWord(maskFix,pc());emit({0,1,3,7,15,31,63,127});
+ }
+
  for(auto pos:doneFix)patchWord(pos,pc());
  if(columns){variable(0xad,left);auto noBorrow=forward(0xd0);variable(0xce,leftHi);patchBranch(noBorrow);variable(0xce,left);variable(0xad,left);variable(0x0d,leftHi);}else variable(0xce,left);auto more=forward(0xd0);variable(0xce,reps);patchBranch(more);
  if(buffered){emit({0xa9,1});variable(0x8d,queueReady);}else{variable(0xee,tickLo);auto noCarry=forward(0xd0);variable(0xee,tickHi);patchBranch(noCarry);}emit({0x60});
@@ -454,9 +601,12 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  if(dictionary){const auto base=pc();patchWord(dictionaryFix[0],base);patchWord(dictionaryFix[1],base+1);const auto tbl=a.size();a.resize(a.size()+2*chosen.size(),0);
   for(unsigned i=0;i<chosen.size();++i){patchWord(tbl+i*2,pc());p.templateAddresses.push_back(pc());const auto& sh=shapes[chosen[i]];emit({unsigned(sh.first.size())});for(size_t j=0;j<sh.first.size();++j){emit({unsigned(sh.first[j].reg)|(sh.constant[j]?128u:0u)});if(sh.constant[j])emit({sh.first[j].value});}}
  }
- if(columns){for(auto& refs:streamFix){for(auto at:refs)patchWord(at,pc());a.resize(a.size()+streamCount,0);}
+ unsigned nativePoolBase=0;
+ if(columns){for(auto& refs:streamFix){if(nativeStreams&&refs.empty())continue;for(auto at:refs)patchWord(at,pc());a.resize(a.size()+(nativeStreams?nativeStateCount:streamCount),0);}
+  if(nativeStreams){for(auto at:nativeIdFix)patchWord(at,pc());a.insert(a.end(),nativeStreamIds.begin(),nativeStreamIds.begin()+registerCount);patchWord(nativeShapeCountFix,pc());for(unsigned i=0;i<streamShapes.size();++i)emit({unsigned(streamShapes[i].size())});}
   const auto base=pc();patchWord(streamShapeFix[0],base);patchWord(streamShapeFix[1],base+1);const auto tbl=a.size();a.resize(a.size()+2*streamShapes.size(),0);
-  for(unsigned i=0;i<streamShapes.size();++i){patchWord(tbl+i*2,pc());emit({unsigned(streamShapes[i].size())});for(auto w:streamShapes[i])emit({w.reg});}
+  if(nativeStreams){nativePoolBase=pc();for(unsigned i=0;i<streamShapes.size();++i)if(usedNativeShapes[i])patchWord(tbl+i*2,nativePoolBase+nativeShapeOffsets[i]);a.insert(a.end(),nativePool.begin(),nativePool.end());}
+  else for(unsigned i=0;i<streamShapes.size();++i){patchWord(tbl+i*2,pc());emit({unsigned(streamShapes[i].size())});for(auto w:streamShapes[i])emit({w.reg});}
  }
  p.data=uint16_t(pc());a[dataLo]=uint8_t(p.data);a[dataHi]=uint8_t(p.data>>8);
  const size_t table=a.size();
@@ -471,15 +621,45 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  a.resize(a.size()+entries.size()*4+4,0);
  std::vector<unsigned> addr;addr.reserve(packed.pool.size());
  for(unsigned i=0;i<packed.pool.size();++i){addr.push_back(pc());const auto& f=frames[packed.pool[i]];if(tags[i]<0){emit({unsigned(f.size())});for(auto w:f)emit({w.reg,w.value});}else{emit({128u+unsigned(tags[i])});const auto& sh=shapes[chosen[size_t(tags[i])]];for(size_t j=0;j<f.size();++j)if(!sh.constant[j])emit({f[j].value});}}
- std::unordered_map<std::string,unsigned> sharedStreams;std::vector<unsigned> streamFrameCycles;
+ std::unordered_map<std::string,unsigned> sharedStreams,sharedBlocks;std::vector<unsigned> streamFrameCycles;
  std::vector<unsigned> rampAddresses(packed.blocks.size());for(unsigned i=0;i<packed.blocks.size();++i){const auto& b=packed.blocks[i];if(!b.ramp)continue;rampAddresses[i]=pc();
   if(columns){const auto& block=streamBlocks[i];const auto header=a.size();
+   // Intern complete block headers as well as their streams. Include all
+   // lengths and positions in the key: identical bytes alone do not imply
+   // identical occurrence programs or duration.
+   std::string blockKey;auto addSize=[&](size_t n){for(unsigned b=0;b<4;++b)blockKey+=char(n>>(8*b));};
+   if(phraseColumns){addSize(b.count);blockKey+=char(block.raw);if(nativeStreams&&block.raw){for(unsigned k=0;k<b.count;++k){const auto& frame=frames[b.first+k];blockKey+=char(frame.size());for(auto w:frame){blockKey+=char(w.reg);blockKey+=char(w.value);}}}else for(const auto& bytes:block.data){addSize(bytes.size());blockKey.append(bytes.begin(),bytes.end());}}
+   bool writeBlock=true;if(phraseColumns){auto [it,fresh]=sharedBlocks.emplace(std::move(blockKey),pc());writeBlock=fresh;rampAddresses[i]=it->second;}
    unsigned activeStreams=0;for(const auto& bytes:block.data)if(!bytes.empty())++activeStreams;
-   a.resize(a.size()+2+(buffered?1+activeStreams*3:streamCount*2),0);patchWord(header,b.count);
+   if(nativeStreams){
+    if(writeBlock){
+     emit({b.count&255,b.count>>8,block.raw?0u:activeStreams});
+     if(block.raw){for(unsigned k=0;k<b.count;++k){const auto& frame=frames[b.first+k];emit({unsigned(frame.size())});for(auto w:frame)emit({w.reg,w.value});}}
+     else{const auto entriesAt=a.size();a.resize(a.size()+8*activeStreams,0);size_t pos=entriesAt;
+      for(unsigned r=0;r<streamCount;++r){if(block.data[r].empty())continue;const auto& ns=block.native[r];const unsigned address=nativePoolBase+nativePayloadOffsets[i][r];
+       a[pos++]=nativeStreamIds[r];a[pos++]=ns.mode;patchWord(pos,address+unsigned(ns.table.size()));pos+=2;
+       patchWord(pos,(ns.mode&64)?unsigned(ns.base):address+(ns.mode&15?0u:ns.loop));pos+=2;patchWord(pos,ns.mode&15?address+unsigned(ns.table.size()+ns.bytes.size()):address+unsigned(ns.size()));pos+=2;
+      }
+     }
+    }
+    if(block.raw){for(unsigned k=0;k<b.count;++k){const auto& frame=frames[b.first+k];p.streamFrames.push_back(frame);streamFrameCycles.push_back(300+100*unsigned(frame.size())+(k==0?130u:0u));}}
+    else{std::vector<std::vector<uint8_t>> decoded(streamCount);std::vector<std::vector<unsigned>> costs(streamCount);std::vector<unsigned> cursors(streamCount);
+     for(unsigned r=0;r<streamCount;++r)decoded[r]=unpackNativeStream(block.native[r],block.counts[r],&costs[r]);
+     unsigned tick=0;
+     for(auto tag:decoded[registerCount]){Frame frame;unsigned cycles=230+costs[registerCount].at(tick)+(tick==0?activeStreams*120+190:0);
+      for(unsigned j=0;j<streamShapes.at(tag).size();++j){const auto w=streamShapes[tag][j];const auto field=nativeFields[tag][j];uint8_t v;if(field.kind){v=field.kind==1?field.value:frame.at(field.value).value;cycles+=95;}else{const auto k=cursors[w.reg]++;v=decoded[w.reg].at(k);cycles+=100+costs[w.reg].at(k);}frame.push_back({w.reg,v});}
+      const auto& original=frames[b.first+tick];if(frame.size()!=original.size()||!std::equal(frame.begin(),frame.end(),original.begin(),[](Write x,Write y){return x.reg==y.reg&&x.value==y.value;}))throw std::logic_error("Native occurrence program changed SID trace");
+      p.streamFrames.push_back(std::move(frame));streamFrameCycles.push_back(cycles);++tick;
+     }
+     for(unsigned r=0;r<registerCount;++r)if(cursors[r]!=decoded[r].size())throw std::logic_error("Unused native stream data");
+    }
+    continue;
+   }
+   if(writeBlock){a.resize(a.size()+2+(buffered?1+activeStreams*3:streamCount*2),0);patchWord(header,b.count);
    if(buffered)a[header+2]=uint8_t(activeStreams);
    size_t cursor=header+(buffered?3:2);
    for(unsigned r=0;r<streamCount;++r){const auto& bytes=block.data[r];if(buffered&&bytes.empty())continue;if(buffered)a[cursor++]=uint8_t(r);
-    std::string key(bytes.begin(),bytes.end());auto [it,fresh]=sharedStreams.emplace(std::move(key),pc());patchWord(cursor,it->second);cursor+=2;if(fresh)a.insert(a.end(),bytes.begin(),bytes.end());}
+    std::string key(bytes.begin(),bytes.end());auto [it,fresh]=sharedStreams.emplace(std::move(key),pc());patchWord(cursor,it->second);cursor+=2;if(fresh)a.insert(a.end(),bytes.begin(),bytes.end());}}
    // Decode the actual compressed register programs independently for host diagnostics.
    std::vector<std::vector<uint8_t>> decoded(streamCount);std::vector<std::vector<unsigned>> costs(streamCount);std::vector<unsigned> cursors(registerCount);
    for(unsigned r=0;r<streamCount;++r)decoded[r]=unpackRegisterStream(block.data[r],&costs[r]);
@@ -525,7 +705,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
  for(auto cycles:p.monitor.frameCycles)p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
  p.recordAddresses.push_back(pc());p.recordSteps.push_back(columns?unsigned(p.streamFrames.size()):0);emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());
- if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize);
+ if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize,phraseColumns,nativeStreams,selectiveFields);
  return p;
 }
 // Select the smallest complete executable that meets the CPU budget.
@@ -557,6 +737,16 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
    const auto ceiling=cfg.cyclesPerFrame()*80/100;
    if(candidate.fits()&&candidate.monitor.peakCycles<ceiling&&(cfg.bufferedWrites?prefer(candidate,128):(!best.fits()||candidate.image.size()+128<best.image.size())))best=std::move(candidate);
   }}catch(const std::invalid_argument&){/* raw/previous optimizer is always available */}
+ }
+ // New specialized native occurrence programs. They are an additional
+ // exact backend; never replace the established fast player on a marginal
+ // saving or when its conservative cycle cost exceeds the existing target.
+ if(cfg.optimize&&cfg.bufferedWrites&&frames.size()>=128&&frames.size()<=maxSongFrames){
+  size_t writes=0;for(const auto& frame:frames)writes+=frame.size();
+  if(writes<=500000)for(bool selective:{true,false})try{
+   auto candidate=compileVariant(cfg,frames,sections,loopSection,false,false,false,false,true,65534,true,true,selective);
+   if(candidate.fits()&&candidate.monitor.peakCycles<cfg.cyclesPerFrame()*80/100&&prefer(candidate,64))best=std::move(candidate);
+  }catch(const std::invalid_argument&){/* previous exact backends remain available */}
  }
  return best;
 }

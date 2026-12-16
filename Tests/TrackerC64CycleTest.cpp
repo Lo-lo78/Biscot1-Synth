@@ -45,9 +45,9 @@ int main(){try{
   Bus legacyBus;legacyBus.run(legacy,780);
   const auto legacyPeak=*std::max_element(legacyBus.costs.begin(),legacyBus.costs.end());
   std::cout<<(dual?"Dual":"Single")<<' '<<(ntsc?"NTSC":"PAL")<<" legacy columns RAM "<<legacy.image.size()<<" peak cycles "<<legacyPeak<<'\n';
-  for(unsigned mode=0;mode<5;++mode){
-   auto p=compileVariant(c,trace,sections,1,mode==1||mode==2||mode==3,mode==3, false,mode==2||mode==3,mode==4,255);
-   Bus bus;bus.run(p,780);unsigned worst=0;uint64_t total=0;
+  for(unsigned mode=0;mode<7;++mode){
+   auto p=mode>=5 ? compileVariant(c,trace,sections,1,false,false,false,false,true,65534,true,true,mode==6) : compileVariant(c,trace,sections,1,mode==1||mode==2||mode==3,mode==3, false,mode==2||mode==3,mode==4,255);
+   check(p.sidFileSize()==p.sid().size(),"exact SID file size"); Bus bus;bus.run(p,780);unsigned worst=0;uint64_t total=0;
    for(unsigned t=0;t<780;++t){const unsigned logical=t<710?t:640+(t-710)%70;const auto& expected=trace[logical<640?logical%320:320+logical-640];const auto& actual=bus.frames[t];
     check(actual.size()==expected.size(),"all physical writes retained");
     for(size_t j=0;j<actual.size();++j){check(actual[j].reg==expected[j].reg&&actual[j].value==expected[j].value,"physical write order and values");if(j)check(actual[j].cycle-actual[j-1].cycle==28,"fixed adjacent write cycles");}
