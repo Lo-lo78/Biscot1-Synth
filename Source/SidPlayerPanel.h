@@ -218,7 +218,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectDirectories,[safe=juce::Component::SafePointer<SidPlayerPanel>(this)](const juce::FileChooser& f){if(!safe)return;auto result=f.getResult();juce::MessageManager::callAsync([safe,result]{if(!safe)return;safe->chooser.reset();safe->lastFocus=&safe->vstFolderButton;safe->restoreFocus();if(result.isDirectory())safe->report(setPortableVstFolder(result)?"VST3 folder updated":"Cannot save VST3 folder");});});
  }
 #endif
- Button lengthButton{*this,"HVSC"},exportButton{*this,"Export Audio"},listenExportButton{*this,"Play exported audio"},fxButton{*this,"Player FX"};
+ Button trackerButton{*this,"Tracker"},lengthButton{*this,"HVSC"},exportButton{*this,"Export Audio"},listenExportButton{*this,"Play exported audio"},fxButton{*this,"Player FX"};
  std::unique_ptr<SidWavExportJob> exportJob;
  int playlistRevision=-1;
  bool updatingPlaylist=false;
@@ -285,9 +285,9 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  bool gridArea(juce::Component* c)const{return c==&grid||c==&value||c==&edit;}
  // Fixed IDs, independent of disabled controls and of Tab order.
 #if defined(BISCOT_PORTABLE_PLAYER)
- std::array<juce::Component*,21> focusSlots(){return {&grid,&value,&edit,&openMenu,&playlist,&playlist,&info,&lengthMode,nullptr,&lengthButton,&openMenu,&saveMenu,&exportButton,&fxButton,&playlist,&listenExportButton,&audioSettingsButton,&vstFolderButton,&shortcutEditButton,&openMenu,&globalVolume};}
+ std::array<juce::Component*,22> focusSlots(){return {&grid,&value,&edit,&openMenu,&playlist,&playlist,&info,&lengthMode,nullptr,&lengthButton,&openMenu,&saveMenu,&exportButton,&fxButton,&playlist,&listenExportButton,&audioSettingsButton,&vstFolderButton,&shortcutEditButton,&openMenu,&globalVolume,&trackerButton};}
 #else
- std::array<juce::Component*,18> focusSlots(){return {&grid,&value,&edit,&openMenu,&playlist,&playlist,&info,&lengthMode,nullptr,&lengthButton,&openMenu,&saveMenu,&exportButton,&fxButton,&playlist,&listenExportButton,&openMenu,&globalVolume};}
+ std::array<juce::Component*,19> focusSlots(){return {&grid,&value,&edit,&openMenu,&playlist,&playlist,&info,&lengthMode,nullptr,&lengthButton,&openMenu,&saveMenu,&exportButton,&fxButton,&playlist,&listenExportButton,&openMenu,&globalVolume,&trackerButton};}
 #endif
  juce::Component* focusSlot(int id){auto slots=focusSlots();auto* target=slots[size_t(std::clamp(id,0,int(slots.size())-1))];return target?target:&lengthButton;}
  void rememberFocus(juce::Component* c){
@@ -982,7 +982,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   setValue(text.getDoubleValue(),speak,true);edit.setText(editTextFor(index(),gridValue(index())),false);return true;
  }
  void enterEdit(){edit.setText(editTextFor(index(),gridValue(index())),false);edit.grabKeyboardFocus();edit.selectAll();}
- std::vector<juce::Component*> focusOrder(){std::vector<juce::Component*> items{&playlist,&info,&globalVolume,&openMenu,&saveMenu,&exportButton,&listenExportButton};if(!proc.sidEntryLocked())items.push_back(&lengthMode);items.push_back(&lengthButton);if(!proc.sidEntryLocked())items.push_back(&fxButton);
+ std::vector<juce::Component*> focusOrder(){std::vector<juce::Component*> items{&playlist,&info,&globalVolume,&openMenu,&saveMenu,&exportButton,&listenExportButton};if(!proc.sidEntryLocked())items.push_back(&lengthMode);items.push_back(&lengthButton);items.push_back(&trackerButton);if(!proc.sidEntryLocked())items.push_back(&fxButton);
 #if defined(BISCOT_PORTABLE_PLAYER)
  items.insert(items.end(),{&audioSettingsButton,&vstFolderButton,&shortcutEditButton});
 #endif
@@ -1269,7 +1269,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   else {announceToActiveScreenReader(source,"Automation unavailable");p->beginChangeGesture();p->setValueNotifyingHost(p->getValue());p->endChangeGesture();}
  }
 public:
- std::function<void()> onClose,onHostClose;
+ std::function<void()> onClose,onHostClose,onOpenTracker;
 #if defined(BISCOT_PORTABLE_PLAYER)
  std::function<void()> onAudioSettings,onShortcutEdit,onHistoryCheckpoint;
  std::function<void(bool)> onHistoryUndo;
@@ -1606,7 +1606,7 @@ public:
   add(lengthMode,"Song Length Mode");lengthMode.addItem("Database",1);lengthMode.addItem("Manual",2);lengthMode.addItem("Infinite",3);
   lengthMode.onChange=[this]{if(lengthMode.getSelectedId()<1)return;if(proc.sidComparingOriginal()){syncSongs();report("Original. Switch to Compare to edit");return;}if(lengthMode.getSelectedId()==2){beginManualLengthEdit();return;}proc.setSidLengthMode(static_cast<SidLengthMode>(lengthMode.getSelectedId()-1));syncPlaylist();syncSongs();};
 
-  add(lengthButton,"HVSC");add(saveMenu,"Save As");saveMenu.addItem("Save Playlist As",1);saveMenu.addItem("Save Multi Playlist As",2);saveMenu.setSelectedId(1,juce::dontSendNotification);add(exportButton,"Export Audio");add(listenExportButton,"Play exported audio");listenExportButton.onClick=[this]{listenExport();};add(fxButton,"Player FX");fxButton.onClick=[this]{openPlayerFx(&fxButton);};exportButton.onClick=[this]{exportMenu();};
+  add(lengthButton,"HVSC");add(trackerButton,"Tracker");trackerButton.onClick=[this]{if(onOpenTracker)onOpenTracker();};add(saveMenu,"Save As");saveMenu.addItem("Save Playlist As",1);saveMenu.addItem("Save Multi Playlist As",2);saveMenu.setSelectedId(1,juce::dontSendNotification);add(exportButton,"Export Audio");add(listenExportButton,"Play exported audio");listenExportButton.onClick=[this]{listenExport();};add(fxButton,"Player FX");fxButton.onClick=[this]{openPlayerFx(&fxButton);};exportButton.onClick=[this]{exportMenu();};
 #if defined(BISCOT_PORTABLE_PLAYER)
   add(audioSettingsButton,"Audio Settings");add(vstFolderButton,"VST3 Folder");add(shortcutEditButton,"Edit Shortcuts");
   audioSettingsButton.onClick=[this]{if(onAudioSettings)onAudioSettings();};vstFolderButton.onClick=[this]{choosePortableVstFolder();};shortcutEditButton.onClick=[this]{if(onShortcutEdit)onShortcutEdit();};
@@ -1636,7 +1636,7 @@ public:
   sliceUi=proc.sidSliceUiSnapshot();sliceMode=sliceUi.mode;sliceNumber=sliceUi.number;
   chip=std::clamp(proc.sidPlayerUi.chip,0,int(availableChips())-1);page=std::clamp(proc.sidPlayerUi.page,1,8);lastSelected=proc.sidPlayerUi.selected;
   proc.sidPlayerUi.pauseSelected=false;loadThemes();populate();syncPlaylist();syncSongs();
-  lastFocus=focusSlot(proc.sidPlayerUi.focus);gridFocus=focusSlot(proc.sidPlayerUi.gridFocus);playerFocus=focusSlot(proc.sidPlayerUi.playerFocus);int tabOrder=1;for(auto* c:std::array<juce::Component*,13>{&playlist,&info,&globalVolume,&openMenu,&saveMenu,&exportButton,&listenExportButton,&lengthMode,&lengthButton,&fxButton,&grid,&value,&edit})c->setExplicitFocusOrder(tabOrder++);
+  lastFocus=focusSlot(proc.sidPlayerUi.focus);gridFocus=focusSlot(proc.sidPlayerUi.gridFocus);playerFocus=focusSlot(proc.sidPlayerUi.playerFocus);int tabOrder=1;for(auto* c:std::array<juce::Component*,14>{&playlist,&info,&globalVolume,&openMenu,&saveMenu,&exportButton,&listenExportButton,&lengthMode,&lengthButton,&trackerButton,&fxButton,&grid,&value,&edit})c->setExplicitFocusOrder(tabOrder++);
 #if defined(BISCOT_PORTABLE_PLAYER)
   for(auto* c:std::array<juce::Component*,3>{&audioSettingsButton,&vstFolderButton,&shortcutEditButton})c->setExplicitFocusOrder(tabOrder++);
 #endif
@@ -1701,7 +1701,7 @@ public:
 #if defined(BISCOT_PORTABLE_PLAYER)
   auto extraTools=a.removeFromBottom(34);std::array<juce::Component*,3> portableButtons{&audioSettingsButton,&vstFolderButton,&shortcutEditButton};for(int i=0;i<3;++i)portableButtons[size_t(i)]->setBounds(extraTools.removeFromLeft(extraTools.getWidth()/(3-i)).reduced(2));
 #endif
-  auto secondary=a.removeFromBottom(34);std::array<juce::Component*,3> secondaryButtons{&lengthMode,&lengthButton,&fxButton};for(int i=0;i<3;++i)secondaryButtons[size_t(i)]->setBounds(secondary.removeFromLeft(secondary.getWidth()/(3-i)).reduced(2));
+  auto secondary=a.removeFromBottom(34);std::array<juce::Component*,4> secondaryButtons{&lengthMode,&lengthButton,&trackerButton,&fxButton};for(int i=0;i<4;++i)secondaryButtons[size_t(i)]->setBounds(secondary.removeFromLeft(secondary.getWidth()/(4-i)).reduced(2));
   auto tools=a.removeFromBottom(34);std::array<juce::Component*,4> extra{&openMenu,&saveMenu,&exportButton,&listenExportButton};for(int i=0;i<4;++i)extra[size_t(i)]->setBounds(tools.removeFromLeft(tools.getWidth()/(4-i)).reduced(2));
   auto side=a.removeFromRight(gridOpen?a.getWidth()/3:a.getWidth());
   globalVolume.setBounds(side.removeFromBottom(32).reduced(4));info.setBounds(side.removeFromBottom(std::max(80,side.getHeight()/3)).reduced(4));playlist.setBounds(side.reduced(4));

@@ -7,6 +7,8 @@
 #include "PortableFfmpegInstaller.h"
 #include "SidWorkspaceHistory.h"
 #include "PortableWorkspaceObserver.h"
+#include "TrackerPatternPanel.h"
+#include "TrackerSongPanel.h"
 
 namespace biscot {
 // No alternate backend can be selected, not even by an old settings file.
@@ -48,6 +50,105 @@ class PlayerContent final : public juce::Component, private juce::Timer {
  PortableAudio audio{processor};
  shortcuts::Settings shortcutsState=shortcuts::Settings::load();
  SidPlayerPanel panel{processor};
+ std::unique_ptr<TrackerPatternPanel> trackerPanel;
+ std::unique_ptr<TrackerSongPanel> songPanel;
+ std::unique_ptr<juce::FileChooser> c64TrackerChooser;
+ bool lastTrackerWasSong=false;
+ static juce::File trackerProjectFile(){return portableSettings().getChildFile("LastC64Project.xml");}
+ static bool trackerProperty(const juce::Identifier& id){const auto name=id.toString();return name.startsWith("c64Tracker")||name.startsWith("trackerSong")||name=="trackerLastMode";}
+ bool saveTrackerProject(const juce::File& file){
+  if(!bool(processor.state.state.getProperty("c64TrackerProjectOpen",false)))return true;
+  juce::ValueTree tree("C64Tracker");const auto& state=processor.state.state;
+  for(int i=0;i<state.getNumProperties();++i){auto id=state.getPropertyName(i);if(trackerProperty(id))tree.setProperty(id,state.getProperty(id),nullptr);}
+  auto xml=tree.createXml();return xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
+ }
+ bool loadTrackerProject(const juce::File& file){
+  if(!file.existsAsFile()||file.getSize()>64LL*1024*1024)return false;
+  auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("C64Tracker"))return false;
+  const auto tree=juce::ValueTree::fromXml(*xml);if(!tree.hasProperty("c64TrackerPatterns")||!tree.hasProperty("c64TrackerSongs1"))return false;
+  auto& state=processor.state.state;
+  for(int i=state.getNumProperties()-1;i>=0;--i){auto id=state.getPropertyName(i);if(trackerProperty(id))state.removeProperty(id,nullptr);}
+  for(int i=0;i<tree.getNumProperties();++i){auto id=tree.getPropertyName(i);if(trackerProperty(id))state.setProperty(id,tree.getProperty(id),nullptr);}
+  processor.restoreNativeTrackerState(tree);state.setProperty("c64TrackerProjectOpen",true,nullptr);return true;
+ }
+ static juce::File c64DialogLocation(const juce::String& key,const juce::File& fallback){const auto text=portableSettings().getChildFile(key+".txt").loadFileAsString().trim();if(juce::File::isAbsolutePath(text)){juce::File f(text);if(f.exists())return f;}return fallback;}
+ static void rememberC64Dialog(const juce::String& key,const juce::File& file){if(portableSettings().createDirectory().wasOk())portableSettings().getChildFile(key+".txt").replaceWithText(file.getFullPathName());}
+ void returnToPlayer(){processor.setTrackerNativeMode(false);trackerPanel->setVisible(false);songPanel->setVisible(false);panel.activate();}
+ void projectDialog(bool save){
+  const bool song=songPanel->isVisible();
+  processor.stopNativeTracker();const auto directory=biscotDataRoot().getChildFile("Tracker Projects");directory.createDirectory();
+  auto initial=c64DialogLocation(save?"LastC64ProjectSave":"LastC64ProjectOpen",directory);if(save&&initial.isDirectory())initial=initial.getChildFile("Project.biscot-c64project");
+  c64TrackerChooser=std::make_unique<juce::FileChooser>(save?"Save C64 project":"Open C64 project",initial,"*.biscot-c64project");
+  auto flags=juce::FileBrowserComponent::canSelectFiles|(save?juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::warnAboutOverwriting:juce::FileBrowserComponent::openMode);
+  c64TrackerChooser->launchAsync(flags,[safe=juce::Component::SafePointer<PlayerContent>(this),save,song](const juce::FileChooser& f){if(!safe)return;auto file=f.getResult();juce::MessageManager::callAsync([safe,save,song,file]{if(!safe)return;safe->c64TrackerChooser.reset();
+   if(file!=juce::File{}){if(save){const bool ok=safe->saveTrackerProject(file.withFileExtension(".biscot-c64project"));if(ok)rememberC64Dialog("LastC64ProjectSave",file.withFileExtension(".biscot-c64project"));if(song)safe->songPanel->announceLibraryResult(ok?"Project saved":"Project save failed");else safe->trackerPanel->announceLibraryResult(ok?"Project saved":"Project save failed");}
+   else if(safe->loadTrackerProject(file)){rememberC64Dialog("LastC64ProjectOpen",file);safe->trackerPanel->suspendForSong();safe->songPanel->close();safe->openTracker(false);return;}else{if(song)safe->songPanel->announceLibraryResult("Cannot open C64 project");else safe->trackerPanel->announceLibraryResult("Cannot open C64 project");}}
+   if(song)safe->songPanel->restoreNativeFocus();else safe->trackerPanel->restoreNativeFocus();
+  });});
+ }
+ void openTracker(bool choose=true){
+  if(panel.bulkImportInProgress())return;
+  const bool ongoing=bool(processor.state.state.getProperty("c64TrackerProjectOpen",false));if(choose&&!ongoing){openC64TrackerSetup();return;}
+  if(panel.isVisible()){processor.leaveSidMode();panel.setVisible(false);}processor.setTrackerNativeMode(true);
+  processor.trackerNativeChip=processor.trackerNativeConfig.dual?unsigned(juce::jlimit(0,1,int(processor.state.state.getProperty("c64TrackerLastChip",0)))):0;
+  processor.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);lastTrackerWasSong=int(processor.state.state.getProperty("trackerLastMode",0))==1;
+  trackerPanel->restoreAfterPreset();songPanel->restoreAfterPreset();if(lastTrackerWasSong)songPanel->open();else trackerPanel->open();
+ }
+
+void openC64TrackerSetup(){
+ auto* d=new KeyboardAlertWindow("Commodore 64",juce::String{},juce::MessageBoxIconType::NoIcon,this);
+ const auto c=processor.trackerNativeConfig;
+ auto choice=[&](const char* id,const char* label,juce::StringArray items,bool selected){d->addComboBox(id,items,label);d->getComboBoxComponent(id)->setSelectedItemIndex(selected?1:0);};
+ choice("chips","SID Configuration",{"Single SID","Dual SID"},c.dual);
+ choice("clock","Clock",{"PAL","NTSC"},c.ntsc);
+ choice("model1","SID 1 Model",{"6581","8580"},c.model8580);
+ choice("model2","SID 2 Model",{"6581","8580"},c.second8580);
+ d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");d->addTextEditor("bpm",juce::String(c.bpm,2),"BPM");
+ d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
+ d->interceptEscapeFromChildren();
+ d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<PlayerContent>(this),d](int result){if(!safe)return;if(result!=1){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(safe->panel.isVisible()){safe->panel.activate();return;}
+#endif
+ safe->panel.activate();return;}
+  auto& config=safe->processor.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
+  config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
+  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.bpm=juce::jlimit(20.,400.,d->getTextEditorContents("bpm").getDoubleValue());
+  safe->processor.setTrackerNativeMode(true);safe->processor.commitNativeTrackerState();safe->processor.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->processor.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);safe->processor.state.state.setProperty("trackerLastMode",0,nullptr);safe->processor.state.state.setProperty("c64TrackerLastChip",0,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
+ }),true);
+ juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d)]{if(safe&&safe->isCurrentlyModal())if(auto* combo=safe->getComboBoxComponent("chips"))combo->grabKeyboardFocus();});
+}
+void openC64TrackerExport(){
+ if(!processor.trackerNativeMode||!songPanel||!songPanel->isVisible())return;
+ juce::PopupMenu menu;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ menu.addItem(3,"Open SID");
+#endif
+ menu.addItem(1,"Export SID");menu.addItem(2,"Export PRG");
+ menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<PlayerContent>(this)](int result){
+  if(!safe||!result)return;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  if(result==3){
+   auto initial=biscotDataRoot();
+   const auto previous=safe->processor.state.state.getProperty("c64TrackerOpenDirectory",safe->processor.state.state.getProperty("c64TrackerExportDirectory")).toString();
+   if(previous.isNotEmpty()&&juce::File(previous).isDirectory())initial=juce::File(previous);
+   const auto exported=safe->processor.state.state.getProperty("c64TrackerLastExportedSid").toString();if(exported.isNotEmpty()&&juce::File(exported).existsAsFile())initial=juce::File(exported);
+   initial=c64DialogLocation("LastC64SidOpen",initial);
+   safe->c64TrackerChooser=std::make_unique<juce::FileChooser>("Open SID in player",initial,"*.sid");
+   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->processor.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->processor.setTrackerNativeMode(false);safe->processor.newSidPlaylist();safe->returnToPlayer();safe->panel.importTrackerSid(file);});});return;
+  }
+#endif
+  try{auto program=safe->processor.compileNativeTracker(false,0);auto data=std::make_shared<std::vector<uint8_t>>(result==1?program.sid():program.prg());const juce::String ext=result==1?"sid":"prg";
+   auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
+   auto directory=biscotDataRoot();
+   const auto previous=safe->processor.state.state.getProperty("c64TrackerExportDirectory").toString();if(previous.isNotEmpty()){juce::File saved(previous);if(saved.isDirectory())directory=saved;}
+   directory=c64DialogLocation(ext=="sid"?"LastC64SidExport":"LastC64PrgExport",directory);if(!directory.isDirectory())directory=directory.getParentDirectory();
+   safe->c64TrackerChooser=std::make_unique<juce::FileChooser>("Export Song arrangement",directory.getChildFile(name+"."+ext),"*."+ext);
+   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe,data,ext](const juce::FileChooser& f){if(!safe)return;auto target=f.getResult();juce::MessageManager::callAsync([safe,data,ext,target]{if(!safe)return;safe->c64TrackerChooser.reset();safe->songPanel->restoreNativeFocus();if(target==juce::File{})return;const bool ok=target.withFileExtension(ext).replaceWithData(data->data(),data->size());if(ok){rememberC64Dialog(ext=="sid"?"LastC64SidExport":"LastC64PrgExport",target.getParentDirectory());if(ext=="sid")rememberC64Dialog("LastC64SidOpen",target.withFileExtension(ext));safe->processor.state.state.setProperty("c64TrackerExportDirectory",target.getParentDirectory().getFullPathName(),nullptr);if(ext=="sid")safe->processor.state.state.setProperty("c64TrackerLastExportedSid",target.withFileExtension(ext).getFullPathName(),nullptr);}safe->songPanel->announceLibraryResult(ok?"Song arrangement exported":"Export failed");});});
+  }catch(const std::exception& e){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(juce::String(e.what()));}
+ });
+}
+
  shortcuts::EditorPanel shortcutEditor;
  std::function<void()> quitAction;
  bool audioAttached=false;
@@ -138,13 +239,25 @@ public:
   devices.addAudioCallback(&audio);audioAttached=true;
   const auto sessionError=loadSession();history.reset(processor.snapshotSidWorkspace());workspaceChanges.take();
   panel.onHistoryCheckpoint=[this]{checkpointHistory(true);};panel.onHistoryUndo=[this](bool redo){undoRedo(redo);};
+  trackerPanel=std::make_unique<TrackerPatternPanel>(processor);songPanel=std::make_unique<TrackerSongPanel>(processor);
+  addChildComponent(*trackerPanel);addChildComponent(*songPanel);
+  trackerPanel->shortcutSettings=&shortcutsState;songPanel->shortcutSettings=&shortcutsState;
+  const bool trackerRestoreFailed=trackerProjectFile().existsAsFile()&&!loadTrackerProject(trackerProjectFile());
+  trackerPanel->onClose=[this]{returnToPlayer();};songPanel->onExit=[this]{returnToPlayer();};
+  trackerPanel->onOpenSong=[this]{trackerPanel->suspendForSong();processor.state.state.setProperty("trackerLastMode",1,nullptr);songPanel->setCursorRegion(trackerPanel->cursorRegion());songPanel->open();};
+  songPanel->onPattern=[this]{processor.state.state.setProperty("trackerLastMode",0,nullptr);trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();};
+  songPanel->onNativeExport=[this]{openC64TrackerExport();};
+  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.49\nCommodore 64 Tracker and SID Player.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
+  panel.onOpenTracker=[this]{openTracker();};
   panel.shortcutSettings=&shortcutsState;panel.onHostClose=[this]{requestQuit();};panel.onAudioSettings=[this]{audioSettings();};
   panel.onShortcutEdit=[this]{panel.setVisible(false);shortcutEditor.open(shortcutsState);};
   shortcutEditor.onSave=[this](const shortcuts::Settings& next){if(!next.save())return false;shortcutsState=next;panel.updateShortcutHints();return true;};
   shortcutEditor.onClose=[this]{shortcutEditor.setVisible(false);panel.activate();};
-  addAndMakeVisible(panel);addChildComponent(shortcutEditor);panel.updateShortcutHints();setSize(1100,720);panel.activate();startTimerHz(30);
+  addAndMakeVisible(panel);addChildComponent(shortcutEditor);panel.updateShortcutHints();setSize(1100,720);resized();panel.activate();startTimerHz(30);
   if(error.isNotEmpty())juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Audio Settings",error);
   if(sessionError.isNotEmpty())juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Restore session",sessionError);
+  if(trackerRestoreFailed)juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Restore C64 project","Cannot read the last C64 project.");
  }
  void startFfmpegSetup(){
   if(portableFfmpegFile().existsAsFile()||ffmpegSetup)return;
@@ -157,8 +270,9 @@ public:
   else{ffmpegSetup.reset();juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"FFmpeg setup","Cannot start download. Restart the Player to retry.");}
  }
  ~PlayerContent() override {stopTimer();if(ffmpegSetup)ffmpegSetup->signalThreadShouldExit();finishFfmpegDialog();savePreferences();if(audioAttached)devices.removeAudioCallback(&audio);devices.closeAudioDevice();}
- void resized() override {panel.setBounds(getLocalBounds());shortcutEditor.setBounds(getLocalBounds());}
+ void resized() override {panel.setBounds(getLocalBounds());shortcutEditor.setBounds(getLocalBounds());if(trackerPanel)trackerPanel->setBounds(getLocalBounds().reduced(9));if(songPanel)songPanel->setBounds(getLocalBounds().reduced(9));}
  void requestQuit(){
+  if(!saveTrackerProject(trackerProjectFile())){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Close Biscot1 Player","Cannot save the local C64 project.");return;}
   if(!saveSession()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Close Biscot1 Player","Cannot save the local session. Free space or check write permissions, then close again.","OK",this);return;}
   quitAction();
  }
@@ -172,7 +286,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.48.1";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.49";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

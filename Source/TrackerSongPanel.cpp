@@ -769,7 +769,13 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   return true;
  }
  if(matches("songOpen")){
-  if(processor.trackerNativeMode){announce("Use the complete Biscot1 preset for C64 projects");return true;}
+  if(processor.trackerNativeMode){
+#if defined(BISCOT_PORTABLE_PLAYER)
+   if(onPresetBrowser)onPresetBrowser(false);
+#else
+   announce("Use the complete Biscot1 preset for C64 projects");
+#endif
+   return true;}
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }

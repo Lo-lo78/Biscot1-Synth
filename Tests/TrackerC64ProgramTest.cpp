@@ -22,6 +22,11 @@ int main(){try{
   auto out=compileSong(c,b,{&s,&second});check(out.fits(),"RAM");auto sid=out.sid();auto prg=out.prg();
   check(sid[5]==(dual?3:2)&&sid[0x7a]==(dual?0x42:0),"PSID header");
   check(prg[0]==1&&prg[1]==8&&out.monitor.used==out.image.size(),"PRG and RAM accounting");
+  const int ms=static_cast<int>(std::ceil(1000.*(out.monitor.frameCycles.size()/c.frameRate()+out.previewReleaseSeconds)));
+  check(sidV5EmbeddedLengthMs(sid.data(),sid.size(),1)==ms,"Finite native SID duration");
+  auto damaged=sid;damaged.back()^=1;check(sidV5EmbeddedLengthMs(damaged.data(),damaged.size(),1)<0,"Reject damaged duration record");
+  check(sidV5EmbeddedLengthMs(sid.data(),sid.size(),2)<0,"No phantom subsong duration");
+  auto looping=out;looping.config.loop=true;auto loopSid=looping.sid();check(sidV5EmbeddedLengthMs(loopSid.data(),loopSid.size(),1)<0,"Infinite native SID has no finite duration");
   Session sess(std::move(out),44100);std::vector<float> l(44100),r(44100);
   for(size_t at=0;at<l.size();at+=128)check(sess.render(l.data()+at,r.data()+at,int(std::min<size_t>(128,l.size()-at))),"reSIDfp rendering");
   double energy=0,stereo=0;for(size_t i=0;i<l.size();++i){energy+=std::abs(l[i]);stereo+=std::abs(l[i]-r[i]);}

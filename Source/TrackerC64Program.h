@@ -9,6 +9,7 @@
 #include <vector>
 #include <unordered_map>
 #include <limits>
+#include "SidV5Metadata.h"
 namespace biscot::c64tracker {
 // Conservative contiguous RAM below BASIC ROM; screen, stack, KERNAL/PSID
 // driver and I/O are not counted as usable music RAM. Same image for SID/PRG.
@@ -64,7 +65,11 @@ struct Program {
   field(22,config.title);field(54,config.author);field(86,config.released);
   unsigned flags=(config.ntsc?2u:1u)<<2;flags|=(config.model8580?2u:1u)<<4;
   if(config.dual){flags|=(config.second8580?2u:1u)<<6;out[0x7a]=0x42;}
-  be(0x76,flags);out.insert(out.end(),image.begin(),image.end());return out;
+  be(0x76,flags);out.insert(out.end(),image.begin(),image.end());
+  // The host may refine previewReleaseSeconds after compile(). Write duration
+  // at export time, not while packing the musical records. Zero means loop.
+  const auto ms=config.loop?0u:std::uint32_t(std::ceil(1000.*(monitor.frameCycles.size()/config.frameRate()+previewReleaseSeconds)));
+  auto at=out.size()-8;for(unsigned i=0;i<4;++i){out[at+i]=uint8_t(ms>>(8*i));out[at+4+i]=uint8_t((~ms)>>(8*i));}return out;
  }
 };
 // Intern ordered register records, then reuse contiguous sequences of them.
@@ -216,7 +221,7 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
   for(unsigned r=0;r<sec.repeats;++r)for(unsigned k=begin;k<sec.end;++k){p.recordAddresses.push_back(addressesByFrame[k]);p.monitor.frameCycles.push_back(cyclesByFrame[k]+(k==begin?240:0));}begin=sec.end;}
  }
  for(auto cycles:p.monitor.frameCycles)p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
- p.recordAddresses.push_back(pc());emit({0xff});p.monitor.used=unsigned(a.size());return p;
+ p.recordAddresses.push_back(pc());emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());return p;
 }
 inline unsigned frequency(double midi,const Config& c)noexcept{return unsigned(std::clamp(std::round(440.*std::exp2((midi-69.)/12.)*16777216./c.clock()),0.,65535.));}
 inline unsigned waveform(double value)noexcept{constexpr unsigned bits[]={1,2,4,8,3,5,6,7,0,0,0,0,0,0,0,0};return bits[std::clamp(int(std::lround(value)),0,15)];}

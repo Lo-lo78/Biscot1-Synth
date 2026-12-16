@@ -1,0 +1,6 @@
+# TEST32.49 — finite native SID duration and portable C64 tracker
+
+- Song Repeat remains 1–256; Next Song Off terminates the arrangement, a numeric destination continues or loops it. Finite exported PSIDs carry Biscot-specific checked length metadata; native loop exports do not specify a finite length. Standard PSID headers and driver timing remain intact. The 20-byte metadata block is included in the native RAM monitor. Duration includes the compiled timeline and nominal final Release allowance; it is not an acoustic silence detector. Existing player Database duration lookup recognizes it; Infinite remains available. Older or third-party SID players may ignore the metadata.
+- Tracker button follows HVSC in both SID Players. Player Alt+Q remains Slice Start. Portable integrates the shared native Pattern/Song panels and native compiler with separate project persistence, Ctrl+S/Ctrl+O project dialogs, and native SID/PRG export/Open SID. No Synth, chromatic Pattern, or Fragment page is exposed in the portable player.
+- Portable project files use the separate .biscot-c64project XML format. Plugin preset interchange is not implemented.
+- Native C++ compiler/emulator tests include finite PAL/NTSC Single/Dual SID lengths, loop and malformed length validation. Windows full build, NVDA and hardware remain unverified.

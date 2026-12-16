@@ -129,6 +129,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
  sidPanel->shortcutSettings=&shortcutSettings;
  sidPanel->onClose=[this]{closeSidPlayer();};
+ sidPanel->onOpenTracker=[this]{openTracker();};
  sidPanel->onHostClose=[this]{requestHostClose();};
  sidPanel->onOpenSampler=[this](int target){openSamplerFromSidPlayer(target);};
  sidPanel->onCaptureCompleted=[this]{openSamplerFromSidPlayer(13,true);};
@@ -148,7 +149,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.48.1"
+  +"\nDevelopment build: TEST32.49"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -259,7 +260,11 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   lastTrackerWasSong=false;proc.state.state.setProperty(juce::Identifier("trackerLastMode"),0,nullptr);
   showSynthWidgets(false);if(trackerPanel){trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
  songPanel->onNativeExport=[this]{openC64TrackerExport();};
- songPanel->onExit=[this]{proc.setTrackerNativeMode(false);songPanel->setVisible(false);showSynthWidgets(true);focus(Control::grid,true);};
+ songPanel->onExit=[this]{proc.setTrackerNativeMode(false);songPanel->setVisible(false);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(trackerReturnToPlayer){trackerReturnToPlayer=false;openSidPlayer();return;}
+#endif
+ showSynthWidgets(true);focus(Control::grid,true);};
  songPanel->onPresetBrowser=[this](bool save){
   songBrowserReturn=true;songPanel->close();
   showSynthWidgets(true);openPresetBrowser(save);
@@ -272,7 +277,11 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);
   songPanel->open();
  };
- trackerPanel->onClose=[this]{proc.setTrackerNativeMode(false);showSynthWidgets(true);focus(Control::grid,true);};
+ trackerPanel->onClose=[this]{proc.setTrackerNativeMode(false);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(trackerReturnToPlayer){trackerReturnToPlayer=false;openSidPlayer();return;}
+#endif
+ showSynthWidgets(true);focus(Control::grid,true);};
  trackerPanel->onPresetBrowser=[this](bool save){
   trackerBrowserReturn=true;proc.stopNativeTracker();trackerPanel->setVisible(false);
   showSynthWidgets(true);openPresetBrowser(save);
@@ -1964,6 +1973,9 @@ void BiscotEditor::openTracker(bool choose){
  if(!trackerPanel||(presetBrowser&&presetBrowser->active()))return;
  const bool ongoing=bool(proc.state.state.getProperty("c64TrackerProjectOpen",proc.state.state.getProperty("c64TrackerLastMode",false)));
  if(choose&&!ongoing){openC64TrackerSetup();return;}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible()){proc.leaveSidMode();sidPanel->setVisible(false);trackerReturnToPlayer=true;}
+#endif
  proc.setTrackerNativeMode(true);
  lastTrackerWasSong=int(proc.state.state.getProperty("trackerLastMode",0))==1;
  proc.trackerNativeChip=proc.trackerNativeConfig.dual?unsigned(juce::jlimit(0,1,int(proc.state.state.getProperty("c64TrackerLastChip",0)))):0;
@@ -1990,7 +2002,11 @@ void BiscotEditor::openC64TrackerSetup(){
  d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");d->addTextEditor("bpm",juce::String(c.bpm,2),"BPM");
  d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
  d->interceptEscapeFromChildren();
- d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d](int result){if(!safe)return;if(result!=1){safe->focus(Control::grid,true);return;}
+ d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d](int result){if(!safe)return;if(result!=1){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(safe->sidPanel&&safe->sidPanel->isVisible()){safe->sidPanel->activate();return;}
+#endif
+ safe->focus(Control::grid,true);return;}
   auto& config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
   config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
   config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.bpm=juce::jlimit(20.,400.,d->getTextEditorContents("bpm").getDoubleValue());
@@ -2015,7 +2031,7 @@ void BiscotEditor::openC64TrackerExport(){
    const auto exported=safe->proc.state.state.getProperty("c64TrackerLastExportedSid").toString();if(exported.isNotEmpty()&&juce::File(exported).existsAsFile())initial=juce::File(exported);
    initial=c64DialogLocation("LastC64SidOpen",initial);
    safe->c64TrackerChooser=std::make_unique<juce::FileChooser>("Open SID in player",initial,"*.sid");
-   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->proc.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->proc.setTrackerNativeMode(false);safe->proc.newSidPlaylist();safe->openSidPlayer();safe->sidPanel->importTrackerSid(file);});});return;
+   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->proc.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->proc.setTrackerNativeMode(false);safe->proc.newSidPlaylist();safe->trackerReturnToPlayer=false;safe->openSidPlayer();safe->sidPanel->importTrackerSid(file);});});return;
   }
 #endif
   try{auto program=safe->proc.compileNativeTracker(false,0);auto data=std::make_shared<std::vector<uint8_t>>(result==1?program.sid():program.prg());const juce::String ext=result==1?"sid":"prg";

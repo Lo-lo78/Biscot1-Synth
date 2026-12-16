@@ -145,7 +145,7 @@ private:
     int getNumRows() override { int count=0; for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)==activeGroup)++count;return count; }
     void switchGroup(int group, int target=-1) {
 #if defined(BISCOT_PORTABLE_PLAYER)
-        if(group!=2)return;
+        if(group!=1&&group!=2)return;
 #endif
         if(group<0||group>=groupCount)return;
         if(group==activeGroup&&target<0)return;
@@ -280,7 +280,7 @@ private:
                 if(found<0){report("No command assigned to "+name(chord));return true;}
                 const int group=editorGroup(size_t(found));
 #if defined(BISCOT_PORTABLE_PLAYER)
-                if(group!=2){report("No player command assigned to "+name(chord));return true;}
+                if(group!=1&&group!=2){report("No player or tracker command assigned to "+name(chord));return true;}
 #endif
                 if(group!=activeGroup)switchGroup(group);
                 const int row=localRow(found);

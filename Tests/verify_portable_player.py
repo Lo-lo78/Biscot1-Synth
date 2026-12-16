@@ -86,3 +86,14 @@ assert '#include "PortableWorkspaceObserver.h"' in app
 assert 'target_link_libraries(PortableWorkspaceObserverTest PRIVATE juce::juce_data_structures)' in cmake
 assert workflow.index('name: Build portable workspace observer smoke test') < workflow.index('name: Build\n')
 print('OK portable observer overload and early Windows smoke-test wiring')
+
+# TEST32.49: both players enter the same native tracker; independent project storage.
+assert 'items.push_back(&lengthButton);items.push_back(&trackerButton)' in panel
+assert 'add(lengthButton,"HVSC");add(trackerButton,"Tracker")' in panel
+assert 'panel.onOpenTracker=[this]{openTracker();}' in app
+assert 'sidPanel->onOpenTracker=[this]{openTracker();}' in read('Source/PluginEditor.cpp')
+assert 'LastC64Project.xml' in app and '*.biscot-c64project' in app
+assert 'TrackerPatternPanel.cpp' in cmake and 'TrackerSongPanel.cpp' in cmake
+assert 'processor.setTrackerNativeMode(true)' in app and 'void returnToPlayer()' in app
+assert 'nativeSidEmbeddedLengthMs' in read('Source/SidV5Metadata.h')
+print('OK native tracker entry points, separate portable project and SID duration wiring')

@@ -195,6 +195,7 @@ private:
  bool navigateAboutText(const juce::KeyPress&);
 
  bool songBrowserReturn=false;
+ bool trackerReturnToPlayer=false;
  bool lastTrackerWasSong=false;
  bool trackerBrowserReturn=false;
  Control presetReturnControl=Control::grid;

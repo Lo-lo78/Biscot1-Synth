@@ -384,7 +384,8 @@ if(WIN32 AND BISCOT_NATIVE_SID_PLAYER)
   juce_add_gui_app(Biscot1Player PRODUCT_NAME "Biscot1-Player" COMPANY_NAME "Lo-lo" BUNDLE_ID "org.lolo.biscot1player")
   set_target_properties(Biscot1Player PROPERTIES EXCLUDE_FROM_ALL TRUE)
   target_sources(Biscot1Player PRIVATE Source/PortablePlayerMain.cpp Source/PortableWorkspaceObserver.h Source/PortableFfmpegInstaller.h
-    Source/PluginProcessor.cpp Source/ScreenReaderAnnouncer.cpp)
+    Source/PluginProcessor.cpp Source/ScreenReaderAnnouncer.cpp
+    Source/TrackerPatternPanel.cpp Source/TrackerSongPanel.cpp)
   target_compile_features(Biscot1Player PRIVATE cxx_std_20)
   target_compile_definitions(Biscot1Player PRIVATE LIBARCHIVE_STATIC BISCOT_PORTABLE_PLAYER=1 BISCOT_NATIVE_SID_PLAYER=1
     JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_WASAPI=1 JUCE_ASIO=0 JUCE_DIRECTSOUND=0)
