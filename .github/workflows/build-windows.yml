@@ -277,7 +277,7 @@ jobs:
         run: vcpkg install libarchive[lzma]:x64-windows-static
       - name: Configure
         shell: pwsh
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T host=x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
       - name: Verify monitor volume and embedded export wiring
         run: python Tests/verify_monitor_volume.py
       - name: Build portable workspace observer smoke test
@@ -299,9 +299,10 @@ jobs:
         run: cmake --build build --config Release --target SoundTrackerPerformanceTest --parallel 4
       - name: Test Sound Tracker before the full build
         run: .\build\Release\SoundTrackerPerformanceTest.exe
+      # Limit both MSBuild project concurrency and CL translation-unit concurrency.
       - name: Build
         shell: pwsh
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --config Release --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false
       - name: Verify final monitoring gain
         run: .\build\Release\MonitorVolumeTest.exe
       - name: Verify Keyboard theme mapping
@@ -364,6 +365,8 @@ jobs:
         run: .\build\Release\TrackerC64FragmentControlsTest.exe
       - name: Test C64 Tracker 6510 and reSIDfp
         run: .\build\Release\TrackerC64ProgramTest.exe
+      - name: Verify ordered SID writes at exact 6510 bus cycles
+        run: .\build\Release\TrackerC64CycleTest.exe
       - name: Test synthetic SID fragment resynthesis
         run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test autonomous SID register capture
@@ -566,7 +569,7 @@ jobs:
           if-no-files-found: error
       - name: Build portable Player
         shell: pwsh
-        run: cmake --build build --config Release --target Biscot1Player --parallel 4
+        run: cmake --build build --config Release --target Biscot1Player --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false
       - name: Package portable Player
         shell: pwsh
         run: |

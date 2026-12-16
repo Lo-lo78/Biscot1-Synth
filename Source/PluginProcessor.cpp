@@ -11,6 +11,7 @@
 #include "SidSeekParallel.h"
 #include "SidFragmentTempoContinuity.h"
 #include "SidFragmentBpm.h"
+#include "TrackerC64CycleMeasure.h"
 #endif
 #include <cstring>
 #include "TrackerSongParameters.h"
@@ -5106,17 +5107,26 @@ void BiscotProcessor::followNativeTrackerStep(bool pattern,int step,int lane){
 juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
  if(refresh&&nativeTrackerReportFragmentRevision!=fragmentRevision.load()){nativeTrackerReportFragmentRevision=fragmentRevision.load();nativeTrackerReportDirty=true;}
  if(refresh&&nativeTrackerReportDirty){try{nativeTrackerReport=compileNativeTracker(false);nativeTrackerReportError.clear();}catch(const std::exception& e){nativeTrackerReport.reset();nativeTrackerReportError=e.what();}nativeTrackerReportDirty=false;}
- const auto* report=nativeTrackerReport?&*nativeTrackerReport:nullptr;
- unsigned current=nativeTrackerLastCycles.load(),observed=nativeTrackerPeak.load();
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- if(auto s=nativeTrackerSession.load(std::memory_order_acquire)){const auto f=s->currentFrame.load();if(!s->micro&&f<s->program.monitor.frameCycles.size())current=s->program.monitor.frameCycles[f];if(s->wholeSong)observed=std::max(observed,s->peakObserved.load());}
+ if(refresh&&nativeTrackerReport&&!nativeTrackerReport->monitor.nominalMeasurementAttempted){
+  auto& m=nativeTrackerReport->monitor;m.nominalMeasurementAttempted=true;
+  try{auto measured=c64tracker::measureNominalCycles(*nativeTrackerReport);if(measured.complete){m.nominalFrameCycles=std::move(measured.frames);m.nominalPeakCycles=measured.peak;m.nominalMeanCycles=measured.mean;}}catch(...){/* retain the conservative estimate */}
+ }
+#endif
+ const auto* report=nativeTrackerReport?&*nativeTrackerReport:nullptr;
+ unsigned current=nativeTrackerLastCycles.load(),observed=nativeTrackerPeak.load();bool currentMeasured=false;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(auto s=nativeTrackerSession.load(std::memory_order_acquire)){const auto f=s->currentFrame.load();if(!s->micro&&f<s->program.monitor.frameCycles.size())current=s->program.monitor.frameCycles[f];if(s->wholeSong)observed=std::max(observed,s->peakObserved.load());
+  if(s->wholeSong&&!s->micro&&report&&!nativeTrackerReportDirty&&f<report->monitor.nominalFrameCycles.size()&&report->image==s->program.image){current=report->monitor.nominalFrameCycles[f];currentMeasured=true;}}
 #endif
  const c64tracker::Monitor empty;const auto& m=report?report->monitor:empty;
  const auto ramNote=report&&m.ramWarning()?juce::String(". Warning: RAM at or above 95 percent"):juce::String{};
  const auto cpuNote=report&&m.cpuWarning(report->config)?juce::String(". Warning: CPU peak at or above 95 percent"):juce::String{};
- const auto cpu=[&](unsigned cycles){return juce::String(100.*cycles/trackerNativeConfig.cyclesPerFrame(),2)+" percent";};
+ const auto cpu=[&](double cycles){return juce::String(100.*cycles/trackerNativeConfig.cyclesPerFrame(),2)+" percent";};
  if(!report&&field<3)return "RAM unavailable. "+nativeTrackerReportError;
- switch(field){case 0:return "RAM Used, "+juce::String(m.used)+" bytes"+ramNote;case 1:return "RAM Free, "+juce::String(m.free())+" bytes"+ramNote;case 2:return "RAM Total, "+juce::String(m.total)+" bytes";case 3:return "CPU Current, "+cpu(current)+cpuNote;default:return "CPU Peak, "+cpu(std::max(observed,m.peakCycles))+cpuNote;}
+ switch(field){case 0:return "RAM Used, "+juce::String(m.used)+" bytes"+ramNote;case 1:return "RAM Free, "+juce::String(m.free())+" bytes"+ramNote;case 2:return "RAM Total, "+juce::String(m.total)+" bytes";case 3:return juce::String(currentMeasured?"CPU Current nominal, ":"CPU Current estimate, ")+cpu(current)+cpuNote;default:
+  if(!m.nominalFrameCycles.empty())return "CPU Peak measured, "+cpu(m.nominalPeakCycles)+", mean "+cpu(m.nominalMeanCycles)+", nominal, estimate "+cpu(std::max(observed,m.peakCycles))+cpuNote;
+  return "CPU Peak estimate, "+cpu(std::max(observed,m.peakCycles))+cpuNote;}
 }
 void BiscotProcessor::resetToFactoryState(){
  // Deliberately destructive: caller must have obtained explicit Yes.

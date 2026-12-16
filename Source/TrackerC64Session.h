@@ -47,7 +47,7 @@ class Session {
   const unsigned tick=player.trackerRamByte(addr)|(unsigned(player.trackerRamByte(addr+1))<<8);
   const unsigned n=unsigned(program.monitor.frameCycles.size());if(!n||nextRecord>=n)return;
   // The counter advances once per completed play call, regardless of record reuse.
-  const unsigned expected=program.arranged?((observedTick+1)&65535u):nextRecord+1;
+  const unsigned expected=(program.arranged||program.config.bufferedWrites)?((observedTick+1)&65535u):nextRecord+1;
   if(tick==expected){observedTick=tick;currentFrame.store(nextRecord,std::memory_order_relaxed);
    peakObserved.store(std::max(peakObserved.load(std::memory_order_relaxed),program.monitor.frameCycles[nextRecord]),std::memory_order_relaxed);
    if(++nextRecord==n){if(program.config.loop){nextRecord=program.loopFrame;if(!program.arranged)finished.store(true,std::memory_order_relaxed);}else finished.store(true,std::memory_order_relaxed);}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidLoopPreparation.h"
+#include <vector>
 namespace biscot {
 // Bounded RAM-only checkpoints of the active register sequencer. The caller
 // owns the audio mutex. All storage is allocated before the audio callback.
@@ -10,9 +11,12 @@ public:
  static constexpr double intervalSeconds=.05;
  struct Point {double frame=-1.;SidMixSnapshot mix{};MultiSidTraceSession::ScrubPoint state{};};
 private:
- std::array<Point,capacity> points{};
+ // Allocate and value-initialize the bounded pool once, using a runtime loop.
+ // A giant aggregate of nested SID snapshots can exhaust MSVC during codegen.
+ std::vector<Point> points;
  SidLoopKey key{};SidMixSnapshot base{};double tempo=0.;
 public:
+ SidTraceScrubCache():points(capacity){}
  void clear()noexcept{key={};for(auto& p:points)p.frame=-1.;}
  bool prepare(SidLoopKey k,const SidMixSnapshot& m,double clock,double t)noexcept{
   if(!k||clock!=1.){if(key)clear();return false;}

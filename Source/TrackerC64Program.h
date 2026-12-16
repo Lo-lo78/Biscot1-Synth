@@ -22,6 +22,7 @@ struct Section {unsigned end=0,repeats=1;};
 struct Config {
  bool dual=false,ntsc=false,model8580=true,second8580=true,loop=false;
  bool optimize=true; // host compiler selection; legacy reference remains available
+ bool bufferedWrites=true; // prefetch tick zero in Init, emit ordered writes first in Play
  double bpm=120.;
  std::string title,author,released;
  double clock()const noexcept{return ntsc?1022727.:985248.;}
@@ -35,6 +36,11 @@ using Frame=std::vector<Write>;
 struct Monitor {
  unsigned used=0,total=ramTotal,peakCycles=0;
  std::vector<unsigned> frameCycles;
+ // Optional diagnostic: measured nominal CPU cycles (no VIC/CIA contention).
+ bool nominalMeasurementAttempted=false;
+ std::vector<unsigned> nominalFrameCycles;
+ unsigned nominalPeakCycles=0;
+ double nominalMeanCycles=0.;
  unsigned free()const noexcept{return used<total?total-used:0;}
  double ramPercent()const noexcept{return 100.*used/total;}
  double cpuPercent(unsigned frame,const Config& cfg)const noexcept{return frame<frameCycles.size()?100.*frameCycles[frame]/cfg.cyclesPerFrame():0.;}
@@ -222,6 +228,9 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   if(prev!=frames.size()||loopSection>=int(sections.size())||total>maxArrangementFrames)throw std::invalid_argument("C64 arrangement exceeds host timeline capacity");
  }
  const unsigned registerCount=cfg.dual?57:25, streamCount=registerCount+1;
+ const bool buffered=cfg.bufferedWrites;
+ unsigned scratchBytes=0;
+ if(buffered)for(const auto& frame:frames)scratchBytes=std::max(scratchBytes,unsigned(frame.size()*2));
  PackedFrames packed;
  std::vector<Frame> streamShapes;std::unordered_map<std::string,unsigned> streamShapeIds;
  std::vector<unsigned> streamTags;
@@ -268,7 +277,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  auto branch=[&](unsigned op,unsigned target){const int offset=int(target)-int(pc()+2);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");emit({op,unsigned(offset)&255});};
  auto forward=[&](unsigned op){emit({op,0});return a.size()-1;};
  auto patchBranch=[&](size_t pos){const int offset=int(pc())-int(loadAddress+pos+1);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");a[pos]=uint8_t(offset);};
- enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,varCount};
+ enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,queueReady,queueSavedY,varCount};
  std::array<std::vector<size_t>,varCount> fix;
  auto variable=[&](unsigned op,Var v){emit({op});fix[v].push_back(a.size());word(0);};
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
@@ -279,13 +288,30 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);abs(0x4c,wait);
  p.init=uint16_t(pc());patchWord(initPatch,p.init);
  emit({0xa9,0,0xa2,24});auto clear=pc();abs(0x9d,0xd400);if(cfg.dual)abs(0x9d,0xd420);emit({0xca});branch(0x10,clear);
- const auto reset=pc();emit({0xa9});auto dataLo=a.size();emit({0,0x85,0xf7,0xa9});auto dataHi=a.size();emit({0,0x85,0xf8,0xa9,0});
- for(auto v:{left,reps,tickLo,tickHi})variable(0x8d,v);if(columns){variable(0x8d,leftHi);variable(0x8d,streamNew);}if(!sections.empty())variable(0x8d,sectionRepeat);emit({0x60});
+ std::vector<size_t> scratchFix,doneFix,stageCalls;size_t initPrefetch=0,playPrefetch=0;
+ if(buffered){emit({0xa9,0});variable(0x8d,tickLo);variable(0x8d,tickHi);}
+ size_t resetCall=0;
+ if(buffered){emit({0x20});resetCall=a.size();word(0);emit({0x4c});initPrefetch=a.size();word(0);}
+ const auto reset=pc();if(buffered)patchWord(resetCall,reset);emit({0xa9});auto dataLo=a.size();emit({0,0x85,0xf7,0xa9});auto dataHi=a.size();emit({0,0x85,0xf8,0xa9,0});
+ for(auto v:{left,reps})variable(0x8d,v);if(!buffered){variable(0x8d,tickLo);variable(0x8d,tickHi);}if(columns){variable(0x8d,leftHi);variable(0x8d,streamNew);}if(!sections.empty())variable(0x8d,sectionRepeat);
+ emit({0x60});
  p.play=uint16_t(pc());patchWord(playPatch,p.play);
+ if(buffered){
+  // The hardware writer runs BEFORE any data-dependent decoding or banking.
+  // One ordered pair per iteration, including repeated writes to one register.
+  variable(0xad,queueReady);auto haveFrame=forward(0xd0);emit({0x60});patchBranch(haveFrame);
+  variable(0xad,scratchIndex);auto noWrites=forward(0xf0);emit({0xa0,0});
+  const auto output=pc();emit({0xb9});scratchFix.push_back(a.size());word(0);emit({0xaa,0xc8,0xb9});scratchFix.push_back(a.size());word(0);emit({0xea});abs(0x9d,0xd400);emit({0xc8});variable(0xcc,scratchIndex);branch(0xd0,output);
+  patchBranch(noWrites);variable(0xee,tickLo);auto noCarry=forward(0xd0);variable(0xee,tickHi);patchBranch(noCarry);
+  emit({0x4c});playPrefetch=a.size();word(0);
+  patchWord(initPrefetch,pc());patchWord(playPrefetch,pc());
+  emit({0x08,0xd8,0x20});const auto binaryBody=a.size();word(0);emit({0x28,0x60});patchWord(binaryBody,pc());
+ }
  if(banked){ // Preserve $01 and the caller's interrupt status; BASIC off, KERNAL and I/O on.
   emit({0x08,0x78,0xa5,0x01,0x48,0x29,0xfe,0x09,0x06,0x85,0x01,0x20});auto body=a.size();word(0);
   emit({0x68,0x85,0x01,0x28,0x60});patchWord(body,pc());
  }
+ if(buffered){emit({0xa9,0});variable(0x8d,queueReady);variable(0x8d,scratchIndex);}
  variable(0xad,left);if(columns)variable(0x0d,leftHi);size_t active=0,repeat=0;
  if(sections.empty())active=forward(0xd0);else{emit({0xf0,3,0x4c});active=a.size();word(0);}
  variable(0xad,reps);if(sections.empty())repeat=forward(0xd0);else{emit({0xf0,3,0x4c});repeat=a.size();word(0);}
@@ -310,12 +336,13 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  if(sections.empty())patchBranch(repeat);else patchWord(repeat,pc());variable(0xad,blockCount);variable(0x8d,left);variable(0xad,blockLo);emit({0x85,0xfb});variable(0xad,blockHi);emit({0x85,0xfc});if(columns){emit({0xa9,1});variable(0x8d,streamNew);}
  if(sections.empty())patchBranch(active);else patchWord(active,pc());
  // The original raw-pair decoder remains for all timing-sensitive writes.
- std::vector<size_t> dictionaryFix,doneFix,scratchFix;unsigned scratchBytes=0;size_t rampDispatch=0,dictDispatch=0;
+ std::vector<size_t> dictionaryFix;size_t rampDispatch=0,dictDispatch=0;
+ auto writePair=[&](){if(buffered){emit({0x20});stageCalls.push_back(a.size());word(0);}else abs(0x9d,0xd400);};
  std::vector<size_t> rampStateFix;
  if(!columns){
  if(dictionary||nativeRamp){emit({0xa0,0,0xb1,0xfb});if(dictionary){emit({0x10,3,0x4c});dictDispatch=a.size();word(0);}if(nativeRamp){emit({0xc9,127,0xd0,3,0x4c});rampDispatch=a.size();word(0);}}
  emit({0xa0,0,0xb1,0xfb,0x85,0xfd,0xc8,0xc9,0});auto empty=forward(0xf0);
- const auto loop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,loop);
+ const auto loop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});writePair();emit({0xc8,0xc6,0xfd});branch(0xd0,loop);
  patchBranch(empty);emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});
  if(dictionary||nativeRamp){emit({0x4c});doneFix.push_back(a.size());word(0);}
  if(dictionary){patchWord(dictDispatch,pc());
@@ -332,11 +359,11 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
    patchBranch(constant);variable(0xac,tempIndex);emit({0xb1,0xf9,0xc8});variable(0x8c,tempIndex);
    patchWord(store,pc());variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);
    variable(0xac,tempIndex);emit({0xc6,0xfd});branch(0xd0,dloop);
-   emit({0xa0,0,0xb1,0xf9,0x85,0xfd});const auto output=pc();emit({0xb9});scratchFix.push_back(a.size());word(0);emit({0xaa,0xc8,0xb9});scratchFix.push_back(a.size());word(0);emit({0xea});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,output);
+   if(!buffered){emit({0xa0,0,0xb1,0xf9,0x85,0xfd});const auto output=pc();emit({0xb9});scratchFix.push_back(a.size());word(0);emit({0xaa,0xc8,0xb9});scratchFix.push_back(a.size());word(0);emit({0xea});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,output);}
   }else{
   const auto dloop=pc();emit({0xb1,0xf9,0xc8,0xaa});auto constant=forward(0x30);
   variable(0x8c,tempIndex);emit({0xa0,0,0xb1,0xfb,0xe6,0xfb,0xd0,2,0xe6,0xfc});variable(0xac,tempIndex);emit({0x4c});const auto writeFix=a.size();word(0);
-  patchBranch(constant);emit({0x8a,0x29,127,0xaa,0xb1,0xf9,0xc8});patchWord(writeFix,pc());abs(0x9d,0xd400);emit({0xc6,0xfd});branch(0xd0,dloop);
+  patchBranch(constant);emit({0x8a,0x29,127,0xaa,0xb1,0xf9,0xc8});patchWord(writeFix,pc());writePair();emit({0xc6,0xfd});branch(0xd0,dloop);
   }
   emit({0x4c});doneFix.push_back(a.size());word(0);
  }
@@ -348,7 +375,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   emit({0xa0,1,0xb1,0xfb,0x85,0xfd,0xc8});const auto rloop=pc();emit({0xb1,0xfb,0xaa,0xc8});variable(0xad,tempIndex);auto advance=forward(0xf0);
   emit({0xb1,0xfb,0xc8,0xc8});emit({0x4c});auto storeFix=a.size();word(0);
   patchBranch(advance);emit({0xc8,0xbd});rampStateFix.push_back(a.size());word(0);emit({0x18,0x71,0xfb,0xc8});patchWord(storeFix,pc());
-  emit({0x9d});rampStateFix.push_back(a.size());word(0);abs(0x9d,0xd400);emit({0xc6,0xfd});branch(0xd0,rloop);
+  emit({0x9d});rampStateFix.push_back(a.size());word(0);writePair();emit({0xc6,0xfd});branch(0xd0,rloop);
  }
  } // original decoder
  std::array<std::vector<size_t>,12> streamFix;
@@ -358,10 +385,13 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   auto state=[&](unsigned op,State v){emit({op});streamFix[v].push_back(a.size());word(0);};
   auto jsr=[&](){emit({0x20});auto at=a.size();word(0);return at;};
   // At block entry, load stream cursors, reset per-register counters,
-  // and set shape cursor. Header: 16-bit tick count, then lo/hi pairs, including shape stream.
+  // and set shape cursor. Header: 16-bit tick count, then sparse register/pointer triples
+  // (buffered) or legacy dense lo/hi pairs, including the shape stream.
   variable(0xad,streamNew);auto already=forward(0xf0);emit({0xa9,0});variable(0x8d,streamNew);
   emit({0xa0,0,0xb1,0xfb});variable(0x8d,left);emit({0xc8,0xb1,0xfb});variable(0x8d,leftHi);
-  emit({0xa2,0,0xc8});const auto setup=pc();emit({0xb1,0xfb});state(0x9d,ptrLo);emit({0xc8,0xb1,0xfb});state(0x9d,ptrHi);emit({0xc8,0xa9,0});state(0x9d,remain);state(0x9d,remainHi);emit({0xe8,0xe0,streamCount});branch(0xd0,setup);
+  if(buffered){ // Sparse block header: only initialise streams actually consumed in this block.
+   emit({0xc8,0xb1,0xfb,0x85,0xfd,0xc8});const auto setup=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});state(0x9d,ptrLo);emit({0xc8,0xb1,0xfb});state(0x9d,ptrHi);emit({0xc8,0xa9,0});state(0x9d,remain);state(0x9d,remainHi);emit({0xc6,0xfd});branch(0xd0,setup);
+  }else{emit({0xa2,0,0xc8});const auto setup=pc();emit({0xb1,0xfb});state(0x9d,ptrLo);emit({0xc8,0xb1,0xfb});state(0x9d,ptrHi);emit({0xc8,0xa9,0});state(0x9d,remain);state(0x9d,remainHi);emit({0xe8,0xe0,streamCount});branch(0xd0,setup);}
   patchBranch(already);
   // Shape sequence is itself an independent register program.
   emit({0xa2,registerCount});auto shapeValue=jsr();emit({0x0a,0xaa});
@@ -373,8 +403,8 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   const auto gather=pc();variable(0xad,shapePtrLo);emit({0x85,0xf9});variable(0xad,shapePtrHi);emit({0x85,0xfa});variable(0xac,tempIndex);emit({0xb1,0xf9,0xaa});variable(0xee,tempIndex);
   variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);
   auto getValue=jsr();variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);emit({0xc6,0xfd});branch(0xd0,gather);
-  variable(0xad,shapePtrLo);emit({0x85,0xf9});variable(0xad,shapePtrHi);emit({0x85,0xfa,0xa0,0,0xb1,0xf9,0x85,0xfd});
-  const auto output=pc();emit({0xb9});scratchFix.push_back(a.size());word(0);emit({0xaa,0xc8,0xb9});scratchFix.push_back(a.size());word(0);emit({0xea});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,output);
+  if(!buffered){variable(0xad,shapePtrLo);emit({0x85,0xf9});variable(0xad,shapePtrHi);emit({0x85,0xfa,0xa0,0,0xb1,0xf9,0x85,0xfd});
+  const auto output=pc();emit({0xb9});scratchFix.push_back(a.size());word(0);emit({0xaa,0xc8,0xb9});scratchFix.push_back(a.size());word(0);emit({0xea});abs(0x9d,0xd400);emit({0xc8,0xc6,0xfd});branch(0xd0,output);}
   emit({0x4c});doneFix.push_back(a.size());word(0);
   // getValue(X=SID register): consume one value from its private stream.
   // The affine path updates an accumulator, while cyclic tables rewind
@@ -409,9 +439,17 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
  for(auto pos:doneFix)patchWord(pos,pc());
  if(columns){variable(0xad,left);auto noBorrow=forward(0xd0);variable(0xce,leftHi);patchBranch(noBorrow);variable(0xce,left);variable(0xad,left);variable(0x0d,leftHi);}else variable(0xce,left);auto more=forward(0xd0);variable(0xce,reps);patchBranch(more);
- variable(0xee,tickLo);auto noCarry=forward(0xd0);variable(0xee,tickHi);patchBranch(noCarry);emit({0x60});
+ if(buffered){emit({0xa9,1});variable(0x8d,queueReady);}else{variable(0xee,tickLo);auto noCarry=forward(0xd0);variable(0xee,tickHi);patchBranch(noCarry);}emit({0x60});
+ if(!stageCalls.empty()){
+  // A=value, X=register, Y=decoder cursor. Restore Y, keep X, A is scratch.
+  for(auto pos:stageCalls)patchWord(pos,pc());variable(0x8c,queueSavedY);variable(0xac,scratchIndex);emit({0xc8,0x99});scratchFix.push_back(a.size());word(0);emit({0x88,0x8a,0x99});scratchFix.push_back(a.size());word(0);emit({0xc8,0xc8});variable(0x8c,scratchIndex);variable(0xac,queueSavedY);emit({0x60});
+ }
  for(unsigned v=0;v<unsigned(varCount);++v){if(fix[v].empty())continue;if(v==tickLo)p.tickAddress=uint16_t(pc());for(auto pos:fix[v])patchWord(pos,pc());emit({0});}
- if(scratchBytes){for(auto pos:scratchFix)patchWord(pos,pc());a.resize(a.size()+scratchBytes,0);}
+ if(!scratchFix.empty()){
+  // No indexed read can cross a page: nominal interval is independent of buffer placement.
+  if(buffered&&(pc()&255u)+scratchBytes>256)a.resize(a.size()+256-(pc()&255u),0);
+  for(auto pos:scratchFix)patchWord(pos,pc());a.resize(a.size()+scratchBytes,0);
+ }
  if(nativeRamp){for(auto pos:rampStateFix)patchWord(pos,pc());a.resize(a.size()+(cfg.dual?57:25),0);}
  if(dictionary){const auto base=pc();patchWord(dictionaryFix[0],base);patchWord(dictionaryFix[1],base+1);const auto tbl=a.size();a.resize(a.size()+2*chosen.size(),0);
   for(unsigned i=0;i<chosen.size();++i){patchWord(tbl+i*2,pc());p.templateAddresses.push_back(pc());const auto& sh=shapes[chosen[i]];emit({unsigned(sh.first.size())});for(size_t j=0;j<sh.first.size();++j){emit({unsigned(sh.first[j].reg)|(sh.constant[j]?128u:0u)});if(sh.constant[j])emit({sh.first[j].value});}}
@@ -435,12 +473,17 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  for(unsigned i=0;i<packed.pool.size();++i){addr.push_back(pc());const auto& f=frames[packed.pool[i]];if(tags[i]<0){emit({unsigned(f.size())});for(auto w:f)emit({w.reg,w.value});}else{emit({128u+unsigned(tags[i])});const auto& sh=shapes[chosen[size_t(tags[i])]];for(size_t j=0;j<f.size();++j)if(!sh.constant[j])emit({f[j].value});}}
  std::unordered_map<std::string,unsigned> sharedStreams;std::vector<unsigned> streamFrameCycles;
  std::vector<unsigned> rampAddresses(packed.blocks.size());for(unsigned i=0;i<packed.blocks.size();++i){const auto& b=packed.blocks[i];if(!b.ramp)continue;rampAddresses[i]=pc();
-  if(columns){const auto& block=streamBlocks[i];const auto header=a.size();a.resize(a.size()+2+streamCount*2,0);patchWord(header,b.count);
-   for(unsigned r=0;r<streamCount;++r){const auto& bytes=block.data[r];std::string key(bytes.begin(),bytes.end());auto [it,fresh]=sharedStreams.emplace(std::move(key),pc());patchWord(header+2+r*2,it->second);if(fresh)a.insert(a.end(),bytes.begin(),bytes.end());}
+  if(columns){const auto& block=streamBlocks[i];const auto header=a.size();
+   unsigned activeStreams=0;for(const auto& bytes:block.data)if(!bytes.empty())++activeStreams;
+   a.resize(a.size()+2+(buffered?1+activeStreams*3:streamCount*2),0);patchWord(header,b.count);
+   if(buffered)a[header+2]=uint8_t(activeStreams);
+   size_t cursor=header+(buffered?3:2);
+   for(unsigned r=0;r<streamCount;++r){const auto& bytes=block.data[r];if(buffered&&bytes.empty())continue;if(buffered)a[cursor++]=uint8_t(r);
+    std::string key(bytes.begin(),bytes.end());auto [it,fresh]=sharedStreams.emplace(std::move(key),pc());patchWord(cursor,it->second);cursor+=2;if(fresh)a.insert(a.end(),bytes.begin(),bytes.end());}
    // Decode the actual compressed register programs independently for host diagnostics.
    std::vector<std::vector<uint8_t>> decoded(streamCount);std::vector<std::vector<unsigned>> costs(streamCount);std::vector<unsigned> cursors(registerCount);
    for(unsigned r=0;r<streamCount;++r)decoded[r]=unpackRegisterStream(block.data[r],&costs[r]);
-   unsigned tick=0;for(auto tag:decoded[registerCount]){Frame frame;unsigned cycles=340+costs[registerCount].at(tick)+(tick==0?streamCount*48+100:0);
+   unsigned tick=0;for(auto tag:decoded[registerCount]){Frame frame;unsigned cycles=340+costs[registerCount].at(tick)+(tick==0?(buffered?activeStreams*58+120:streamCount*48+100):0);
     for(auto w:streamShapes[tag]){const auto j=cursors[w.reg]++;frame.push_back({w.reg,decoded[w.reg].at(j)});cycles+=110+costs[w.reg].at(j);}
     streamFrameCycles.push_back(cycles);p.streamFrames.push_back(std::move(frame));++tick;}
    for(unsigned r=0;r<registerCount;++r)if(cursors[r]!=decoded[r].size())throw std::logic_error("Unused register stream data");
@@ -461,6 +504,10 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
    if(f==0&&cfg.loop)cycles+=48;
    if(!sections.empty())cycles+=8; // long dispatch branches
    if(banked)cycles+=50;
+   if(buffered){const bool staged=columns||(!block.ramp&&tags[block.first+k]>=0&&fullDictionary); // old staged estimate already contains its writer
+    if(!staged)cycles+=46*n; // staging helper including JSR/RTS
+    cycles+=60; // ready/reset and binary arithmetic wrapper overhead
+   }
    cyclesByFrame.push_back(cycles);
   }
  }
@@ -469,6 +516,13 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   for(unsigned r=0;r<sec.repeats;++r)for(unsigned k=begin;k<sec.end;++k){p.recordAddresses.push_back(addressesByFrame[k]);p.recordSteps.push_back(stepsByFrame[k]);p.monitor.frameCycles.push_back(cyclesByFrame[k]+(k==begin?240:0));}begin=sec.end;}
  }
 
+ if(buffered){ // The cost of Play(f) is output(f) plus preparation(f+1).
+  const auto decode=p.monitor.frameCycles;
+  for(size_t i=0;i<decode.size();++i){const auto next=i+1<decode.size()?i+1:(p.config.loop?p.loopFrame:decode.size());
+   p.monitor.frameCycles[i]=80+32*unsigned(p.writesAt(i).size())+(next<decode.size()?decode[next]:240u);
+  }
+  // Init also prefetches, but is not part of the per-frame Play budget.
+ }
  for(auto cycles:p.monitor.frameCycles)p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
  p.recordAddresses.push_back(pc());p.recordSteps.push_back(columns?unsigned(p.streamFrames.size()):0);emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());
  if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize);
@@ -478,7 +532,20 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
 // A small tune or a timing-sensitive trace may still prefer the old decoder.
 inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1){
  auto best=compileVariant(cfg,frames,sections,loopSection,false,false);
- if(cfg.optimize){for(bool full:{false,true})for(bool ramps:{false,true}){auto candidate=compileVariant(cfg,frames,sections,loopSection,true,ramps,false,full);if(candidate.monitor.peakCycles<cfg.cyclesPerFrame()&&candidate.image.size()<best.image.size())best=std::move(candidate);}}
+ // Aim for game-friendly headroom without excluding complex music. If the
+ // current image already fits, do not trade a sub-25% peak for a high peak
+ // just to save bytes. Above that target, prefer lower CPU first.
+ const auto target=cfg.cyclesPerFrame()/4;
+ auto prefer=[&](const Program& candidate,unsigned minSaving){
+  if(!candidate.fits())return false;
+  if(!best.fits())return true;
+  if(cfg.bufferedWrites){if(candidate.monitor.peakCycles>target||best.monitor.peakCycles>target){
+   if(candidate.monitor.peakCycles!=best.monitor.peakCycles)return candidate.monitor.peakCycles<best.monitor.peakCycles;
+  }}
+  return candidate.image.size()+minSaving<best.image.size();
+ };
+ if(cfg.optimize){for(bool full:{false,true})for(bool ramps:{false,true}){auto candidate=compileVariant(cfg,frames,sections,loopSection,true,ramps,false,full);
+  if(cfg.bufferedWrites?prefer(candidate,0):(candidate.monitor.peakCycles<cfg.cyclesPerFrame()&&candidate.image.size()<best.image.size()))best=std::move(candidate);}}
  if(cfg.optimize&&frames.size()>=64&&frames.size()<=maxSongFrames){
   size_t writes=0;for(const auto& frame:frames)writes+=frame.size();
   unsigned longest=unsigned(frames.size());if(!sections.empty()){longest=0;unsigned begin=0;for(auto sec:sections){longest=std::max(longest,sec.end-begin);begin=sec.end;}}
@@ -487,7 +554,8 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
    auto candidate=compileVariant(cfg,frames,sections,loopSection,false,false,false,false,true,blockSize);
    // The independent interpreter uses more cycles. Keep the existing fast
    // decoder when the RAM saving is small, or the new peak exceeds 80%.
-   if(candidate.fits()&&candidate.monitor.peakCycles<cfg.cyclesPerFrame()*8/10&&(!best.fits()||candidate.image.size()+128<best.image.size()))best=std::move(candidate);
+   const auto ceiling=cfg.cyclesPerFrame()*80/100;
+   if(candidate.fits()&&candidate.monitor.peakCycles<ceiling&&(cfg.bufferedWrites?prefer(candidate,128):(!best.fits()||candidate.image.size()+128<best.image.size())))best=std::move(candidate);
   }}catch(const std::invalid_argument&){/* raw/previous optimizer is always available */}
  }
  return best;
