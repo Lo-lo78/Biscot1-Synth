@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 s=Path('Source/SidPlayerPanel.h').read_text();p=Path('Source/PluginProcessor.cpp').read_text();h=Path('Source/HvscManager.h').read_text();a=Path('Source/HvscArchive.h').read_text()
 assert 'Dialog::lengths' not in s and 'Import Songlengths / STIL (legacy)' not in s
 assert 'if(!hvscJob){try{hvscLocal=hvsc::installed' in s and 'startHvsc();' in s
@@ -18,7 +19,12 @@ assert '-DVCPKG_TARGET_TRIPLET=x64-windows-static\n' in workflow
 assert 'target_link_libraries(BiscotHvscArchive INTERFACE bcrypt)' in cm
 for target in ('Biscot1','Biscot1Player','HvscArchiveTest'):
     assert f'target_link_libraries({target} PRIVATE BiscotHvscArchive' in cm
-assert workflow.index('--target HvscArchiveTest') < workflow.index('cmake --build build --config Release --parallel 4')
+# Match the full build (not a --target smoke build), independently of the
+# parallelism and optional MSBuild flags. Keep the early link test mandatory.
+full_build = re.search(r'^\s*run:[ \t]+cmake --build build --config Release --parallel [0-9]+(?:[ \t]+[^\r\n]*)?$', workflow, re.MULTILINE)
+assert full_build is not None, 'Full Windows Release build step missing'
+assert workflow.index('--target HvscArchiveTest') < full_build.start()
+assert workflow.index('HvscArchiveTest.exe') < full_build.start()
 print('OK HVSC static CRT, BCrypt linkage and early Windows link test wiring')
 
 # TEST31.99: never allow native file selection into an active install;
