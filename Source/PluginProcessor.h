@@ -634,7 +634,7 @@ private:
  bool synthOnlyEngine=false;
  std::unique_ptr<BiscotProcessor> dualEngine;
  std::array<std::atomic<float>*,dualControls.size()> dualControlValues{};
- std::array<std::atomic<float>*,349> dualSecondValues{};
+ std::array<std::atomic<float>*,370> dualSecondValues{};
  inline static thread_local const BiscotProcessor* dualRenderOwner=nullptr;
  int dualRenderMode=0;
  bool dualRenderMaster=true;
@@ -752,7 +752,7 @@ private:
  void syncSoundTrackerPoly() noexcept;
  void clearSoundTrackerPoly() noexcept;
  void onMidiBase(const juce::MidiMessage&);
- std::array<int,349> soundTrackerOverrideOwner{}; // -1 none
+ std::array<int,370> soundTrackerOverrideOwner{}; // -1 none
  std::array<int,4> soundTrackerOwners{}; // zero-based Filter, LFO1/2/3
  void resolveSoundTrackerResources(bool preserveTail=true) noexcept;
  int soundTrackerActiveMode=0; // per engine: 0 off, 1 Single, 2 Dual
@@ -793,8 +793,8 @@ private:
   dualRenderOwner=soundTrackerActiveMode==2?this:nullptr;soundTrackerRenderOwner=this;f(*this);
   dualRenderOwner=oldDual;soundTrackerRenderOwner=oldSound;
  }
- std::array<std::atomic<float>,349> trackerOverrideValues{};
- std::array<std::atomic<bool>,349> trackerOverrideMask{};
+ std::array<std::atomic<float>,370> trackerOverrideValues{};
+ std::array<std::atomic<bool>,370> trackerOverrideMask{};
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
@@ -824,7 +824,7 @@ private:
  std::array<SidOutputStage,14> outputStages{};
  std::array<int,4> lastSynthRoutes{{-1,-1,-1,-1}};
  bool lastSynthLegacy=false;
- std::array<std::atomic<float>*,349> parameters{};
+ std::array<std::atomic<float>*,370> parameters{};
  std::array<std::array<std::uint64_t,128>,16> pressed{};
  std::array<std::array<unsigned int,128>,16> pressedCounts{};
  std::uint64_t nextPress=0;

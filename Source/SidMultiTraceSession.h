@@ -56,6 +56,7 @@ public:
  void setNoiseKeyRatio(unsigned i,double ratio){eachSelected([&](auto& chip){chip.setNoiseKeyRatio(i,ratio);});}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){eachSelected([&](auto& chip){chip.setFragmentEnvelope(cfg);});}
  void restartFragmentEnvelope(){eachSelected([&](auto& chip){chip.restartFragmentEnvelope();});}
+ void setWaveVolumes(unsigned i,const SidWaveVolumeGains& g){eachSelected([&](auto& chip){chip.setWaveVolumes(i,g);});}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){eachSelected([&](auto& chip){chip.setNoiseSynthesis(i,s,legacy);});}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){eachSelected([&](auto& chip){chip.setVoiceShape(i,d,p,m,w);});}
  void setCutoffDepth(double d){eachSelected([&](auto& chip){chip.setCutoffDepth(d);});}

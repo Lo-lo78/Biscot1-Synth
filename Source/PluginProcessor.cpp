@@ -17,6 +17,7 @@
 #include "SidLfoLace.h"
 #include "SidLiveOscillator1x.h"
 #include "PluginProcessor.h"
+#include "SidWaveVolume.h"
 #include "SidExportSelection.h"
 #include "SidPlaylistTypeAhead.h"
 #if !defined(BISCOT_PORTABLE_PLAYER)
@@ -323,7 +324,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
    auto attributes=juce::AudioParameterIntAttributes()
     .withStringFromValueFunction([](int v,int){return juce::String(sidWaveChoiceName(v));})
     .withValueFromStringFunction([](const juce::String& text){for(int v=-1;v<=15;++v)if(text.equalsIgnoreCase(sidWaveChoiceName(v)))return v;return std::clamp(text.getIntValue(),-1,15);});
-   layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{d.id,1},name,-1,15,0,attributes));
+   layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{d.id,1},name,-1,8,0,attributes));
   }
   else if(const auto* values=sidPlayerChoices(d)){juce::StringArray choices;choices.addTokens(juce::String(values),"|","");layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{d.id,1},name,choices,int(d.initial)));}
   else if(d.step<1.f){
@@ -385,11 +386,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  for(const auto& d:catalog)if(d.index>=319&&d.index<=345)addCatalogParameter(d);
  if(!synthOnly)for(auto d:catalog)if(d.index>=319&&d.index<=345&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(size_t i=sidNoiseSynthesisFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ for(size_t i=sidNoiseSynthesisFirst;i<sidWaveVolumeFirst;++i)addSidParameter(sidPlayerParameters[i]);
  if(!synthOnly)layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"sidFragmentSynthMode",1},"Single SID Fragments Mode",false));
 #endif
- for(const auto& d:catalog)if(d.index>=346)addCatalogParameter(d);
- if(!synthOnly)for(auto d:catalog)if(d.index>=346&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+ for(const auto& d:catalog)if(d.index>=346&&d.index<349)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=346&&d.index<349&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+ for(const auto& d:catalog)if(d.index>=349)addCatalogParameter(d);
+ if(!synthOnly)for(auto d:catalog)if(d.index>=349&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ for(size_t i=sidWaveVolumeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+#endif
  return layout;
 }
 namespace {
@@ -1239,12 +1245,14 @@ juce::String BiscotProcessor::commitSidFiles(SidImportResult result){
  if(result.lastAdded<0)return result.failed?juce::String(result.failed)+" SID files skipped. "+result.lastError:juce::String("No SID files selected");
  captureSidFx();auto tree=sidPlaylistTree();migrateSidSongFx(tree);
  if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
- const int firstAdded=tree.getNumChildren();
- const int lastAdded=firstAdded+result.lastAdded;
- for(const auto& entry:result.rows)tree.addChild(entry,-1,nullptr);
- if(lastAdded>=0){refreshSidLengths(firstAdded,&result.embeddedLengths);
-  auto error=selectSidEntry(lastAdded,sidActive.load());if(error.isNotEmpty())return error;
- }
+ const int oldCount=tree.getNumChildren();
+ const int firstAdded=oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount);
+ for(size_t i=0;i<result.rows.size();++i)tree.addChild(result.rows[i],firstAdded+int(i),nullptr);
+ // A middle insertion invalidates the append-only duration hint range.
+ if(firstAdded==oldCount)refreshSidLengths(firstAdded,&result.embeddedLengths);
+ else refreshSidLengths();
+ auto error=selectSidEntry(firstAdded,false,false);if(error.isNotEmpty())return error;
+ setSidValue(sidTriggerIndex,1.f);setNativeSidPlaying(true);
  return result.failed?juce::String(result.failed)+" SID files skipped. "+result.lastError:juce::String();
 }
 juce::String BiscotProcessor::appendSidFiles(const juce::Array<juce::File>& files){return commitSidFiles(prepareSidFiles(files));}
@@ -1583,7 +1591,7 @@ void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
     device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
-     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0)||sidValue(j+7)<0,sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(std::max(0.f,sidValue(j+7))),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));const auto sh=sidShapeIndex(i);device.setVoiceShape(i,sidValue(sh+2)/100.,sidValue(sh)/100.,unsigned(sidValue(sh+1)),sidVoiceWaveReplacements(i,sidValue));device.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,sidValue),sidComparingOriginal());}
+     device.setVoice(i,sidValue(j)/100.,sidValue(j+1)>0||(solo&&sidValue(j+2)==0)||sidValue(j+7)<0,sidValue(j+3)/100.,sidPlayerPitchRatio(sidPlayerPitchMemo,chip,i,semitones),unsigned(std::max(0.f,sidValue(j+7))),sidValue(j+8)/100.);const auto k=sidEventPanIndex(i);device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+3));const auto sh=sidShapeIndex(i);device.setVoiceShape(i,sidValue(sh+2)/100.,sidValue(sh)/100.,unsigned(sidValue(sh+1)),sidVoiceWaveReplacements(i,sidValue));device.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,sidValue),sidComparingOriginal());device.setWaveVolumes(i,sidPlayerWaveVolumes(i,sidValue));}
     device.setVoice(3,sidPlayerDigiLevel(sidValue(28),unsigned(sidValue(sidFilterEngineIndex))),sidValue(29)>0||(solo&&sidValue(30)==0),sidValue(31)/100.);
     device.setDigiBoost(sidValue(32)>0);device.setNoise(sidValue(sidNoiseCharacterIndex),sidValue(sidNoisePitchFor(0)),sidValue(sidNoisePitchFor(1)),sidValue(sidNoisePitchFor(2)));
     device.setDelaySends(sidValue(sidDelaySendFirst)/100.,sidValue(sidDelaySendFirst+1)/100.,sidValue(sidDelaySendFirst+2)/100.,sidValue(sidDelaySendFirst+3)/100.);
@@ -2945,6 +2953,8 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
  for(int i=0;i<3;++i){
   auto& v=voices[(size_t)i];
   double wave=direct1x?accumulated[(size_t)i]:accumulated[(size_t)i]/oversample;
+  const int waveGainId=liveWaveVolumeIndex(i,SidWaveCore::noiseTonalWave(integer(param(22+i))));
+  if(waveGainId>=0){const double db=param(waveGainId);if(db!=0.)wave*=waveVolumeGain(db);}
   if(hot && (v.note>=0||v.amp.stage!=0)){
    // Exact JSFX aa_energy_comp() coefficient for Ring/Sync / BLEP path.
    const double x=std::min(1.,std::max(0.,increments[(size_t)i]*14.));
@@ -3394,6 +3404,7 @@ void BiscotProcessor::songStopAudio(bool pause) noexcept {
  songPlayingNumber.store(-1,std::memory_order_relaxed);
 }
 int BiscotProcessor::songMapSlider(int idx,int lane,const TrackerSongClip&) const noexcept {
+ if(idx>=349&&idx<370)return (idx-349)%3==0?idx+lane:-1;
  if(idx==313||idx==316||idx==346||(idx>=319&&idx<=345&&(idx-319)%3==0))return idx+lane;
  if(idx<0||idx>=262)return -1;
  // Song Patterns use the generic Op1 columns, never the stored live MIDI mode.

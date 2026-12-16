@@ -63,6 +63,7 @@ public:
  void setNoiseKeyRatio(unsigned i,double ratio){chip.setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}
+ void setWaveVolumes(unsigned i,const SidWaveVolumeGains& g){chip.setWaveVolumes(i,g);}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){chip.setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){chip.setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){chip.setCutoffDepth(d);}
@@ -196,6 +197,7 @@ public:
  void setNoiseKeyRatio(unsigned i,double ratio){if(captured)captured->setNoiseKeyRatio(i,ratio);else activeDevice()->setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){if(captured)captured->setFragmentEnvelope(cfg);else activeDevice()->setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){if(captured)captured->restartFragmentEnvelope();else activeDevice()->restartFragmentEnvelope();}
+ void setWaveVolumes(unsigned i,const SidWaveVolumeGains& g){if(captured)captured->setWaveVolumes(i,g);else activeDevice()->setWaveVolumes(i,g);}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){if(captured)captured->setNoiseSynthesis(i,s,legacy);else activeDevice()->setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){if(captured)captured->setVoiceShape(i,d,p,m,w);else activeDevice()->setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){if(captured)captured->setCutoffDepth(d);else activeDevice()->setCutoffDepth(d);}

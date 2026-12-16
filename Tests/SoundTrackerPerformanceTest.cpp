@@ -118,7 +118,7 @@ int main(){
  std::sort(laneIds.begin(),laneIds.end());assert(std::adjacent_find(laneIds.begin(),laneIds.end())==laneIds.end());
  for(int op=0;op<3;++op)assert(soundTrackerOperatorParameter(346,op)==346+op);
  for(const auto& param:trackerCatalog){if(param.synthIndex<=0)continue;for(int op=0;op<3;++op){
-  const int id=soundTrackerOperatorParameter(param.synthIndex,op);assert(id>=2&&id<=348);
+  const int id=soundTrackerOperatorParameter(param.synthIndex,op);assert(id>=2&&id<=369);
   if(op==0)assert(id==param.synthIndex);
  }}
  static_assert(soundTrackerOperatorParameter(22,2)==24);

@@ -285,6 +285,7 @@ private:
  void restoreLocation();
  void openPresetBrowser(bool save);
  void openTracker(bool choose=true);
+ void openSynthPatterns();
  void openC64TrackerSetup();
  void openC64TrackerExport();
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;

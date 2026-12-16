@@ -25,7 +25,7 @@ print('OK: personal song lengths and manual edit routing')
 
 # TEST08: source-level routing for per-entry memory and decimal cutoff.
 params=(r/'Source/SidPlayerParameters.h').read_text(encoding='utf-8')
-for token in ['SidPlayerParameter,2255', '"SID Cutoff Offset",6,-100,100,0.001f,0','sidLPGain','sidBPGain','sidHPGain']:
+for token in ['SidPlayerParameter,2570', '"SID Cutoff Offset",6,-100,100,0.001f,0','sidLPGain','sidBPGain','sidHPGain']:
     assert token in params,token
 for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatted(i,gridValue(i))','void setValue(double n','text.getDoubleValue()', 'value.setRange(d.min,d.max,d.step)']:
     assert token in s,token
@@ -263,12 +263,12 @@ assert 'stopNativeSid' not in toggle
 assert '"sidCtlPause", "SID Player: Play / Pause", {K::spaceKey, ctrl}' in shortcuts
 print('OK: scoped Page seek and Alt+Page parameter adjustment; Ctrl+Page player-only; Ctrl+Space toggles Play/Pause')
 
-# 0.99.10 TEST02: open SID files selects the final successfully appended row.
+# New imports are inserted after the selected row and start at their first entry.
 append=p[p.index('BiscotProcessor::SidImportResult BiscotProcessor::prepareSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
-assert 'lastAdded=int(rows.size());' in append and 'const int lastAdded=firstAdded+result.lastAdded;' in append
-assert 'for(int song=1;song<=count;++song)' in append and 'rows.push_back(std::move(entry));' in append and 'tree.addChild(entry,-1,nullptr);' in append
-assert 'if(lastAdded>=0){refreshSidLengths(firstAdded,&result.embeddedLengths);' in append
-assert 'selectSidEntry(lastAdded,sidActive.load())' in append
+assert 'lastAdded=int(rows.size());' in append and 'const int firstAdded=oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount);' in append
+assert 'for(int song=1;song<=count;++song)' in append and 'rows.push_back(std::move(entry));' in append and 'tree.addChild(result.rows[i],firstAdded+int(i),nullptr);' in append
+assert 'if(firstAdded==oldCount)refreshSidLengths(firstAdded,&result.embeddedLengths);' in append
+assert 'selectSidEntry(firstAdded,false,false)' in append
 assert 'selectSidEntry(first)' not in append
 # TEST31.68: lock only freshly imported rows; preserve normal filter engines.
 assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('rows.push_back(std::move(entry))')
@@ -655,7 +655,7 @@ print('OK TEST32.27: F1 numeric boundaries and isolated list/grid Tab')
 assert 'if(message=="Slice saved")' in s and 'report(formatted(i,after))' in s
 assert 'if(source==&value)adjust(code==K::pageUpKey?1:-1,40);else if(source==&grid)' in s
 assert 'if(playlistNames.isEmpty()){if(source!=&playlist)playlist.grabKeyboardFocus();return;}' in s
-assert 'openMenu.addItem("Open Multi Playlist",3)' in s and 'saveMenu.addItem("Save Multi Playlist As",2)' in s
+assert 'openMenu.addItem("Open Multi Playlist",4)' in s and 'saveMenu.addItem("Save Multi Playlist As",2)' in s
 assert '&hostClose' not in order and '&playlist,&info,&globalVolume,&openMenu,&saveMenu' in order
 assert 'if(source==&edit){if(commitEdit(true))grid.grabKeyboardFocus();return true;}if(source==&value)' in s
 print('OK TEST32.28: local boundaries, value paging, empty grid guard, compact commands and editor cycle')

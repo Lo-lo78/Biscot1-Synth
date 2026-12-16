@@ -64,6 +64,7 @@ public:
    if(i<3){const double semitones=v(j+4)*12.+v(j+5)+v(j+6)/100.;session.setVoice(i,v(j)/100.,muted||v(j+7)<0,v(j+3)/100.,sidPlayerPitchRatio(pitchMemo,chip,i,semitones)*(fixedKey[chip*3+i]?rootPitchRatio:pitch),unsigned(std::max(0.f,v(j+7))),v(j+8)/100.);if constexpr(requires {session.setEventPan(i,0.f,0.f,0.f,0.f);}){const auto k=sidEventPanIndex(i);session.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));if constexpr(requires {session.setVoiceShape(i,1.,0.,0u,SidWaveReplacementMap{});}){const auto sh=sidShapeIndex(i);session.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));}}}
    else session.setVoice(3,playerDigiCalibration?sidPlayerDigiLevel(v(j),unsigned(v(sidFilterEngineIndex))):v(j)/100.,muted,v(j+3)/100.);
   }
+  if constexpr(requires {session.setWaveVolumes(0u,unityWaveVolumeGains);})for(unsigned i=0;i<3;++i)session.setWaveVolumes(i,sidPlayerWaveVolumes(i,v));
   if constexpr(requires {session.setNoiseSynthesis(0u,SidNoiseSynthesis{});})for(unsigned i=0;i<3;++i)session.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v));
   if constexpr(requires {session.setNoise(1.,0.,0.,0.);})session.setNoise(v(sidNoiseCharacterIndex),v(sidNoisePitchFor(0)),v(sidNoisePitchFor(1)),v(sidNoisePitchFor(2)));
   if constexpr(requires {session.setNoiseFixed(0u,false);})for(unsigned i=0;i<3;++i)session.setNoiseFixed(i,fixedNoise[chip*3+i]);

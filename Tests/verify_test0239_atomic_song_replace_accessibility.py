@@ -37,7 +37,7 @@ assert 'code == juce::KeyPress::returnKey' in preset
 assert 'readCursor();refreshParameterList();refresh();' in p
 assert 'readCursor();refresh();' in s
 assert 'persistCursor();' in p and 'persistCursor();' in s
-assert 'trackerPatternRow' in p and 'trackerSongRow' in s
+assert 'prefix+"Row"' in p and '"c64TrackerPattern":"trackerPattern"' in p and 'trackerSongRow' in s
 assert 'const auto saved=patternExportFiles.find(slot)' not in p
 assert 'page=1;refresh();setVisible(true)' not in p
 # Alt+B works only in synth view; Ctrl+O aliases preset open there.

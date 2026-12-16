@@ -166,7 +166,7 @@ juce::String TrackerSongPanel::paramLabel(int id,double v)const{
  if(const auto* def=c64tracker::songCell(id)){
   const auto patternId=def->id;const juce::String label=def->name;
   if(patternId==3)return label;
-  if(patternId==2004&&v>=15)return label+", Off";
+  if(patternId==2004&&v>=8)return label+", Off";
   if(patternId==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return label+", "+names[std::clamp(int(v),0,5)];}
   if(patternId==2007||(patternId>=2008&&patternId<=2011)||patternId==1108||patternId==1109||patternId==1007||(patternId>=3051&&patternId<=3055))return label+", "+juce::String(v,0);
   if(patternId==2028||patternId==2029)return label+", "+(v>.5?"On":"Off");

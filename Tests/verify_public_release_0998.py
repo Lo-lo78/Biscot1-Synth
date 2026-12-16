@@ -13,11 +13,11 @@ def command_ids(source):
     return re.findall(r'Definition \{"([^"]+)"', source)
 base_ids=command_ids(without_player(prefs))
 ids=command_ids(prefs)
-assert len(base_ids)==len(set(base_ids))==198, base_ids
+assert len(base_ids)==len(set(base_ids))==200, base_ids
 base_main=[i for i in base_ids if not i.startswith(("trackerPage","pat","song"))]
 tracker_ids=[i for i in base_ids if i.startswith(("trackerPage","pat","song"))]
-assert len(base_main)==41 and len(tracker_ids)==157
-assert len(ids)==len(set(ids))==369 and ids[:43]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
+assert len(base_main)==42 and len(tracker_ids)==158
+assert len(ids)==len(set(ids))==372 and ids[:44]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[44:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs
@@ -32,4 +32,4 @@ assert 'std::array<bool,mainGroupCount> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
 for doc in [f'Docs/BISCOT1_{release_version}_GUIDE_EN.md',f'Docs/BISCOT1_{release_version}_GUIDA_IT.md',f'Docs/GITHUB_RELEASE_{release_version}_BODY_EN.md',f'RELEASE_NOTES_{release_version}.md']:
     for needle in [release_version,'Ctrl+Alt+K','Edit Shortcuts']: assert needle in src(doc),(doc,needle)
-print(f'OK: {release_version} metadata, 41 base main commands + 171 optional SID commands + 157 tracker commands, theme and editor wiring')
+print(f'OK: {release_version} metadata, 42 base main commands + 172 optional SID commands + 158 tracker commands, theme and editor wiring')

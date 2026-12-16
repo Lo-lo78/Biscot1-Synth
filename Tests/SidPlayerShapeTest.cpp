@@ -1,6 +1,8 @@
 #include "../Source/SidTrace.h"
 #include "../Source/SidPlayerParameters.h"
 #include "../Source/SidSliceAutomation.h"
+#include "../Source/TrackerC64Catalog.h"
+#include "../Source/SidFragmentControls.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -92,6 +94,34 @@ int main(){
  assert(A::mask(s,0)==16&&A::fast(s,0)==0&&A::ref(s,0)==0);
  s.write(4,0x21);assert(A::mask(s,0)==2);s.clockSilent(1000);assert(A::fast(s,0)==A::ref(s,0));
  s.write(4,0x49);assert(A::mask(s,0)==4);
+ // The new waveform levels must be independent of original chip registers.
+ for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op)for(unsigned f=0;f<sidVolumeMasks.size();++f){
+  const auto base=sidWaveVolumeIndex(op,f),idx=sidChipParameter(base,c);
+  assert(sidBaseParameter(idx)==base&&sidSliceEligible(idx)&&!sidSliceDiscrete(idx));
+  assert(sidPlayerParameters[idx].min==-60&&sidPlayerParameters[idx].max==0&&sidPlayerParameters[idx].initial==0);
+  assert(sidAuditionValue(idx,-20,true)==0);
+  auto gains=sidPlayerWaveVolumes(op,[&](size_t j){return j==base?-20.:0.;});
+  for(unsigned mask=0;mask<8;++mask)assert(std::abs(gains[mask]-(mask==sidVolumeMasks[f]?.1:1.))<1e-12);
+ }
+ // Extended waveform values survive Player and Fragment automation and remain
+ // excluded from the separate native hardware catalog (8 = Off).
+ for(unsigned op=0;op<3;++op)for(unsigned mask=1;mask<16;++mask){
+  const auto base=sidWaveReplaceIndex(op,mask);
+  assert(fragmentBaseMix(base));
+  for(unsigned c=0;c<sidMaxChips;++c){
+   const auto idx=sidChipParameter(base,c);
+   FragmentLaneSpec spec{};
+   assert(fragmentLaneSpec(fragmentMixBase+int(idx),spec)&&spec.low==-1&&spec.high==15&&spec.discrete);
+  }
+ }
+ assert(findTrackerParam(2004)->max==14&&c64tracker::parameter(2004)->max==8);
+ assert(c64tracker::songCell(c64tracker::songCellOffset+2004)->max==8);
+ for(int id=3060;id<=3066;++id)assert(findTrackerParam(id)&&!c64tracker::parameter(id));
+ s.setVoice(0,1.,false);s.setVoiceShape(0,1.,0.,0,{});s.write(4,0x21);s.clockSilent(1000);
+ const double before=A::fast(s,0);auto gains=unityWaveVolumeGains;gains[2]=.1;s.setWaveVolumes(0,gains);
+ assert(std::abs(before)>1e-6&&std::abs(A::fast(s,0)-before*.1)<1e-12&&A::fast(s,0)==A::ref(s,0));
+ s.setWaveVolumes(0,unityWaveVolumeGains);assert(A::fast(s,0)==before);
+ std::cout<<"315 independent waveform controls; native tracker exclusion and oscillator gain passed\n";
  std::cout<<"720 signed waveform controls, discrete slice endpoints and exact selective None: OK\n";
  std::cout<<"OK: 495 append-only combined controls, 3840 exact source/target comparisons, oscillator masks, PWM depth, pan modes, raw OSC3 and trace state\n";
 }

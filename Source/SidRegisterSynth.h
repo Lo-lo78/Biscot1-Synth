@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "SidWaveVolume.h"
 #include "SidWaveCore.h"
 #include "SidFragmentEnvelope.h"
 #include "SidLiveFilterCore.h"
@@ -79,6 +80,7 @@ class SidRegisterSynth {
  std::array<NoiseClock,3> noiseClocks{};
  std::array<std::uint64_t,3> noiseIncrements{};
  std::array<SidNoiseSynthesis,3> noiseSynthesis{};
+ std::array<SidWaveVolumeGains,3> waveVolumes{unityWaveVolumeGains,unityWaveVolumeGains,unityWaveVolumeGains};
  bool legacyNoiseFusion=true;
  std::array<bool,3> noiseFixed{};
  std::array<double,3> noiseKeyRatio{{1.,1.,1.}},fragmentFixedHz{};
@@ -265,7 +267,7 @@ class SidRegisterSynth {
   else if(tonal)value=waveCore().render(map[tonal],phase,inc,(c&8)&&(tonal&4)?0.:width,noise,original?model6581:audioModel(),(c&4)!=0&&(original||tonal!=6),(c&2)!=0,srcPhase,srcInc,!original&&(tonal&4)!=0);
   if(!original&&(mask&8))value=legacyNoiseFusion?SidWaveCore::combineNoise(map[tonal],value,noise,width):noiseSynthesis[i].fuse(value,shapedNoise(i,noise));
   else if(mask&8)value=SidWaveCore::and2(std::clamp(value,-1.,1.),noise);
-  return value;
+  return original?value:value*waveVolumes[i][tonal];
  }
  // The original arithmetic is retained for CPU-visible reads and regression.
  double audioIncrement(unsigned i) const noexcept {
@@ -311,7 +313,7 @@ class SidRegisterSynth {
    }
   }
   if(mask&8)value=legacyNoiseFusion?SidWaveCore::combineNoise(map[tonal],value,noise,width):noiseSynthesis[i].fuse(value,shapedNoise(i,noise));
-  return value;
+  return value*waveVolumes[i][tonal];
  }
  template<bool SharedFilter=true,bool FastRouting=true,bool FastFilter=true> SidAudioFrame synthesize() noexcept {
   const bool model=audioModel();
@@ -505,6 +507,7 @@ public:
   fragmentEnvelope=cfg;fragmentEnvelopeActive=cfg.used();
  }
  void restartFragmentEnvelope()noexcept{resetFragmentEnvelope();}
+ void setWaveVolumes(unsigned i,const SidWaveVolumeGains& g) noexcept {if(i<3)waveVolumes[i]=g;}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis settings,bool legacy=false) noexcept {if(i<3)noiseSynthesis[i]=settings;legacyNoiseFusion=legacy;}
  void setVoiceShape(unsigned i,double depth,double pan,unsigned mode,SidWaveReplacementMap replace) noexcept {
   if(i>=3)return;for(auto& x:replace)x=std::min(x,16u);auto& sh=shape[i];

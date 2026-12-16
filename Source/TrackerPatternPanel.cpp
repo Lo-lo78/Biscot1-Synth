@@ -93,22 +93,24 @@ void TrackerPatternPanel::close(){
 }
 void TrackerPatternPanel::readCursor(){
  const auto& state=processor.state.state;
- page=juce::jlimit(1,2,(int)state.getProperty(juce::Identifier("trackerPatternPage"),1));
- tab=juce::jlimit(0,2,(int)state.getProperty(juce::Identifier("trackerPatternTab"),0));
- row=(int)state.getProperty(juce::Identifier("trackerPatternRow"),-1);
- cell=juce::jmax(0,(int)state.getProperty(juce::Identifier("trackerPatternCell"),0));
- logicalCell=juce::jmax(0,(int)state.getProperty(juce::Identifier("trackerPatternLogicalCell"),cell));
+ const juce::String prefix=processor.trackerNativeMode?"c64TrackerPattern":"trackerPattern";
+ page=juce::jlimit(1,2,(int)state.getProperty(juce::Identifier(prefix+"Page"),1));
+ tab=juce::jlimit(0,2,(int)state.getProperty(juce::Identifier(prefix+"Tab"),0));
+ row=(int)state.getProperty(juce::Identifier(prefix+"Row"),-1);
+ cell=juce::jmax(0,(int)state.getProperty(juce::Identifier(prefix+"Cell"),0));
+ logicalCell=juce::jmax(0,(int)state.getProperty(juce::Identifier(prefix+"LogicalCell"),cell));
  lastLogicalCell[(size_t)tab]=logicalCell;
- lastRealStep=juce::jlimit(0,1023,(int)state.getProperty(juce::Identifier("trackerPatternLastStep"),0));
+ lastRealStep=juce::jlimit(0,1023,(int)state.getProperty(juce::Identifier(prefix+"LastStep"),0));
 }
 void TrackerPatternPanel::persistCursor(){
  auto& state=processor.state.state;
- state.setProperty(juce::Identifier("trackerPatternPage"),page,nullptr);
- state.setProperty(juce::Identifier("trackerPatternTab"),tab,nullptr);
- state.setProperty(juce::Identifier("trackerPatternRow"),row,nullptr);
- state.setProperty(juce::Identifier("trackerPatternCell"),cell,nullptr);
- state.setProperty(juce::Identifier("trackerPatternLogicalCell"),logicalCell,nullptr);
- state.setProperty(juce::Identifier("trackerPatternLastStep"),lastRealStep,nullptr);
+ const juce::String prefix=processor.trackerNativeMode?"c64TrackerPattern":"trackerPattern";
+ state.setProperty(juce::Identifier(prefix+"Page"),page,nullptr);
+ state.setProperty(juce::Identifier(prefix+"Tab"),tab,nullptr);
+ state.setProperty(juce::Identifier(prefix+"Row"),row,nullptr);
+ state.setProperty(juce::Identifier(prefix+"Cell"),cell,nullptr);
+ state.setProperty(juce::Identifier(prefix+"LogicalCell"),logicalCell,nullptr);
+ state.setProperty(juce::Identifier(prefix+"LastStep"),lastRealStep,nullptr);
 }
 // Keep inactive Note/Gate/Subnote or chord cells in the preset, but never
 // expose them in the current step's navigation or picker.
@@ -152,7 +154,7 @@ juce::String TrackerPatternPanel::cellText(const TrackerCell& c) const{
  // Enumerations must speak their actual choice names, as the main synth does.
  if(processor.trackerNativeMode){if(auto* d=processor.trackerEditParameter(c.id)){
   if(c.id==3050)return juce::String(d->name)+", "+juce::String::fromUTF8(trackerCellValue(c.id,c.value).c_str());
-  if(c.id==2004&&c.value>=15)return juce::String(d->name)+", Off";
+  if(c.id==2004&&c.value>=8)return juce::String(d->name)+", Off";
   if(c.id==2022){static const char* names[]={"Off","Up","Down","Pendulum","Held Order","Random"};return juce::String(d->name)+", "+names[std::clamp(int(c.value),0,5)];}
   if(c.id==2007||(c.id>=2008&&c.id<=2011)||c.id==1108||c.id==1109||c.id==1007||(c.id>=3051&&c.id<=3055))return juce::String(d->name)+", "+juce::String(c.value,0);
   if(c.id==3056||c.id==3057)return juce::String(d->name)+", "+(c.value>.5?"On":"Off");
@@ -651,8 +653,9 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
   const bool legacyShift=juce::String(id)=="patSavePreset";
   return legacyShift&&configured.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
  };
- if(matches("patSave")){
-  if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(matches("patSave")){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(matches("patSavePatternFile")){
+  if(processor.trackerNativeMode){announce("Use the complete Biscot1 preset for C64 projects");return true;}
   openNumericEditor(NumericPurpose::savePatternName,
    "Save Pattern file name. Enter to save; Escape to cancel",
    "Pattern_"+juce::String(processor.trackerEditPatterns().activePattern).paddedLeft('0',3));

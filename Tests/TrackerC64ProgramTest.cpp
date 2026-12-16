@@ -268,6 +268,17 @@ int main(){try{
  const size_t secondStart=2+size_t(std::ceil(grid));
  check(!(hard[secondStart-2][4]&1)&&hard[secondStart-2][5]==15,"hard restart anticipates second note");
  check(hard[secondStart][5]==0x14&&(hard[secondStart][4]&1),"second note restored");
+ // An HR preparation belongs to the transition, never to the beat count.
+ for(bool dual:{false,true})for(bool ntsc:{false,true}){
+  Config cfg=cc;cfg.dual=dual;cfg.ntsc=ntsc;
+  TrackerSongBank chain;chain.at(0)=hs;chain.at(0).songRepeat=3;chain.at(0).songEnd=1;chain.at(1)=hs;chain.at(1).songEnd=0;
+  std::vector<Frame> block,prep;unsigned musical=0;
+  compileSong(cfg,{&hr,&hr},{&hs,&hs},nullptr,&block,false,&musical,&prep);
+  auto program=compileArrangement(cfg,{&hr,&hr},{&chain,&chain},0);
+  check(prep.size()==2&&program.loopFrame==prep.size()&&program.monitor.frameCycles.size()==prep.size()+4*(musical-prep.size()),"Hard Restart preparation does not extend repeats or jumps");
+  auto rr=decode(program);const unsigned duration=musical-unsigned(prep.size());
+  for(unsigned t=2;t<rr.size();t+=duration){check(rr[t][4]&1,"Hard Restart on exact Song beat");if(t>2)check(!(rr[t-1][4]&1),"Hard Restart prepared in preceding section");if(dual)check((rr[t][36]&1)&&!(rr[t-1][36]&1),"Dual SID boundary preparation");}
+ }
  for(auto& cell:hp.cells(0,0))if(cell.id==3050)cell.value=4;
  auto wg=decode(compileSong(cc,hr,{&hs,&hs}));
  check(wg[0][4]==1&&wg[0][5]==0&&wg[0][6]==0xc0,"waveform gate precharge");

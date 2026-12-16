@@ -15,7 +15,7 @@ inline constexpr bool sidSliceEligible(size_t i) noexcept {return i<sidPlayerPar
 // require an explicitly selected local slice.
 inline constexpr bool sidSliceCurveRowsVisible(int sliceNumber) noexcept {return sliceNumber>0;}
 inline constexpr bool sidSliceCanEdit(int sliceNumber,int mode,bool /*curve*/) noexcept {return sidSliceCurveRowsVisible(sliceNumber)&&mode>0;}
-inline constexpr bool sidSliceDiscrete(size_t i) noexcept {return sidSliceEligible(i)&&(sidPlayerChoices(sidPlayerParameters[i])!=nullptr||(i>=sidNoiseSynthesisFirst&&((i-sidNoiseSynthesisFirst)%sidNoiseFieldCount>=4)&&((i-sidNoiseSynthesisFirst)%sidNoiseFieldCount<=7)));}
+inline constexpr bool sidSliceDiscrete(size_t i) noexcept {return sidSliceEligible(i)&&(sidPlayerChoices(sidPlayerParameters[i])!=nullptr||(i>=sidNoiseSynthesisFirst&&i<sidWaveVolumeFirst&&((i-sidNoiseSynthesisFirst)%sidNoiseFieldCount>=4)&&((i-sidNoiseSynthesisFirst)%sidNoiseFieldCount<=7)));}
 // Use the same row expansion for every page and every physical SID.
 inline std::vector<size_t> sidSliceGridRows(const std::vector<size_t>& base,size_t curveFirst){
  std::vector<size_t> rows;rows.reserve(base.size()*2);

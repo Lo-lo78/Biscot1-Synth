@@ -12,9 +12,10 @@ int main(){
  CHECK(trackerCellLabel({3021,1})=="OP Noise Key Follow, Fixed");
  CHECK(trackerCellLabel({3033,0})=="OP Key Follow, Chromatic");
  CHECK(trackerCellLabel({3033,1})=="OP Key Follow, Fixed");
- const char* newWaves[]{"Triangle+Noise","Saw+Noise","Triangle+Saw+Noise","Pulse+Noise","Triangle+Pulse+Noise","Saw+Pulse+Noise","Triangle+Saw+Pulse+Noise"};
  CHECK(findTrackerParam(2004)->max==14);
- for(int i=0;i<7;++i)CHECK(trackerCellLabel({2004,double(8+i)})==std::string("OP Wave, ")+newWaves[i]);
+ CHECK(trackerCellLabel({2004,8})=="OP Wave, Triangle+Noise");
+ CHECK(trackerCellLabel({2004,14})=="OP Wave, Triangle+Saw+Pulse+Noise");
+ for(int id=3060;id<=3066;++id)CHECK(findTrackerParam(id)&&findTrackerParam(id)->max==0);
  CHECK(trackerCellLabel({2000,0})=="OP Mode Trigger, Trigger");
  CHECK(trackerCellLabel({2000,1})=="OP Mode Trigger, Legato");
  CHECK(trackerCellLabel({2022,1})=="OP Arp Mode, SID Seq");

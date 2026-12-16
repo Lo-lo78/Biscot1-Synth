@@ -45,6 +45,7 @@ inline std::string trackerChoiceAt(std::string_view options,int at){
  return std::string(options.substr(start,end==std::string_view::npos?std::string_view::npos:end-start));
 }
 inline std::string trackerCellValue(int id,double value){
+ if(id>=3060&&id<=3066)return trackerNumber(value,1,true)+" dB";
  if(id==3056||id==3057)return value>=.5?"On":"Off";
  if(id==3050){static constexpr const char* modes[]={"Normal","Gate Restart","Hard Restart","Hard Restart + Test Bit","Waveform Gate","Waveform Gate + Test Bit"};return modes[std::clamp(int(std::lround(value)),0,5)];}
  if(id==trackerPolyphonyId)return value>=.5?"3 Operators":"Off";

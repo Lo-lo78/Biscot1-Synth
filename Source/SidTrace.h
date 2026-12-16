@@ -105,6 +105,7 @@ public:
  void setNoiseKeyRatio(unsigned i,double ratio){chip.setNoiseKeyRatio(i,ratio);}
  void setFragmentEnvelope(const SidFragmentEnvelopeBank& cfg){chip.setFragmentEnvelope(cfg);}
  void restartFragmentEnvelope(){chip.restartFragmentEnvelope();}
+ void setWaveVolumes(unsigned i,const SidWaveVolumeGains& g){chip.setWaveVolumes(i,g);}
  void setNoiseSynthesis(unsigned i,SidNoiseSynthesis s,bool legacy=false){chip.setNoiseSynthesis(i,s,legacy);}
  void setVoiceShape(unsigned i,double d,double p,unsigned m,SidWaveReplacementMap w){chip.setVoiceShape(i,d,p,m,w);}
  void setCutoffDepth(double d){chip.setCutoffDepth(d);}

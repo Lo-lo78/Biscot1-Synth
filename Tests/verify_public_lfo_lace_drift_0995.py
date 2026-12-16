@@ -9,9 +9,9 @@ p=(r/'Source/PluginProcessor.cpp').read_text()
 core=(r/'Source/SidLfoCore.h').read_text()
 editor=(r/'Source/PluginEditor.cpp').read_text()
 native=json.loads((r/'Reference/NativeParameters.json').read_text())
-assert 'std::array<ParameterDef,347>' in cat
-assert 'std::array<TrackerParam,145>' in tracker
-assert 'std::array<std::atomic<float>*,349>' in h
+assert 'std::array<ParameterDef,368>' in cat
+assert 'std::array<TrackerParam,152>' in tracker
+assert 'std::array<std::atomic<float>*,370>' in h
 assert [d['index'] for d in native if 234<=d['index']<=248]==list(range(234,249))
 for i in range(1,4):
  for suffix in ('Drift Amount','Drift Cycle','Lace Source','Lace Rate','Lace Mix'):

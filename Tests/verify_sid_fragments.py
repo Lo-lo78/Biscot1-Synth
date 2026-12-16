@@ -144,7 +144,8 @@ assert 'clip.mix,hostBpm,pitch,false,clip.noiseFixed,clip.keyFixed,rootPitch' in
 assert 'hostBpm=bpm;localFrames=0' in clip
 assert 'fragmentKeyFollowId' in ui and 'Op1 Key Follow' in ui and 'f->keyFixed==old.keyFixed' in p
 assert 'juce::String("keyFixed")' in p and 'fragmentMixMinimum(j)' in p
-assert 'None|Original SID|Triangle|Saw' in ui
+assert 'const auto* choices=sidPlayerChoices(d)' in ui
+assert 'None|Original SID|Triangle|Saw|Triangle + Saw|Pulse|Triangle + Pulse|Saw + Pulse|Triangle + Saw + Pulse|Noise|Noise + Triangle|Noise + Saw|Noise + Triangle + Saw|Noise + Pulse|Noise + Triangle + Pulse|Noise + Saw + Pulse|All' in read('Source/SidPlayerParameters.h')
 assert 'fragmentMixMinimum(size_t(j))' in read('Source/SidFragmentControls.h')
 print('OK TEST32.29: live BPM, per-chip tonal Key Follow, None and persistence')
 

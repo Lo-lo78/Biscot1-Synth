@@ -7,7 +7,7 @@ inline constexpr bool isDigiLocalParameter(int i) noexcept {return (i>=275&&i<=2
 inline constexpr int digiEditIndex(int i) noexcept {return i>=308?19+i-308:i-276;}
 inline constexpr int digiEditParameter(int j) noexcept {return j>=19?308+j-19:276+j;}
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
-inline constexpr std::array<ParameterDef,347> catalog {{
+inline constexpr std::array<ParameterDef,368> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
   {4, "Hard Restart", 0.0f, 3.0f, 1.0f, 1.0f, "Off|Fast|Env Reset|Full Reset"},
@@ -358,8 +358,27 @@ inline constexpr std::array<ParameterDef,347> catalog {{
   {346, "Op1 Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
   {347, "Op2 Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
   {348, "Op3 Key Follow", 0.0f, 1.0f, 1.0f, 0.0f, "Chromatic|Fixed"},
-
-
+  {349, "Op1 Triangle Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {350, "Op2 Triangle Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {351, "Op3 Triangle Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {352, "Op1 Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {353, "Op2 Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {354, "Op3 Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {355, "Op1 Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {356, "Op2 Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {357, "Op3 Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {358, "Op1 Triangle + Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {359, "Op2 Triangle + Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {360, "Op3 Triangle + Saw Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {361, "Op1 Triangle + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {362, "Op2 Triangle + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {363, "Op3 Triangle + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {364, "Op1 Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {365, "Op2 Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {366, "Op3 Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {367, "Op1 Triangle + Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {368, "Op2 Triangle + Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
+  {369, "Op3 Triangle + Saw + Pulse Volume", -60.0f, 0.0f, 0.1f, 0.0f, ""},
 
 }};
 }

@@ -85,7 +85,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
 struct ModEnvelope {
  double level=0.;bool oldGate=false;int stage=0;
  double tick(bool gate,bool retrigger,double a,double d,double sustain,double r,double rate){
-  if(gate&&(!oldGate||retrigger)){stage=1;level=0.;}else if(!gate&&oldGate)stage=3;
+  if(gate&&(!oldGate||retrigger)){stage=1;if(retrigger)level=0.;}else if(!gate&&oldGate)stage=3;
   oldGate=gate;
   if(stage==1){level=a<=0?1.:std::min(1.,level+1./(a*rate));if(level>=1.)stage=2;}
   else if(stage==2){level=d<=0?sustain:std::max(sustain,level-(1.-sustain)/(d*rate));}
@@ -146,7 +146,7 @@ struct Voice {
  double gateEnd=-1.,age=0.,pitch=60.;int note=-1;bool gate=false;
  unsigned releaseUntil=0;bool wasGated=false;
  const Event* current=nullptr;size_t next=0,nextFx=0;bool pitchReady=false;
- Voice(){for(const auto& d:catalog())if(d.synthIndex>0)v[size_t(d.synthIndex)]=d.initial;v[22]=2;v[31]=2048;v[37]=5;v[40]=10;v[108]=1200;v[7]=15;v[114]=v[115]=v[116]=-1;for(int id=349;id<=354;++id)v[id]=-1;}
+ Voice(){for(const auto& d:catalog())if(d.synthIndex>0)v[size_t(d.synthIndex)]=d.initial;v[22]=2;v[31]=2048;v[37]=5;v[40]=10;v[108]=1200;v[7]=15;v[114]=v[115]=v[116]=-1;for(int id=370;id<=375;++id)v[id]=-1;}
 };
 // An overlay has its own Gate, pitch and age. The underlying lane keeps
 // advancing even while its register output is masked by a chord.
@@ -167,14 +167,14 @@ struct PolyOverlay {
    if(cell->note>=0)note=std::clamp(cell->note+e->transpose,0,127);
    else if(!held)note=underlying.note;
    const bool newGate=cell->gate>0&&note>=0;
-   retrigger=newGate&&(!held||(old!=note&&!e->clip->legato));
+   retrigger=newGate&&(!held||(old!=note&&!e->clip->legato))&&(!e->clip->legato||old<0||(!held&&tick>=releaseUntil));
    if(retrigger)age=0.;
    gate=newGate;gateEnd=e->at+e->duration*cell->gate;event=e;
   }
   if(double(tick)+1e-8>=gateEnd)gate=false;
  }
 };
-inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr){
+inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr){
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
  const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=rate*15./cfg.bpm;
  std::array<TrackerPlayableSong,2> song;
@@ -191,7 +191,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   // Native Filter routing belongs to the selected shared filter owner;
   // native LFO extras claim the same owner as their corresponding LFO.
   for(auto& lane:song[c].clips)for(auto& clip:lane)for(const auto& row:clip.pattern->rows)for(const auto& a:row.automation){
-   const int id=a.synthIndex;if((id>=114&&id<=116)||id==355||id==356)clip.resourceFlags|=1;
+   const int id=a.synthIndex;if((id>=114&&id<=116)||id==376||id==377)clip.resourceFlags|=1;
    if(id>=231&&id<=233)clip.resourceFlags|=2<<(id-231);
    if(id>=234&&id<=248)clip.resourceFlags|=2<<((id-234)/5);
   }
@@ -228,7 +228,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    std::array<int,3> songLfoClaim{};int songFilterClaim=0;
    for(unsigned op=0;op<3;++op){auto& a=songAutomation[c*3+op];a.advance(lanes[c*3+op].automation,tick);
     for(const auto& [id,point]:a.active){
-     const int resource=(id>=114&&id<=116)||id==355||id==356?0:trackerSongSharedResource(id);
+     const int resource=(id>=114&&id<=116)||id==376||id==377?0:trackerSongSharedResource(id);
      if(resource==0)songFilterClaim|=1<<op;else if(resource>0&&resource<=3)songLfoClaim[resource-1]|=1<<op;
     }
    }
@@ -242,9 +242,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      if(!r.poly)for(const auto& a:r.automation)if(a.synthIndex>0&&a.synthIndex<trackerSynthSlots)v.v[size_t(a.synthIndex)]=trackerCurveAt(a,e.step,0.);
      if(r.poly)continue;
      if(r.pause){v.gate=false;v.gateEnd=-1;}
-     else if(r.note>=0){const bool retrigger=!v.gate||!e.clip->legato;
+     else if(r.note>=0){const bool retrigger=!e.clip->legato||v.note<0||(!v.gate&&tick>=v.releaseUntil);
       if(retrigger)baseRetrigger[op]=true;
-      v.note=std::clamp(r.note+e.transpose,0,127);v.gate=true;v.age=0;
+      v.note=std::clamp(r.note+e.transpose,0,127);v.gate=true;if(retrigger)v.age=0;
       if(retrigger)for(unsigned l=0;l<3;++l)if(!songLfoClaim[l]&&lfoOwners[c][l]==int(op+1)){auto b=122+23*l;lfos[c][l].noteTrigger(automation.value(b,tick,v.v[b])>.5,automation.value(b+7,tick,v.v[b+7])>.5,automation.value(b+9,tick,v.v[b+9]));}
      }
      if(v.gate&&(r.note>=0||r.gateExplicit))v.gateEnd=r.holdIntoNext?-1:e.at+e.duration*r.gate;
@@ -349,9 +349,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     // An explicit Trigger Mode is authoritative. In its absence, inserting
     // any Hard Restart control opts into HR instead of silently doing nothing.
     const auto hr=[&](unsigned id,unsigned fallback,unsigned max){return x[id]<0?fallback:quantize(x[id],max);};
-    const bool hasHR=std::any_of(x.begin()+350,x.begin()+355,[](double value){return value>=0;});
-    const unsigned mode=hr(349,hasHR?2u:0u,5);
-    const unsigned lead=std::max(1u,hr(350,2,4));
+    const bool hasHR=std::any_of(x.begin()+371,x.begin()+376,[](double value){return value>=0;});
+    const unsigned mode=hr(370,hasHR?2u:0u,5);
+    const unsigned lead=std::max(1u,hr(371,2,4));
     if(const auto* e=activeFragment[op]){const auto& raw=*fragmentRegs[op];const unsigned src=e->voice->sourceOperator*7;
      for(unsigned k=0;k<7;++k)regs[o+k]=raw[src+k];
      const unsigned rawFreq=unsigned(raw[src])|(unsigned(raw[src+1])<<8);
@@ -363,9 +363,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      if(!audible){regs[o+4]&=15;if(mode==5)regs[o+4]|=8;}
      if(tick+1>=count)regs[o+4]&=0x0e; // stop without exposing a spurious waveform during release
      if(audible&&previousMode[c*3+op]<4)restarts.push_back({tick,o,lead,mode,0,regs[o+6]});
-    }else if(retrigger[op]&&audible){
-     if(mode==0)forceGateOff(o+4);
-     else if(mode<=3)restarts.push_back({tick,o,lead,mode,uint8_t(hr(351,0,15)*16+hr(352,15,15)),uint8_t(hr(353,0,15)*16+hr(354,0,15))});
+    }else if(retrigger[op]&&audible&&!(rendered&&tick==0&&v.current&&v.current->clip->legato)){
+     if(mode==0){if(rendered&&tick==0)frame.push_back({uint8_t(o+4),uint8_t(regs[o+4]&0xfe)});else forceGateOff(o+4);}
+     else if(mode<=3)restarts.push_back({tick,o,lead,mode,uint8_t(hr(372,0,15)*16+hr(373,15,15)),uint8_t(hr(374,0,15)*16+hr(375,0,15))});
     }
     // Track actual sounding register voices, including overlays. Waveform Gate
     // is an intentional immediate cut, so it must not allocate a release tail.
@@ -385,9 +385,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    const auto env=filterEnvs[c].tick(ownerVoice.gate,retrigger[filterSource-1],fv[118],fv[119],fv[120],fv[121],rate);
    const unsigned cutoff=quantize(fv[108]+env*fv[117]+cutoffDepth+(ownerVoice.note>=0?(ownerVoice.note-60)*fv[113]*2047./36.:0.),2047);
    regs[base+21]=uint8_t(cutoff&7);regs[base+22]=uint8_t(cutoff>>3);
-   int mask=(filterMask[c]&7)+(fv[356]>.5?8:0);for(int op=0;op<3;++op)if(!songOwnsMask[c]&&fv[114+op]>=0){if(fv[114+op]>.5)mask|=1<<op;else mask&=~(1<<op);}
+   int mask=(filterMask[c]&7)+(fv[377]>.5?8:0);for(int op=0;op<3;++op)if(!songOwnsMask[c]&&fv[114+op]>=0){if(fv[114+op]>.5)mask|=1<<op;else mask&=~(1<<op);}
    regs[base+23]=uint8_t(quantize(fv[109],15)*16+mask);
-   regs[base+24]=uint8_t((fv[110]>.5?16:0)+(fv[111]>.5?32:0)+(fv[112]>.5?64:0)+(fv[355]>.5?128:0)+quantize(fv[7],15));
+   regs[base+24]=uint8_t((fv[110]>.5?16:0)+(fv[111]>.5?32:0)+(fv[112]>.5?64:0)+(fv[376]>.5?128:0)+quantize(fv[7],15));
    // Each imported voice owns only its own routing bit. The shared filter
    // and master volume follow the selected Song filter owner, if imported.
    for(unsigned op=0;op<3;++op)if(auto e=activeFragment[op]){
@@ -413,7 +413,10 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  const auto unpreparedSize=frames.size();
  applyRestarts(frames,restarts);
  const auto preroll=frames.size()-unpreparedSize;
- if(musicalFrames)*musicalFrames=unsigned(count+preroll);
+ if(preparation)preparation->assign(frames.begin(),frames.begin()+preroll);
+ // The extra boundary frame is a Gate-off/tail frame, not a musical beat.
+ if(rendered&&!terminalTail&&frames.size()>1)frames.pop_back();
+ if(musicalFrames)*musicalFrames=std::max(1u,unsigned(count-1+preroll));
  Program result;
  if(rendered){
   // Each compiled section has an explicit initial register state. In the
@@ -459,20 +462,58 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
   auto a=*get(0,start),b=*get(1,start);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;
   return compileSong(cfg,banks,{&a,&b},fragments);
  }
- std::vector<Frame> frames;std::vector<Section> sections;Program first;uint64_t total=0;bool compiledTail=false;
+ // Compile each distinct Song once. Preparation is outside musical time:
+ // initial preparation plays once; on subsequent transitions its writes are
+ // folded into the preceding section's last frames, not inserted as silence.
+ struct Block {std::vector<Frame> prep,initial,body,tail;unsigned repeat=1;};
+ std::vector<Block> blocks;Program first;uint64_t total=0;bool compiledTail=false;
  for(int slot:plan.songs){
-  std::vector<Frame> block;unsigned musical=0;
+  Block section;std::vector<Frame> all;unsigned musical=0;
   const bool terminal=slot==plan.songs.back()&&plan.loopSection<0;
-  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&block,terminal,&musical);
-  const unsigned repeat=unsigned(std::clamp(get(0,slot)->songRepeat,1,256));
-  total+=uint64_t(musical)*repeat+(block.size()-musical);if(total>maxArrangementFrames)throw std::runtime_error("C64 arrangement exceeds host timeline capacity");
-  if(sections.empty())first=std::move(info);
-  frames.insert(frames.end(),std::make_move_iterator(block.begin()),std::make_move_iterator(block.end()));
-  const unsigned tail=unsigned(block.size())-musical;
-  sections.push_back({unsigned(frames.size())-tail,repeat});
-  if(tail){sections.push_back({unsigned(frames.size()),1});compiledTail=true;}
+  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&all,terminal,&musical,&section.prep);
+  const unsigned pre=unsigned(section.prep.size());
+  section.repeat=unsigned(std::clamp(get(0,slot)->songRepeat,1,256));
+  section.initial.assign(all.begin(),all.begin()+pre);
+  section.body.assign(all.begin()+pre,all.begin()+musical);
+  section.tail.assign(all.begin()+musical,all.end());
+  if(section.body.empty())throw std::runtime_error("Empty C64 section");
+  if(pre){ // Re-establish every untouched register on a jump, not the chip's phase.
+   std::array<uint8_t,64> state{};std::array<bool,64> written{};
+   for(const auto& frame:section.initial)for(auto w:frame)state[w.reg]=w.value;
+   for(auto w:section.body.front())written[w.reg]=true;
+   Frame init;for(unsigned c=0;c<(cfg.dual?2u:1u);++c)for(unsigned r=0;r<25;++r)if(!written[c*32+r])init.push_back({uint8_t(c*32+r),state[c*32+r]});
+   init.insert(init.end(),section.body.front().begin(),section.body.front().end());section.body.front()=std::move(init);
+  }
+  total+=uint64_t(section.body.size())*section.repeat+section.tail.size()+(blocks.empty()?pre:0);
+  if(total>maxArrangementFrames)throw std::runtime_error("C64 arrangement exceeds host timeline capacity");
+  if(blocks.empty())first=std::move(info);blocks.push_back(std::move(section));
  }
- auto result=compile(cfg,frames,sections,plan.loopSection);
+ auto prepareBoundary=[](std::vector<Frame> body,const std::vector<Frame>& prep){
+  if(prep.empty())return body;
+  std::array<bool,6> active{};
+  // If the musical section is shorter than the preparation, use the
+  // available frames rather than lengthening the arrangement.
+  const size_t lead=std::min(body.size(),prep.size()),start=body.size()-lead,skip=prep.size()-lead;
+  for(size_t t=0;t<lead;++t){Frame writes;const size_t begin=t==0?0:skip+t;
+   for(size_t i=begin;i<=skip+t;++i)for(auto w:prep[i]){writes.push_back(w);active[(w.reg/32)*3+(w.reg%32)/7]=true;}
+   auto& frame=body[start+t];frame.erase(std::remove_if(frame.begin(),frame.end(),[&](Write w){const unsigned op=(w.reg%32)/7;return op<3&&((w.reg%32)%7)>=4&&active[(w.reg/32)*3+op];}),frame.end());
+   frame.insert(frame.end(),writes.begin(),writes.end());
+  }return body;
+ };
+ // Compare preparation bytes so identical repeat/transition paths can use
+ // the same native repeat descriptor. Other body variants still share data.
+ auto samePrep=[](const std::vector<Frame>& a,const std::vector<Frame>& b){if(a.size()!=b.size())return false;for(size_t i=0;i<a.size();++i){if(a[i].size()!=b[i].size())return false;for(size_t j=0;j<a[i].size();++j)if(a[i][j].reg!=b[i][j].reg||a[i][j].value!=b[i][j].value)return false;}return true;};
+ std::vector<Frame> frames;std::vector<Section> sections;int loopSection=-1;
+ auto append=[&](const std::vector<Frame>& part,unsigned repeat){if(part.empty())return;frames.insert(frames.end(),part.begin(),part.end());sections.push_back({unsigned(frames.size()),repeat});};
+ append(blocks.front().initial,1);
+ const std::vector<Frame> emptyPrep;
+ for(size_t i=0;i<blocks.size();++i){const auto& b=blocks[i];if(int(i)==plan.loopSection)loopSection=int(sections.size());
+  const auto& next=i+1<blocks.size()?blocks[i+1].prep:plan.loopSection>=0?blocks[size_t(plan.loopSection)].prep:emptyPrep;
+  if(b.repeat>1&&!samePrep(b.prep,next)){append(prepareBoundary(b.body,b.prep),b.repeat-1);append(prepareBoundary(b.body,next),1);}
+  else append(prepareBoundary(b.body,next),b.repeat);
+  if(!b.tail.empty()){append(b.tail,1);compiledTail=true;}
+ }
+ auto result=compile(cfg,frames,sections,loopSection);
  if(compiledTail)result.previewReleaseSeconds=.02;
  result.rowFrames=std::move(first.rowFrames);result.patternFrames=std::move(first.patternFrames);
  return result;
