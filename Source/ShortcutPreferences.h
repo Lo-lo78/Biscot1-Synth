@@ -244,9 +244,9 @@ inline const std::array definitions {
     Definition {"patSave", "Tracker Pattern: Save instrument preset", {'S', ctrl}},
     Definition {"patOpen", "Tracker Pattern: Open tracker library", {'O', ctrl}},
     Definition {"patSavePatternFile", "Tracker Pattern: Export Pattern file", {'S', ctrl|alt|shift}},
-    Definition {"patSavePreset", "Tracker Pattern: Save synth preset", {'S', alt}},
+    Definition {"patSavePreset", "Tracker Pattern: Open SID Fragments (C64) / Save synth preset", {'S', alt}},
     Definition {"songSave", "Tracker Song: Save current Song", {'S', ctrl}},
-    Definition {"songSaveAll", "Tracker Song: Save all Songs", {'S', alt}},
+    Definition {"songSaveAll", "Tracker Song: Open SID Fragments (C64) / Save all Songs", {'S', alt}},
     Definition {"songOpen", "Tracker Song: Open tracker library", {'O', ctrl}},
     Definition {"patKeyClose", "Tracker Pattern: Close tracker / picker", {K::escapeKey, 0}},
     Definition {"patKeyExit", "Tracker Pattern: Exit tracker", {'Q', alt}},
@@ -267,8 +267,8 @@ inline const std::array definitions {
     Definition {"patKeyRegionDown", "Tracker Pattern: Next region", {K::downKey, ctrl}},
     Definition {"patKeySlotPrev", "Tracker Pattern: Previous slot", {K::upKey, ctrl|shift}},
     Definition {"patKeySlotNext", "Tracker Pattern: Next slot", {K::downKey, ctrl|shift}},
-    Definition {"patKeyUndo", "Tracker Pattern: Undo tracker edit", {'Z', ctrl|alt}},
-    Definition {"patKeyRedo", "Tracker Pattern: Redo tracker edit", {'Z', ctrl|alt|shift}},
+    Definition {"patKeyUndo", "Tracker Pattern: Undo tracker edit", {'Z', ctrl}},
+    Definition {"patKeyRedo", "Tracker Pattern: Redo tracker edit", {'Z', ctrl|shift}},
     Definition {"patKeyCopy", "Tracker Pattern: Copy selection / parameter", {'C', ctrl}},
     Definition {"patKeyCut", "Tracker Pattern: Cut selection / parameter", {'X', ctrl}},
     Definition {"patKeyPaste", "Tracker Pattern: Paste clipboard", {'V', ctrl}},
@@ -344,8 +344,8 @@ inline const std::array definitions {
     Definition {"songKeyRegionDown", "Tracker Song: Next region", {K::downKey, ctrl}},
     Definition {"songKeySlotPrev", "Tracker Song: Previous slot", {K::upKey, ctrl|shift}},
     Definition {"songKeySlotNext", "Tracker Song: Next slot", {K::downKey, ctrl|shift}},
-    Definition {"songKeyUndo", "Tracker Song: Undo tracker edit", {'Z', ctrl|alt}},
-    Definition {"songKeyRedo", "Tracker Song: Redo tracker edit", {'Z', ctrl|alt|shift}},
+    Definition {"songKeyUndo", "Tracker Song: Undo tracker edit", {'Z', ctrl}},
+    Definition {"songKeyRedo", "Tracker Song: Redo tracker edit", {'Z', ctrl|shift}},
     Definition {"songKeyCopy", "Tracker Song: Copy selection / parameter", {'C', ctrl}},
     Definition {"songKeyCut", "Tracker Song: Cut selection / parameter", {'X', ctrl}},
     Definition {"songKeyPaste", "Tracker Song: Paste clipboard", {'V', ctrl}},
@@ -416,7 +416,7 @@ inline Chord fromKey (const K& key)
     if (!(code >= K::F1Key && code <= K::F12Key) && code >= 'a' && code <= 'z') code -= 'a' - 'A';
     return {code, mods};
 }
-// These exact Windows Undo/Redo chords belong to the DAW, not the plugin.
+// These Windows Undo/Redo chords belong to the DAW outside tracker scopes.
 inline bool isHostUndoChord(Chord chord) {
     return chord.code=='Z' && (chord.mods==ctrl || chord.mods==(ctrl|shift));
 }
@@ -466,7 +466,7 @@ inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12
 inline bool assignable (Chord chord, int scope=synthScope)
 {
     if (chord == disabledChord) return true;
-    if (isHostUndoChord(chord)) return false;
+    if (isHostUndoChord(chord)) return scope==patternScope||scope==songScope;
     // Preserve a legacy/custom rewind assignment if the new key is already taken.
     if(sidContext(scope)&&chord==Chord{K::backspaceKey,ctrl})return true;
     if ((chord.mods & ~modifierMask) != 0) return false;
@@ -603,8 +603,14 @@ public:
                 if(id=="sidCtlPauseRow"&&chord==Chord{'P',alt})chord=definitions[size_t(row)].original;
             }
             if(chord==Chord{'C',alt}&&(commandScope(size_t(row))==synthScope||sidContext(commandScope(size_t(row)))))chord=disabledChord;
-            // Release old custom DAW Undo/Redo assignments without resetting the rest.
-            if(isHostUndoChord(chord))chord=disabledChord;
+            // Keep DAW Undo/Redo reserved outside the tracker and migrate old tracker defaults.
+            const auto scope=commandScope(size_t(row));
+            if(!xml->hasAttribute("trackerContextUndo")&&(scope==patternScope||scope==songScope)){
+                const std::string_view commandId=definitions[size_t(row)].id;
+                if((commandId=="patKeyUndo"||commandId=="songKeyUndo")&&chord==Chord{'Z',ctrl|alt})chord={'Z',ctrl};
+                if((commandId=="patKeyRedo"||commandId=="songKeyRedo")&&chord==Chord{'Z',ctrl|alt|shift})chord={'Z',ctrl|shift};
+            }
+            if(isHostUndoChord(chord)&&scope!=patternScope&&scope!=songScope)chord=disabledChord;
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
@@ -689,6 +695,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
+        xml.setAttribute("trackerContextUndo",1);
         xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);

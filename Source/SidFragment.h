@@ -159,9 +159,7 @@ class PreparedSidFragment {
   const auto it=std::upper_bound(regions.begin(),regions.end(),pos,[](double p,const auto& r){return p<r.start;});
   double boundary=it==regions.end()?1.e30:it->start;bool ramp=false;
   if(it!=regions.begin()){
-   const auto& r=*std::prev(it);if(pos<r.end){boundary=r.end;const double t=std::clamp((pos-r.start)/(r.end-r.start),0.,1.);
-    for(const auto& lane:r.lanes){FragmentLaneSpec spec;if(!fragmentLaneSpec(lane.id,spec))continue;const bool smooth=!spec.discrete&&lane.curve!=0&&lane.start!=lane.end;ramp|=smooth;
-     const auto v=smooth?fragmentSubsliceLaneValue(lane,t):lane.start;fragmentLaneAssign(localSound,lane.id,v);}
+   const auto& r=*std::prev(it);if(pos<r.end){boundary=r.end;ramp=fragmentApplyRegionSound(localSound,r,pos);
    }
   }
   applySound(localSound);

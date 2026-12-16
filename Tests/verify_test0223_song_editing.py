@@ -13,7 +13,7 @@ assert 'TrackerSongEditingTest.exe' in w
 assert 'Tests/verify_test0223_song_editing.py' in w
 for token in ['extendSelection(-1)','extendSelection(1)','copySelected(false)','copySelected(true)',
               'pasteClipboard()','clearSelected()','reorder(-1)','reorder(1)',
-              'undoRedo(m.isShiftDown())','renameSong()','toggleMuteSolo(false)',
+              'undoRedo(k.getModifiers().isShiftDown())','renameSong()','toggleMuteSolo(false)',
               'toggleMuteSolo(true)','mixVolume(1)','mixVolume(-1)',
               'clipboard.copySong','processor.requestSongStart(',
               'songpkg::exportSong(']:

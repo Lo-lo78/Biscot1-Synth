@@ -83,8 +83,9 @@ void TrackerPatternPanel::suspendForSong(){
  if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);
 }
-void TrackerPatternPanel::restoreAfterPreset(){
- setStepRecording(false);patternExportFiles.clear();undo.clear();redo.clear();clearSelection();parameterSearch.reset();
+void TrackerPatternPanel::restoreAfterPreset(bool clearHistory){
+ const auto epoch=processor.trackerHistoryEpoch.load();clearHistory|=epoch!=lastHistoryEpoch;lastHistoryEpoch=epoch;
+ setStepRecording(false);if(clearHistory){patternExportFiles.clear();undo.clear();redo.clear();}clearSelection();parameterSearch.reset();
  clipboardMode=ClipboardMode::none;hasClipboard=false;stepClipboard.clear();fullPatternClipboard.reset();readCursor();refresh();
 }
 void TrackerPatternPanel::close(){
@@ -574,10 +575,17 @@ void TrackerPatternPanel::resetWholePattern(){
 }
 bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
- if(shortcuts::isHostUndoKey(inputKey))return false;
+ if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
+ if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
  const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,page==2);
  if(!mapped)return true;const auto& k=*mapped;
+ if(!editing&&shortcuts::isHostUndoKey(k)){
+  const bool redoEdit=k.getModifiers().isShiftDown();const int n=undoSlot();
+  auto& from=redoEdit?redo[n]:undo[n];auto& to=redoEdit?undo[n]:redo[n];
+  if(from.empty()){announce(redoEdit?"Nothing to redo":"Nothing to undo");return true;}
+  if(to.size()>=128)to.erase(to.begin());to.push_back(currentPattern());currentPattern()=std::move(from.back());from.pop_back();page=1;clearSelection();finishEdit();announce(redoEdit?"Redo Pattern":"Undo Pattern");return true;
+ }
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
@@ -672,7 +680,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
   if(onLibraryBrowser)onLibraryBrowser();else announce("Library browser unavailable");
   return true;
  }
- if(matches("patSavePreset")){if(onPresetBrowser)onPresetBrowser(true);return true;}
+ if(matches("patSavePreset")){if(processor.trackerNativeMode&&onOpenFragment)onOpenFragment(-1);else if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown() && !m.isCtrlDown() && letter('b'))return true; // disabled and silent inside Alt+Q
  if(bindings.matches("trackerPagePattern",shortcut)){page=1;parameterSearch.reset();refresh(true);return true;}
  if(code==32){
@@ -875,13 +883,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
   }
   return true;
  }
- if(m.isCtrlDown() && m.isAltDown() && letter('z')){
-  const int n=undoSlot();
-  auto& from=m.isShiftDown()?redo[n]:undo[n];auto& to=m.isShiftDown()?undo[n]:redo[n];
-  if(!from.empty()){
-   to.push_back(currentPattern());currentPattern()=std::move(from.back());from.pop_back();finishEdit();
-  }return true;
- }
+
  if(m.isCtrlDown() && letter('c')){
   if(hasStepSelection()){copySelectedSteps();return true;}
   if(const auto* c=selectedCell()){

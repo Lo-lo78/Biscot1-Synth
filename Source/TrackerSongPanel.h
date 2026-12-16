@@ -25,7 +25,8 @@ public:
  void open();
  int cursorRegion() const;
  void setCursorRegion(int region);
- void restoreAfterPreset();
+ void restoreAfterPreset(bool clearHistory=true);
+ unsigned lastHistoryEpoch=0;
  void restoreNativeFocus(){navigator.grabKeyboardFocus();}
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
@@ -34,6 +35,7 @@ public:
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
+ std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
 private:
  const shortcuts::Settings defaultShortcuts;

@@ -8,6 +8,8 @@
 #include "TrackerSongAutomation.h"
 #include "SidLfoCore.h"
 #include "SidLfoLace.h"
+#include "SidFragmentLfo.h"
+#include "SidFragmentEnvelope.h"
 namespace biscot::c64tracker {
 inline std::vector<TrackerCell> defaultNativeStep(){return {{1,60},{2,.92},{2004,2},{2008,0},{2009,5},{2010,10},{2011,0}};}
 inline TrackerPattern initialPattern(){TrackerPattern p(false);return p;}
@@ -18,16 +20,49 @@ inline void sanitize(TrackerSongBank& b){for(auto& [slot,s]:b.songs)for(auto& la
 // Source voice register snapshots at the target video-frame rate. The native
 // SID has no PCM or independent analog state injection. Shared filter/volume
 // are applied only by the chosen filter owner, not copied onto other voices.
+struct NativeFragmentModulationConfig {
+ SidFragmentLfoConfig lfo{};SidFragmentEnvelopeConfig filter{};float filterDepth=0;
+ bool operator==(const NativeFragmentModulationConfig&)const noexcept=default;
+};
 struct NativeFragmentVoice {
  unsigned sourceOperator=0;
  double sourceClock=985248.;
  std::vector<std::array<uint8_t,25>> frames;
+ // Defaults from Alt+S. The trace is sampled in source time; these rates
+ // change scheduling, not the physical clock of the target C64.
+ double originalBpm=120.,tempo=0.,varispeed=0.,sourceFrames=0.,previewFrames=0.;
+ bool bpmSync=false;
+ std::vector<std::pair<size_t,NativeFragmentModulationConfig>> modulation;
+ void addModulation(size_t frame,const NativeFragmentModulationConfig& value){
+  if(modulation.empty()){if(!value.lfo.used()&&(value.filter.mode==0||value.filterDepth==0))return;}
+  else if(modulation.back().second==value)return;
+  modulation.emplace_back(frame,value);
+ }
+ const NativeFragmentModulationConfig* modulationAt(size_t frame)const noexcept{
+  const auto it=std::upper_bound(modulation.begin(),modulation.end(),frame,[](size_t n,const auto& entry){return n<entry.first;});
+  return it==modulation.begin()?nullptr:&std::prev(it)->second;
+ }
 };
 using NativeFragmentBank=std::map<int,NativeFragmentVoice>;
-struct NativeFragmentEvent {double at=0,duration=0,speed=1.;int transpose=0;const NativeFragmentVoice* voice=nullptr;};
+struct NativeFragmentEvent {double at=0,duration=0,speed=1.;int transpose=0;const NativeFragmentVoice* voice=nullptr;const TrackerSongStep* settings=nullptr;double pitchScale=1.,sourceStart=0.;};
+inline double fragmentSetting(const TrackerSongStep& step,int id,double fallback){return step.contains(id)?step.values[id]:fallback;}
+struct NativeFragmentRates {double timeline=1.,pitch=1.;};
+inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,const TrackerSongStep& step,double grid,double bpm,double trimmedFrames=0.){
+ const double baseFrames=trimmedFrames>0?trimmedFrames:voice.sourceFrames>0?voice.sourceFrames:double(voice.frames.size());
+ const double beats=fragmentSetting(step,fragmentBeats,0.);
+ const double source=fragmentSetting(step,fragmentBpm,0.);
+ const double original=source>0?std::clamp(source,20.,300.):std::max(1.,voice.originalBpm);
+ const bool synced=fragmentSetting(step,fragmentSync,voice.bpmSync?1.:0.)>.5;
+ const double tempo=1.+std::clamp(fragmentSetting(step,fragmentTempo,voice.tempo),-75.,100.)/100.;
+ const double pitch=1.+std::clamp(fragmentSetting(step,fragmentVarispeed,voice.varispeed),-75.,100.)/100.;
+ // Beats explicitly defines a clip length, including fractional video frames.
+ // Do not clamp away an exact BPM match as the desktop tempo engine does.
+ const double sync=beats>0?baseFrames/(4.*grid*beats):synced?bpm/original:1.;
+ return {sync*tempo*pitch,pitch};
+}
 struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0,transpose=0;};
 struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;};
-inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr){
+inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.){
  LaneTimeline t;const auto k=size_t(lane);const auto& clips=song.clips[k];
  const bool dynamicTranspose=source&&continuousTranspose(*source,lane);
  if(source)t.automationRows=compileSongAutomation(*source,lane);
@@ -54,11 +89,19 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const int id=int(step->values[24]);if(!fragments||!fragments->count(id))throw std::runtime_error("Missing SID Fragment voice");
     const auto& fragment=fragments->at(id);if(fragment.frames.empty())throw std::runtime_error("Empty SID Fragment voice");
     if(ci<clips.size()&&clips[ci].songRow==row)++ci;
-    const double fragmentSpeed=speed*std::clamp(step->values[2],.25,16.);
+    const double sourceLength=fragment.sourceFrames>0?fragment.sourceFrames:double(fragment.frames.size());
+    const double rate=grid*bpm/15.;
+    const double sourceStart=std::min(sourceLength,fragmentSetting(*step,fragmentStart,0.)*rate);
+    const double end=fragmentSetting(*step,fragmentEnd,0.);
+    const double sourceEnd=end>0?std::min(sourceLength,end*rate):sourceLength;
+    if(sourceEnd<=sourceStart)throw std::runtime_error("Invalid Fragment Start / End");
+    const auto rates=nativeFragmentRates(fragment,*step,grid,bpm,sourceEnd-sourceStart);
+    const double fragmentSpeed=speed*std::clamp(step->values[2],.25,16.)*rates.timeline;
     double position=t.end+grid/speed*std::clamp(step->values[22],0.,31.)/32.;if(cycle==0)t.rowFrames.back()=position;
-    const double duration=fragment.frames.size()/fragmentSpeed;
+    const double fullDuration=(sourceEnd-sourceStart)/fragmentSpeed;
+    const double duration=fragment.previewFrames>0?std::min(fullDuration,fragment.previewFrames):fullDuration;
     if(duration<1.)throw std::runtime_error("SID Fragment shorter than one video frame");
-    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96),&fragment});position+=duration;}
+    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96),&fragment,step,rates.pitch,sourceStart});position+=duration;}
     t.end=position;continue;
    }}
    if(ci>=clips.size()||clips[ci].songRow!=row){t.end+=grid/speed;continue;}
@@ -181,6 +224,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  std::array<LaneTimeline,6> lanes;std::array<Voice,6> voices;
  std::array<std::array<std::array<PolyOverlay,3>,3>,2> overlays{};
  std::array<size_t,6> nextPoly{},nextFragment{};std::array<const NativeFragmentEvent*,6> previousFragment{};
+ std::array<SidFragmentLfoState,6> fragmentLfos{};std::array<SidFragmentEnvelopeState,6> fragmentFilterEnvs{};
  std::array<std::vector<const Event*>,6> activePoly;
  std::array<int,6> previousSource{-1,-1,-1,-1,-1,-1};
  std::array<int,6> previousNote{-1,-1,-1,-1,-1,-1};
@@ -195,7 +239,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    if(id>=231&&id<=233)clip.resourceFlags|=2<<(id-231);
    if(id>=234&&id<=248)clip.resourceFlags|=2<<((id-234)/5);
   }
-  for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid,source[c],fragments);length=std::max({length,t.end,t.polyEnd});}
+  for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid,source[c],fragments,cfg.bpm);length=std::max({length,t.end,t.polyEnd});}
  }
  const unsigned count=std::max(1u,unsigned(std::ceil(length)))+1;
  if(count>maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");
@@ -318,10 +362,17 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    }
    std::array<const NativeFragmentEvent*,3> activeFragment{};
    std::array<const std::array<uint8_t,25>*,3> fragmentRegs{};
+   std::array<SidFragmentModulation,3> fragmentMods{};std::array<double,3> fragmentFilterEnvelope{};
    for(unsigned op=0;op<3;++op){const unsigned index=c*3+op;const auto& events=lanes[index].fragments;auto& next=nextFragment[index];
     while(next<events.size()&&tick+1.e-8>=events[next].at+events[next].duration)++next;
     if(next<events.size()&&tick+1.e-8>=events[next].at&&selected[op]<0&&s.mixer[op]>0){const auto& e=events[next];activeFragment[op]=&e;
-     const auto k=std::min(e.voice->frames.size()-1,size_t(std::max(0.,(tick-e.at)*e.speed)));fragmentRegs[op]=&e.voice->frames[k];}
+     const auto k=std::min(e.voice->frames.size()-1,size_t(std::max(0.,e.sourceStart+(tick-e.at)*e.speed+1.e-8)));fragmentRegs[op]=&e.voice->frames[k];
+     auto& ls=fragmentLfos[index];auto& env=fragmentFilterEnvs[index];
+     const auto* mod=e.voice->modulationAt(k);const bool restart=previousFragment[index]!=&e;
+     if(restart){ls=SidFragmentLfoState{};env=SidFragmentEnvelopeState{};}
+     if(mod){if(restart)ls.trigger(mod->lfo);fragmentMods[op]=ls.modulation(mod->lfo);if(mod->lfo.used())ls.advance(mod->lfo,cfg.bpm,rate,1);
+      if(mod->filter.mode!=0){const auto& raw=*fragmentRegs[op];const bool gate=((raw[4]|raw[11]|raw[18])&1)!=0;env.setGate(gate,mod->filter,rate);fragmentFilterEnvelope[op]=env.tick(mod->filter,rate)*mod->filterDepth*.01*2047.;}
+     }}
    }
    const auto calculatePitch=[&](Voice& v,unsigned op,bool audible){const auto& x=v.v;
     double n=x[346]>.5?60.:double(v.note<0?60:v.note);n+=x[25]+x[28]/100.+songAutomation[c*3+(audible&&selected[op]>=0?unsigned(selected[op]):op)].transpose;double arpOffset=0.;
@@ -355,8 +406,30 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     if(const auto* e=activeFragment[op]){const auto& raw=*fragmentRegs[op];const unsigned src=e->voice->sourceOperator*7;
      for(unsigned k=0;k<7;++k)regs[o+k]=raw[src+k];
      const unsigned rawFreq=unsigned(raw[src])|(unsigned(raw[src+1])<<8);
-     const unsigned f=quantize(rawFreq*e->voice->sourceClock/cfg.clock()*std::exp2((e->transpose+songAutomation[c*3+op].transpose)/12.),65535);
+     const auto& a=songAutomation[c*3+op];const auto& settings=*e->settings;
+     const double fine=fragmentSetting(settings,fragmentFine,0.);
+     const double fixed=fragmentSetting(settings,fragmentFixedPitch,-1.);
+     const double baseFreq=fixed>=0?double(frequency(fixed,cfg)):rawFreq*e->voice->sourceClock/cfg.clock();
+     double pitchOffset=e->transpose+a.transpose+a.value(25,tick,0.)+fragmentSetting(settings,fragmentTune,0.)+12.*fragmentSetting(settings,fragmentOctave,0.)+(fine+a.value(28,tick,0.))/100.+fragmentMods[op].pitch[e->voice->sourceOperator];
+     for(unsigned l=0;l<3;++l)pitchOffset+=lfo[l]*a.value(122+23*l+11,tick,0.);
+     const unsigned f=quantize(baseFreq*e->pitchScale*std::exp2(pitchOffset/12.),65535);
      regs[o]=uint8_t(f);regs[o+1]=uint8_t(f>>8);
+     const unsigned rawPw=unsigned(raw[src+2])|(unsigned(raw[src+3]&15)<<8);
+     double pwmOffset=fragmentSetting(settings,fragmentPwm,0.)*4095./100.+fragmentMods[op].pwm[e->voice->sourceOperator]*4095.;
+     for(unsigned l=0;l<3;++l)pwmOffset+=lfo[l]*a.value(122+23*l+14,tick,0.)*2047.;
+     const unsigned pw=quantize(a.value(31,tick,rawPw)+pwmOffset,4095);
+     regs[o+2]=uint8_t(pw);regs[o+3]=uint8_t(pw>>8);
+     unsigned wave=unsigned(raw[src+4]>>4);const int waveOverride=int(fragmentSetting(settings,fragmentWave,0.));
+     if(waveOverride<0)wave=0;else if(waveOverride>0)wave=unsigned(waveOverride);
+     if(a.active.count(22))wave=waveform(a.value(22,tick,0.));
+     if(fragmentSetting(settings,fragmentMute,0.)>.5)wave=0;
+     auto control=unsigned(regs[o+4]&15);
+     const auto flag=[&](unsigned bit,int cell,int index){const int choice=int(fragmentSetting(settings,cell,0.));if(choice)control=(control&~bit)|(choice==2?bit:0);if(a.active.count(index))control=(control&~bit)|(a.value(index,tick,0.)>.5?bit:0);};
+     flag(4,fragmentRing,94);flag(2,fragmentSyncBit,97);
+     if(a.active.count(100))control=(control&~8u)|(a.value(100,tick,0.)>.5?8u:0u);
+     regs[o+4]=uint8_t((wave<<4)|control);
+     regs[o+5]=uint8_t(quantize(a.value(34,tick,raw[src+5]>>4),15)*16+quantize(a.value(37,tick,raw[src+5]&15),15));
+     regs[o+6]=uint8_t(quantize(a.value(40,tick,raw[src+6]>>4),15)*16+quantize(a.value(43,tick,raw[src+6]&15),15));
      if(previousFragment[c*3+op]!=e&&(regs[o+4]&1))forceGateOff(o+4);
     }else if(mode>=4){ // Precharged envelope; waveform articulation, not an electrical bypass.
      regs[o+5]=0;regs[o+6]=uint8_t(quantize(x[40],15)*16);regs[o+4]|=1;
@@ -392,8 +465,19 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    // and master volume follow the selected Song filter owner, if imported.
    for(unsigned op=0;op<3;++op)if(auto e=activeFragment[op]){
     const auto& raw=*fragmentRegs[op];const unsigned bit=1u<<op;
-    if(!songOwnsMask[c])regs[base+23]=uint8_t((regs[base+23]&~bit)|((raw[23]&(1u<<e->voice->sourceOperator))?bit:0));
-    if(int(op+1)==filterSource){regs[base+21]=raw[21];regs[base+22]=raw[22];regs[base+23]=uint8_t((regs[base+23]&7)|(raw[23]&0xf8));regs[base+24]=uint8_t((raw[24]&0x7f)|((op==2&&e->voice->sourceOperator==2)?raw[24]&0x80:regs[base+24]&0x80));}
+    if(!songOwnsMask[c])regs[base+23]=uint8_t((regs[base+23]&~bit)|((raw[23]&(1u<<e->voice->sourceOperator))&&fragmentSetting(*e->settings,fragmentBypass,0.)<.5?bit:0));
+    if(int(op+1)==filterSource){const auto& a=songAutomation[c*3+op];const auto& settings=*e->settings;
+     const double rawCutoff=(raw[21]&7)|(unsigned(raw[22])<<3);
+     const double depth=fragmentSetting(settings,fragmentCutoffDepth,100.)/100.;
+     double fragmentCutoffLfo=0.;for(unsigned l=0;l<3;++l)fragmentCutoffLfo+=lfo[l]*a.value(122+23*l+10,tick,0.)*2047.;
+     const unsigned cutoff=quantize(a.value(108,tick,1023.5+(rawCutoff-1023.5)*depth)+fragmentSetting(settings,fragmentCutoff,0.)*2047./100.+fragmentCutoffLfo+fragmentMods[op].cutoff*2047.+fragmentFilterEnvelope[op],2047);
+     regs[base+21]=uint8_t(cutoff&7);regs[base+22]=uint8_t(cutoff>>3);
+     const unsigned resonance=quantize(a.value(109,tick,raw[23]>>4)+fragmentSetting(settings,fragmentResonance,0.)*15./100.+fragmentMods[op].resonance*15.,15);
+     regs[base+23]=uint8_t((regs[base+23]&7)|(raw[23]&8)|(resonance<<4));
+     const int filterMode=int(fragmentSetting(settings,fragmentFilterMode,0.));unsigned mode=filterMode>0?unsigned(filterMode-1):unsigned((raw[24]>>4)&7);
+     for(unsigned k=0;k<3;++k)if(a.active.count(110+k))mode=(mode&~(1u<<k))|(a.value(110+k,tick,0.)>.5?1u<<k:0);
+     regs[base+24]=uint8_t((mode<<4)|quantize(a.value(7,tick,raw[24]&15),15)|((op==2&&e->voice->sourceOperator==2)?raw[24]&0x80:regs[base+24]&0x80));
+    }
    }
    // ADSR and frequency must precede the new Gate edge.
    for(unsigned i=0;i<25;++i)if(i!=4&&i!=11&&i!=18&&regs[base+i]!=previous[base+i])frame.push_back({uint8_t(base+i),regs[base+i]});

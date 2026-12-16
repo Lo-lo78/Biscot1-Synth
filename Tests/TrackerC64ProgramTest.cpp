@@ -42,7 +42,7 @@ int main(){try{
  b2.at(0).cells(0,0)[0].value=72;
  check(b.at(0).view(0,0)[0].value==60,"independent Pattern copy");
  auto distinct=compileSong(dualCfg,{&b,&b2},{&s,&s});
- auto firstRegister=[&](unsigned reg){const auto off=distinct.recordAddresses[0]-loadAddress;for(unsigned i=0;i<distinct.image[off];++i){if(distinct.image[off+1+2*i]==reg)return unsigned(distinct.image[off+2+2*i]);}return 0u;};
+ auto firstRegister=[&](unsigned reg){for(auto w:distinct.writesAt(0))if(w.reg==reg)return unsigned(w.value);return 0u;};
  check((firstRegister(0)|(firstRegister(1)<<8))==frequency(60,dualCfg),"SID 1 own Pattern frequency");
  check((firstRegister(32)|(firstRegister(33)<<8))==frequency(72,dualCfg),"SID 2 own Pattern frequency");
  b2.at(7)=b2.at(0);b2.at(7).cells(0,0)[0].value=55;
@@ -55,7 +55,7 @@ int main(){try{
  TrackerSong bg;bg.laneLengths={8,1,1};for(int op=0;op<3;++op){auto& e=bg.atStep(op,0);e.insert(1);e.values[1]=op;e.values[6]=8;}
  auto with=bg;auto& overlay=with.atStep(0,6);overlay.insert(1);overlay.values[1]=3;overlay.values[6]=1;
  Config cc;cc.bpm=120;auto baseline=compileSong(cc,backing,{&bg,&bg});auto arranged=compileSong(cc,backing,{&with,&bg});
- auto decode=[](const Program& prog){std::vector<std::array<unsigned,64>> result;std::array<unsigned,64> state{};for(auto address:prog.recordAddresses){const auto off=address-loadAddress;if(off>=prog.image.size()||prog.image[off]==255)break;for(unsigned i=0;i<prog.image[off];++i)state[prog.image[off+1+2*i]]=prog.image[off+2+2*i];result.push_back(state);}return result;};
+ auto decode=[](const Program& prog){std::vector<std::array<unsigned,64>> result;std::array<unsigned,64> state{};for(size_t frame=0;frame<prog.monitor.frameCycles.size();++frame){for(auto w:prog.writesAt(frame))state[w.reg]=w.value;result.push_back(state);}return result;};
  auto normal=decode(baseline),layered=decode(arranged);const double grid=cc.frameRate()*15./cc.bpm;
  auto f=[](const auto& state,int op){return state[op*7]|(state[op*7+1]<<8);};
  const size_t start=size_t(std::ceil(6*grid)),end=size_t(std::ceil(7*grid));
@@ -74,7 +74,7 @@ int main(){try{
  auto six=compileSong(dc,{&chords,&rightChords},{&chordSong,&chordSong});auto decoded=decode(six);
  for(int chip=0;chip<2;++chip)for(int op=0;op<3;++op){const int reg=chip*32+op*7;const int note=std::array<int,3>{60,64,67}[op]+12*chip;
   check((decoded[0][reg]|(decoded[0][reg+1]<<8))==frequency(note,dc)&& (decoded[0][reg+4]&1),"six independent simultaneous notes");
-  const auto off=six.recordAddresses[size_t(std::ceil(grid))]-loadAddress;for(unsigned i=0;i<six.image[off];++i)check(six.image[off+1+2*i]!=reg+4|| (six.image[off+2+2*i]&1),"held chord does not retrigger");
+  for(auto w:six.writesAt(size_t(std::ceil(grid))))check(w.reg!=reg+4||(w.value&1),"held chord does not retrigger");
  }
  Session chordSession(std::move(six),44100);std::vector<float> cl(44100),cr(44100);for(size_t at=0;at<cl.size();at+=128)check(chordSession.render(cl.data()+at,cr.data()+at,int(std::min<size_t>(128,cl.size()-at))),"chord rendering");
  double le=0,re=0;for(size_t i=0;i<cl.size();++i){le+=std::abs(cl[i]);re+=std::abs(cr[i]);}check(le>1&&re>1,"audible six-voice stereo output");
@@ -131,8 +131,73 @@ int main(){try{
  for(int i=0;i<100;++i){repeated.push_back({{0,12},{1,45}});for(int j=0;j<20;++j)repeated.push_back({});repeated.push_back({{0,34},{1,56}});for(int j=0;j<20;++j)repeated.push_back({});}
  auto packed=compile(Config{},repeated);size_t raw=0;for(const auto& frame:repeated)raw+=1+2*frame.size();
  check(packed.image.size()<raw/5,"repeated register blocks compress strongly");
- for(size_t i=0;i<repeated.size();++i){const auto at=packed.recordAddresses[i]-loadAddress;check(packed.image[at]==repeated[i].size(),"packed frame count");for(size_t j=0;j<repeated[i].size();++j)check(packed.image[at+1+j*2]==repeated[i][j].reg&&packed.image[at+2+j*2]==repeated[i][j].value,"ordered writes retained");}
+ for(size_t i=0;i<repeated.size();++i){const auto writes=packed.writesAt(i);check(writes.size()==repeated[i].size(),"packed frame count");for(size_t j=0;j<writes.size();++j)check(writes[j].reg==repeated[i][j].reg&&writes[j].value==repeated[i][j].value,"ordered writes retained");}
  std::cout<<"Repeated phrase: "<<raw<<" uncompressed data bytes, "<<packed.image.size()<<" compressed program bytes\n";
+ // Native optimizer: exact ordered host decode and actual 6510 state on
+ // every tick, including affine wrap, constants, ADSR writes and sections.
+ for(bool dual:{false,true})for(bool ntsc:{false,true}){
+  Config cfg;cfg.dual=dual;cfg.ntsc=ntsc;
+  std::vector<Frame> trace;
+  for(unsigned i=0;i<320;++i){Frame f{{0,uint8_t(i*3)},{2,uint8_t(i*5)},{3,8}};if(dual)f.push_back({32,uint8_t(i*7)});trace.push_back(f);}
+  for(unsigned i=0;i<200;++i){Frame f{{0,uint8_t(i*i)},{2,uint8_t(i*17+i/3)},{3,8},{5,0x0f},{4,0x41},{5,0x14},{6,0xc0}};if(dual)f.push_back({32,uint8_t(i*i+1)});trace.push_back(f);}
+  const std::vector<Section> sections{{320,2},{520,1}};
+  auto optimized=compile(cfg,trace,sections);auto oldCfg=cfg;oldCfg.optimize=false;auto legacy=compile(oldCfg,trace,sections);
+  check(optimized.image.size()<legacy.image.size()/2,"native modulation and shared dictionary save RAM");
+  check(!optimized.templateAddresses.empty(),"dictionary emitted");
+  check(std::find(optimized.recordSteps.begin(),optimized.recordSteps.end(),100)!=optimized.recordSteps.end(),"native affine loop emitted");
+  std::array<uint8_t,64> expected{};Session session(std::move(optimized),8000);unsigned tick=0,last=unsigned(-1);
+  for(unsigned i=0;i<200000&&tick<840;++i){check(session.render(nullptr,nullptr,1),"optimized 6510 render");auto now=session.currentFrame.load();if(now==last)continue;last=now;check(now==tick,"optimized tick continuity");
+   const auto& original=trace[tick<640?tick%320:320+tick-640];const auto decoded=session.program.writesAt(tick);check(decoded.size()==original.size(),"optimized ordered count");
+   for(size_t j=0;j<original.size();++j){check(decoded[j].reg==original[j].reg&&decoded[j].value==original[j].value,"optimized exact ordered write");expected[original[j].reg]=original[j].value;}
+   for(unsigned chip=0;chip<(dual?2u:1u);++chip){std::array<uint8_t,32> regs{};check(session.readRegisters(chip,regs),"optimized SID readback");for(unsigned r=0;r<25;++r)check(regs[r]==expected[chip*32+r],"optimized real 6510 register value");}++tick;
+  }check(tick==840,"all optimized ticks played");
+ }
+ // Independent register programs: simultaneous periods, mixed control
+ // writes, second-order exact prediction, >255 tick blocks and loop resets.
+ {
+  std::vector<uint8_t> v;uint8_t x=19,d=7;uint32_t rng=1234;
+  for(unsigned i=0;i<701;++i){rng=rng*1664525u+1013904223u;d=uint8_t(d+(rng>>28)%5-2);x=uint8_t(x+d);v.push_back(x);}
+  auto encoded=packRegisterStream(v);check(encoded.size()<v.size()&&unpackRegisterStream(encoded)==v,"predictive register stream round trip");
+  std::vector<uint8_t> affine,cyclic;for(unsigned i=0;i<6000;++i){affine.push_back(uint8_t(i*3));cyclic.push_back(uint8_t(i%37*5));}
+  check(packRegisterStream(affine).size()==5&&unpackRegisterStream(packRegisterStream(affine))==affine,"16-bit affine duration");
+  check(packRegisterStream(cyclic).size()<50&&unpackRegisterStream(packRegisterStream(cyclic))==cyclic,"16-bit cyclic duration");
+  std::vector<Frame> longTrace;
+  for(unsigned i=0;i<6000;++i){Frame f{{0,uint8_t(i%37*5)},{2,uint8_t(i%41*3)},{7,uint8_t(i%53*4)},{9,uint8_t(i%61*3)},{21,uint8_t(i%7)},{22,uint8_t(i%47*2)}};if(i%19==0)f.insert(f.end(),{{4,0x40},{5,0},{4,0x41},{6,0xc0}});longTrace.push_back(std::move(f));}
+  Config c;auto opt=compile(c,longTrace);auto old=compileVariant(c,longTrace,{},-1,true,true,false,true);
+  check(opt.independentStreams&&opt.image.size()<old.image.size()/4&&opt.fits(),"independent simultaneous modulation streams save RAM");
+  std::cout<<"6000 ticks, previous "<<old.image.size()<<" bytes, independent streams "<<opt.image.size()<<" bytes\n";
+  {Session session(std::move(opt),8000);unsigned tick=0,last=unsigned(-1);std::array<uint8_t,32> expected{};
+   for(unsigned i=0;i<1100000&&tick<longTrace.size();++i){check(session.render(nullptr,nullptr,1),"long native stream render");auto now=session.currentFrame.load();if(now==last)continue;last=now;check(now==tick,"long stream no skipped tick");
+    for(auto w:longTrace[tick])expected[w.reg]=w.value;std::array<uint8_t,32> regs{};check(session.readRegisters(0,regs),"long stream register readback");for(unsigned r=0;r<25;++r)check(regs[r]==expected[r],"long stream actual hardware value");++tick;
+   }check(tick==longTrace.size(),"all 6000 long stream ticks played");}
+
+  for(bool dual:{false,true})for(bool ntsc:{false,true}){
+   Config cfg;cfg.dual=dual;cfg.ntsc=ntsc;std::vector<Frame> trace;
+   for(unsigned i=0;i<701;++i){auto f=longTrace[i];f.push_back({14,v[i]});f.push_back({16,uint8_t(i*3)});if(i%13==0)f.push_back({15,uint8_t(i)});if(i%17==0)f.push_back({14,uint8_t(i*3)});if(dual)f.push_back({32,uint8_t(i%43*5)});trace.push_back(std::move(f));}
+   trace[17].clear();trace[256].clear();
+   const std::vector<Section> sections{{400,2},{701,1}};
+   auto p=compileVariant(cfg,trace,sections,1,false,false,false,false,true,65534);
+   check(p.independentStreams&&p.fits()&&p.loopFrame==800,"independent stream loop position");
+   Session session(std::move(p),8000);std::array<uint8_t,64> expected{};unsigned tick=0,last=unsigned(-1);
+   for(unsigned i=0;i<350000&&tick<1300;++i){check(session.render(nullptr,nullptr,1),"independent stream real render");auto now=session.currentFrame.load();if(now==last)continue;last=now;
+    const auto timeline=tick<1101?tick:800+(tick-1101)%301;check(now==timeline,"independent 16-bit tick and loop reset");const auto& reference=trace[timeline<800?timeline%400:400+timeline-800];
+    const auto decoded=session.program.writesAt(timeline);check(decoded.size()==reference.size(),"independent ordered write count");
+    for(size_t j=0;j<reference.size();++j){check(decoded[j].reg==reference[j].reg&&decoded[j].value==reference[j].value,"independent exact ordered values");expected[reference[j].reg]=reference[j].value;}
+    for(unsigned chip=0;chip<(dual?2u:1u);++chip){std::array<uint8_t,32> regs{};check(session.readRegisters(chip,regs),"independent register readback");for(unsigned r=0;r<25;++r)check(regs[r]==expected[chip*32+r],"independent actual 6510 value");}++tick;
+   }check(tick==1300,"independent repeat and loop played");
+  }
+  std::cout<<"Independent register programs: predictor, >255 ticks, ordered writes, repeated sections, PAL/NTSC and Single/Dual SID passed\n";
+ }
+ // An image extending into BASIC ROM must restore the memory configuration
+ // on each play call, while keeping I/O visible. Disable compression here
+ // to force a large image and exercise the boundary in the actual emulator.
+ {
+  Config cfg;cfg.optimize=false;std::vector<Frame> trace;uint32_t rng=12345;
+  for(unsigned i=0;i<2350;++i){Frame f;for(unsigned r:{0u,1u,2u,3u,7u,8u,9u,10u,14u}){rng=rng*1664525u+1013904223u;f.push_back({uint8_t(r),uint8_t(rng>>24)});}trace.push_back(f);}
+  auto program=compile(cfg,trace);check(program.monitor.used>basicBoundary-loadAddress&&program.fits()&&program.monitor.total==51199,"extended BASIC RAM capacity");
+  Session sess(std::move(program),8000);unsigned tick=0,last=unsigned(-1);for(unsigned i=0;i<500000&&tick<trace.size();++i){check(sess.render(nullptr,nullptr,1),"banked 6510 render");auto now=sess.currentFrame.load();if(now==last)continue;last=now;check(now==tick,"banked tick continuity");std::array<uint8_t,32> regs{};check(sess.readRegisters(0,regs),"banked SID readback");for(auto w:trace[tick])check(regs[w.reg]==w.value,"banked real register data");++tick;}check(tick==trace.size(),"banked image played through BASIC RAM");
+ }
+ std::cout<<"Native affine modulation, dictionary, ordered writes, repeated sections and extended BASIC RAM passed\n";
  // A real repeated block plays across the 8-bit counter rollover.
  Config echo;std::vector<Frame> pulse(80);const auto freq=frequency(60,echo);
  pulse[0]={{0,uint8_t(freq)},{1,uint8_t(freq>>8)},{2,0},{3,8},{5,0},{6,0xf0},{24,15},{4,0x41}};
@@ -318,8 +383,8 @@ int main(){try{
  // Gate edge, musical AD, and final SR order (not just final register bytes).
  auto implicit=hr;auto& cells=implicit.at(0).cells(0,0);cells.erase(std::remove_if(cells.begin(),cells.end(),[](auto cell){return cell.id==3050;}),cells.end());
  auto autoHR=compileSong(cc,implicit,{&hs,&hs});check(autoHR.patternFrames[0][0]==2,"HR settings opt into native HR");
- const auto onset=autoHR.recordAddresses[2]-loadAddress;std::vector<std::pair<unsigned,unsigned>> ordered;
- for(unsigned i=0;i<autoHR.image[onset];++i){const unsigned reg=autoHR.image[onset+1+2*i];if(reg>=4&&reg<=6)ordered.emplace_back(reg,autoHR.image[onset+2+2*i]);}
+ std::vector<std::pair<unsigned,unsigned>> ordered;
+ for(auto w:autoHR.writesAt(2))if(w.reg>=4&&w.reg<=6)ordered.emplace_back(w.reg,w.value);
  check(ordered==std::vector<std::pair<unsigned,unsigned>>({{5,0x11},{4,0x41},{5,0x14},{6,0xc3}}),"transient equal AD and musical restore order retained by 6510 packer");
  cells.push_back({3050,0});auto noHR=compileSong(cc,implicit,{&hs,&hs});check(noHR.patternFrames[0][0]==0,"explicit Normal disables HR");
  // Real reSIDfp digital envelope: vary the previous release rate and

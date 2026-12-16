@@ -150,6 +150,7 @@ public:
  TrackerSongBank trackerSongs; // 100 independent three-lane Songs, stored in .biscot and host state
  // Native C64 projects never publish into the live Synth Pattern/MIDI maps.
  std::atomic<bool> trackerNativeMode{false};
+ std::atomic<unsigned> trackerHistoryEpoch{0};
  bool trackerNativeAudioActive=false; // audio thread only
  unsigned trackerNativeChip=0;
  c64tracker::Config trackerNativeConfig{};
@@ -197,6 +198,7 @@ public:
  juce::String nativeTrackerReportError;
  std::atomic<unsigned> nativeTrackerPeak{0},nativeTrackerLastCycles{0};
  bool nativeTrackerReportDirty=true;
+ int nativeTrackerReportFragmentRevision=-1;
 
  using TrackerRecordedMidiEvent=biscot::TrackerRecordedMidiEvent;
  std::atomic<bool> trackerStepRecording{false};
@@ -339,6 +341,8 @@ public:
  std::atomic<int> fragmentStatus{0}; // 0 stopped, 1 preparing, 2 playing, -1 error
  bool fragmentSynthMode()const noexcept{return !dualSidEnabled()&&fragmentSynthModeParam&&fragmentSynthModeParam->load()>.5f;}
  int fragmentCount()const noexcept;
+ juce::ValueTree snapshotTrackerFragments() const {return serializeFragments();}
+ void restoreTrackerFragments(const juce::ValueTree& tree){restoreFragments(tree);}
  unsigned fragmentChipCount()const noexcept;
  bool hasMappedFragments()const noexcept;
  juce::String fragmentLabel(int)const;

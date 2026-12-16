@@ -28,7 +28,8 @@ LRESULT CALLBACK reaperUndoSubclass(HWND hwnd,UINT message,WPARAM wp,LPARAM lp,U
  if(message==WM_NCDESTROY){RemoveWindowSubclass(hwnd,reaperUndoSubclass,id);return DefSubclassProc(hwnd,message,wp,lp);}
  if(message==WM_KEYDOWN&&wp=='Z'&&(GetKeyState(VK_CONTROL)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)&&!(GetKeyState(VK_LWIN)&0x8000)&&!(GetKeyState(VK_RWIN)&0x8000)){
   MSG key{};key.hwnd=hwnd;key.message=message;key.wParam=wp;key.lParam=lp;key.time=GetMessageTime();GetCursorPos(&key.pt);
-  if(reinterpret_cast<BiscotProcessor*>(context)->forwardReaperUndoKey(&key))return 0;
+  auto* editor=reinterpret_cast<BiscotEditor*>(context);
+  if(!editor->ownsTrackerUndo()&&editor->forwardHostUndo(&key))return 0;
  }
  return DefSubclassProc(hwnd,message,wp,lp);
 }
@@ -149,7 +150,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.49"
+  +"\nDevelopment build: TEST32.53"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -260,6 +261,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):juce::AudioProcessorEditor(p),gri
   lastTrackerWasSong=false;proc.state.state.setProperty(juce::Identifier("trackerLastMode"),0,nullptr);
   showSynthWidgets(false);if(trackerPanel){trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
  songPanel->onNativeExport=[this]{openC64TrackerExport();};
+ trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int slot){openFragmentFromTracker(slot);};
  songPanel->onExit=[this]{proc.setTrackerNativeMode(false);songPanel->setVisible(false);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(trackerReturnToPlayer){trackerReturnToPlayer=false;openSidPlayer();return;}
@@ -317,7 +319,7 @@ void BiscotEditor::installHostUndoForwarder(){
  const auto id=reinterpret_cast<UINT_PTR>(this);
  if(hostUndoPeer)RemoveWindowSubclass(static_cast<HWND>(hostUndoPeer),reaperUndoSubclass,id);
  hostUndoPeer=nullptr;
- if(hwnd&&GetWindowThreadProcessId(hwnd,nullptr)==GetCurrentThreadId()&&SetWindowSubclass(hwnd,reaperUndoSubclass,id,reinterpret_cast<DWORD_PTR>(&proc)))hostUndoPeer=hwnd;
+ if(hwnd&&GetWindowThreadProcessId(hwnd,nullptr)==GetCurrentThreadId()&&SetWindowSubclass(hwnd,reaperUndoSubclass,id,reinterpret_cast<DWORD_PTR>(this)))hostUndoPeer=hwnd;
 #endif
 }
 BiscotEditor::~BiscotEditor(){
@@ -1201,8 +1203,22 @@ void BiscotEditor::openSamplerPage(int target){
  if(isSynthGroup(group))synthReturnGroup=group;
  rememberSamplerLocation();clearSamplerPreview();samplerGridOpen=false;group=target;if(fragmentPage()){const auto& m=samplerLocations[1];fragmentAltPage=m.page;fragmentChip=std::min(m.chip,proc.fragmentChipCount()-1);fragmentSubsliceEndpoint=proc.fragmentSubsliceNumber(proc.fragmentSelected.load())>0?m.endpoint:0;seekFragmentScope(proc.fragmentCursor(proc.fragmentSelected.load()));}parameterSearch.reset();populateGroup();focusSampler();
 }
+void BiscotEditor::openFragmentFromTracker(int slot){
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(proc.fragmentCount()==0){if(songPanel&&songPanel->isVisible())songPanel->announceLibraryResult("No SID Fragments");else if(trackerPanel)trackerPanel->announceLibraryResult("No SID Fragments");return;}
+ if(slot>=0&&slot/45<proc.fragmentCount()){proc.fragmentSelected.store(slot/45);samplerLocations[1].chip=unsigned((slot%45)/3);}
+ if(songPanel&&songPanel->isVisible()){songPanel->close();lastTrackerWasSong=true;}else if(trackerPanel){trackerPanel->suspendForSong();lastTrackerWasSong=false;}
+ proc.state.state.setProperty("trackerLastMode",lastTrackerWasSong?1:0,nullptr);
+ proc.setTrackerNativeMode(false);fragmentReturnToTracker=true;
+ if(group==13)group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;
+ showSynthWidgets(true);openSamplerPage(13);
+#else
+ (void)slot;
+#endif
+}
 void BiscotEditor::closeSamplerPage(){
  if(!samplerPage())return;
+ if(fragmentReturnToTracker){fragmentReturnToTracker=false;rememberSamplerLocation();clearSamplerPreview();group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;openTracker(false);return;}
  rememberSamplerLocation();clearSamplerPreview();samplerGridOpen=false;
  group=isSynthGroup(synthReturnGroup)?synthReturnGroup:0;
  parameterSearch.reset();populateGroup();focus(Control::grid,true);
@@ -1401,8 +1417,12 @@ void BiscotEditor::initialFocus(){
  });
 }
 void BiscotEditor::focusGained(FocusChangeType){initialFocus();}
+bool BiscotEditor::ownsTrackerUndo() const {
+ return (trackerPanel&&trackerPanel->isVisible())||(songPanel&&songPanel->isVisible())||(libraryBrowser&&libraryBrowser->isVisible());
+}
 bool BiscotEditor::keyPressed(const juce::KeyPress& key){
  if(shortcuts::isHostUndoKey(key)){
+ if(ownsTrackerUndo()){dispatchEditorKey(key);return true;}
 #if JUCE_WINDOWS
   MSG msg{};msg.message=WM_KEYDOWN;msg.wParam='Z';msg.lParam=1|(LPARAM(MapVirtualKeyW('Z',MAPVK_VK_TO_VSC))<<16);msg.time=GetMessageTime();GetCursorPos(&msg.pt);
   if(proc.forwardReaperUndoKey(&msg))return true;
@@ -1422,7 +1442,7 @@ bool BiscotEditor::keyStateChanged(bool isKeyDown){
  const bool hostUndoDown=zDown&&shortcuts::isHostUndoChord({'Z',mods});
  const bool release=hostUndoKeyHeld&&!zDown&&!isKeyDown;
  hostUndoKeyHeld=hostUndoDown||(hostUndoKeyHeld&&zDown);
- if(hostUndoDown||release)return false;
+ if((hostUndoDown||release)&&!ownsTrackerUndo())return false;
  return hasKeyboardFocus(true);
 }
 bool BiscotEditor::handleGlobalVolumeKey(const juce::KeyPress& key){
@@ -1971,6 +1991,7 @@ void BiscotEditor::closeSidPlayer(){
 #endif
 void BiscotEditor::openTracker(bool choose){
  if(!trackerPanel||(presetBrowser&&presetBrowser->active()))return;
+ fragmentReturnToTracker=false;
  const bool ongoing=bool(proc.state.state.getProperty("c64TrackerProjectOpen",proc.state.state.getProperty("c64TrackerLastMode",false)));
  if(choose&&!ongoing){openC64TrackerSetup();return;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -1981,7 +2002,7 @@ void BiscotEditor::openTracker(bool choose){
  proc.trackerNativeChip=proc.trackerNativeConfig.dual?unsigned(juce::jlimit(0,1,int(proc.state.state.getProperty("c64TrackerLastChip",0)))):0;
  proc.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);
  if(samplerPage()){rememberSamplerLocation();clearSamplerPreview();}
- trackerPanel->restoreAfterPreset();if(songPanel)songPanel->restoreAfterPreset();
+ trackerPanel->restoreAfterPreset(false);if(songPanel)songPanel->restoreAfterPreset(false);
  showSynthWidgets(false);
  if(lastTrackerWasSong&&songPanel)songPanel->open();else trackerPanel->open();
 }
@@ -1989,7 +2010,7 @@ void BiscotEditor::openSynthPatterns(){
  if(!trackerPanel||(presetBrowser&&presetBrowser->active()))return;
  proc.setTrackerNativeMode(false);
  if(samplerPage()){rememberSamplerLocation();clearSamplerPreview();}
- trackerPanel->restoreAfterPreset();showSynthWidgets(false);trackerPanel->open();
+ trackerPanel->restoreAfterPreset(false);showSynthWidgets(false);trackerPanel->open();
 }
 void BiscotEditor::openC64TrackerSetup(){
  auto* d=new KeyboardAlertWindow("Commodore 64",juce::String{},juce::MessageBoxIconType::NoIcon,this);

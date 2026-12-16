@@ -360,6 +360,8 @@ jobs:
         run: python Tests/verify_sid_playlist_sets.py
       - name: Verify C64 cursor and transport separation
         run: python Tests/verify_c64_transport_cursor.py
+      - name: Test native Fragment timing and register controls
+        run: .\build\Release\TrackerC64FragmentControlsTest.exe
       - name: Test C64 Tracker 6510 and reSIDfp
         run: .\build\Release\TrackerC64ProgramTest.exe
       - name: Test synthetic SID fragment resynthesis

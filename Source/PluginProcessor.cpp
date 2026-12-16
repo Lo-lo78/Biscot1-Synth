@@ -4841,6 +4841,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  nativeTrackerReportDirty=true;
 }
 void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
+ trackerHistoryEpoch.fetch_add(1);
  stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;nativeTrackerReport.reset();nativeTrackerReportError.clear();nativeTrackerReportDirty=true;nativeTrackerPeak=0;nativeTrackerLastCycles=0;
  trackerNativePatterns={c64tracker::initialBank(),c64tracker::initialBank()};trackerNativeSongs={};trackerNativeChip=0;trackerNativeConfig={};
  readTrackerBank(tree.getProperty("c64TrackerPatterns").toString(),trackerNativePatterns[0]);
@@ -4921,24 +4922,38 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
   const double clock=trace->initial.clock,rate=cfg.frameRate();
   const double begin=std::max(0.,f.startSeconds-f.traceStart),end=std::min(double(trace->cycles)/clock,f.endSeconds-f.traceStart);
   if(end<=begin)throw std::runtime_error("Empty SID Fragment trace");
-  double frames=std::ceil((end-begin)*rate);if(limit>0&&!pattern)frames=std::min(frames,std::ceil(limit*rate*15./cfg.bpm));
+  const double frames=std::ceil((end-begin)*rate);
   if(frames>c64tracker::maxSongFrames||importedFrames+size_t(frames)>6u*c64tracker::maxSongFrames)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");importedFrames+=size_t(frames);
   c64tracker::NativeFragmentVoice data;data.sourceOperator=voice%3;data.sourceClock=clock;data.frames.reserve(size_t(frames));
-  std::array<uint8_t,25> regs{};std::copy_n(trace->initial.registers.begin(),25,regs.begin());size_t event=0,reset=0;
+  data.originalBpm=f.mix[sidSourceBpmIndex];data.bpmSync=f.mix[sidTempoSyncIndex]>.5f;
+  data.tempo=f.mix[sidTempoIndex];data.varispeed=f.mix[sidSpeedIndex];
+  data.sourceFrames=(end-begin)*rate;
+  if(limit>0&&!pattern)data.previewFrames=std::ceil(limit*rate*15./cfg.bpm);
+  std::array<uint8_t,25> regs{};std::copy_n(trace->initial.registers.begin(),25,regs.begin());size_t event=0,reset=0,regionIndex=0;
+  // Avoid copying the large fragment control bank unless a subslice actually has automation.
+  auto localSound=std::make_unique<SidFragment>(f);const auto& regions=f.subslices->regions;
   for(size_t frame=0;frame<size_t(frames);++frame){const auto until=uint64_t(std::min(end*clock,(begin+double(frame+1)/rate)*clock));
    while(true){const auto e=event<trace->events.size()?trace->events[event].cycle:UINT64_MAX;const auto z=reset<trace->resets.size()?trace->resets[reset].cycle:UINT64_MAX;if(std::min(e,z)>=until)break;
     if(z<=e){std::copy_n(trace->resets[reset++].state.registers.begin(),25,regs.begin());}else {const auto& w=trace->events[event++];if(w.address<25)regs[w.address]=w.value;}}
-   auto edited=regs;const unsigned op=voice%3,base=op*7,sourceChip=voice/3;const auto mix=[&](size_t k){return double(f.mix[sidChipParameter(k,sourceChip)]);};const unsigned vi=sidVoiceIndex(op);
+   const double position=f.traceStart+begin+double(frame)/rate;
+   while(regionIndex<regions.size()&&position>=regions[regionIndex].end)++regionIndex;
+   const SidFragment* sound=&f;
+   if(regionIndex<regions.size()&&position>=regions[regionIndex].start&&!regions[regionIndex].lanes.empty()){
+    *localSound=f;fragmentApplyRegionSound(*localSound,regions[regionIndex],position);sound=localSound.get();
+   }
+   const auto& clip=*sound;auto edited=regs;const unsigned op=voice%3,base=op*7,sourceChip=voice/3;const auto mix=[&](size_t k){return double(clip.mix[sidChipParameter(k,sourceChip)]);};const unsigned vi=sidVoiceIndex(op);
+   const auto& env=clip.envelopes[sourceChip];data.addModulation(frame,{clip.modulation[sourceChip],env.filter,env.filterDepth});
    const unsigned raw=unsigned(regs[base])|(unsigned(regs[base+1])<<8);double hz=raw*clock/16777216.;
-   if(f.keyAbsolute[voice])hz=440.*std::exp2((f.fixedNote[voice]-69.)/12.);else hz*=std::exp2((f.transpose+f.fine/100.+mix(vi+4)*12.+mix(vi+5)+mix(vi+6)/100.)/12.);
+   if(raw&&clip.keyAbsolute[voice])hz=440.*std::exp2((clip.fixedNote[voice]-69.)/12.);
+   hz*=std::exp2((clip.transpose+clip.fine/100.+mix(vi+4)*12.+mix(vi+5)+mix(vi+6)/100.)/12.);
    const unsigned pitch=c64tracker::quantize(hz*16777216./clock,65535);edited[base]=uint8_t(pitch);edited[base+1]=uint8_t(pitch>>8);
-   const unsigned pw=c64tracker::quantize(double(unsigned(regs[base+2])|(unsigned(regs[base+3]&15)<<8))+mix(vi+8)*4095./100.,4095);edited[base+2]=uint8_t(pw);edited[base+3]=uint8_t(pw>>8);
-   const auto replacements=sidVoiceWaveReplacements(op,mix);unsigned wave=unsigned(regs[base+4]>>4);if(mix(vi+7)>0.)wave=unsigned(mix(vi+7));else if(mix(vi+7)<0.)wave=0;else {wave=sidReplaceWave(wave,replacements);if(wave==16)wave=0;}
+   const unsigned pw=c64tracker::quantize(sidScaleRegister(double(unsigned(regs[base+2])|(unsigned(regs[base+3]&15)<<8)),2048.,mix(sidShapeIndex(op,2))/100.)+mix(vi+8)*4096./100.,4095);edited[base+2]=uint8_t(pw);edited[base+3]=uint8_t(pw>>8);
+   const auto replacements=sidVoiceWaveReplacements(op,mix);unsigned wave=unsigned(regs[base+4]>>4);if(mix(vi+7)>0.&&mix(vi+7)<=8.)wave=unsigned(mix(vi+7));else if(mix(vi+7)<0.)wave=0;else if(mix(vi+7)==0.){const auto replacement=sidReplaceWave(wave,replacements);if(replacement==16)wave=0;else if(replacement<=8)wave=replacement;}
    const bool solo=mix(3)>0||mix(12)>0||mix(21)>0||mix(30)>0;
    if(mix(vi)<=0||mix(vi+1)>0||(solo&&mix(vi+2)<=0))wave=0;
    // Hardware voice-3-off suppresses unfiltered source voice 3, even if mapped elsewhere.
    if(op==2&&(regs[24]&128)&&!(regs[23]&4))wave=0;
-   edited[base+4]=uint8_t((regs[base+4]&15)|(wave<<4));
+   edited[base+4]=uint8_t(fragmentAudioControl((regs[base+4]&15)|(wave<<4),env.voice[op]));
    const unsigned cutoff=c64tracker::quantize(sidScaleRegister(double((regs[21]&7)|(unsigned(regs[22])<<3)),1023.5,mix(sidCutoffDepthIndex)/100.)+mix(33)*2047./100.,2047);edited[21]=uint8_t(cutoff&7);edited[22]=uint8_t(cutoff>>3);
    const unsigned resonance=c64tracker::quantize(double(regs[23]>>4)+mix(34)*15./100.,15);const unsigned routing=mix(38)>0?0:mix(36)>0?unsigned(mix(36)-1):(regs[23]&7);edited[23]=uint8_t((resonance<<4)|(regs[23]&8)|routing);
    if(mix(35)>0)edited[24]=uint8_t((regs[24]&0x8f)|(unsigned(mix(35)-1)<<4));
@@ -5089,6 +5104,7 @@ void BiscotProcessor::followNativeTrackerStep(bool pattern,int step,int lane){
  nativeTrackerAnchorSeconds=-1.;
 }
 juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
+ if(refresh&&nativeTrackerReportFragmentRevision!=fragmentRevision.load()){nativeTrackerReportFragmentRevision=fragmentRevision.load();nativeTrackerReportDirty=true;}
  if(refresh&&nativeTrackerReportDirty){try{nativeTrackerReport=compileNativeTracker(false);nativeTrackerReportError.clear();}catch(const std::exception& e){nativeTrackerReport.reset();nativeTrackerReportError=e.what();}nativeTrackerReportDirty=false;}
  const auto* report=nativeTrackerReport?&*nativeTrackerReport:nullptr;
  unsigned current=nativeTrackerLastCycles.load(),observed=nativeTrackerPeak.load();

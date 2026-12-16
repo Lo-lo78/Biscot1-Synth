@@ -4,6 +4,7 @@
 #include "SidFragmentEnvelope.h"
 #include "SidFragmentArp.h"
 #include "SidSliceAutomation.h"
+#include "SidFragmentSubslice.h"
 namespace biscot {
 // Editor-only IDs: disjoint from synth, Tracker, and Dual SID host IDs.
 inline constexpr int fragmentMixBase=10000, fragmentSelectId=1014,fragmentRootId=1015,fragmentMidiMode=4;
@@ -85,6 +86,16 @@ template<class Clip> inline void fragmentLaneAssign(Clip& f,int id,float v)noexc
  if(fragmentEnvControl(id)){const unsigned j=unsigned(id-fragmentEnvBase);fragmentEnvField(f.envelopes[j/fragmentEnvStride],j%fragmentEnvStride)=v;return;}
  if(fragmentCrossControl(id)){const size_t j=size_t(id-fragmentCrossBase);f.modulation[j/fragmentCrossStride].cross[j%fragmentCrossStride]=v;return;}
  f.mix[size_t(id-fragmentMixBase)]=v;
+}
+// A local automation replaces the global value only within its half-open region.
+// This is also used by the native C64 importer before quantizing registers.
+template<class Clip> inline bool fragmentApplyRegionSound(Clip& clip,const SidFragmentSubslice& region,double position)noexcept{
+ if(!(region.end>region.start))return false;
+ const double t=std::clamp((position-region.start)/(region.end-region.start),0.,1.);bool ramp=false;
+ for(const auto& lane:region.lanes){FragmentLaneSpec spec;if(!fragmentLaneSpec(lane.id,spec))continue;
+  const bool smooth=!spec.discrete&&lane.curve!=0&&lane.start!=lane.end;ramp|=smooth;
+  fragmentLaneAssign(clip,lane.id,smooth?fragmentSubsliceLaneValue(lane,t):lane.start);
+ }return ramp;
 }
 inline float fragmentLaneClamp(float v,const FragmentLaneSpec& spec)noexcept{return spec.discrete?std::round(std::clamp(v,spec.low,spec.high)):std::clamp(v,spec.low,spec.high);}
 

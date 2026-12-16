@@ -11,16 +11,20 @@ assert 'boundary.isParentOf(focused)' in header and 'moveKeyboardFocusToSibling(
 assert 'if(shortcuts::isHostUndoKey(key)){' in editor and 'reaperUndoSubclass' in editor and 'forwardReaperUndoKey' in editor
 assert editor.index('if(shortcuts::isHostUndoKey(key)){',editor.index('bool BiscotEditor::keyPressed(const juce::KeyPress& key){')) < editor.index('return finishEditorKey(*this,key,dispatchEditorKey(key));')
 assert 'if(shortcuts::isHostUndoKey(key))return false;' in header
-assert 'if(hostUndoDown||release)return false;' in editor
+assert 'if((hostUndoDown||release)&&!ownsTrackerUndo())return false;' in editor
+assert 'if(ownsTrackerUndo()){dispatchEditorKey(key);return true;}' in editor
+assert '!editor->ownsTrackerUndo()&&editor->forwardHostUndo(&key)' in editor
 assert 'return hasKeyboardFocus(true);' in editor
 assert 'if(shortcuts::isHostUndoKey(k))return false;' in panel
 assert 'if(shortcuts::isHostUndoKey(key))return false;' in fx
-assert 'if (isHostUndoChord(chord)) return false;' in read('ShortcutPreferences.h')
-assert 'if(isHostUndoChord(chord))chord=disabledChord;' in read('ShortcutPreferences.h')
-for name in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp','TrackerLibraryBrowser.cpp'):
-    assert re.search(r'if\(shortcuts::isHostUndoKey\((?:inputKey|k)\)\)return false;', read(name))
-assert "m.isCtrlDown() && m.isAltDown() && letter('z')" in read('TrackerPatternPanel.cpp')
-assert "m.isCtrlDown()&&m.isAltDown()&&letter('z')" in read('TrackerSongPanel.cpp')
+assert 'if (isHostUndoChord(chord)) return scope==patternScope||scope==songScope;' in read('ShortcutPreferences.h')
+assert 'if(isHostUndoChord(chord)&&scope!=patternScope&&scope!=songScope)chord=disabledChord;' in read('ShortcutPreferences.h')
+for name in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp'):
+    source=read(name)
+    assert 'if(editing&&shortcuts::isHostUndoKey(inputKey))return false;' in source
+    assert 'if(!editing&&shortcuts::isHostUndoKey(k))' in source
+    assert 'trackerHistoryEpoch.load()' in source
+assert 'if(shortcuts::isHostUndoKey(k))return false;' in read('TrackerLibraryBrowser.cpp')
 for name in ('Save Playlist As','Delete slice','Audio Export'):
     assert f'new KeyboardAlertWindow("{name}"' in panel
 assert 'new KeyboardAlertWindow({}, {},' in panel
@@ -75,3 +79,15 @@ assert 'down&&!escapeWasDown' in alert and 'getCurrentlyModalComponent()!=this' 
 assert '!hasKeyboardFocus(true)&&(!peer||!peer->isFocused())' in alert
 assert 'stopTimer();exitModalState(0);' in alert
 print('OK TEST31.79: playlist modal button Escape and scoped Windows fallback')
+
+# TEST32.51: contextual fragment editing and history lifetime in both hosts.
+portable=read('PortablePlayerMain.cpp')
+assert 'trackerPanel->restoreAfterPreset(false);songPanel->restoreAfterPreset(false)' in portable
+assert 'trackerPanel->onOpenFragment=songPanel->onOpenFragment' in portable
+assert 'tree.addChild(processor.snapshotTrackerFragments(),-1,nullptr)' in portable
+assert 'processor.restoreTrackerFragments(tree.getChildWithName("SIDFragments"))' in portable
+assert 'trackerPanel->onOpenFragment=songPanel->onOpenFragment' in editor
+assert 'fragmentReturnToTracker=true;' in editor and 'openTracker(false);return;}' in editor
+assert 'fragmentApplyRegionSound(*localSound,regions[regionIndex],position)' in proc
+assert 'fragmentApplyRegionSound(localSound,r,pos)' in read('SidFragment.h')
+print('OK TEST32.51: tracker-only Undo, portable fragment persistence, shared region automation')

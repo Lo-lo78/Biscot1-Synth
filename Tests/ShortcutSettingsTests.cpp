@@ -13,10 +13,11 @@ static int testShortcutSettings()
     for(int scope:{synthScope,sidScope,sidGridScope,sidPlayerAreaScope,sidFxScope,sidListScope,patternScope,songScope}) {
         check(isHostUndoChord({'Z',ctrl}));
         check(isHostUndoChord({'Z',ctrl|shift}));
-        check(!assignable({'Z',ctrl},scope));
-        check(!assignable({'Z',ctrl|shift},scope));
-        check(settings.assigned({'Z',ctrl},scope)<0);
-        check(settings.assigned({'Z',ctrl|shift},scope)<0);
+        const bool tracker=scope==patternScope||scope==songScope;
+        check(assignable({'Z',ctrl},scope)==tracker);
+        check(assignable({'Z',ctrl|shift},scope)==tracker);
+        check((settings.assigned({'Z',ctrl},scope)>=0)==tracker);
+        check((settings.assigned({'Z',ctrl|shift},scope)>=0)==tracker);
     }
     check(!isHostUndoChord({'Z',ctrl|alt}));
     check(!isHostUndoChord({'Z',ctrl|alt|shift}));

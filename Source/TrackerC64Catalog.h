@@ -33,7 +33,37 @@ inline const TrackerParam* parameter(int id){for(const auto& p:catalog())if(p.id
 inline double clampValue(const TrackerParam& p,double v){if(!std::isfinite(v))return p.initial;return std::clamp(p.min+std::round((v-p.min)/p.step)*p.step,p.min,p.max);}
 // Song cells use their own namespace; the old Song IDs are immutable.
 inline constexpr int songCellOffset=10000;
+// Fragment-only Song cells. Values are local to the triggered Fragment, not
+// synth host parameters. Zero source BPM/Beats means use the captured source.
+inline constexpr int fragmentCellBase=20000;
+enum FragmentCell {fragmentSync=fragmentCellBase,fragmentBpm,fragmentBeats,fragmentTempo,fragmentVarispeed,fragmentFine,fragmentPwm,fragmentCutoff,fragmentResonance,fragmentWave,fragmentRing,fragmentSyncBit,fragmentMute,fragmentFilterMode,fragmentCutoffDepth,fragmentTune,fragmentOctave,fragmentFixedPitch,fragmentStart,fragmentEnd,fragmentBypass};
+inline constexpr std::array<TrackerParam,21> fragmentCells{{
+ {fragmentSync,"SID BPM Sync",1,0,1,1,1,0},
+ {fragmentBpm,"SID Original BPM",1,0,300,.1,0,0},
+ {fragmentBeats,"Fragment Beats",1,0,1024,.125,0,0},
+ {fragmentTempo,"SID Tempo",1,-75,100,1,0,0},
+ {fragmentVarispeed,"SID Varispeed",1,-75,100,1,0,0},
+ {fragmentFine,"Fragment Fine Tune",1,-100,100,.1,0,0},
+ {fragmentPwm,"Fragment Pulse Width Offset",1,-100,100,1,0,0},
+ {fragmentCutoff,"SID Cutoff Offset",1,-100,100,.1,0,0},
+ {fragmentResonance,"SID Resonance Offset",1,-100,100,1,0,0},
+ {fragmentWave,"Fragment Waveform",1,-1,8,1,0,0},
+ {fragmentRing,"Fragment Ring Modulation",1,0,2,1,0,0},
+ {fragmentSyncBit,"Fragment Hard Sync",1,0,2,1,0,0},
+ {fragmentMute,"Fragment Mute",1,0,1,1,0,0},
+ {fragmentFilterMode,"Fragment Filter Mode",1,0,8,1,0,0},
+ {fragmentCutoffDepth,"Fragment Cutoff Depth",1,0,200,1,100,0},
+ {fragmentTune,"Fragment Tune",1,-48,48,1,0,0},
+ {fragmentOctave,"Fragment Octave",1,-3,3,1,0,0},
+ {fragmentFixedPitch,"Fragment Fixed Note",1,-1,127,1,-1,0},
+ {fragmentStart,"Fragment Start (relative seconds)",1,0,3600,.001,0,0},
+ {fragmentEnd,"Fragment End (relative seconds)",1,0,3600,.001,0,0},
+ {fragmentBypass,"Fragment Filter Bypass",1,0,1,1,0,0}
+}};
+inline const TrackerParam* fragmentCell(int id){for(const auto& p:fragmentCells)if(p.id==id)return &p;return nullptr;}
+
 inline const TrackerParam* songCell(int id){
+ if(const auto* p=fragmentCell(id))return p;
  if(id<songCellOffset)return nullptr;
  const int patternId=id-songCellOffset;
  const auto* p=parameter(patternId);

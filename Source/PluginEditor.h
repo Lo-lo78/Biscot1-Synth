@@ -34,6 +34,8 @@ public:
  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
  bool keyPressed(const juce::KeyPress&) override;
  bool keyStateChanged(bool) override;
+ bool ownsTrackerUndo() const;
+ bool forwardHostUndo(void* message){return proc.forwardReaperUndoKey(message);}
 private:
  bool hostUndoKeyHeld=false;
  void* hostUndoPeer=nullptr;
@@ -196,6 +198,8 @@ private:
 
  bool songBrowserReturn=false;
  bool trackerReturnToPlayer=false;
+ bool fragmentReturnToTracker=false;
+ void openFragmentFromTracker(int slot);
  bool lastTrackerWasSong=false;
  bool trackerBrowserReturn=false;
  Control presetReturnControl=Control::grid;

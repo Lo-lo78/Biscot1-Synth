@@ -133,8 +133,9 @@ void TrackerSongPanel::open(){
 void TrackerSongPanel::suspendForLibrary(){
  if(processor.trackerNativeMode)processor.stopNativeTracker();stopTimer();setVisible(false);}
 void TrackerSongPanel::announceLibraryResult(const juce::String& s){announce(s);}
-void TrackerSongPanel::restoreAfterPreset(){
- picker=false;search.reset();history.clear();pairedHistory.clear();clipboard={};otherSongClipboard.reset();clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
+void TrackerSongPanel::restoreAfterPreset(bool clearHistory){
+ const auto epoch=processor.trackerHistoryEpoch.load();clearHistory|=epoch!=lastHistoryEpoch;lastHistoryEpoch=epoch;
+ picker=false;search.reset();if(clearHistory){history.clear();pairedHistory.clear();}clipboard={};otherSongClipboard.reset();clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
  readCursor();refresh();
 }
 const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()const{
@@ -163,6 +164,17 @@ int TrackerSongPanel::selectedParameter()const{
 }
 juce::String TrackerSongPanel::paramLabel(int id,double v)const{
  const auto& pat=processor.trackerEditPatterns();
+ if(const auto* def=c64tracker::fragmentCell(id)){
+  using namespace c64tracker;const juce::String label=def->name;
+  if(id==fragmentSync||id==fragmentMute||id==fragmentBypass)return label+", "+(v>.5?"On":"Off");
+  if((id==fragmentBpm||id==fragmentBeats||id==fragmentEnd)&&v==0)return label+", Source";
+  if(id==fragmentFixedPitch&&v<0)return label+", Original SID";
+  if(id==fragmentWave){static const char* names[]={"None","Original SID","Triangle","Saw","Triangle Saw","Pulse","Triangle Pulse","Saw Pulse","Triangle Saw Pulse","Noise"};return label+", "+names[std::clamp(int(v)+1,0,9)];}
+  if(id==fragmentRing||id==fragmentSyncBit){static const char* names[]={"Original","Off","On"};return label+", "+names[std::clamp(int(v),0,2)];}
+  if(id==fragmentFilterMode){static const char* names[]={"Original SID","Off","Low Pass","Band Pass","Low Pass and Band Pass","High Pass","Low Pass and High Pass","Band Pass and High Pass","All"};return label+", "+names[std::clamp(int(v),0,8)];}
+  if(id==fragmentTempo||id==fragmentVarispeed||id==fragmentPwm||id==fragmentCutoff||id==fragmentResonance||id==fragmentCutoffDepth)return label+", "+number(v)+" percent";
+  return label+", "+number(v);
+ }
  if(const auto* def=c64tracker::songCell(id)){
   const auto patternId=def->id;const juce::String label=def->name;
   if(patternId==3)return label;
@@ -439,6 +451,7 @@ void TrackerSongPanel::adjustValue(int direction,bool large){
  else if(realStep()){
   const int id=selectedParameter();if(id==7||id==8||id==21||id<0)return;
   if(id==24){const auto choices=processor.nativeFragmentChoices();auto it=std::find(choices.begin(),choices.end(),int(valueNow()));const int pos=it==choices.end()?0:int(it-choices.begin());const int target=juce::jlimit(0,int(choices.size())-1,pos+direction*(large?5:1));currentValue(choices[size_t(target)]);return;}
+  if(id==c64tracker::fragmentBpm){const auto v=valueNow();if(direction>0&&v==0){currentValue(20);return;}if(direction<0&&v<=20){currentValue(0);return;}}
   if(const auto* p=songParam(id))step=p->step*(large?5:1);
  }
  currentValue(valueNow()+direction*step);
@@ -514,8 +527,10 @@ void TrackerSongPanel::resetCurrentValue(){
 }
 void TrackerSongPanel::commitEdit(const TrackerSong& before){
  const int slot=processor.trackerEditSongs().activeSong;
- history.record(slot,before);
- if(processor.trackerNativeMode)pairedHistory.record(slot,processor.trackerNativeSongs[1-processor.trackerNativeChip].at(slot));
+ if(processor.trackerNativeMode){const unsigned chip=processor.trackerNativeChip;const int key=slot+100;
+  history.record(key,chip==0?before:processor.trackerNativeSongs[0].at(slot));
+  pairedHistory.record(key,chip==1?before:processor.trackerNativeSongs[1].at(slot));
+ }else history.record(slot,before);
  processor.commitSongState();
 }
 void TrackerSongPanel::extendSelection(int delta){
@@ -590,10 +605,13 @@ void TrackerSongPanel::reorder(int direction){
  commitEdit(before);refresh(true);
 }
 void TrackerSongPanel::undoRedo(bool redo){
- if(!history.restore(processor.trackerEditSongs().activeSong,song(),redo)){
+ const int slot=processor.trackerEditSongs().activeSong;
+ const bool native=processor.trackerNativeMode;
+ auto& primary=native?processor.trackerNativeSongs[0].at(slot):song();
+ if(!history.restore(slot+(native?100:0),primary,redo)){
   announce(redo?"Nothing to redo":"Nothing to undo");return;
  }
- if(processor.trackerNativeMode)pairedHistory.restore(processor.trackerEditSongs().activeSong,processor.trackerNativeSongs[1-processor.trackerNativeChip].at(processor.trackerEditSongs().activeSong),redo);
+ if(native)pairedHistory.restore(slot+100,processor.trackerNativeSongs[1].at(slot),redo);
  clearSelection();if(lane<3){row=juce::jlimit(-1,song().laneLengths[(size_t)lane],row);}
  processor.commitSongState();refresh(false);
  announce(redo?"Redo Song":"Undo Song");
@@ -625,10 +643,12 @@ void TrackerSongPanel::renameSong(){
 }
 bool TrackerSongPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
- if(shortcuts::isHostUndoKey(inputKey))return false;
+ if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
+ if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
  const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
  if(!mapped)return true;const auto& k=*mapped;
+ if(!editing&&shortcuts::isHostUndoKey(k)){picker=false;search.reset();undoRedo(k.getModifiers().isShiftDown());return true;}
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
@@ -647,7 +667,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(processor.trackerNativeMode&&!editing&&m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('h')){
   if(processor.trackerNativeConfig.dual){
    const int oldLength=length(),oldRow=row;
-   processor.switchTrackerNativeChip();history.clear();pairedHistory.clear();clipboard={};otherSongClipboard.reset();clearSelection();
+   processor.switchTrackerNativeChip();clipboard={};otherSongClipboard.reset();clearSelection();
    if(oldRow>=0&&oldRow<oldLength)row=std::min(oldRow,length()-1);
    else if(oldRow>=oldLength)row=length()+std::min(oldRow-oldLength,(song().laneRepeats[(size_t)lane]+9)/10);
    refresh(false);announce(positionText(true));
@@ -755,7 +775,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   return legacyShift&&configured.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::songScope)<0;
  };
  if(matches("songSaveAll")){
-  if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
+  if(processor.trackerNativeMode){if(onOpenFragment){int slot=-1;if(realStep())if(const auto* entry=song().findStep(lane,row);entry&&entry->contains(24)&&entry->values[24]>=0)slot=int(entry->values[24]);onOpenFragment(slot);}else if(onPresetBrowser)onPresetBrowser(true);return true;}
   openNumeric(EditPurpose::saveAllSongsName,
    "Save all 100 Songs file name. Enter to save; Escape to cancel", "All_Songs");
   return true;
@@ -817,7 +837,6 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   return true;
  }
  if(!picker){
-  if(m.isCtrlDown()&&m.isAltDown()&&letter('z')){undoRedo(m.isShiftDown());return true;}
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('r')){renameSong();return true;}
   if(m.isCtrlDown()&&m.isShiftDown()&&m.isAltDown()&&letter('c')){copyWholeSong();return true;}
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('c')){if(!realStep())copyWholeSong();else copySelected(false);return true;}

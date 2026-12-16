@@ -30,13 +30,15 @@ public:
  void suspendForSong();
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
- void restoreAfterPreset();
+ void restoreAfterPreset(bool clearHistory=true);
+ unsigned lastHistoryEpoch=0;
  void restoreNativeFocus(){navigator.grabKeyboardFocus();}
  std::function<void()> onClose;
  std::function<void()> onOpenSong;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
+ std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
 private:
  const shortcuts::Settings defaultShortcuts;
