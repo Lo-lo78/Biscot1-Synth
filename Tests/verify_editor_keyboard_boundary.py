@@ -1,5 +1,6 @@
 """Check editor/peer boundaries, modal cancellation and FX large-step wiring."""
 from pathlib import Path
+import re
 root=Path(__file__).resolve().parents[1]
 read=lambda name:(root/'Source'/name).read_text(encoding='utf-8')
 editor=read('PluginEditor.cpp'); header=read('EditorKeyboardBoundary.h'); panel=read('SidPlayerPanel.h'); fx=read('SidPlayerFxPanel.h')
@@ -17,7 +18,7 @@ assert 'if(shortcuts::isHostUndoKey(key))return false;' in fx
 assert 'if (isHostUndoChord(chord)) return false;' in read('ShortcutPreferences.h')
 assert 'if(isHostUndoChord(chord))chord=disabledChord;' in read('ShortcutPreferences.h')
 for name in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp','TrackerLibraryBrowser.cpp'):
-    assert 'if(shortcuts::isHostUndoKey(k))return false;' in read(name)
+    assert re.search(r'if\(shortcuts::isHostUndoKey\((?:inputKey|k)\)\)return false;', read(name))
 assert "m.isCtrlDown() && m.isAltDown() && letter('z')" in read('TrackerPatternPanel.cpp')
 assert "m.isCtrlDown()&&m.isAltDown()&&letter('z')" in read('TrackerSongPanel.cpp')
 for name in ('Save Playlist As','Delete slice','Audio Export'):

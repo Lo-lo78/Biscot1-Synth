@@ -13,14 +13,17 @@ def command_ids(source):
     return re.findall(r'Definition \{"([^"]+)"', source)
 base_ids=command_ids(without_player(prefs))
 ids=command_ids(prefs)
-assert len(base_ids)==len(set(base_ids))==49, base_ids
-assert len(ids)==len(set(ids))==220 and ids[:43]==base_ids[:-8]+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-8]) and ids[-8:]==base_ids[-8:], ids
+assert len(base_ids)==len(set(base_ids))==198, base_ids
+base_main=[i for i in base_ids if not i.startswith(("trackerPage","pat","song"))]
+tracker_ids=[i for i in base_ids if i.startswith(("trackerPage","pat","song"))]
+assert len(base_main)==41 and len(tracker_ids)==157
+assert len(ids)==len(set(ids))==369 and ids[:43]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[43:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs
 assert 'sidCtlAutosave' not in ids
 base_editor=without_player(e)
-for id in base_ids[:-8]: assert f'matches("{id}")' in base_editor,id
+for id in base_main: assert f'matches("{id}")' in base_editor,id
 assert 'matches("sidPlayer")' in e and 'matches("sidPlayer")' not in base_editor
 assert 'option(BISCOT_NATIVE_SID_PLAYER "Enable experimental native register-driven SID player" ON)' in src('CMakeLists.txt')
 for needle in ['keyboardThemeFile()', 'loadKeyboardThemes();','keyboardThemes[(size_t)group]=next','shortcutSettings.original(chord)>=0','editShortcuts.grabKeyboardFocus()','grid.setDescription({})','edit.setDescription({})','parameterKeyboard::keyTarget','parameterKeyboard::blockTarget','keyboardTheme()?", Keyboard. "']:
@@ -29,4 +32,4 @@ assert 'std::array<bool,mainGroupCount> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
 for doc in [f'Docs/BISCOT1_{release_version}_GUIDE_EN.md',f'Docs/BISCOT1_{release_version}_GUIDA_IT.md',f'Docs/GITHUB_RELEASE_{release_version}_BODY_EN.md',f'RELEASE_NOTES_{release_version}.md']:
     for needle in [release_version,'Ctrl+Alt+K','Edit Shortcuts']: assert needle in src(doc),(doc,needle)
-print(f'OK: {release_version} metadata, 41 base main commands + 162 optional SID commands + 8 tracker commands, theme and editor wiring')
+print(f'OK: {release_version} metadata, 41 base main commands + 171 optional SID commands + 157 tracker commands, theme and editor wiring')

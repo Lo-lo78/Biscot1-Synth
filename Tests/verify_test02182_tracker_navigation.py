@@ -8,7 +8,8 @@ catalog=(root/'Source/TrackerParameterCatalog.h').read_text()
 assert 'if(m.isCtrlDown() && code==juce::KeyPress::homeKey)' in panel
 assert 'parameterIndex=0;lastParam' in panel
 assert 'if(m.isCtrlDown() && code==juce::KeyPress::endKey)' in panel
-assert 'parameterIndex=juce::jmax(0,(int)parameterList.size()-1)' in panel
+assert 'const int next=juce::jmax(0,(int)parameterList.size()-1);if(next!=parameterIndex)' in panel
+assert 'parameterIndex=next;lastParam[(size_t)tab]=parameterIndex;refresh(true);' in panel
 assert 'if(code==juce::KeyPress::homeKey){move=-parameterIndex%paramHeight;}' in panel
 assert 'if(code==juce::KeyPress::endKey){move=juce::jmin(count-1-parameterIndex,paramHeight-1-parameterIndex%paramHeight);}' in panel
 assert panel.count('if(code==juce::KeyPress::homeKey)')>=2

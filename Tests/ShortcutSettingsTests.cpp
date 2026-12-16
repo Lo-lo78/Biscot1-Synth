@@ -28,7 +28,7 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-    check (definitions.size() > 220);
+    check (definitions.size() == 369);
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -198,7 +198,7 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() > 49);
+    check (definitions.size() == 198);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
@@ -207,7 +207,7 @@ static int testShortcutSettings()
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // Retired commands remain hidden; all active tracker actions have rows.
-    check(counts[0]==43&&counts[1]>100&&counts[2]==161);
+    check(counts[0]==43&&counts[1]==157&&counts[2]==161);
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
         check(settings.assigned({K::leftKey,ctrl|alt|shift},scope)==indexOf("sidCtlSliceSelectPrev"));
@@ -291,7 +291,7 @@ static int testShortcutSettings()
     check(settings.assigned({K::F10Key,0},sidGridScope)==indexOf("sidCtlPage1"));
     check(settings.assigned({K::F10Key,0},sidPlayerAreaScope)==indexOf("sidCtlPage1"));
 #else
-    check(counts[0]==41&&counts[1]>100&&counts[2]==0);
+    check(counts[0]==41&&counts[1]==157&&counts[2]==0);
 #endif
     check(settings.get("synthPageGlobal")==Chord{K::F1Key,0});
     check(settings.get("synthPageLfoCross")==Chord{K::F12Key,0});
