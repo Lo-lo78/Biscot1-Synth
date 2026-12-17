@@ -1,0 +1,51 @@
+"""Static source integration guards; actual JUCE/NVDA behavior needs Windows."""
+from pathlib import Path
+import re
+root=Path(__file__).resolve().parents[1]
+read=lambda path:(root/path).read_text(encoding='utf-8')
+app=read('Source/PortablePlayerMain.cpp'); editor=read('Source/PluginEditor.cpp'); prefs=read('Source/ShortcutPreferences.h'); panel=read('Source/SidPlayerPanel.h'); proc=read('Source/PluginProcessor.cpp'); cmake=read('CMakeLists.txt'); ci=read('.github/workflows/build-windows.yml')
+assert 'Definition {"sidCtlOpenTracker", "SID Player: Open Commodore 64 tracker", {\'Q\', alt|shift}}' in prefs
+assert 'Definition {"sidCtlSliceStart", "SID Player: Edit Slice Start", {\'Q\', alt}}' in prefs
+assert 'matches("sidCtlOpenTracker")&&onOpenTracker' in panel
+assert 'panel.onCaptureCompleted=[this]{openFragments(true);}' in app
+assert 'panel.onOpenSampler=[this](int target){if(target==13)openFragments();}' in app
+assert 'fragmentPanel=std::make_unique<BiscotEditor>(processor)' in app
+assert 'if(fragmentPage())return true; // list Enter never opens MIDI mapping in portable' in editor
+assert 'fragmentPanel->onPortableFragmentSave=[this]{projectDialog(true);}' in app
+assert 'fragmentPanel->onPortableFragmentSaveAs=[this]{projectDialog(true,true);}' in app
+assert 'processor.saveC64TrackerProject(file)' in app
+assert 'tree.addChild(snapshotTrackerFragments(),-1,nullptr)' in proc
+assert 'processor.snapshotSidWorkspace(true)' in app
+assert 'fragmentOriginChip' in app and 'activateAfterWorkspace()' in app
+assert 'onPortableShortcutSave(proposed)' in editor and 'shortcutsState=next;panel.updateShortcutHints()' in app
+assert 'Source/PluginEditor.cpp' in cmake.split('target_sources(Biscot1Player PRIVATE',1)[1].split('target_compile_features',1)[0]
+assert 'BiscotPortableShortcutSettingsTest' in cmake
+assert 'build_vst3:' in ci and 'default: true' in ci
+assert "if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}" in ci
+assert "if: ${{ github.event_name == 'workflow_dispatch' && !inputs.build_vst3 }}" in ci
+assert 'cmake --build build --config Release --target Biscot1Player --parallel 2' in ci
+block=ci.split('Build shared regression executables (Player only)',1)[1].split('--parallel 2',1)[0]
+assert 'Biscot1_VST3' not in block and re.search(r'\bBiscot1\b',block) is None
+built=set(block.split('--target',1)[1].split()); smoke=set(re.findall(r'--target (\w+) --parallel',ci))
+executables=set(re.findall(r'run: \.\\build\\Release\\(\w+)\.exe',ci))
+assert executables<=built|smoke,executables-built-smoke
+for target in built|smoke:
+    assert re.search(r'(?:add_executable|juce_add_gui_app)\s*\(\s*'+re.escape(target)+r'\b',cmake),target
+print('OK: shared portable Fragment workspace, project/playlist separation, shortcut, and complete Player-only CI target coverage')
+# TEST32.58: shared offline export must snapshot inputs before starting a worker,
+# announce percentage progress, and retain both artifacts on normal pushes.
+job=read('Source/TrackerC64ExportJob.h'); compiler=read('Source/TrackerC64Program.h'); cycles=read('Source/TrackerC64CycleMeasure.h')
+for src,processor in ((editor,'proc'),(app,'processor')):
+    assert f'safe->{processor}.prepareNativeTrackerExport()' in src
+    assert f'safe->{processor}.rememberNativeTrackerExportSize(stamp,program.sidFileSize())' in src
+    assert 'c64ExportOperation.start(*safe' in src
+assert 'patternBanks=trackerNativePatterns,songBanks=trackerNativeSongs' in proc
+assert 'fragments=std::move(imported)' in proc
+assert 'class C64ExportOperation final:private juce::Timer' in job
+assert 'PlayerOperationDialog' in job and 'updateProgress(p,' in job
+assert 'worker->signalThreadShouldExit()' in job and 'waitForThreadToExit(-1)' in job
+assert 'verifiedNominalPeak(p)' in proc and 'deep->verify(candidate)' in compiler
+assert 'elapsed!=40+28*written' in cycles and '!bus.valid' in cycles
+assert 'SID file size estimate before deep optimization' in proc
+assert ci.count("if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}")==3
+print('OK: shared deep C64 export, offline verification, progress and default two-product CI')

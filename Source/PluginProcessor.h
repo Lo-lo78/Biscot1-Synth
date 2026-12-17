@@ -167,7 +167,13 @@ public:
  void restoreNativeTrackerState(const juce::ValueTree&);
  bool saveC64TrackerProject(const juce::File&);
  bool loadC64TrackerProject(const juce::File&);
- c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1);
+ using NativeTrackerExportWork=std::function<c64tracker::Program(const c64tracker::DeepCompileOptions&)>;
+ NativeTrackerExportWork prepareNativeTrackerExport();
+ static unsigned verifyNativeTrackerExport(const c64tracker::Program&);
+ struct NativeTrackerExportStamp {uint64_t revision;int fragments,song;bool operator==(const NativeTrackerExportStamp&)const=default;};
+ NativeTrackerExportStamp nativeTrackerExportStamp()const noexcept;
+ void rememberNativeTrackerExportSize(NativeTrackerExportStamp,size_t);
+ c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1,NativeTrackerExportWork* deferred=nullptr);
  juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
  void stopNativeTracker() noexcept;
  void stopNativeTrackerAudition() noexcept;
@@ -200,6 +206,8 @@ public:
  juce::String nativeTrackerReportError;
  std::atomic<unsigned> nativeTrackerPeak{0},nativeTrackerLastCycles{0};
  bool nativeTrackerReportDirty=true;
+ std::atomic<uint64_t> nativeTrackerExportRevision{0};
+ std::optional<std::pair<NativeTrackerExportStamp,size_t>> nativeTrackerLastCompiledSize;
  int nativeTrackerReportFragmentRevision=-1;
 
  using TrackerRecordedMidiEvent=biscot::TrackerRecordedMidiEvent;
@@ -408,6 +416,7 @@ public:
  bool captureReady();
  juce::String captureFragment();
  juce::String takeCaptureMessage(bool* captured=nullptr);
+ bool fragmentCaptureInProgress() const noexcept {return fragmentCaptureBusy.load();}
  std::atomic<int> sidPlaylistRevision{0};
  std::atomic<bool> sidPlaylistSaveFailed{false};
  std::atomic<int> sidDurationMs{-1},sidStartMs{0};

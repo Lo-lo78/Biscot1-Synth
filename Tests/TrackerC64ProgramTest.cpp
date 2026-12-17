@@ -35,6 +35,11 @@ int main(){try{
   check(sess.peakObserved.load()>0,"Observed CPU peak");check(energy>1.,"audible 6510 output");check(dual?stereo>1.:stereo==0.,"stereo routing");
   std::cout<<(dual?"Dual":"Single")<<" "<<(ntsc?"NTSC":"PAL")<<" RAM "<<sess.program.monitor.used<<" CPU peak "<<sess.program.monitor.cpuPeak(c)<<" energy "<<energy<<"\n";
  }
+ // The offline backend receives note/instrument operands and LFO clocks
+ // from the actual Pattern/Song compiler, not only from binary traces.
+ {Config c;NativeMusicHints hints;std::vector<Frame> trace;
+  compileSong(c,{&b,&b},{&s,&s},nullptr,&trace,true,nullptr,nullptr,nullptr,&hints);
+  check(!trace.empty()&&!hints.notes.empty()&&!hints.instruments.empty()&&hints.clocks[0].ticks>1,"source musical operand and phase capture");}
  // Independent Pattern banks: slot 0 may contain different musical data
  // on each chip, and a copied Pattern must not share mutable cells.
  auto b2=b;Config dualCfg;dualCfg.dual=true;

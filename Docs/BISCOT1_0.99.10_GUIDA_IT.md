@@ -673,3 +673,16 @@ Nel tracker nativo il cutoff può continuare a essere modulato mentre gli altri 
 
 ## TEST32.56: export C64 e monitor
 Nel tracker Commodore 64, Ctrl+T apre il monitor: con Sinistra/Destra si percorrono sei campi, con bordi silenziosi. L'ultimo, SID file size, indica il peso effettivo del PSID in KB (1024 byte) e byte, incluso l'header di 124 byte, e segnala se il programma non è esportabile. Il compilatore può scegliere nuovi programmi nativi di ricostruzione delle modulazioni, con ricorrenze esatte e frasi condivise; mantiene i decoder precedenti e l'ordine e la temporizzazione nominale delle scritture SID. Non modifica i progetti né i parametri musicali.
+
+### TEST32.57 — SID Fragment nel Player portable
+
+Nel Player portable, Alt+Shift+Q apre il Tracker Commodore 64. Il comando è configurabile in Edit Shortcuts, gruppo SID Player (Open Commodore 64 tracker). Alt+Q e Alt+W del Player mantengono le funzioni Start/End dello slice. Alt+S apre l'editor completo SID Fragments, anche dal tracker; dopo una cattura riuscita dal Player viene aperto l'elenco sul nuovo Fragment. Ctrl+G torna all'elenco, Alt+L apre la griglia, Spazio ascolta, Escape ritorna all'ambiente precedente. Invio nell'elenco non assegna note MIDI nel portable; Invio nella griglia conserva l'editing. Nessun ambiente Synth o Digi Tune nel portable; i parametri musicali, i subslice, le automazioni e i chip del Fragment restano condivisi con il VST3. Il tempo di anteprima sincronizzato usa il BPM del tracker.
+
+Ctrl+S nel Player salva la playlist. Nel Tracker e nei Fragment salva invece l'intero progetto `.biscot-c64project`, compresi i Fragment incorporati anche se non utilizzati; Ctrl+Shift+S sceglie un nuovo file. Ctrl+O nel tracker apre il progetto e Shift+Invio in F2 offre Load/Save/Save As oltre a SID/PRG. I salvataggi delle playlist restano indipendenti. Il VST3 mantiene le proprie funzioni di salvataggio e mapping MIDI. Il compilatore musicale della TEST32.56 non cambia.
+
+### TEST32.58 — esportazione C64 approfondita
+
+In F2, Shift+Invio, Export SID o Export PRG avvia la ricerca approfondita di rappresentazioni più compatte e la verifica sul 6510 emulato. La finestra annuncia la percentuale per fasi e tentativi, non il tempo residuo. Esc o Cancel richiede l'annullamento. Al termine si apre il normale selettore del file. La riproduzione nel tracker conserva il compilatore rapido. Ctrl+T annuncia una stima preliminare del peso SID oppure la dimensione esatta dell'ultimo export compilato, se il progetto non è cambiato.
+
+### TEST32.59 esportazione musicale nativa
+L'esportazione SID/PRG approfondita prova anche operandi di note e strumenti condivisi e programmi di fase LFO nativi. Mantiene la rappresentazione precedente quando più conveniente per RAM e CPU. La finestra di avanzamento e il campo dimensione SID di Ctrl+T conservano il comportamento precedente. Nessuna nuova scorciatoia o modifica al formato dei progetti.

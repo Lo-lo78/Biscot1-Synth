@@ -11,8 +11,11 @@ def without_player(source):
     return re.sub(flag, '', source, flags=re.M | re.S)
 def command_ids(source):
     return re.findall(r'Definition \{"([^"]+)"', source)
-base_ids=command_ids(without_player(prefs))
-ids=command_ids(prefs)
+portable_definition=r'^#if defined\(BISCOT_PORTABLE_PLAYER\)\s*\n\s*Definition \{"sidCtlOpenTracker"[^\n]*\n#endif\s*'
+vst_prefs=re.sub(portable_definition,'',prefs,flags=re.M)
+assert 'sidCtlOpenTracker' in command_ids(prefs) and 'sidCtlOpenTracker' not in command_ids(vst_prefs)
+base_ids=command_ids(without_player(vst_prefs))
+ids=command_ids(vst_prefs)
 assert len(base_ids)==len(set(base_ids))==200, base_ids
 base_main=[i for i in base_ids if not i.startswith(("trackerPage","pat","song"))]
 tracker_ids=[i for i in base_ids if i.startswith(("trackerPage","pat","song"))]

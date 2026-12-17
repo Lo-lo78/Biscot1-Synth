@@ -29,7 +29,14 @@ static int testShortcutSettings()
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+#if defined(BISCOT_PORTABLE_PLAYER)
+    check (definitions.size() == 373);
+    check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
+    check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
+    for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
+#else
     check (definitions.size() == 372);
+#endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
         const auto marker="sidCtlMarker"+juce::String(i),set="sidCtlMarkerSet"+juce::String(i);
@@ -208,7 +215,11 @@ static int testShortcutSettings()
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // Retired commands remain hidden; all active tracker actions have rows.
+#if defined(BISCOT_PORTABLE_PLAYER)
+    check(counts[0]==44&&counts[1]==158&&counts[2]==163);
+#else
     check(counts[0]==44&&counts[1]==158&&counts[2]==162);
+#endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
         check(settings.assigned({K::leftKey,ctrl|alt|shift},scope)==indexOf("sidCtlSliceSelectPrev"));

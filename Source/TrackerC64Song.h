@@ -217,7 +217,8 @@ struct PolyOverlay {
   if(double(tick)+1e-8>=gateEnd)gate=false;
  }
 };
-inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr){
+inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr){
+ NativeMusicHints localMusic;auto* music=(arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
  const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=rate*15./cfg.bpm;
  std::array<TrackerPlayableSong,2> song;
@@ -263,6 +264,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  for(unsigned c=0;c<chips;++c){filterOwner[c]=song[c].filterOwner;filterMask[c]=song[c].filterMask;lfoOwners[c]=song[c].lfoOwners;lastFilterOwner[c]=filterOwner[c];lastLfoOwner[c]=lfoOwners[c];}
  for(auto& c:lfos)for(int l=0;l<3;++l)c[l].reset(l);
  for(unsigned tick=0;tick<renderCount;++tick){
+  if(deep&&tick%128==0)deep->update(5+unsigned(10ull*tick/std::max(1u,renderCount)));
   auto& frame=frames[tick];std::array<uint8_t,64> regs{};
   auto forceGateOff=[&](unsigned reg){if(previous[reg]&1){previous[reg]&=0xfe;frame.push_back({uint8_t(reg),previous[reg]});}};
   for(unsigned c=0;c<chips;++c){const unsigned base=c*32;const auto& s=song[c];
@@ -369,6 +371,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     lastLfoOwner[c][l]=ownerIndex;const auto& owner=sounding[ownerIndex-1].v;
     if(retrigger[ownerIndex-1])lfos[c][l].noteTrigger(owner[b]>.5,owner[b+7]>.5,owner[b+9]);
     lfo[l]=lfos[c][l].tick(cfg.bpm/240.*std::max(.125,owner[b+1])*std::pow(2.,std::clamp(rateMod[l],-8.,8.))/rate,int(owner[b+2]),owner[b+5],owner[b+6],owner[b+7]>.5,owner[b+8],owner[b+3],owner[b+4],rate,owner[231+l],owner[234+5*l],int(owner[235+5*l]));
+    if(music)music->clocks[c*3+l].observe(lfos[c][l].phase);
     const int lace=int(owner[236+5*l]);if(lace>=1&&lace<=3&&lace!=int(l+1))lfo[l]=sidLfoLace(lfo[l],prior[lace-1],lfos[c][l].phase,int(owner[237+5*l]),owner[238+5*l]);lfos[c][l].output=float(lfo[l]);
     // A shared generator can modulate pitch/PWM on other operators without
     // stealing the filter destination. Explicit cutoff automation wins;
@@ -407,6 +410,8 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     const double pwm=calculatePitch(v,op,true);
     const unsigned f=frequency(v.pitch,cfg),pw=quantize(pwm,4095);
     regs[o]=uint8_t(f);regs[o+1]=uint8_t(f>>8);regs[o+2]=uint8_t(pw);regs[o+3]=uint8_t(pw>>8);
+    if(music&&!activeFragment[op]){if(std::isfinite(v.pitch)&&v.pitch>=0&&v.pitch<=127){const auto midi=int(std::lround(v.pitch));if(std::abs(v.pitch-midi)<1e-8)music->note(midi,f);}
+     music->instrument(quantize(x[31],4095),uint8_t(quantize(x[34],15)*16+quantize(x[37],15)),uint8_t(quantize(x[40],15)*16+quantize(x[43],15)));}
     const bool audible=v.gate&&(selected[op]>=0||s.mixer[op]>0);
     regs[o+4]=uint8_t(waveform(x[22])*16+(x[100]>.5?8:0)+(x[94]>.5?4:0)+(x[97]>.5?2:0)+(audible?1:0));
     // Mute removes waveform bits; a gated-off voice otherwise retains its
@@ -512,7 +517,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  const bool compiledTail=frames.size()>count;
  const auto unpreparedSize=frames.size();
  applyRestarts(frames,restarts);
- const auto preroll=frames.size()-unpreparedSize;
+ const auto preroll=frames.size()-unpreparedSize;if(music)music->preroll=unsigned(preroll);
  if(preparation)preparation->assign(frames.begin(),frames.begin()+preroll);
  // The extra boundary frame is a Gate-off/tail frame, not a musical beat.
  if(rendered&&!terminalTail&&frames.size()>1)frames.pop_back();
@@ -526,8 +531,8 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   std::array<bool,64> written{};for(auto w:frames.front())written[w.reg]=true;
   Frame init;for(unsigned c=0;c<chips;++c)for(unsigned r=0;r<25;++r)if(!written[c*32+r])init.push_back({uint8_t(c*32+r),0});
   init.insert(init.end(),frames.front().begin(),frames.front().end());frames.front()=std::move(init);
-  *rendered=std::move(frames);
- }else result=compile(cfg,frames);
+  *rendered=std::move(frames);if(arrangementMusic)*arrangementMusic=std::move(localMusic);
+ }else result=compile(cfg,frames,{},-1,deep,music);
  if(compiledTail)result.previewReleaseSeconds=.02;
  for(unsigned i=0;i<chips*3;++i){result.rowFrames[i]=std::move(lanes[i].rowFrames);for(auto& t:result.rowFrames[i])t=std::ceil(t-1e-8)+preroll;
   auto& steps=result.patternFrames[i];auto collect=[&](const auto& events){for(const auto& e:events){if(e.clip->songRow!=0)continue;if(size_t(e.step)>=steps.size())steps.resize(size_t(e.step)+1,-1.);if(steps[size_t(e.step)]<0.)steps[size_t(e.step)]=std::ceil(e.at-1e-8)+preroll;}};collect(lanes[i].events);collect(lanes[i].polyEvents);
@@ -552,7 +557,7 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
  return plan;
 }
 inline Program compileArrangement(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,
- const std::array<const TrackerSongBank*,2>& songBanks,int start,const NativeFragmentBank* fragments=nullptr){
+ const std::array<const TrackerSongBank*,2>& songBanks,int start,const NativeFragmentBank* fragments=nullptr,const DeepCompileOptions* deep=nullptr){
  if(!songBanks[0]||(cfg.dual&&!songBanks[1]))throw std::invalid_argument("Missing Song bank");
  const auto plan=planArrangement(*songBanks[0],start);
  TrackerSong empty;empty.laneLengths={1,1,1};
@@ -560,17 +565,18 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  if(plan.songs.size()==1&&plan.loopSection<0&&get(0,start)->songRepeat==1){
   // Preserve the established single-Song byte stream and audition timing.
   auto a=*get(0,start),b=*get(1,start);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;
-  return compileSong(cfg,banks,{&a,&b},fragments);
+  return compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep);
  }
  // Compile each distinct Song once. Preparation is outside musical time:
  // initial preparation plays once; on subsequent transitions its writes are
  // folded into the preceding section's last frames, not inserted as silence.
- struct Block {std::vector<Frame> prep,initial,body,tail;unsigned repeat=1;};
+ struct Block {std::vector<Frame> prep,initial,body,tail;unsigned repeat=1;NativeMusicHints music;};
+ NativeMusicHints music;
  std::vector<Block> blocks;Program first;uint64_t total=0;bool compiledTail=false;
  for(int slot:plan.songs){
   Block section;std::vector<Frame> all;unsigned musical=0;
   const bool terminal=slot==plan.songs.back()&&plan.loopSection<0;
-  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&all,terminal,&musical,&section.prep);
+  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&all,terminal,&musical,&section.prep,deep,deep&&deep->verify?&section.music:nullptr);if(deep&&deep->verify)music.mergeOperands(section.music);
   const unsigned pre=unsigned(section.prep.size());
   section.repeat=unsigned(std::clamp(get(0,slot)->songRepeat,1,256));
   section.initial.assign(all.begin(),all.begin()+pre);
@@ -604,16 +610,16 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  // the same native repeat descriptor. Other body variants still share data.
  auto samePrep=[](const std::vector<Frame>& a,const std::vector<Frame>& b){if(a.size()!=b.size())return false;for(size_t i=0;i<a.size();++i){if(a[i].size()!=b[i].size())return false;for(size_t j=0;j<a[i].size();++j)if(a[i][j].reg!=b[i][j].reg||a[i][j].value!=b[i][j].value)return false;}return true;};
  std::vector<Frame> frames;std::vector<Section> sections;int loopSection=-1;
- auto append=[&](const std::vector<Frame>& part,unsigned repeat){if(part.empty())return;frames.insert(frames.end(),part.begin(),part.end());sections.push_back({unsigned(frames.size()),repeat});};
- append(blocks.front().initial,1);
+ auto append=[&](const std::vector<Frame>& part,unsigned repeat,const Block& source,int offset){if(part.empty())return;const auto begin=unsigned(frames.size());frames.insert(frames.end(),part.begin(),part.end());sections.push_back({unsigned(frames.size()),repeat});if(deep&&deep->verify)music.spans.push_back({begin,unsigned(frames.size()),offset,source.music.clocks});};
+ append(blocks.front().initial,1,blocks.front(),-int(blocks.front().prep.size()));
  const std::vector<Frame> emptyPrep;
  for(size_t i=0;i<blocks.size();++i){const auto& b=blocks[i];if(int(i)==plan.loopSection)loopSection=int(sections.size());
   const auto& next=i+1<blocks.size()?blocks[i+1].prep:plan.loopSection>=0?blocks[size_t(plan.loopSection)].prep:emptyPrep;
-  if(b.repeat>1&&!samePrep(b.prep,next)){append(prepareBoundary(b.body,b.prep),b.repeat-1);append(prepareBoundary(b.body,next),1);}
-  else append(prepareBoundary(b.body,next),b.repeat);
-  if(!b.tail.empty()){append(b.tail,1);compiledTail=true;}
+  if(b.repeat>1&&!samePrep(b.prep,next)){append(prepareBoundary(b.body,b.prep),b.repeat-1,b,0);append(prepareBoundary(b.body,next),1,b,0);}
+  else append(prepareBoundary(b.body,next),b.repeat,b,0);
+  if(!b.tail.empty()){append(b.tail,1,b,int(b.body.size()));compiledTail=true;}
  }
- auto result=compile(cfg,frames,sections,loopSection);
+ auto result=compile(cfg,frames,sections,loopSection,deep,deep&&deep->verify?&music:nullptr);
  if(compiledTail)result.previewReleaseSeconds=.02;
  result.rowFrames=std::move(first.rowFrames);result.patternFrames=std::move(first.patternFrames);
  return result;

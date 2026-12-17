@@ -40,6 +40,9 @@ public:
  std::function<void()> onAbout;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
+#if defined(BISCOT_PORTABLE_PLAYER)
+ std::function<void()> onPortableSaveAs;
+#endif
 private:
  const shortcuts::Settings defaultShortcuts;
  struct Navigator : juce::ComboBox {

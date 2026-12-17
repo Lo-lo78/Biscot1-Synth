@@ -780,6 +780,9 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
    "Save all 100 Songs file name. Enter to save; Escape to cancel", "All_Songs");
   return true;
  }
+#if defined(BISCOT_PORTABLE_PLAYER)
+ if(processor.trackerNativeMode&&shortcut==shortcuts::Chord{'S',shortcuts::ctrl|shortcuts::shift}&&onPortableSaveAs){onPortableSaveAs();return true;}
+#endif
  if(matches("songSave")){
   if(processor.trackerNativeMode){if(onPresetBrowser)onPresetBrowser(true);return true;}
   const auto songName=juce::String::fromUTF8(song().name.c_str());

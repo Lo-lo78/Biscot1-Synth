@@ -2,6 +2,7 @@
 #include "SidChipSelector.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
+#include "TrackerC64ExportJob.h"
 #include "DigiExportJob.h"
 #include "SidPlaylistSelection.h"
 #include "IncrementalParameterSearch.h"
@@ -23,10 +24,24 @@
 #include <memory>
 
 namespace biscot {
-class BiscotEditor final : public juce::AudioProcessorEditor, private juce::Timer, private juce::KeyListener, private juce::ListBoxModel {
+#if defined(BISCOT_PORTABLE_PLAYER)
+using BiscotEditorBase = juce::Component;
+#else
+using BiscotEditorBase = juce::AudioProcessorEditor;
+#endif
+class BiscotEditor final : public BiscotEditorBase, private juce::Timer, private juce::KeyListener, private juce::ListBoxModel {
 public:
  explicit BiscotEditor(BiscotProcessor&);
  ~BiscotEditor() override;
+#if defined(BISCOT_PORTABLE_PLAYER)
+ // Same Fragment editor as VST3, embedded in the portable workspace.
+ void openPortableFragments(const shortcuts::Settings&,bool selectList,int source=-1);
+ void closePortableFragments();
+ void restorePortableFragmentFocus();
+ void rememberPortableFragmentFocus();
+ std::function<bool(const shortcuts::Settings&)> onPortableShortcutSave;
+ std::function<void()> onPortableFragmentClose,onPortableFragmentSave,onPortableFragmentSaveAs,onPortableFragmentTracker;
+#endif
  void paint(juce::Graphics&) override;
  void resized() override;
  void focusGained(FocusChangeType) override;
@@ -295,6 +310,7 @@ private:
  void openC64TrackerExport();
  void openC64ProjectDialog(bool save);
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;
+ C64ExportOperation c64ExportOperation;
  void showSynthWidgets(bool showing);
  void focusBackFromPreset();
  bool handleKey(const juce::KeyPress&,Control);

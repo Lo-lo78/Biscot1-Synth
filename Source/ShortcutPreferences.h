@@ -68,6 +68,9 @@ inline const std::array definitions {
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     Definition {"fragmentPage", "Open SID Fragments", {'S', alt}},
     Definition {"sidPlayer", "Open SID player", {'P', alt}},
+#if defined(BISCOT_PORTABLE_PLAYER)
+    Definition {"sidCtlOpenTracker", "SID Player: Open Commodore 64 tracker", {'Q', alt|shift}},
+#endif
     Definition {"sidCtlOpen", "SID Player: Open SID", {'O', ctrl}},
     Definition {"sidCtlOpenFolder", "SID Player: Open SID Folder", {'O', ctrl|alt|shift}},
     Definition {"sidCtlList", "SID Player: Focus SID List", {'G', ctrl}},
@@ -686,6 +689,11 @@ public:
             if(explicitKey)continue;
             for(size_t i=0;i<result.values.size();++i)if(i!=row&&result.values[row]!=disabledChord&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[row]==result.values[i]){result.values[row]=disabledChord;break;}
         }
+#if defined(BISCOT_PORTABLE_PLAYER)
+        {const auto row=size_t(indexOf("sidCtlOpenTracker"));bool explicitKey=false;
+         for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")=="sidCtlOpenTracker")explicitKey=true;
+         if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=row&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[i]==result.values[row]){result.values[row]=disabledChord;break;}}
+#endif
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)

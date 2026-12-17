@@ -661,6 +661,9 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
   const bool legacyShift=juce::String(id)=="patSavePreset";
   return legacyShift&&configured.get(id)==original&&shortcut==shortcuts::Chord{original.code,original.mods|shortcuts::shift}&&bindings.assigned(shortcut,shortcuts::patternScope)<0;
  };
+#if defined(BISCOT_PORTABLE_PLAYER)
+ if(processor.trackerNativeMode&&shortcut==shortcuts::Chord{'S',shortcuts::ctrl|shortcuts::shift}&&onPortableSaveAs){onPortableSaveAs();return true;}
+#endif
  if(matches("patSave")){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(matches("patSavePatternFile")){
   if(processor.trackerNativeMode){

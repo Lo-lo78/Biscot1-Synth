@@ -1283,6 +1283,9 @@ public:
   auto hint=[&](juce::Component& c,const char* id){c.setDescription(shortcutSettings->hint(id));};
   playlist.setDescription({});hint(lengthMode,"sidCtlLengthMode");hint(lengthButton,"sidCtlLengths");grid.setDescription({});
   auto buttonHint=[&](Button& b,const char* label,const char* id){const auto k=shortcutSettings->hint(id);b.setButtonText(juce::String(label)+(k.isEmpty()?juce::String():"  "+k));b.setName(label);b.setTitle(label);b.setDescription(k);};
+#if defined(BISCOT_PORTABLE_PLAYER)
+  buttonHint(trackerButton,"Tracker","sidCtlOpenTracker");
+#endif
   updateHvscButton();buttonHint(exportButton,exportJob?"Cancel Audio Export":"Export Audio","sidCtlExport");buttonHint(fxButton,"Player FX","sidCtlPlayerFx");info.setTitle("SID Information "+shortcutSettings->hint("sidCtlInfo"));
   hints.setText("SID: "+shortcutSettings->hint("sidCtlChipSelector")+" | Sections: "+shortcutSettings->hint("sidCtlPagePrevious")+" / "+shortcutSettings->hint("sidCtlPageNext")+" | "+shortcutSettings->hint("sidCtlToggle")+": Grid | "+shortcutSettings->hint("sidCtlOpen")+": Open SID | "+shortcutSettings->hint("sidCtlPlay")+": Play/Stop | "+shortcutSettings->hint("sidCtlPause")+": Play/Pause",juce::dontSendNotification);
  }
@@ -1452,6 +1455,9 @@ public:
    if(target>=0){if(source==&edit&&!commitEdit(false))return true;rememberFocus(source);onOpenSampler(target);return true;}
   }
   if(assigned>=0){
+#if defined(BISCOT_PORTABLE_PLAYER)
+   if(matches("sidCtlOpenTracker")&&onOpenTracker){if(source==&edit&&!commitEdit(false))return true;rememberFocus(source);onOpenTracker();return true;}
+#endif
    if(matches("sidCtlTheme")){if(source==&edit&&!commitEdit(false))return true;toggleTheme(source);return true;}
    if(matches("sidCtlChipSelector")){if(!gridOpen&&!fromFx)return true;if(source==&edit&&!commitEdit(false))return true;openChipSelector(source);return true;}
    int directPage=0;
@@ -1667,6 +1673,16 @@ public:
   if(!hostClosing&&hostRestorePending)restoreAfterHostFocus();
  }
  void importTrackerSid(const juce::File& file){juce::Array<juce::File> files;files.add(file);startSidImport(std::move(files),false);}
+#if defined(BISCOT_PORTABLE_PLAYER)
+ void activateAfterWorkspace(){
+  const int remembered=proc.sidPlayerUi.focus;
+  activate();
+  auto* target=focusSlot(remembered);
+  if(gridArea(target)&&!proc.sidEntryLocked()){gridOpen=true;syncPlaylist();populate();resized();}
+  if(!target->isEnabled()||!target->isVisible())target=&playlist;
+  rememberFocus(target);returningFromDialog=true;hostRestorePending=true;serviceHostFocus();
+ }
+#endif
  void activate(){
   if(collectionInstalling()||sidImportJob){setVisible(true);return;}
 #if !defined(BISCOT_PORTABLE_PLAYER)

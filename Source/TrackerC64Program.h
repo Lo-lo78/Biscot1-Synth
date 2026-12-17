@@ -9,6 +9,10 @@
 #include <vector>
 #include <unordered_map>
 #include <limits>
+#include <functional>
+#include <map>
+#include <set>
+#include <numeric>
 #include "SidV5Metadata.h"
 #include "TrackerC64NativeStreams.h"
 namespace biscot::c64tracker {
@@ -34,6 +38,115 @@ struct Config {
 inline constexpr std::array<double,16> releaseTimes{.006,.024,.048,.072,.114,.168,.204,.240,.300,.750,1.5,2.4,3.,9.,15.,24.};
 struct Write {uint8_t reg=0,value=0;}; // chip two registers are 32..56 ($d420..$d438)
 using Frame=std::vector<Write>;
+// Musical operands gathered from the resolved Pattern/Song voices, before
+// register serialization. No imported fragment is inferred to be a note.
+struct NativeMusicHints {
+ struct PhaseClock {
+  double first=0,previous=0,step=0;unsigned ticks=0;bool valid=true;
+  void observe(double phase){if(!std::isfinite(phase)){valid=false;return;}if(!ticks)first=phase;else{double delta=phase-previous;delta-=std::floor(delta);if(ticks==1)step=delta;else if(std::abs(delta-step)>1.e-7&&std::abs(std::abs(delta-step)-1.)>1.e-7)valid=false;}previous=phase;++ticks;}
+ };
+ struct PhaseSpan{unsigned begin=0,end=0;int offset=0;std::array<PhaseClock,6> clocks{};};
+ std::array<PhaseClock,6> clocks{};unsigned preroll=0;
+ std::vector<PhaseSpan> spans;
+ void mergeOperands(const NativeMusicHints& other){notes.insert(other.notes.begin(),other.notes.end());for(const auto& x:other.instruments)if(instruments.size()<1024)instruments.insert(x);}
+ std::map<uint16_t,uint8_t> notes; // hardware frequency -> chromatic source note
+ std::set<std::array<uint8_t,4>> instruments; // PW lo/hi, AD, SR
+ void note(int midi,unsigned freq){if(midi>=0&&midi<128)notes.emplace(uint16_t(freq),uint8_t(midi));}
+ void instrument(unsigned pw,uint8_t ad,uint8_t sr){if(instruments.size()<1024)instruments.insert({uint8_t(pw),uint8_t(pw>>8),ad,sr});}
+};
+// Native note/instrument operand compiler. A packet holds ordered operations:
+// literal register/value, chromatic note, instrument PWM or instrument ADSR.
+// A note or instrument operation emits two actual bus writes, not a collapsed
+// register snapshot. Gates, restarts and irregular modulation remain literal.
+struct NativeMusicPackets {
+ std::vector<uint16_t> notes;
+ std::vector<std::array<uint8_t,4>> instruments;
+ std::vector<std::vector<uint8_t>> packets;
+ std::vector<std::vector<uint8_t>> templates;
+ struct PhaseTable{uint8_t reg=0;std::vector<uint8_t> values;};
+ std::vector<PhaseTable> phaseTables;std::vector<unsigned> phaseBefore;unsigned phaseInitial=0,phaseIncrement=0,phaseBits=8,phaseOps=0;
+ unsigned noteOps=0,instrumentOps=0;
+};
+inline NativeMusicPackets makeNativeMusicPackets(const std::vector<Frame>& frames,const std::vector<unsigned>& pool,const NativeMusicHints& hints){
+ NativeMusicPackets p;std::map<uint16_t,unsigned> noteUse,pwUse,envUse;
+ auto pair=[&](const Frame& f,size_t j){return j+1<f.size()&&f[j].reg<57&&f[j].reg%32<21&&f[j+1].reg==f[j].reg+1;};
+ auto key=[](Write a,Write b){return uint16_t(unsigned(a.value)|(unsigned(b.value)<<8));};
+ for(auto i:pool){const auto& f=frames.at(i);for(size_t j=0;j<f.size();++j)if(pair(f,j)){
+  const auto k=key(f[j],f[j+1]);switch((f[j].reg%32)%7){case 0:if(hints.notes.count(k))++noteUse[k];break;case 2:++pwUse[k];break;case 5:++envUse[k];break;default:break;}
+ }}
+ std::map<uint16_t,uint8_t> noteIndex,pwIndex,envIndex;
+ // A two-byte lookup entry saves two bytes for each use. Omit one-off notes.
+ for(auto [k,count]:noteUse)if(count>=2&&p.notes.size()<256){noteIndex[k]=uint8_t(p.notes.size());p.notes.push_back(k);}
+ // One instrument supplies both pairs. Choose greedily by uncovered savings;
+ // unused pairs do not enter the reverse maps. Stable source ordering ties.
+ while(p.instruments.size()<256){unsigned best=0;std::array<uint8_t,4> chosen{};
+  for(const auto& x:hints.instruments){const uint16_t pw=uint16_t(x[0]|unsigned(x[1])<<8),env=uint16_t(x[2]|unsigned(x[3])<<8);
+   const unsigned score=(pwIndex.count(pw)?0:pwUse[pw])+(envIndex.count(env)?0:envUse[env]);if(score>best){best=score;chosen=x;}}
+  if(best<3)break;const auto idx=uint8_t(p.instruments.size());p.instruments.push_back(chosen);
+  const uint16_t pw=uint16_t(chosen[0]|unsigned(chosen[1])<<8),env=uint16_t(chosen[2]|unsigned(chosen[3])<<8);
+  if(pwUse[pw])pwIndex.emplace(pw,idx);if(envUse[env])envIndex.emplace(env,idx);
+ }
+ for(auto i:pool){const auto& f=frames.at(i);std::vector<uint8_t> b{0};unsigned count=0;
+  for(size_t j=0;j<f.size();++j){const auto w=f[j];bool found=false;if(pair(f,j)){
+   const auto k=key(w,f[j+1]);const unsigned part=(w.reg%32)%7;const auto* table=part==0?&noteIndex:part==2?&pwIndex:part==5?&envIndex:nullptr;
+   if(table)if(auto it=table->find(k);it!=table->end()){b.push_back(uint8_t(w.reg|(part==0?64:part==2?128:192)));b.push_back(it->second);++j;found=true;if(part==0)++p.noteOps;else ++p.instrumentOps;}
+  }if(!found){b.push_back(w.reg);b.push_back(w.value);}++count;}
+  b[0]=uint8_t(count);p.packets.push_back(std::move(b));
+ }
+ return p;
+}
+// Source-clock phase programs. The actual source LFO clock determines the
+// fixed-point step; an exact per-register lookup is trained only from the
+// reference writes. Unmatched occurrences remain literal (no approximation).
+// Symbolic packets are then interned by operation, not by precomputed value.
+inline NativeMusicPackets makePhaseMusicPackets(const std::vector<Frame>& frames,const NativeMusicHints& hints,unsigned clock,unsigned bits,bool buildPackets=true,uint64_t tableMask=~uint64_t(0),bool median=false){
+ NativeMusicPackets p;constexpr unsigned mask=0xffffff;const unsigned size=1u<<bits;
+ auto spans=hints.spans;if(spans.empty())spans.push_back({0,unsigned(frames.size()),-int(hints.preroll),hints.clocks});
+ p.phaseBits=bits;std::vector<uint8_t> indices;indices.reserve(frames.size());p.phaseBefore.reserve(frames.size());
+ for(const auto& span:spans){const auto& c=span.clocks.at(clock);if(!c.valid||c.ticks<2||c.step<1.e-8||c.step>=1.||span.begin!=indices.size()||span.end>frames.size())throw std::invalid_argument("No constant source LFO clock");
+  const unsigned inc=unsigned(std::llround(c.step*16777216.))&mask;if(!inc||p.phaseIncrement&&inc!=p.phaseIncrement)throw std::invalid_argument("Inconsistent source phase step");p.phaseIncrement=inc;
+  const double start=c.first+(span.offset-1)*c.step;const auto fraction=start-std::floor(start);unsigned phase=unsigned(std::llround(fraction*16777216.))&mask;if(indices.empty())p.phaseInitial=phase;
+  for(unsigned t=span.begin;t<span.end;++t){p.phaseBefore.push_back(phase);phase=(phase+inc)&mask;indices.push_back(uint8_t(phase>>(24-bits)));}
+ }
+ if(indices.size()!=frames.size()||frames.size()<64)throw std::invalid_argument("Incomplete source phase timeline");
+ struct Cell{std::map<uint8_t,unsigned> count;};
+ std::array<std::vector<Cell>,57> hist;std::array<unsigned,57> count{};std::array<std::array<bool,256>,57> distinct{};
+ auto eligible=[](unsigned r){const auto k=r%32;return k==21||k==22||(k<21&&k%7<4);};
+ for(size_t t=0;t<frames.size();++t)for(auto w:frames[t])if(eligible(w.reg)){if(hist[w.reg].empty())hist[w.reg].resize(size);++hist[w.reg][indices[t]].count[w.value];++count[w.reg];distinct[w.reg][w.value]=true;}
+ std::array<int,57> table;table.fill(-1);
+ for(unsigned r=0;r<57;++r){if(!(tableMask&(uint64_t(1)<<r))||count[r]<size+64||std::count(distinct[r].begin(),distinct[r].end(),true)<8)continue;unsigned matches=0;std::vector<uint8_t> values(size,0);
+  for(unsigned i=0;i<size;++i){unsigned best=0;for(auto [v,n]:hist[r][i].count)if(n>best){best=n;values[i]=v;}matches+=best;
+   if(median&&!hist[r][i].count.empty()){
+    // Circular L1 centre minimizes the typical signed residual without
+    // treating a low-byte wrap as a large discontinuity.
+    uint64_t bestCost=std::numeric_limits<uint64_t>::max();unsigned chosen=values[i];
+    for(auto [candidate,n]:hist[r][i].count){(void)n;uint64_t cost=0;for(auto [v,k]:hist[r][i].count){const unsigned distance=uint8_t(v-candidate);cost+=uint64_t(std::min(distance,256-distance))*k;}if(cost<bestCost){bestCost=cost;chosen=candidate;}}
+    values[i]=uint8_t(chosen);
+   }
+  }
+  if(!median&&(matches<size+64||matches*100ull<count[r]*45ull))continue;table[r]=int(p.phaseTables.size());p.phaseTables.push_back({uint8_t(r),std::move(values)});
+ }
+ if(p.phaseTables.empty())throw std::invalid_argument("No profitable source-clock lookup");
+ if(!buildPackets)return p;
+ for(size_t t=0;t<frames.size();++t){const auto& f=frames[t];std::vector<uint8_t> packet{uint8_t(f.size())};for(auto w:f){const auto id=table[w.reg];if(id>=0&&p.phaseTables[size_t(id)].values[indices[t]]==w.value){packet.push_back(57);packet.push_back(uint8_t(id));++p.phaseOps;}else{packet.push_back(w.reg);packet.push_back(w.value);}}p.packets.push_back(std::move(packet));}
+ return p;
+}
+// Specialize the event packet layout independently of its musical operands.
+// A template carries ordered operations and immutable operands; the stream
+// contains only the changing note/instrument IDs and exceptional literals.
+inline void specializeNativeMusicPackets(NativeMusicPackets& p){
+ struct Shape{std::vector<unsigned> members;std::vector<uint8_t> tokens,operands;std::vector<bool> fixed;};
+ std::map<std::vector<uint8_t>,Shape> shapes;
+ for(unsigned i=0;i<p.packets.size();++i){const auto& b=p.packets[i];if(b[0]==0||b[0]>84)continue;std::vector<uint8_t> key;for(unsigned j=0;j<b[0];++j){key.push_back(b[1+j*2]);if(b[1+j*2]==57)key.push_back(b[2+j*2]);}auto& sh=shapes[key];
+  if(sh.members.empty()){for(unsigned j=0;j<b[0];++j)sh.tokens.push_back(b[1+j*2]);sh.fixed.assign(b[0],true);for(unsigned j=0;j<b[0];++j)sh.operands.push_back(b[2+j*2]);}
+  else for(unsigned j=0;j<b[0];++j)sh.fixed[j]=sh.fixed[j]&&sh.operands[j]==b[2+j*2];sh.members.push_back(i);
+ }
+ std::vector<std::pair<size_t,Shape*>> ranked;for(auto& [key,sh]:shapes){const auto n=sh.tokens.size(),fixed=size_t(std::count(sh.fixed.begin(),sh.fixed.end(),true));const auto gross=sh.members.size()*(n+fixed),cost=3+3*n;if(gross>cost)ranked.emplace_back(gross-cost,&sh);}
+ std::stable_sort(ranked.begin(),ranked.end(),[](auto a,auto b){return a.first>b.first;});
+ for(auto [saving,ptr]:ranked){(void)saving;if(p.templates.size()>=128)break;const auto& sh=*ptr;std::vector<uint8_t> t{uint8_t(sh.tokens.size())};for(unsigned j=0;j<sh.tokens.size();++j){t.push_back(sh.tokens[j]);t.push_back(sh.fixed[j]?1:0);t.push_back(sh.fixed[j]?sh.operands[j]:0);}
+  const auto tag=uint8_t(128+p.templates.size());p.templates.push_back(std::move(t));for(auto i:sh.members){const auto& old=p.packets[i];std::vector<uint8_t> b{tag};for(unsigned j=0;j<sh.tokens.size();++j)if(!sh.fixed[j])b.push_back(old[2+j*2]);p.packets[i]=std::move(b);}
+ }
+}
 struct Monitor {
  unsigned used=0,total=ramTotal,peakCycles=0;
  std::vector<unsigned> frameCycles;
@@ -59,7 +172,7 @@ struct Program {
  std::vector<unsigned> recordSteps;
  std::vector<unsigned> templateAddresses;
  std::vector<Frame> streamFrames; // host-only decoded independent streams
- bool independentStreams=false,nativeOccurrencePrograms=false;
+ bool independentStreams=false,nativeOccurrencePrograms=false,nativeMusicPrograms=false,nativePhasePrograms=false;
  Frame writesAt(size_t frame)const {
   if(independentStreams)return frame<recordSteps.size()&&recordSteps[frame]<streamFrames.size()?streamFrames[recordSteps[frame]]:Frame{};
   if(frame>=recordAddresses.size())return {};
@@ -98,6 +211,13 @@ struct Program {
   auto at=out.size()-8;for(unsigned i=0;i<4;++i){out[at+i]=uint8_t(ms>>(8*i));out[at+4+i]=uint8_t((~ms)>>(8*i));}return out;
  }
 };
+// Only explicit offline export/monitor requests use the deep search. The
+// callbacks belong to the caller, never to the executable Program or audio thread.
+struct DeepCompileOptions {
+ std::function<void(unsigned)> progress;
+ std::function<unsigned(const Program&)> verify; // zero = incomplete/invalid, otherwise nominal peak
+ void update(unsigned percent)const{if(progress)progress(percent);}
+};
 // Intern ordered register records, then reuse contiguous sequences of them.
 // A descriptor contains a record address, frame count and repeat count. It
 // is independent of the musical state: only byte-identical writes are shared.
@@ -126,6 +246,30 @@ inline std::vector<std::vector<unsigned>> sharedSectionCuts(const std::vector<Fr
    for(auto& c:cuts){std::sort(c.begin(),c.end());c.erase(std::unique(c.begin(),c.end()),c.end());}
   }
  return cuts;
+}
+// Discover exact repeated phrases inside (and across) section boundaries.
+// A cut is only a storage boundary; section repeat and jump semantics stay intact.
+inline void discoverPhraseCuts(const std::vector<Frame>& frames,const std::vector<Section>& sections,std::vector<std::vector<unsigned>>& cuts,unsigned policy){
+ std::vector<unsigned> starts{0};if(sections.empty())starts.push_back(unsigned(frames.size()));else for(auto sec:sections)starts.push_back(sec.end);
+ std::vector<unsigned> keys,ends;keys.reserve(frames.size());ends.reserve(frames.size());
+ std::unordered_map<std::string,unsigned> ids;std::vector<std::vector<unsigned>> positions;
+ for(unsigned sec=0;sec+1<starts.size();++sec)for(unsigned i=starts[sec];i<starts[sec+1];++i){std::string key;for(auto w:frames[i]){key+=char(w.reg);key+=char(w.value);}auto [it,fresh]=ids.emplace(std::move(key),unsigned(ids.size()));if(fresh)positions.emplace_back();keys.push_back(it->second);ends.push_back(starts[sec+1]);}
+ struct Match{unsigned first,second,count;};std::vector<Match> matches;uint64_t budget=12000000;
+ for(unsigned i=0;i<keys.size()&&budget;++i){auto& pos=positions[keys[i]];unsigned best=0,from=0;
+  auto probe=[&](unsigned j){const unsigned n=std::min({i-j,ends[j]-j,ends[i]-i});if(n<=best||n<64)return;unsigned k=0;while(k<n&&budget){--budget;if(keys[j+k]!=keys[i+k])break;++k;}if(k>best){best=k;from=j;}};
+  if(!pos.empty()){probe(pos.front());for(size_t k=pos.size();k>0&&pos.size()-k<48&&budget;--k)probe(pos[k-1]);}
+  pos.push_back(i);if(best>=64)matches.push_back({from,i,best});
+ }
+ std::stable_sort(matches.begin(),matches.end(),[](auto a,auto b){return a.count>b.count;});
+ std::vector<std::pair<unsigned,unsigned>> claimed;
+ auto overlaps=[&](unsigned a,unsigned b){return std::any_of(claimed.begin(),claimed.end(),[&](auto x){return a<x.second&&x.first<b;});};
+ auto cut=[&](unsigned a,unsigned n){auto sec=unsigned(std::upper_bound(starts.begin(),starts.end(),a)-starts.begin()-1);if(a>starts[sec])cuts[sec].push_back(a-starts[sec]);if(a+n<starts[sec+1])cuts[sec].push_back(a+n-starts[sec]);};
+ for(auto m:matches){if(claimed.size()>=24)break;
+  // Start the shared block on a light tick to amortize stream setup.
+  unsigned offset=0;auto weight=[&](unsigned k){return frames[m.first+k].size()*3+(m.first+k?frames[m.first+k-1].size():0)+(m.second+k?frames[m.second+k-1].size():0);};
+  if(policy==2)for(unsigned k=1;k<std::min(32u,m.count-63);++k)if(weight(k)<weight(offset))offset=k;
+  m.first+=offset;m.second+=offset;m.count-=offset;if(overlaps(m.first,m.first+m.count)||overlaps(m.second,m.second+m.count))continue;cut(m.first,m.count);cut(m.second,m.count);claimed.emplace_back(m.first,m.first+m.count);claimed.emplace_back(m.second,m.second+m.count);}
+ for(auto& c:cuts){std::sort(c.begin(),c.end());c.erase(std::unique(c.begin(),c.end()),c.end());}
 }
 inline PackedFrames packFrames(const std::vector<Frame>& frames,const std::vector<Section>& sections={},bool nativeRamps=false){
  PackedFrames out;
@@ -242,7 +386,7 @@ inline std::vector<uint8_t> unpackRegisterStream(const std::vector<uint8_t>& dat
 // Native 6510 driver. The PSID and PRG share the same init/play routine.
 // $fb/$fc record cursor, $fd pair count, $f7/$f8 descriptor cursor.
 // The remaining state is private RAM in the emitted program, not zero page.
-inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255,bool phraseColumns=false,bool nativeStreams=false,bool selectiveFields=false){
+inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255,bool phraseColumns=false,bool nativeStreams=false,bool selectiveFields=false,unsigned deepPhrases=0,const NativeMusicHints* music=nullptr,bool musicTemplates=false,bool musicCode=false,int musicPhase=-1,unsigned phaseBits=8,uint64_t phaseMask=~uint64_t(0),bool phaseMedian=false){
  if(frames.empty()||frames.size()>(sections.empty()?maxSongFrames:maxArrangementFrames))throw std::invalid_argument("C64 Song frame capacity exceeded");
  for(const auto& frame:frames){if(frame.size()>126)throw std::invalid_argument("Too many writes in one C64 frame");for(auto w:frame)if(w.reg>=25&&(!cfg.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid SID register");}
  if(!sections.empty()){
@@ -251,8 +395,15 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
  const unsigned registerCount=cfg.dual?57:25, streamCount=registerCount+1;
  const bool buffered=cfg.bufferedWrites;
+ const unsigned entrySize=musicPhase>=0?7u:4u;
+ if(musicPhase>=0&&(!music||(!musicCode&&!(columns&&nativeStreams))||(phaseBits<5||phaseBits>8)))throw std::invalid_argument("Source-clock programs require native layouts");
+ if(musicCode&&!musicTemplates)throw std::invalid_argument("Native event code requires layouts");
+ if(music&&(!buffered||compact||ramps||(columns&&musicPhase<0)))throw std::invalid_argument("Native music requires a buffered exact backend");
  unsigned scratchBytes=0;
  if(buffered)for(const auto& frame:frames)scratchBytes=std::max(scratchBytes,unsigned(frame.size()*2));
+ NativeMusicPackets musicPackets;std::array<int,57> phaseTableForReg;phaseTableForReg.fill(-1);
+ if(musicPhase>=0){musicPackets=makePhaseMusicPackets(frames,*music,unsigned(musicPhase),phaseBits,!columns,phaseMask,phaseMedian);for(unsigned i=0;i<musicPackets.phaseTables.size();++i)phaseTableForReg[musicPackets.phaseTables[i].reg]=int(i);}
+ auto phaseValue=[&](unsigned reg,unsigned tick){if(musicPhase<0||reg>=phaseTableForReg.size()||phaseTableForReg[reg]<0)return uint8_t(0);const auto phase=(musicPackets.phaseBefore.at(tick)+musicPackets.phaseIncrement)&0xffffff;return musicPackets.phaseTables[size_t(phaseTableForReg[reg])].values[phase>>(24-phaseBits)];};
  PackedFrames packed;
  std::vector<Frame> streamShapes;std::unordered_map<std::string,unsigned> streamShapeIds;
  std::vector<unsigned> streamTags;
@@ -292,12 +443,13 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   // remain inside their original section, so section repeats/jumps are unchanged.
   const unsigned sectionCount=sections.empty()?1u:unsigned(sections.size());
   auto cuts=phraseColumns?sharedSectionCuts(frames,sections):std::vector<std::vector<unsigned>>(sectionCount);
+  if(deepPhrases)discoverPhraseCuts(frames,sections,cuts,deepPhrases);
   if(nativeStreams){unsigned begin=0;for(unsigned sec=0;sec<sectionCount;++sec){const unsigned end=sections.empty()?unsigned(frames.size()):sections[sec].end;
     if(end-begin>=32&&frames[begin].size()>=16){unsigned k=1;while(k<8&&frames[begin+k].size()>=16)++k;cuts[sec].push_back(k);std::sort(cuts[sec].begin(),cuts[sec].end());cuts[sec].erase(std::unique(cuts[sec].begin(),cuts[sec].end()),cuts[sec].end());}begin=end;}}
   unsigned begin=0;for(unsigned sec=0;sec<sectionCount;++sec){const unsigned end=sections.empty()?unsigned(frames.size()):sections[sec].end;packed.sectionBlocks.push_back(unsigned(packed.blocks.size()));
    for(unsigned start=begin;start<end;){unsigned count=std::min(columnBlockSize,end-start);
     if(phraseColumns){auto cut=std::upper_bound(cuts[sec].begin(),cuts[sec].end(),start-begin);if(cut!=cuts[sec].end())count=std::min(count,begin+*cut-start);}packed.blocks.push_back({start,count,1,true});StreamBlock block;block.data.resize(streamCount);std::vector<std::vector<uint8_t>> values(registerCount);
-    for(unsigned k=0;k<count;++k){block.shapes.push_back(uint8_t(streamTags[start+k]));for(unsigned j=0;j<frames[start+k].size();++j){const auto w=frames[start+k][j];if(!nativeStreams||nativeFields[streamTags[start+k]][j].kind==0)values[w.reg].push_back(w.value);}}
+    for(unsigned k=0;k<count;++k){block.shapes.push_back(uint8_t(streamTags[start+k]));for(unsigned j=0;j<frames[start+k].size();++j){const auto w=frames[start+k][j];if(!nativeStreams||nativeFields[streamTags[start+k]][j].kind==0)values[w.reg].push_back(uint8_t(w.value-phaseValue(w.reg,start+k)));}}
     if(nativeStreams){
      block.native.resize(streamCount);block.counts.resize(streamCount);values.push_back(block.shapes);
      size_t estimate=3,rawSize=3;for(unsigned r=0;r<streamCount;++r)if(!values[r].empty()){block.counts[r]=unsigned(values[r].size());block.native[r]=packNativeStream(values[r]);block.data[r]=nativeStreamKey(block.native[r]);estimate+=8+block.native[r].size();}
@@ -312,6 +464,14 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   if(nativeStreams){std::array<bool,64> active{};usedNativeShapes.assign(streamShapes.size(),false);for(const auto& block:streamBlocks)if(!block.raw){for(unsigned r=0;r<streamCount;++r)if(block.counts[r])active[r]=true;for(auto tag:block.shapes)usedNativeShapes[tag]=true;}
    nativeStateCount=0;nativeStreamIds.fill(255);for(unsigned r=0;r<streamCount;++r)if(active[r])nativeStreamIds[r]=uint8_t(nativeStateCount++);if(!nativeStateCount)throw std::invalid_argument("No native occurrence programs");}
  }else packed=packFrames(frames,sections,ramps);
+ if(music&&!columns){
+  if(musicPhase>=0){std::vector<Frame> symbols;symbols.reserve(frames.size());
+   for(const auto& packet:musicPackets.packets){Frame f;for(unsigned i=0;i<packet[0];++i)f.push_back({packet[1+2*i],packet[2+2*i]});symbols.push_back(std::move(f));}
+   packed=packFrames(symbols,sections,false);std::vector<std::vector<uint8_t>> pool;for(auto i:packed.pool)pool.push_back(musicPackets.packets[i]);musicPackets.packets=std::move(pool);
+  }else musicPackets=makeNativeMusicPackets(frames,packed.pool,*music);
+  if(!musicPackets.noteOps&&!musicPackets.instrumentOps&&!musicPackets.phaseOps)throw std::invalid_argument("No reusable musical operands");
+  if(musicTemplates){specializeNativeMusicPackets(musicPackets);if(musicPackets.templates.empty()&&musicPhase<0)throw std::invalid_argument("No reusable musical event layout");}
+ }
  struct Shape {std::vector<unsigned> members;std::vector<Write> first;std::vector<bool> constant;unsigned saving=0;};
  std::vector<Shape> shapes;std::unordered_map<std::string,unsigned> shapeIds;
  std::vector<int> tags(packed.pool.size(),-1);std::vector<unsigned> chosen;
@@ -325,7 +485,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   for(unsigned i=0;i<chosen.size();++i)for(auto member:shapes[chosen[i]].members)tags[member]=int(i);
  }
  const bool dictionary=!chosen.empty();const bool nativeRamp=!columns&&std::any_of(packed.blocks.begin(),packed.blocks.end(),[](auto b){return b.ramp;});
- Program p;p.independentStreams=columns;p.nativeOccurrencePrograms=nativeStreams;p.config=cfg;p.arranged=!sections.empty();if(p.arranged)p.config.loop=loopSection>=0;auto& a=p.image;
+ Program p;p.independentStreams=columns||music;p.nativeOccurrencePrograms=nativeStreams;p.nativeMusicPrograms=music!=nullptr;p.nativePhasePrograms=musicPhase>=0;if(music&&!columns)p.streamFrames=frames;p.config=cfg;p.arranged=!sections.empty();if(p.arranged)p.config.loop=loopSection>=0;auto& a=p.image;
  // SID's 16 hardware decay/release times (nominal at 1 MHz). Allow the
  // final gated note to release in an audition, even for long envelopes.
  std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
@@ -340,7 +500,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  auto branch=[&](unsigned op,unsigned target){const int offset=int(target)-int(pc()+2);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");emit({op,unsigned(offset)&255});};
  auto forward=[&](unsigned op){emit({op,0});return a.size()-1;};
  auto patchBranch=[&](size_t pos){const int offset=int(pc())-int(loadAddress+pos+1);if(offset< -128||offset>127)throw std::logic_error("6510 branch range");a[pos]=uint8_t(offset);};
- enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,queueReady,queueSavedY,streamRaw,bitResult,bitCount,readerY,varCount};
+ enum Var{blockLo,blockHi,blockCount,left,reps,tickLo,tickHi,sectionRepeat,tempIndex,scratchIndex,tempReg,shapePtrLo,shapePtrHi,leftHi,streamNew,queueReady,queueSavedY,streamRaw,bitResult,bitCount,readerY,musicPhaseLo,musicPhaseMid,musicPhaseHi,varCount};
  std::array<std::vector<size_t>,varCount> fix;
  auto variable=[&](unsigned op,Var v){emit({op});fix[v].push_back(a.size());word(0);};
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
@@ -356,7 +516,8 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  size_t resetCall=0;
  if(buffered){emit({0x20});resetCall=a.size();word(0);emit({0x4c});initPrefetch=a.size();word(0);}
  const auto reset=pc();if(buffered)patchWord(resetCall,reset);emit({0xa9});auto dataLo=a.size();emit({0,0x85,0xf7,0xa9});auto dataHi=a.size();emit({0,0x85,0xf8,0xa9,0});
- for(auto v:{left,reps})variable(0x8d,v);if(!buffered){variable(0x8d,tickLo);variable(0x8d,tickHi);}if(columns){variable(0x8d,leftHi);variable(0x8d,streamNew);}if(!sections.empty())variable(0x8d,sectionRepeat);
+ for(auto v:{left,reps})variable(0x8d,v);if(!buffered){variable(0x8d,tickLo);variable(0x8d,tickHi);}if(columns){variable(0x8d,leftHi);variable(0x8d,streamNew);}if(!sections.empty())variable(0x8d,sectionRepeat);if(musicCode)variable(0x8d,shapePtrHi);
+ if(musicPhase>=0){unsigned shift=0;for(auto v:{musicPhaseLo,musicPhaseMid,musicPhaseHi}){emit({0xa9,uint8_t(musicPackets.phaseInitial>>shift)});variable(0x8d,v);shift+=8;}}
  emit({0x60});
  p.play=uint16_t(pc());patchWord(playPatch,p.play);
  if(buffered){
@@ -391,22 +552,98 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   // The first visit loads N additional jumps (1..255); subsequent visits
   // decrement it and fall through at zero. No 8-bit overflow for 256 plays.
   patchBranch(jump);emit({0xa0,0,0xb1,0xf7,0xaa,0xc8,0xb1,0xf7,0x85,0xf8,0x86,0xf7});abs(0x4c,newBlock);
-  patchBranch(lastRepeat);emit({0x18,0xa5,0xf7,0x69,4,0x85,0xf7,0x90,2,0xe6,0xf8});abs(0x4c,newBlock);
+  patchBranch(lastRepeat);emit({0x18,0xa5,0xf7,0x69,entrySize,0x85,0xf7,0x90,2,0xe6,0xf8});abs(0x4c,newBlock);
  }
  patchBranch(nonEnd);variable(0x8d,blockCount);emit({0xc8,0xb1,0xf7});variable(0x8d,reps);
  emit({0xa0,0,0xb1,0xf7});variable(0x8d,blockLo);emit({0xc8,0xb1,0xf7});variable(0x8d,blockHi);
- emit({0x18,0xa5,0xf7,0x69,4,0x85,0xf7,0x90,2,0xe6,0xf8});
+ if(musicPhase>=0){emit({0xa0,4});for(auto v:{musicPhaseLo,musicPhaseMid,musicPhaseHi}){emit({0xb1,0xf7});variable(0x8d,v);emit({0xc8});}}
+ emit({0x18,0xa5,0xf7,0x69,entrySize,0x85,0xf7,0x90,2,0xe6,0xf8});
  if(sections.empty())patchBranch(repeat);else patchWord(repeat,pc());variable(0xad,blockCount);variable(0x8d,left);variable(0xad,blockLo);emit({0x85,0xfb});variable(0xad,blockHi);emit({0x85,0xfc});if(columns){emit({0xa9,1});variable(0x8d,streamNew);}
  if(sections.empty())patchBranch(active);else patchWord(active,pc());
+ if(musicPhase>=0){emit({0x18});unsigned shift=0;for(auto v:{musicPhaseLo,musicPhaseMid,musicPhaseHi}){variable(0xad,v);emit({0x69,uint8_t(musicPackets.phaseIncrement>>shift)});variable(0x8d,v);shift+=8;}}
  // The original raw-pair decoder remains for all timing-sensitive writes.
  std::vector<size_t> dictionaryFix;size_t rampDispatch=0,dictDispatch=0;
  auto writePair=[&](){if(buffered){emit({0x20});stageCalls.push_back(a.size());word(0);}else abs(0x9d,0xd400);};
- std::vector<size_t> rampStateFix;
+ std::vector<size_t> rampStateFix;std::array<std::vector<size_t>,6> musicTableFix;std::vector<size_t> musicLayoutFix;std::vector<unsigned> musicRoutineAddresses;std::vector<std::pair<size_t,unsigned>> musicScratchFix;std::vector<std::pair<size_t,std::vector<uint8_t>>> musicStaticQueues;std::vector<size_t> phaseRegFix,phasePointerFix,phaseStreamPointerFix;std::vector<std::pair<size_t,unsigned>> phaseValueFix;
  if(!columns){
  if(dictionary||nativeRamp){emit({0xa0,0,0xb1,0xfb});if(dictionary){emit({0x10,3,0x4c});dictDispatch=a.size();word(0);}if(nativeRamp){emit({0xc9,127,0xd0,3,0x4c});rampDispatch=a.size();word(0);}}
+ if(musicTemplates){
+  auto jump=[&](){emit({0x4c});auto at=a.size();word(0);return at;};
+  auto call=[&](){emit({0x20});auto at=a.size();word(0);return at;};
+  emit({0xa0,0,0xb1,0xfb,0x30,3});auto toRaw=jump();
+  // Packet tag >=128 selects a reusable musical event layout. Advance
+  // the source cursor past the tag; the template owns its own Y cursor.
+  size_t directJump=0,layoutCall=0,layoutDone=0;
+  if(musicCode){
+   emit({0x0a,0xaa,0xbd});musicLayoutFix.push_back(a.size());word(0);emit({0x8d});const auto lo=a.size();word(0);emit({0xbd});musicLayoutFix.push_back(a.size());word(0);emit({0x8d});const auto hi=a.size();word(0);
+   emit({0xe6,0xfb,0xd0,2,0xe6,0xfc});directJump=jump();patchWord(lo,loadAddress+directJump);patchWord(hi,loadAddress+directJump+1);
+  }else{
+  emit({0x0a,0xaa,0xbd});musicLayoutFix.push_back(a.size());word(0);emit({0x85,0xf9,0xbd});musicLayoutFix.push_back(a.size());word(0);emit({0x85,0xfa,0xe6,0xfb,0xd0,2,0xe6,0xfc,0xb1,0xf9,0x85,0xfd,0xc8});
+  const auto layoutLoop=pc();emit({0xb1,0xf9,0xaa,0xc8,0xb1,0xf9});auto dynamic=forward(0xf0);
+  emit({0xc8,0xb1,0xf9,0xc8});auto operandReady=jump();patchBranch(dynamic);emit({0xc8,0xc8});variable(0x8c,shapePtrLo);emit({0xa0,0,0xb1,0xfb,0xe6,0xfb,0xd0,2,0xe6,0xfc});variable(0xac,shapePtrLo);patchWord(operandReady,pc());layoutCall=call();emit({0xc6,0xfd});branch(0xd0,layoutLoop);layoutDone=jump();
+  }
+  patchWord(toRaw,pc());if(musicCode){emit({0x48,0xa9,0});variable(0x8d,shapePtrHi);emit({0x68});}emit({0x85,0xfd,0xc8,0xc9,0});auto empty=forward(0xf0);
+  const auto rawLoop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb,0xc8});auto rawCall=call();emit({0xc6,0xfd});branch(0xd0,rawLoop);patchBranch(empty);
+  emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});auto rawDone=jump();
+  // Shared native operand dispatch: X=operation, A=operand. Preserve
+  // the raw/template cursor Y, and stage every write in its original order.
+  patchWord(rawCall,pc());if(layoutCall)patchWord(layoutCall,pc());size_t phaseCall=0;if(musicPhase>=0){emit({0xe0,57,0xd0,3});phaseCall=jump();}emit({0x48,0x8a,0xc9,64});auto literal=forward(0x90);emit({0xc9,128});auto notNote=forward(0xb0);
+  auto pairRoutine=[&](unsigned table){emit({0x29,63,0xaa});variable(0x8c,tempIndex);emit({0x68,0xa8,0xb9});musicTableFix[table].push_back(a.size());word(0);writePair();emit({0xe8,0xb9});musicTableFix[table+1].push_back(a.size());word(0);writePair();variable(0xac,tempIndex);emit({0x60});};
+  if(!musicPackets.notes.empty())pairRoutine(0);else emit({0x68,0x60});patchBranch(notNote);emit({0xc9,192});auto envelope=forward(0xb0);if(!musicPackets.instruments.empty())pairRoutine(2);else emit({0x68,0x60});patchBranch(envelope);if(!musicPackets.instruments.empty())pairRoutine(4);else emit({0x68,0x60});
+  patchBranch(literal);emit({0x68});writePair();emit({0x60});
+  if(phaseCall){patchWord(phaseCall,pc());emit({0xaa,0xbd});phaseRegFix.push_back(a.size());word(0);variable(0x8d,tempReg);emit({0x8a,0x0a,0xaa,0xbd});phasePointerFix.push_back(a.size());word(0);emit({0x8d});const auto lo=a.size();word(0);emit({0xbd});phasePointerFix.push_back(a.size());word(0);emit({0x8d});const auto hi=a.size();word(0);
+   variable(0xad,musicPhaseHi);for(unsigned shift=phaseBits;shift<8;++shift)emit({0x4a});emit({0xaa,0xbd});const auto operand=a.size();word(0);patchWord(lo,loadAddress+operand);patchWord(hi,loadAddress+operand+1);variable(0xae,tempReg);writePair();emit({0x60});}
+  std::vector<size_t> nativeDone;
+  if(musicCode){
+   // Each distinct ordered event layout is compiled to actual 6510 code.
+   // Direct absolute stores fill the same page-safe ordered SID queue.
+   // There is no per-operation interpreter in this path. Static instrument
+   // bytes are cached in the queue, changing operands index shared musical tables.
+   for(unsigned id=0;id<musicPackets.templates.size();++id){const auto& t=musicPackets.templates[id];
+    if(a.size()>16000)throw std::invalid_argument("Native layout code budget exceeded");
+    musicRoutineAddresses.push_back(pc());std::vector<uint8_t> baseQueue;unsigned out=0;
+    struct Dynamic{unsigned token,offset;};std::vector<Dynamic> dynamic;std::vector<std::pair<unsigned,unsigned>> phaseDynamic;
+    for(unsigned j=0;j<t[0];++j){const unsigned token=t[1+3*j],kind=token>>6,reg=token&63;const bool fixed=t[2+3*j]!=0;const unsigned v=t[3+3*j];
+     if(token==57){if(!fixed)throw std::logic_error("Phase table ID must be fixed in a native layout");baseQueue.push_back(musicPackets.phaseTables.at(v).reg);baseQueue.push_back(0);phaseDynamic.emplace_back(v,out+1);out+=2;continue;}
+     baseQueue.push_back(uint8_t(reg));baseQueue.push_back(0);
+     if(kind){baseQueue.push_back(uint8_t(reg+1));baseQueue.push_back(0);}
+     if(fixed){if(!kind)baseQueue[out+1]=uint8_t(v);else{const unsigned table=(kind-1)*2;
+      baseQueue[out+1]=uint8_t(kind==1?musicPackets.notes.at(v)&255:musicPackets.instruments.at(v)[table-2]);baseQueue[out+3]=uint8_t(kind==1?musicPackets.notes.at(v)>>8:musicPackets.instruments.at(v)[table-1]);}}
+     else dynamic.push_back({token,out});out+=kind?4:2;
+    }
+    // The writer only reads the queue. Reuse its static bytes on consecutive
+    // uses of the same layout, even across a repeat or section boundary.
+    // Init and every raw packet invalidate the tag before decoding.
+    emit({0xa9,128+id});variable(0xcd,shapePtrHi);auto already=forward(0xf0);variable(0x8d,shapePtrHi);emit({0xa0,0});const auto copy=pc();emit({0xb9});const auto staticFix=a.size();word(0);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8,0xc0,out});branch(0xd0,copy);patchBranch(already);
+    musicStaticQueues.emplace_back(staticFix,std::move(baseQueue));emit({0xa0,0});
+    auto store=[&](unsigned offset){emit({0x8d});musicScratchFix.emplace_back(a.size(),offset);word(0);};
+    if(!phaseDynamic.empty()){variable(0xad,musicPhaseHi);for(unsigned shift=phaseBits;shift<8;++shift)emit({0x4a});emit({0xaa});for(auto [id,offset]:phaseDynamic){emit({0xbd});phaseValueFix.emplace_back(a.size(),id);word(0);store(offset);}}
+    for(auto d:dynamic){const unsigned kind=d.token>>6;emit({0xb1,0xfb,0xc8});if(!kind){store(d.offset+1);continue;}const unsigned table=(kind-1)*2;
+     emit({0xaa,0xbd});musicTableFix[table].push_back(a.size());word(0);store(d.offset+1);emit({0xbd});musicTableFix[table+1].push_back(a.size());word(0);store(d.offset+3);
+    }
+    emit({0xa9,out});variable(0x8d,scratchIndex);emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});nativeDone.push_back(jump());
+   }
+  }
+  if(layoutDone)patchWord(layoutDone,pc());patchWord(rawDone,pc());for(auto pos:nativeDone)patchWord(pos,pc());
+ }else{
  emit({0xa0,0,0xb1,0xfb,0x85,0xfd,0xc8,0xc9,0});auto empty=forward(0xf0);
- const auto loop=pc();emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});writePair();emit({0xc8,0xc6,0xfd});branch(0xd0,loop);
+ const auto loop=pc();
+ if(music){
+  // Decode one semantic operation. Preserve Y (packet cursor) while the
+  // selected native note/instrument routine reads its shared operand table.
+  emit({0xb1,0xfb,0xc8,0xaa,0xc9,64});auto raw=forward(0x90);
+  emit({0xc9,128});auto notNote=forward(0xb0);
+  std::vector<size_t> pairDone;
+  auto pairRoutine=[&](unsigned table){emit({0x29,63,0xaa,0xb1,0xfb,0xc8});variable(0x8c,tempIndex);emit({0xa8,0xb9});musicTableFix[table].push_back(a.size());word(0);writePair();emit({0xe8,0xb9});musicTableFix[table+1].push_back(a.size());word(0);writePair();variable(0xac,tempIndex);emit({0x4c});pairDone.push_back(a.size());word(0);};
+  if(!musicPackets.notes.empty())pairRoutine(0);else{emit({0x4c});pairDone.push_back(a.size());word(0);}
+  patchBranch(notNote);emit({0xc9,192});auto envelope=forward(0xb0);
+  if(!musicPackets.instruments.empty())pairRoutine(2);else{emit({0x4c});pairDone.push_back(a.size());word(0);}
+  patchBranch(envelope);if(!musicPackets.instruments.empty())pairRoutine(4);else{emit({0x4c});pairDone.push_back(a.size());word(0);}
+  patchBranch(raw);emit({0xb1,0xfb});writePair();emit({0xc8});for(auto at:pairDone)patchWord(at,pc());
+  emit({0xc6,0xfd,0xf0,3});abs(0x4c,loop);
+ }else{emit({0xb1,0xfb,0xaa,0xc8,0xb1,0xfb});writePair();emit({0xc8,0xc6,0xfd});branch(0xd0,loop);}
  patchBranch(empty);emit({0x98,0x18,0x65,0xfb,0x85,0xfb,0x90,2,0xe6,0xfc});
+ }
  if(dictionary||nativeRamp){emit({0x4c});doneFix.push_back(a.size());word(0);}
  if(dictionary){patchWord(dictDispatch,pc());
   // 128..254: ordered register template. High-bit entries are constants.
@@ -556,11 +793,15 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   // Constants and aliases are shape instructions. The latter read an
   // already staged value (not a final register snapshot).
   emit({0x8a,0x29,192});auto own=forward(0xf0);emit({0x8a,0x48});variable(0xac,tempIndex);emit({0xb9});const auto extraOperand=pc();word(0);patchWord(extraLo,extraOperand);patchWord(extraHi,extraOperand+1);variable(0xee,tempIndex);emit({0xa8,0x68});auto constant=forward(0x30);emit({0xb9});scratchFix.push_back(a.size());word(0);auto aliasReady=jmp();patchBranch(constant);emit({0x98});auto constantReady=jmp();
-  patchBranch(own);emit({0xbd});nativeIdFix.push_back(a.size());word(0);emit({0xaa});auto getValue=jsr();patchWord(aliasReady,pc());patchWord(constantReady,pc());
+  patchBranch(own);emit({0xbd});nativeIdFix.push_back(a.size());word(0);emit({0xaa});auto getValue=jsr();
+  if(musicPhase>=0){ // residual + exact source-clock prediction for this stream
+   emit({0x48,0xbd});phaseStreamPointerFix.push_back(a.size());word(0);auto noPhase=forward(0xf0);emit({0x85,0xfa,0xbd});phaseStreamPointerFix.push_back(a.size());word(0);emit({0x85,0xf9});variable(0xad,musicPhaseHi);for(unsigned shift=phaseBits;shift<8;++shift)emit({0x4a});emit({0xa8,0x68,0x18,0x71,0xf9,0x4c});const auto done=a.size();word(0);patchBranch(noPhase);emit({0x68});patchWord(done,pc());
+  }
+  patchWord(aliasReady,pc());patchWord(constantReady,pc());
   // Patch both indexed shape-read operands from the same table entry.
   // The first operand is already updated at dispatch; update the second
   // with the same two bytes before entering the gather loop.
-  variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);emit({0xc6,0xfd});branch(0xd0,gather);doneFix.push_back(jmp());
+  variable(0xac,scratchIndex);emit({0x99});scratchFix.push_back(a.size());word(0);emit({0xc8});variable(0x8c,scratchIndex);emit({0xc6,0xfd});if(musicPhase>=0){emit({0xf0,3});abs(0x4c,gather);}else branch(0xd0,gather);doneFix.push_back(jmp());
   // X=stream. Only its mode-specific arithmetic runs. No count/tag decoder
   // on the hot path: a periodic raw program simply rewinds its pointer.
   patchWord(getValue,pc());patchWord(shapeValue,pc());state(0xbd,ptrLo);emit({0x85,0xf9});state(0xbd,ptrHi);emit({0x85,0xfa});state(0xbd,mode);emit({0x29,15});auto packed=forward(0xd0);
@@ -595,7 +836,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  if(!scratchFix.empty()){
   // No indexed read can cross a page: nominal interval is independent of buffer placement.
   if(buffered&&(pc()&255u)+scratchBytes>256)a.resize(a.size()+256-(pc()&255u),0);
-  for(auto pos:scratchFix)patchWord(pos,pc());a.resize(a.size()+scratchBytes,0);
+  for(auto pos:scratchFix)patchWord(pos,pc());for(auto [pos,offset]:musicScratchFix)patchWord(pos,pc()+offset);a.resize(a.size()+scratchBytes,0);
  }
  if(nativeRamp){for(auto pos:rampStateFix)patchWord(pos,pc());a.resize(a.size()+(cfg.dual?57:25),0);}
  if(dictionary){const auto base=pc();patchWord(dictionaryFix[0],base);patchWord(dictionaryFix[1],base+1);const auto tbl=a.size();a.resize(a.size()+2*chosen.size(),0);
@@ -608,6 +849,18 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   if(nativeStreams){nativePoolBase=pc();for(unsigned i=0;i<streamShapes.size();++i)if(usedNativeShapes[i])patchWord(tbl+i*2,nativePoolBase+nativeShapeOffsets[i]);a.insert(a.end(),nativePool.begin(),nativePool.end());}
   else for(unsigned i=0;i<streamShapes.size();++i){patchWord(tbl+i*2,pc());emit({unsigned(streamShapes[i].size())});for(auto w:streamShapes[i])emit({w.reg});}
  }
+ if(musicPhase>=0){
+  size_t pointerAt=0,streamHiAt=0,streamLoAt=0;
+  if(columns){patchWord(phaseStreamPointerFix.at(0),pc());streamHiAt=a.size();a.resize(a.size()+nativeStateCount,0);patchWord(phaseStreamPointerFix.at(1),pc());streamLoAt=a.size();a.resize(a.size()+nativeStateCount,0);}
+  else{for(auto at:phaseRegFix)patchWord(at,pc());for(const auto& t:musicPackets.phaseTables)emit({t.reg});const auto ptr=pc();patchWord(phasePointerFix.at(0),ptr);patchWord(phasePointerFix.at(1),ptr+1);pointerAt=a.size();a.resize(a.size()+2*musicPackets.phaseTables.size(),0);}
+  std::map<std::vector<uint8_t>,unsigned> sharedPhase;
+  for(unsigned i=0;i<musicPackets.phaseTables.size();++i){const auto& t=musicPackets.phaseTables[i];if(columns&&nativeStreamIds[t.reg]==255)continue;const auto& bytes=t.values;auto [it,fresh]=sharedPhase.emplace(bytes,pc());
+   if(columns){const auto id=nativeStreamIds[t.reg];a[streamHiAt+id]=uint8_t(it->second>>8);a[streamLoAt+id]=uint8_t(it->second);}
+   else{patchWord(pointerAt+2*i,it->second);for(auto [fix,id]:phaseValueFix)if(id==i)patchWord(fix,it->second);}if(fresh)a.insert(a.end(),bytes.begin(),bytes.end());}
+ }
+ if(musicCode){for(const auto& [pos,bytes]:musicStaticQueues){patchWord(pos,pc());a.insert(a.end(),bytes.begin(),bytes.end());}}
+ if(musicTemplates){const auto base=pc();patchWord(musicLayoutFix.at(0),base);patchWord(musicLayoutFix.at(1),base+1);const auto tbl=a.size();a.resize(a.size()+2*musicPackets.templates.size(),0);for(unsigned i=0;i<musicPackets.templates.size();++i){if(musicCode)patchWord(tbl+i*2,musicRoutineAddresses.at(i));else{patchWord(tbl+i*2,pc());const auto& t=musicPackets.templates[i];a.insert(a.end(),t.begin(),t.end());}}}
+ if(music&&!columns){for(unsigned t=0;t<6;++t){if(musicTableFix[t].empty())continue;for(auto at:musicTableFix[t])patchWord(at,pc());if(t<2){for(auto n:musicPackets.notes)emit({uint8_t(n>>(8*t))});}else for(const auto& instrument:musicPackets.instruments)emit({instrument[t-2]});}}
  p.data=uint16_t(pc());a[dataLo]=uint8_t(p.data);a[dataHi]=uint8_t(p.data>>8);
  const size_t table=a.size();
  struct Entry{int block=-1,target=-1;unsigned repeat=0;};std::vector<Entry> entries;
@@ -618,9 +871,9 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   if(sections[sec].repeats>1)entries.push_back({-1,int(sec),sections[sec].repeats-1});
  }
  if(!sections.empty()&&loopSection>=0)entries.push_back({-1,loopSection,0});
- a.resize(a.size()+entries.size()*4+4,0);
+ a.resize(a.size()+entries.size()*entrySize+entrySize,0);
  std::vector<unsigned> addr;addr.reserve(packed.pool.size());
- for(unsigned i=0;i<packed.pool.size();++i){addr.push_back(pc());const auto& f=frames[packed.pool[i]];if(tags[i]<0){emit({unsigned(f.size())});for(auto w:f)emit({w.reg,w.value});}else{emit({128u+unsigned(tags[i])});const auto& sh=shapes[chosen[size_t(tags[i])]];for(size_t j=0;j<f.size();++j)if(!sh.constant[j])emit({f[j].value});}}
+ for(unsigned i=0;i<packed.pool.size();++i){addr.push_back(pc());const auto& f=frames[packed.pool[i]];if(music&&!columns){const auto& packet=musicPackets.packets[i];a.insert(a.end(),packet.begin(),packet.end());}else if(tags[i]<0){emit({unsigned(f.size())});for(auto w:f)emit({w.reg,w.value});}else{emit({128u+unsigned(tags[i])});const auto& sh=shapes[chosen[size_t(tags[i])]];for(size_t j=0;j<f.size();++j)if(!sh.constant[j])emit({f[j].value});}}
  std::unordered_map<std::string,unsigned> sharedStreams,sharedBlocks;std::vector<unsigned> streamFrameCycles;
  std::vector<unsigned> rampAddresses(packed.blocks.size());for(unsigned i=0;i<packed.blocks.size();++i){const auto& b=packed.blocks[i];if(!b.ramp)continue;rampAddresses[i]=pc();
   if(columns){const auto& block=streamBlocks[i];const auto header=a.size();
@@ -647,7 +900,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
      for(unsigned r=0;r<streamCount;++r)decoded[r]=unpackNativeStream(block.native[r],block.counts[r],&costs[r]);
      unsigned tick=0;
      for(auto tag:decoded[registerCount]){Frame frame;unsigned cycles=230+costs[registerCount].at(tick)+(tick==0?activeStreams*120+190:0);
-      for(unsigned j=0;j<streamShapes.at(tag).size();++j){const auto w=streamShapes[tag][j];const auto field=nativeFields[tag][j];uint8_t v;if(field.kind){v=field.kind==1?field.value:frame.at(field.value).value;cycles+=95;}else{const auto k=cursors[w.reg]++;v=decoded[w.reg].at(k);cycles+=100+costs[w.reg].at(k);}frame.push_back({w.reg,v});}
+      for(unsigned j=0;j<streamShapes.at(tag).size();++j){const auto w=streamShapes[tag][j];const auto field=nativeFields[tag][j];uint8_t v;if(field.kind){v=field.kind==1?field.value:frame.at(field.value).value;cycles+=95;}else{const auto k=cursors[w.reg]++;v=uint8_t(decoded[w.reg].at(k)+phaseValue(w.reg,b.first+tick));cycles+=100+costs[w.reg].at(k)+(musicPhase>=0?55u:0u);}frame.push_back({w.reg,v});}
       const auto& original=frames[b.first+tick];if(frame.size()!=original.size()||!std::equal(frame.begin(),frame.end(),original.begin(),[](Write x,Write y){return x.reg==y.reg&&x.value==y.value;}))throw std::logic_error("Native occurrence program changed SID trace");
       p.streamFrames.push_back(std::move(frame));streamFrameCycles.push_back(cycles);++tick;
      }
@@ -671,15 +924,16 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   }
   const auto& f=frames[b.first];const auto& next=frames[b.first+1];emit({127,unsigned(f.size())});for(size_t j=0;j<f.size();++j)emit({f[j].reg,f[j].value,uint8_t(next[j].value-f[j].value)}); }
  std::vector<unsigned> cyclesByFrame;std::vector<unsigned> addressesByFrame,stepsByFrame;
- size_t f=0;for(size_t e=0;e<entries.size();++e){const auto& entry=entries[e];const size_t off=table+4*e;
-  if(entry.block<0){patchWord(off,loadAddress+table+4*sectionEntries.at(size_t(entry.target)));a[off+3]=uint8_t(entry.repeat);continue;}
-  const auto& block=packed.blocks[size_t(entry.block)];patchWord(off,block.ramp?rampAddresses[size_t(entry.block)]:addr[block.first]);a[off+2]=columns?1:uint8_t(block.count);a[off+3]=uint8_t(block.repeats);
-  for(unsigned r=0;r<block.repeats;++r)for(unsigned k=0;k<block.count;++k,++f){const unsigned address=block.ramp?rampAddresses[size_t(entry.block)]:addr[block.first+k];addressesByFrame.push_back(address);stepsByFrame.push_back(columns?f:(block.ramp?k:0));const unsigned n=unsigned(frames[f].size()),base=address&255u;
+ size_t f=0;for(size_t e=0;e<entries.size();++e){const auto& entry=entries[e];const size_t off=table+entrySize*e;
+  if(entry.block<0){patchWord(off,loadAddress+table+entrySize*sectionEntries.at(size_t(entry.target)));a[off+3]=uint8_t(entry.repeat);continue;}
+  const auto& block=packed.blocks[size_t(entry.block)];patchWord(off,block.ramp?rampAddresses[size_t(entry.block)]:addr[block.first]);a[off+2]=columns?1:uint8_t(block.count);a[off+3]=uint8_t(block.repeats);if(musicPhase>=0){const unsigned phase=musicPackets.phaseBefore.at(f);for(unsigned j=0;j<3;++j)a[off+4+j]=uint8_t(phase>>(8*j));}
+  for(unsigned r=0;r<block.repeats;++r)for(unsigned k=0;k<block.count;++k,++f){const unsigned address=block.ramp?rampAddresses[size_t(entry.block)]:addr[block.first+k];addressesByFrame.push_back(address);stepsByFrame.push_back((columns||music)?f:(block.ramp?k:0));const unsigned n=unsigned(frames[f].size()),base=address&255u;
    unsigned cycles=(k==0?(r==0?128u:48u):8u)+2+5+3+2+2+(n?2:3);
    for(unsigned i=0;i<n;++i){cycles+=5+2+2+5+5+2+5+(i+1<n?3:2);if(base+1+2*i>=256)++cycles;if(base+2+2*i>=256)++cycles;}
    cycles+=2+2+3+3+((base+1+2*n>=256)?7:3)+6+(k+1==block.count?8:3)+6+8+6;
    // Conservative upper bounds for the new decoders, including page crossings.
    if(dictionary||nativeRamp)cycles+=24;
+   if(music&&!columns)cycles=260+(musicTemplates&&!musicCode?145:100)*n;
    if(columns)cycles=streamFrameCycles.at(f);else if(block.ramp)cycles=300+65*n;else if(tags[block.first+k]>=0)cycles=fullDictionary?350+135*n:300+75*n;
    if(f==0&&cfg.loop)cycles+=48;
    if(!sections.empty())cycles+=8; // long dispatch branches
@@ -704,13 +958,14 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   // Init also prefetches, but is not part of the per-frame Play budget.
  }
  for(auto cycles:p.monitor.frameCycles)p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
- p.recordAddresses.push_back(pc());p.recordSteps.push_back(columns?unsigned(p.streamFrames.size()):0);emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());
- if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize,phraseColumns,nativeStreams,selectiveFields);
+ p.recordAddresses.push_back(pc());p.recordSteps.push_back((columns||music)?unsigned(p.streamFrames.size()):0);emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());
+ if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize,phraseColumns,nativeStreams,selectiveFields,deepPhrases,music,musicTemplates,musicCode,musicPhase,phaseBits,phaseMask,phaseMedian);
  return p;
 }
 // Select the smallest complete executable that meets the CPU budget.
 // A small tune or a timing-sensitive trace may still prefer the old decoder.
-inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1){
+inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,const DeepCompileOptions* deep=nullptr,const NativeMusicHints* music=nullptr){
+ if(deep)deep->update(20);
  auto best=compileVariant(cfg,frames,sections,loopSection,false,false);
  // Aim for game-friendly headroom without excluding complex music. If the
  // current image already fits, do not trade a sub-25% peak for a high peak
@@ -726,6 +981,7 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
  };
  if(cfg.optimize){for(bool full:{false,true})for(bool ramps:{false,true}){auto candidate=compileVariant(cfg,frames,sections,loopSection,true,ramps,false,full);
   if(cfg.bufferedWrites?prefer(candidate,0):(candidate.monitor.peakCycles<cfg.cyclesPerFrame()&&candidate.image.size()<best.image.size()))best=std::move(candidate);}}
+ if(deep)deep->update(27);
  if(cfg.optimize&&frames.size()>=64&&frames.size()<=maxSongFrames){
   size_t writes=0;for(const auto& frame:frames)writes+=frame.size();
   unsigned longest=unsigned(frames.size());if(!sections.empty()){longest=0;unsigned begin=0;for(auto sec:sections){longest=std::max(longest,sec.end-begin);begin=sec.end;}}
@@ -741,6 +997,7 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
  // New specialized native occurrence programs. They are an additional
  // exact backend; never replace the established fast player on a marginal
  // saving or when its conservative cycle cost exceeds the existing target.
+ if(deep)deep->update(35);
  if(cfg.optimize&&cfg.bufferedWrites&&frames.size()>=128&&frames.size()<=maxSongFrames){
   size_t writes=0;for(const auto& frame:frames)writes+=frame.size();
   if(writes<=500000)for(bool selective:{true,false})try{
@@ -748,6 +1005,64 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
    if(candidate.fits()&&candidate.monitor.peakCycles<cfg.cyclesPerFrame()*80/100&&prefer(candidate,64))best=std::move(candidate);
   }catch(const std::invalid_argument&){/* previous exact backends remain available */}
  }
+ // Offline search explores distinct block boundaries and stream layouts.
+ // Admission uses the real 6510 bus verifier, not just a pessimistic estimate.
+ // Keep the entire old search as a fallback; never accept an unverified variant.
+ if(deep&&deep->verify&&cfg.optimize&&cfg.bufferedWrites&&frames.size()>=128&&frames.size()<=maxSongFrames&&best.monitor.frameCycles.size()<=maxSongFrames){
+  size_t writes=0;for(const auto& frame:frames)writes+=frame.size();
+  deep->update(42);
+  if(writes<=500000){
+   const unsigned baselinePeak=deep->verify(best);
+   {
+    const unsigned ceiling=baselinePeak?std::min(cfg.cyclesPerFrame()*80/100,std::max(target,baselinePeak)):(best.fits()?target:cfg.cyclesPerFrame()*80/100);
+    unsigned done=0;constexpr unsigned attempts=3*8*2;
+    for(unsigned policy:{0u,1u,2u})for(unsigned limit:{65534u,1024u,768u,512u,384u,320u,255u,192u})for(bool selective:{false,true}){
+     deep->update(43+unsigned(37.*done++/attempts));
+     try{
+      auto candidate=compileVariant(cfg,frames,sections,loopSection,false,false,false,false,true,limit,true,true,selective,policy);
+      if(!candidate.fits()||(best.fits()&&candidate.image.size()>=best.image.size())||candidate.monitor.peakCycles>cfg.cyclesPerFrame()*80/100)continue;
+      const unsigned peak=deep->verify(candidate);
+      if(peak&&peak<=ceiling)best=std::move(candidate);
+     }catch(const std::invalid_argument&){/* ineligible representation */}
+    }
+   }
+  }
+ }
+ // Source-level note/instrument packets are an additional, verified
+ // backend. No change to preview or to unsupported musical functions.
+ if(deep&&deep->verify&&music&&cfg.optimize&&cfg.bufferedWrites&&best.monitor.frameCycles.size()<=maxSongFrames&&std::accumulate(frames.begin(),frames.end(),uint64_t(0),[](uint64_t n,const Frame& f){return n+f.size();})<=500000){
+  deep->update(81);
+  for(unsigned layout:{0u,1u,2u})try{auto candidate=compileVariant(cfg,frames,sections,loopSection,false,false,false,false,false,255,false,false,false,0,music,layout!=0,layout==2);
+   if(candidate.fits()&&(!best.fits()||candidate.image.size()<best.image.size())){
+    const auto baseline=deep->verify(best);const auto peak=deep->verify(candidate);
+    if(peak&&peak<=std::min(cfg.cyclesPerFrame()*80/100,std::max(target,baseline)))best=std::move(candidate);
+   }
+  }catch(const std::invalid_argument&){/* no eligible operands */}
+  if(frames.size()<=maxSongFrames){
+   deep->update(83);
+   // Identical source clocks are common (unused free-running LFOs). Avoid
+   // repeating the same search. Clock identity includes all section phases.
+   std::set<std::vector<unsigned>> testedClocks;
+   for(unsigned l=0;l<music->clocks.size();++l){std::vector<unsigned> identity;auto appendClock=[&](const NativeMusicHints::PhaseClock& c){identity.push_back(c.valid?1u:0u);identity.push_back(c.ticks);identity.push_back(unsigned(std::llround(c.first*16777216.)));identity.push_back(unsigned(std::llround(c.step*16777216.)));};
+    if(music->spans.empty())appendClock(music->clocks[l]);else for(const auto& span:music->spans)appendClock(span.clocks[l]);if(!testedClocks.insert(identity).second)continue;
+    for(unsigned bits:{5u,6u,7u,8u})for(bool median:{false,true}){
+     const unsigned progress=83+unsigned(15.*(l*8+(bits-5)*2+unsigned(median))/48.);deep->update(progress);NativeMusicPackets proof;try{proof=makePhaseMusicPackets(frames,*music,l,bits,false,~uint64_t(0),median);}catch(const std::invalid_argument&){continue;}
+     auto admit=[&](Program candidate){if(candidate.fits()&&(!best.fits()||candidate.image.size()<best.image.size())){const auto baseline=deep->verify(best);const auto peak=deep->verify(candidate);if(peak&&peak<=std::min(cfg.cyclesPerFrame()*80/100,std::max(target,baseline)))best=std::move(candidate);}};
+     // A table that predicts many writes can still cost more RAM than it
+     // saves after residual packing. Estimate the net gain section by section.
+     std::vector<std::pair<int,unsigned>> gains;for(const auto& t:proof.phaseTables){int gain=-int(t.values.size());unsigned begin=0;
+      auto cost=[&](unsigned end){std::vector<uint8_t> raw,residual;for(unsigned i=begin;i<end;++i){const auto phase=(proof.phaseBefore[i]+proof.phaseIncrement)&0xffffff;for(auto w:frames[i])if(w.reg==t.reg){raw.push_back(w.value);residual.push_back(uint8_t(w.value-t.values[phase>>(24-bits)]));}}gain+=int(packNativeStream(raw).size())-int(packNativeStream(residual).size());begin=end;};
+      if(sections.empty())cost(unsigned(frames.size()));else for(auto sec:sections)cost(sec.end);gains.emplace_back(gain,t.reg);
+     }
+     std::sort(gains.begin(),gains.end(),std::greater<>());uint64_t profitable=0;for(auto [gain,reg]:gains)if(gain>0)profitable|=uint64_t(1)<<reg;
+     std::vector<uint64_t> masks{~uint64_t(0)};if(profitable)masks.push_back(profitable);if(!gains.empty())masks.push_back(uint64_t(1)<<gains.front().second);std::sort(masks.begin(),masks.end());masks.erase(std::unique(masks.begin(),masks.end()),masks.end());
+     for(auto mask:masks)for(bool selective:{true,false})try{deep->update(progress);admit(compileVariant(cfg,frames,sections,loopSection,false,false,false,false,true,65534,true,true,selective,1,music,false,false,int(l),bits,mask,median));}catch(const std::invalid_argument&){/* occurrence representation ineligible */}
+     if(!median&&bits==7)try{admit(compileVariant(cfg,frames,sections,loopSection,false,false,false,false,false,255,false,false,false,0,music,true,true,int(l),bits));}catch(const std::invalid_argument&){/* packet representation ineligible */}
+    }
+   }
+  }
+ }
+ if(deep)deep->update(99);
  return best;
 }
 inline unsigned frequency(double midi,const Config& c)noexcept{return unsigned(std::clamp(std::round(440.*std::exp2((midi-69.)/12.)*16777216./c.clock()),0.,65535.));}

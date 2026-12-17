@@ -675,3 +675,16 @@ In the native tracker, cutoff modulation continues while unfiltered operators pl
 
 ## TEST32.56: C64 export and monitor
 In the Commodore 64 tracker, Ctrl+T opens the monitor. Left/Right navigate six fields with silent edges. The last field, SID file size, reports the compiled PSID size in KB (1024 bytes) and bytes, including the 124-byte header, and flags non-exportable programs. The compiler may select new exact native recurrence and shared phrase programs; previous decoders and nominal ordered SID write timing are preserved. No project or musical parameter changes.
+
+### TEST32.57 — SID Fragments in the portable Player
+
+Alt+Shift+Q opens the Commodore 64 Tracker from the portable Player. Customize Open Commodore 64 tracker in the SID Player group of Edit Shortcuts; Alt+Q and Alt+W retain the existing Player Slice Start/End commands. Alt+S opens the complete shared SID Fragment editor from Player or Tracker; a completed capture opens its new list item. Ctrl+G returns to the list, Alt+L opens the grid, Space auditions, Escape returns to the originating workspace. List Enter does not map MIDI notes in portable; grid Enter still edits values. No Synth or Digi Tune workspace is added. Musical controls, subslices, automation and chip selection are shared with VST3; synchronized preview uses the C64 tracker BPM.
+
+Player Ctrl+S saves a playlist. Tracker/Fragment Ctrl+S saves the entire `.biscot-c64project`, including embedded unused Fragments, while Ctrl+Shift+S chooses another filename. Tracker Ctrl+O loads the project; F2 Shift+Enter provides Load/Save/Save As and SID/PRG export. Playlist documents stay separate. VST3 preset saving and MIDI mapping are unchanged. The TEST32.56 music compiler is unchanged.
+
+### TEST32.58 — deep C64 export
+
+In F2, Shift+Enter, Export SID or Export PRG runs the deeper search for smaller representations and verifies them on the emulated 6510. The dialog announces stage/attempt percentages, not estimated time remaining. Escape or Cancel requests cancellation. The normal save chooser opens when compilation succeeds. Tracker playback retains the fast compiler. Ctrl+T reports a preliminary SID size estimate or the exact last compiled export size while the project remains unchanged.
+
+### TEST32.59 native musical export
+Deep SID/PRG export additionally tests shared note/instrument operands and native LFO phase programs. It retains the previous verified result whenever smaller or more suitable for CPU headroom. The progress dialog and Ctrl+T SID size field retain their existing behavior. No new shortcuts or project formats.
