@@ -49,3 +49,22 @@ assert 'elapsed!=40+28*written' in cycles and '!bus.valid' in cycles
 assert 'SID file size estimate before deep optimization' in proc
 assert ci.count("if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}")==3
 print('OK: shared deep C64 export, offline verification, progress and default two-product CI')
+
+# TEST32.59 BuildFix: the portable editor inherits Component, which has no
+# getHostContext(). The two host-context callers and shortcut gestures must
+# be compiled out, not merely bypassed at runtime.
+header=read('Source/PluginEditor.h')
+assert re.search(r'#if defined\(BISCOT_PORTABLE_PLAYER\)\s+using BiscotEditorBase = juce::Component;\s+#else\s+using BiscotEditorBase = juce::AudioProcessorEditor;\s+#endif',header)
+for name, next_name, fallback, host_token in (
+    ('getHostAutomationEnvelopeState','syncAutomationIndicator','return -1;','getHostContext()'),
+    ('toggleHostAutomationEnvelope','handleAutomationShortcut','return false;','getHostContext()'),
+    ('handleAutomationShortcut','keyPressed','return false;','param->beginChangeGesture()'),
+):
+    block=editor.split('BiscotEditor::'+name+'(',1)[1].split('BiscotEditor::'+next_name+'(',1)[0]
+    guard=re.search(r'\{\s*#if defined\(BISCOT_PORTABLE_PLAYER\)(.*?)#else(.*?)#endif\s*\}',block,re.S)
+    assert guard, name
+    portable, hosted=guard.groups()
+    assert fallback in portable and host_token not in portable and host_token in hosted,name
+    assert 'getHostContext()' not in portable and 'param->beginChangeGesture()' not in portable,name
+assert editor.count('getHostContext()')==2
+print('OK: portable Component excludes DAW-only host-context calls and gestures')

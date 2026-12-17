@@ -34,6 +34,7 @@ LRESULT CALLBACK reaperUndoSubclass(HWND hwnd,UINT message,WPARAM wp,LPARAM lp,U
  return DefSubclassProc(hwnd,message,wp,lp);
 }
 #endif
+#if !defined(BISCOT_PORTABLE_PLAYER)
 // Matches LSampler-24 TEST187: only real activation/deactivation actions
 // count; Show/Hide changes just the visibility of an envelope.
 enum class HostEnvelopeCommand { none, show, hide, toggle, activate, deactivate };
@@ -69,6 +70,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
         || label.startsWith("attiva/disattiva ")) return HostEnvelopeCommand::toggle;
     return HostEnvelopeCommand::none;
 }
+#endif
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
@@ -588,6 +590,12 @@ juce::AudioProcessorParameter* BiscotEditor::selectedAutomationParameter() const
  return proc.state.getParameter(BiscotProcessor::id(currentIndex()));
 }
 int BiscotEditor::getHostAutomationEnvelopeState(juce::AudioProcessorParameter* param) const{
+#if defined(BISCOT_PORTABLE_PLAYER)
+ // A portable Fragment editor is a Component, not an AudioProcessorEditor.
+ // It has no DAW parameter envelope or AudioProcessorEditor host context.
+ (void)param;
+ return -1;
+#else
  if(param==nullptr)return -1;
  if(proc.hasReaperEnvelopeApi())return proc.getReaperEnvelopeActive(param);
  auto* host=getHostContext();
@@ -606,6 +614,7 @@ int BiscotEditor::getHostAutomationEnvelopeState(juce::AudioProcessorParameter* 
   state=kind==HostEnvelopeCommand::deactivate?1:kind==HostEnvelopeCommand::activate?0:-1;
  }
  return matches==1?state:-1;
+#endif
 }
 bool BiscotEditor::syncAutomationIndicator(bool forceQuery){
  auto* param=selectedAutomationParameter();
@@ -626,6 +635,10 @@ void BiscotEditor::updateAutomationAccessibilityNames(){
  updateShortcutHints();
 }
 bool BiscotEditor::toggleHostAutomationEnvelope(juce::AudioProcessorParameter* param,juce::Component& focused){
+#if defined(BISCOT_PORTABLE_PLAYER)
+ (void)param; (void)focused;
+ return false;
+#else
  if(param==nullptr)return false;
  bool success=false;
  if(proc.hasReaperEnvelopeApi()){
@@ -660,8 +673,14 @@ bool BiscotEditor::toggleHostAutomationEnvelope(juce::AudioProcessorParameter* p
   announce(focused,labelFor(selected));
  }
  return success;
+#endif
 }
 bool BiscotEditor::handleAutomationShortcut(const juce::KeyPress& key,juce::Component& source){
+#if defined(BISCOT_PORTABLE_PLAYER)
+ // Do not invoke DAW automation or send fake host parameter gestures.
+ (void)key; (void)source;
+ return false;
+#else
  const auto chord=shortcuts::fromKey(key)!=shortcuts::disabledChord && shortcuts::fromKey(key)==shortcutSettings.get("automation");
  if(!chord)return false;
  if(shortcutEditor.isVisible() || aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()) ||
@@ -675,6 +694,7 @@ bool BiscotEditor::handleAutomationShortcut(const juce::KeyPress& key,juce::Comp
  param->setValueNotifyingHost(param->getValue());
  param->endChangeGesture();
  return true;
+#endif
 }
 bool BiscotEditor::keyPressed(const juce::KeyPress& key,juce::Component* source){
  if(source==&digiOpen||source==&digiCurrent||source==&digiExport)return keyPressed(key);
