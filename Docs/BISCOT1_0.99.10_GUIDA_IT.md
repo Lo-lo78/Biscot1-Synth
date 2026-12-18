@@ -686,3 +686,12 @@ In F2, Shift+Invio, Export SID o Export PRG avvia la ricerca approfondita di rap
 
 ### TEST32.59 esportazione musicale nativa
 L'esportazione SID/PRG approfondita prova anche operandi di note e strumenti condivisi e programmi di fase LFO nativi. Mantiene la rappresentazione precedente quando più conveniente per RAM e CPU. La finestra di avanzamento e il campo dimensione SID di Ctrl+T conservano il comportamento precedente. Nessuna nuova scorciatoia o modifica al formato dei progetti.
+
+### TEST32.60 frasi ROM nell’export
+L’export approfondito può riutilizzare frasi esatte per ciascun registro. Le codifiche precedenti rimangono disponibili; la nuova variante deve rispettare la verifica nominale del bus 6510 e il limite CPU. Nessuna modifica alle scorciatoie.
+
+### TEST32.61: profili di esportazione C64
+
+Nel Tracker C64, F2 Song, Shift+Invio (oppure il comando Export personalizzato): scegliere Export SID o Export PRG, con profilo Fast, Compact oppure Legacy. Fast seleziona un programma 6510 verificato per CPU, con scritture SID dirette; i cicli delle singole scritture possono differire dal Legacy. Compact privilegia la RAM fra candidati che rispettano la temporizzazione nominale delle scritture del Legacy. Entrambi lasciano libera la Zero Page durante Init e Play e riservano RAM e BSS separatamente. Legacy conserva il precedente esportatore. Se Fast o Compact non supportano un progetto, l'export segnala il problema: scegliere Legacy deliberatamente, senza fallback automatico. L'anteprima continua a utilizzare il compilatore Legacy rapido; i nuovi profili sono sperimentali e non modificano i progetti.
+
+Ctrl+T, Sinistra/Destra: ai cinque campi relativi all'anteprima seguono dimensione effettiva del PSID, memoria caricata, BSS (incluso allineamento e RAM totale), Zero Page, CPU media, CPU massima e indicazione della temporizzazione di scrittura. I dati esatti si riferiscono all'ultimo export compilato della revisione corrente, con nome del profilo; in assenza di misura non vengono presentati come valori reali. La misura CPU è nominale sul 6510 emulato, non tiene conto dei rallentamenti VIC-II/IRQ. I bordi sono silenziosi. Esc torna al controllo precedente. La finestra di export mantiene la percentuale e Cancel. Il nuovo motore è generalizzato ma non ha ancora raggiunto le dimensioni e il picco CPU del Research 10; effettuare prove d'ascolto e su hardware prima di pubblicare i SID. Vedi RELEASE_NOTES_0.99.10_TEST32.61.md.

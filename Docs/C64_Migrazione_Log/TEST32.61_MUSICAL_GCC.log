@@ -1,0 +1,104 @@
+Single PAL finite HR: 29 frames, 44 ordered writes, 609 SID bytes, SID FNV64 c40947c52370bd70, PRG FNV64 f8af05e31f5b00e1
+  resolved: 29 stored frames, 0 descriptors, 81 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1034 SID bytes, 1008 RAM, 236.448 mean cycles, 1033 peak cycles
+  Compact: 880 SID bytes, 1067 RAM, 412.103 mean cycles, 2289 peak cycles
+Single PAL non-linear loop: 158 frames, 313 ordered writes, 804 SID bytes, SID FNV64 788413bfbe697cdf, PRG FNV64 30b152822b01d213
+  resolved: 80 stored frames, 4 descriptors, 243 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1646 SID bytes, 1636 RAM, 313.241 mean cycles, 2762 peak cycles
+  Compact: 1261 SID bytes, 1587 RAM, 564.139 mean cycles, 4386 peak cycles
+Single PAL linked finite: 159 frames, 310 ordered writes, 811 SID bytes, SID FNV64 c40fe79e8e8dc833, PRG FNV64 a000d46cebf3a90f
+  resolved: 81 stored frames, 5 descriptors, 243 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1782 SID bytes, 1772 RAM, 318.075 mean cycles, 2675 peak cycles
+  Compact: 1391 SID bytes, 1587 RAM, 542.742 mean cycles, 4412 peak cycles
+Single PAL fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 fa7db12c7c25be0f, PRG FNV64 5deebbc6228278e4
+  resolved: 19 stored frames, 0 descriptors, 57 voice observations, 18 fragment observations; byte-identical Legacy
+  Fast: 1016 SID bytes, 994 RAM, 283.632 mean cycles, 1024 peak cycles
+  Compact: 860 SID bytes, 1065 RAM, 475.368 mean cycles, 1227 peak cycles
+Single PAL modulated release: 109 frames, 579 ordered writes, 1260 SID bytes, SID FNV64 358ddee183e2b31f, PRG FNV64 fedcf58c3c278a13
+  resolved: 83 stored frames, 2 descriptors, 249 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1998 SID bytes, 1988 RAM, 485.578 mean cycles, 2676 peak cycles
+  Compact: 1474 SID bytes, 1843 RAM, 1002.64 mean cycles, 4628 peak cycles
+Single PAL Song automation: 77 frames, 145 ordered writes, 822 SID bytes, SID FNV64 7d68767b76bb5d6d, PRG FNV64 3dca7813de5a173a
+  resolved: 77 stored frames, 0 descriptors, 264 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1445 SID bytes, 1427 RAM, 265.429 mean cycles, 1033 peak cycles
+  Compact: 1022 SID bytes, 1323 RAM, 445.468 mean cycles, 1175 peak cycles
+Single NTSC finite HR: 33 frames, 44 ordered writes, 617 SID bytes, SID FNV64 3cce1283813e7047, PRG FNV64 5ba1b23789ee38c6
+  resolved: 33 stored frames, 0 descriptors, 93 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1038 SID bytes, 1012 RAM, 227.545 mean cycles, 1033 peak cycles
+  Compact: 880 SID bytes, 1067 RAM, 386.03 mean cycles, 2289 peak cycles
+Single NTSC non-linear loop: 182 frames, 313 ordered writes, 854 SID bytes, SID FNV64 a71b292e1af0f729, PRG FNV64 e108a53147419251
+  resolved: 92 stored frames, 4 descriptors, 279 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1650 SID bytes, 1640 RAM, 291.879 mean cycles, 2761 peak cycles
+  Compact: 1261 SID bytes, 1587 RAM, 515.857 mean cycles, 4386 peak cycles
+Single NTSC linked finite: 183 frames, 310 ordered writes, 851 SID bytes, SID FNV64 911e746a5186b035, PRG FNV64 42785d66b2aa129d
+  resolved: 93 stored frames, 5 descriptors, 279 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1790 SID bytes, 1780 RAM, 297.913 mean cycles, 2683 peak cycles
+  Compact: 1391 SID bytes, 1587 RAM, 497.399 mean cycles, 4412 peak cycles
+Single NTSC fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 3ad1d565b20e0445, PRG FNV64 6d48b0fdfbbe0ee
+  resolved: 19 stored frames, 0 descriptors, 57 voice observations, 18 fragment observations; byte-identical Legacy
+  Fast: 1016 SID bytes, 994 RAM, 283.632 mean cycles, 1024 peak cycles
+  Compact: 860 SID bytes, 1065 RAM, 475.368 mean cycles, 1227 peak cycles
+Single NTSC modulated release: 125 frames, 637 ordered writes, 1322 SID bytes, SID FNV64 6f4615921bd50c7, PRG FNV64 420900db1e78a9af
+  resolved: 95 stored frames, 2 descriptors, 285 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2093 SID bytes, 2083 RAM, 475.824 mean cycles, 2732 peak cycles
+  Compact: 1542 SID bytes, 1843 RAM, 988.936 mean cycles, 4664 peak cycles
+Single NTSC Song automation: 91 frames, 166 ordered writes, 844 SID bytes, SID FNV64 1de343a9175ef83d, PRG FNV64 c33ff4fdec52d3ea
+  resolved: 91 stored frames, 0 descriptors, 309 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1414 SID bytes, 1396 RAM, 262.824 mean cycles, 1033 peak cycles
+  Compact: 1035 SID bytes, 1323 RAM, 441.835 mean cycles, 1175 peak cycles
+Dual PAL finite HR: 29 frames, 88 ordered writes, 738 SID bytes, SID FNV64 40ee83768910d8dc, PRG FNV64 baa5b366adebdc4d
+  resolved: 29 stored frames, 0 descriptors, 162 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1515 SID bytes, 1745 RAM, 363.828 mean cycles, 1963 peak cycles
+  Compact: 1024 SID bytes, 1367 RAM, 603.621 mean cycles, 4357 peak cycles
+Dual PAL non-linear loop: 158 frames, 626 ordered writes, 999 SID bytes, SID FNV64 21ca83db32be4a24, PRG FNV64 fa98933ee38665dc
+  resolved: 80 stored frames, 4 descriptors, 486 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2629 SID bytes, 2719 RAM, 453.348 mean cycles, 5143 peak cycles
+  Compact: 1748 SID bytes, 2151 RAM, 1073.2 mean cycles, 9865 peak cycles
+Dual PAL linked finite: 159 frames, 620 ordered writes, 1006 SID bytes, SID FNV64 3c53996214ea1fc6, PRG FNV64 fad551ee05d082e
+  resolved: 81 stored frames, 5 descriptors, 486 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2940 SID bytes, 3234 RAM, 537.811 mean cycles, 5439 peak cycles
+  Compact: 1982 SID bytes, 2407 RAM, 852.327 mean cycles, 8377 peak cycles
+Dual PAL fragment: 29 frames, 90 ordered writes, 746 SID bytes, SID FNV64 fc21b5ccc7fc728d, PRG FNV64 56b4ab1a9c236be8
+  resolved: 29 stored frames, 0 descriptors, 162 voice observations, 18 fragment observations; byte-identical Legacy
+  Fast: 1595 SID bytes, 1833 RAM, 386.414 mean cycles, 1933 peak cycles
+  Compact: 1060 SID bytes, 1621 RAM, 650.379 mean cycles, 4279 peak cycles
+Dual PAL modulated release: 109 frames, 1166 ordered writes, 1947 SID bytes, SID FNV64 d138c46795a34efd, PRG FNV64 50325bc133181fa5
+  resolved: 83 stored frames, 2 descriptors, 498 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 3596 SID bytes, 3890 RAM, 880.771 mean cycles, 5565 peak cycles
+  Compact: 1962 SID bytes, 2407 RAM, 1804.07 mean cycles, 8897 peak cycles
+Dual PAL Song automation: 77 frames, 290 ordered writes, 1076 SID bytes, SID FNV64 a7275a564da47cdd, PRG FNV64 319a081a7bee2bc4
+  resolved: 77 stored frames, 0 descriptors, 528 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2089 SID bytes, 2351 RAM, 417.714 mean cycles, 2754 peak cycles
+  Compact: 1196 SID bytes, 1623 RAM, 682.078 mean cycles, 2124 peak cycles
+Dual NTSC finite HR: 33 frames, 88 ordered writes, 746 SID bytes, SID FNV64 cfa776e286f789f0, PRG FNV64 7eca52f6c6520b09
+  resolved: 33 stored frames, 0 descriptors, 186 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1516 SID bytes, 1746 RAM, 337.121 mean cycles, 1963 peak cycles
+  Compact: 1025 SID bytes, 1367 RAM, 549.939 mean cycles, 4358 peak cycles
+Dual NTSC non-linear loop: 182 frames, 626 ordered writes, 1158 SID bytes, SID FNV64 a4b9c19069a8e295, PRG FNV64 909b6c8cfe978729
+  resolved: 92 stored frames, 4 descriptors, 558 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2632 SID bytes, 2722 RAM, 415.258 mean cycles, 5146 peak cycles
+  Compact: 1753 SID bytes, 2151 RAM, 802.214 mean cycles, 8326 peak cycles
+Dual NTSC linked finite: 183 frames, 620 ordered writes, 1155 SID bytes, SID FNV64 1427078534d75d10, PRG FNV64 5dfdab9ad1f94564
+  resolved: 93 stored frames, 5 descriptors, 558 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 2939 SID bytes, 3233 RAM, 491.246 mean cycles, 5438 peak cycles
+  Compact: 1981 SID bytes, 2407 RAM, 766.344 mean cycles, 8376 peak cycles
+Dual NTSC fragment: 33 frames, 90 ordered writes, 749 SID bytes, SID FNV64 6dca7c75e9803b2a, PRG FNV64 7f0e9ba75ab74eb5
+  resolved: 33 stored frames, 0 descriptors, 186 voice observations, 18 fragment observations; byte-identical Legacy
+  Fast: 1595 SID bytes, 1833 RAM, 364.455 mean cycles, 1923 peak cycles
+  Compact: 1060 SID bytes, 1621 RAM, 595.242 mean cycles, 4269 peak cycles
+Dual NTSC modulated release: 125 frames, 1287 ordered writes, 2058 SID bytes, SID FNV64 5d0d5e4793c02338, PRG FNV64 c4a878f516701ebc
+  resolved: 95 stored frames, 2 descriptors, 570 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 3735 SID bytes, 4029 RAM, 843.92 mean cycles, 5448 peak cycles
+  Compact: 2043 SID bytes, 2663 RAM, 1732.9 mean cycles, 8950 peak cycles
+Dual NTSC Song automation: 91 frames, 332 ordered writes, 1107 SID bytes, SID FNV64 435a64cabb644ec9, PRG FNV64 4e7ba4dbe511bc62
+  resolved: 91 stored frames, 0 descriptors, 618 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 1994 SID bytes, 2256 RAM, 409.418 mean cycles, 2762 peak cycles
+  Compact: 1203 SID bytes, 1623 RAM, 675.736 mean cycles, 2124 peak cycles
+Portamentio 4 repeats: 3335 frames, 32764 ordered writes, 10871 SID bytes, SID FNV64 23c7534db9017172, PRG FNV64 dadeece23bd857b6
+  resolved: 1731 stored frames, 4 descriptors, 2781 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 13772 SID bytes, 13762 RAM, 863.596 mean cycles, 4342 peak cycles
+  Compact: 9922 SID bytes, 10295 RAM, 2416.36 mean cycles, 8722 peak cycles
+Bassoloso2: 929 frames, 7991 ordered writes, 3956 SID bytes, SID FNV64 cb45d7d15a7bb601, PRG FNV64 e47a820a14043be3
+  resolved: 929 stored frames, 4 descriptors, 1578 voice observations, 0 fragment observations; byte-identical Legacy
+  Fast: 7917 SID bytes, 7907 RAM, 666.31 mean cycles, 3151 peak cycles
+  Compact: 4570 SID bytes, 4919 RAM, 2188.63 mean cycles, 8408 peak cycles

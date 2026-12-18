@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+#include <unordered_map>
 namespace biscot::c64tracker {
 // A specialized occurrence program. The 6510 evaluates byte-affine and
 // second-order recurrences, cyclic tails, or dictionary-coded residuals.
@@ -18,7 +19,27 @@ struct NativeStream {
  std::vector<uint8_t> table,bytes,escapes;
  size_t size()const noexcept{return table.size()+bytes.size()+escapes.size();}
 };
-inline NativeStream packNativeStream(const std::vector<uint8_t>& values){
+// Exact ROM phrases: length + relative dictionary offset, no replay RAM.
+// A phrase may be referenced independently of other SID registers.
+inline NativeStream packNativePhrases(const std::vector<uint8_t>& values,unsigned order){
+ NativeStream out;out.mode=uint8_t((order<<4)|7);
+ std::unordered_map<uint32_t,std::vector<unsigned>> index;
+ auto key=[](const std::vector<uint8_t>& v,size_t at){return uint32_t(v[at])|(uint32_t(v[at+1])<<8)|(uint32_t(v[at+2])<<16)|(uint32_t(v[at+3])<<24);};
+ auto descriptor=[&](size_t offset,unsigned count){out.bytes.insert(out.bytes.end(),{uint8_t(count),uint8_t(offset),uint8_t(offset>>8)});};
+ size_t literalStart=0;unsigned literals=0;auto flush=[&](){if(literals){descriptor(literalStart,literals);literals=0;}};
+ for(size_t i=0;i<values.size();){unsigned best=0,from=0;
+  if(i+4<=values.size()){auto it=index.find(key(values,i));if(it!=index.end()){const auto& positions=it->second;
+   auto probe=[&](unsigned pos){unsigned n=0;while(n<255&&i+n<values.size()&&pos+n<out.table.size()&&values[i+n]==out.table[pos+n])++n;if(n>best){best=n;from=pos;}};
+   probe(positions.front());for(size_t k=positions.size();k&&positions.size()-k<24&&best<255;--k)probe(positions[k-1]);}}
+  if(best>=7){flush();descriptor(from,best);i+=best;continue;}
+  if(!literals)literalStart=out.table.size();out.table.push_back(values[i++]);++literals;
+  if(out.table.size()>=4){auto at=out.table.size()-4;index[key(out.table,at)].push_back(unsigned(at));}
+  if(literals==255)flush();
+  if(out.table.size()>65535){out.table.clear();out.bytes.clear();return out;}
+ }
+ flush();return out;
+}
+inline NativeStream packNativeStream(const std::vector<uint8_t>& values,bool phrases=false){
  NativeStream best;best.bytes=values;
  if(values.empty())return best;
  auto residual=values;
@@ -68,6 +89,7 @@ inline NativeStream packNativeStream(const std::vector<uint8_t>& values){
     best=std::move(candidate);
    }
   }
+  if(phrases&&n>=32){auto candidate=packNativePhrases(residual,order);if(candidate.size()&&candidate.size()<best.size())best=std::move(candidate);}
   uint8_t prev=0;for(auto& b:residual){const uint8_t old=b;b=uint8_t(b-prev);prev=old;}
  }
  return best;
@@ -76,10 +98,11 @@ inline std::vector<uint8_t> unpackNativeStream(const NativeStream& s,size_t coun
  std::vector<uint8_t> out;out.reserve(count);if(!count)return out;
  if(s.bytes.empty())throw std::logic_error("Empty native occurrence program");
  const unsigned width=s.mode&15,order=(s.mode>>4)&3;const bool full=(s.mode&128)!=0;
- size_t cursor=0,bit=0,escapeCursor=0;uint8_t value=0,delta=0;
+ size_t cursor=0,bit=0,escapeCursor=0,phraseAt=0;unsigned phraseLeft=0;uint8_t value=0,delta=0;
  auto get=[&](unsigned n){unsigned v=0;for(unsigned i=0;i<n;++i){v=(v<<1)|((s.bytes.at(bit/8)>>(7-bit%8))&1);++bit;}return v;};
  for(size_t i=0;i<count;++i){uint8_t r;unsigned cost;
-  if(width){const auto k=get(width);const bool escape=!full&&k==(1u<<width)-1;r=escape?s.escapes.at(escapeCursor++):((s.mode&64)?uint8_t(s.base+k):s.table.at(k));cost=(width==4||width==2?190u:150u+33*width)+(escape?45u:0u);}
+  if(width==7){bool setup=!phraseLeft;if(setup){phraseLeft=s.bytes.at(cursor++);const unsigned lo=s.bytes.at(cursor++),hi=s.bytes.at(cursor++);phraseAt=lo|(hi<<8);if(!phraseLeft)throw std::logic_error("Empty ROM phrase");}r=s.table.at(phraseAt++);--phraseLeft;cost=setup?240u:100u;}
+  else if(width){const auto k=get(width);const bool escape=!full&&k==(1u<<width)-1;r=escape?s.escapes.at(escapeCursor++):((s.mode&64)?uint8_t(s.base+k):s.table.at(k));cost=(width==4||width==2?190u:150u+33*width)+(escape?45u:0u);}
   else{r=s.bytes.at(cursor++);if(cursor==s.bytes.size())cursor=s.loop;cost=130;}
   if(order==2){delta=uint8_t(delta+r);r=delta;cost+=12;}
   if(order){value=uint8_t(value+r);cost+=12;}else value=r;

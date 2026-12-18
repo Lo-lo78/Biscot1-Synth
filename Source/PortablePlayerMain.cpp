@@ -159,10 +159,11 @@ void openC64TrackerExport(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  menu.addItem(3,"Open SID");
 #endif
- menu.addItem(1,"Export SID");menu.addItem(2,"Export PRG");menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(6,"Save C64 project as");
+ menu.addItem(7,"Export SID, Fast (direct writes)");menu.addItem(8,"Export SID, Compact");menu.addItem(1,"Export SID, Legacy");
+ menu.addItem(9,"Export PRG, Fast (direct writes)");menu.addItem(10,"Export PRG, Compact");menu.addItem(2,"Export PRG, Legacy");menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(6,"Save C64 project as");
  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<PlayerContent>(this)](int result){
   if(!safe||!result)return;
-  if(result>=4){safe->projectDialog(result!=4,result==6);return;}
+  if(result>=4&&result<=6){safe->projectDialog(result!=4,result==6);return;}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(result==3){
    auto initial=biscotDataRoot();
@@ -174,10 +175,12 @@ void openC64TrackerExport(){
    safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->processor.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->processor.setTrackerNativeMode(false);safe->processor.newSidPlaylist();safe->returnToPlayer();safe->panel.importTrackerSid(file);});});return;
   }
 #endif
-  try{const auto stamp=safe->processor.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->processor.prepareNativeTrackerExport(),[safe,result,stamp](c64tracker::Program program,juce::String error){
+  const bool sidFormat=result==1||result==7||result==8;
+  const auto profile=result==7||result==9?c64tracker::ExportProfile::fast:result==8||result==10?c64tracker::ExportProfile::compact:c64tracker::ExportProfile::legacy;
+  try{const auto stamp=safe->processor.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->processor.prepareNativeTrackerExport(profile),[safe,sidFormat,stamp](c64tracker::Program program,juce::String error){
    if(!safe)return;
    if(error.isNotEmpty()){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(error);return;}
-   try{auto data=std::make_shared<std::vector<uint8_t>>(result==1?program.sid():program.prg());safe->processor.rememberNativeTrackerExportSize(stamp,program.sidFileSize());const juce::String ext=result==1?"sid":"prg";
+   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->processor.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";
    auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
    auto directory=biscotDataRoot();
    const auto previous=safe->processor.state.state.getProperty("c64TrackerExportDirectory").toString();if(previous.isNotEmpty()){juce::File saved(previous);if(saved.isDirectory())directory=saved;}
@@ -293,7 +296,7 @@ public:
   trackerPanel->onOpenSong=[this]{trackerPanel->suspendForSong();processor.state.state.setProperty("trackerLastMode",1,nullptr);songPanel->setCursorRegion(trackerPanel->cursorRegion());songPanel->open();};
   songPanel->onPattern=[this]{processor.state.state.setProperty("trackerLastMode",0,nullptr);trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();};
   songPanel->onNativeExport=[this]{openC64TrackerExport();};
-  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.59\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.61\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
   trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
   trackerPanel->onPortableSaveAs=songPanel->onPortableSaveAs=[this]{projectDialog(true,true);};
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
@@ -338,7 +341,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.59";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.61";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

@@ -162,6 +162,8 @@ struct Monitor {
  bool ramWarning()const noexcept{return ramPercent()>=95.;}
  bool cpuWarning(const Config& cfg)const noexcept{return cpuPeak(cfg)>=95.;}
 };
+enum class ExportProfile { legacy, fast, compact };
+inline const char* exportProfileName(ExportProfile p)noexcept{return p==ExportProfile::fast?"Fast":p==ExportProfile::compact?"Compact":"Legacy";}
 struct Program {
  Config config;
  Monitor monitor;
@@ -187,6 +189,11 @@ struct Program {
  uint16_t init=0,play=0,data=0,tickAddress=0;
  unsigned loopFrame=0;
  bool arranged=false; // logical frame of the loop target, host only
+ // Native export diagnostics; Legacy packet/image generation stays unchanged.
+ ExportProfile profile=ExportProfile::legacy;
+ unsigned bssBytes=0,zeroPageBytes=0;
+ uint8_t freePageStart=0,freePageCount=0;
+ uint64_t changedWriteTiming=0;
  double previewReleaseSeconds=.02; // host-only; does not change the SID image
  bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
  std::vector<uint8_t> prg()const {
@@ -204,7 +211,7 @@ struct Program {
   field(22,config.title);field(54,config.author);field(86,config.released);
   unsigned flags=(config.ntsc?2u:1u)<<2;flags|=(config.model8580?2u:1u)<<4;
   if(config.dual){flags|=(config.second8580?2u:1u)<<6;out[0x7a]=0x42;}
-  be(0x76,flags);out.insert(out.end(),image.begin(),image.end());
+  be(0x76,flags);if(profile!=ExportProfile::legacy){out[0x78]=freePageStart;out[0x79]=freePageCount;}out.insert(out.end(),image.begin(),image.end());
   // The host may refine previewReleaseSeconds after compile(). Write duration
   // at export time, not while packing the musical records. Zero means loop.
   const auto ms=config.loop?0u:std::uint32_t(std::ceil(1000.*(monitor.frameCycles.size()/config.frameRate()+previewReleaseSeconds)));
@@ -386,7 +393,7 @@ inline std::vector<uint8_t> unpackRegisterStream(const std::vector<uint8_t>& dat
 // Native 6510 driver. The PSID and PRG share the same init/play routine.
 // $fb/$fc record cursor, $fd pair count, $f7/$f8 descriptor cursor.
 // The remaining state is private RAM in the emitted program, not zero page.
-inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255,bool phraseColumns=false,bool nativeStreams=false,bool selectiveFields=false,unsigned deepPhrases=0,const NativeMusicHints* music=nullptr,bool musicTemplates=false,bool musicCode=false,int musicPhase=-1,unsigned phaseBits=8,uint64_t phaseMask=~uint64_t(0),bool phaseMedian=false){
+inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames,const std::vector<Section>& sections={},int loopSection=-1,bool compact=false,bool ramps=false,bool banked=false,bool fullDictionary=false,bool columns=false,unsigned columnBlockSize=255,bool phraseColumns=false,bool nativeStreams=false,bool selectiveFields=false,unsigned deepPhrases=0,const NativeMusicHints* music=nullptr,bool musicTemplates=false,bool musicCode=false,int musicPhase=-1,unsigned phaseBits=8,uint64_t phaseMask=~uint64_t(0),bool phaseMedian=false,bool phraseStreams=false){
  if(frames.empty()||frames.size()>(sections.empty()?maxSongFrames:maxArrangementFrames))throw std::invalid_argument("C64 Song frame capacity exceeded");
  for(const auto& frame:frames){if(frame.size()>126)throw std::invalid_argument("Too many writes in one C64 frame");for(auto w:frame)if(w.reg>=25&&(!cfg.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid SID register");}
  if(!sections.empty()){
@@ -452,7 +459,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
     for(unsigned k=0;k<count;++k){block.shapes.push_back(uint8_t(streamTags[start+k]));for(unsigned j=0;j<frames[start+k].size();++j){const auto w=frames[start+k][j];if(!nativeStreams||nativeFields[streamTags[start+k]][j].kind==0)values[w.reg].push_back(uint8_t(w.value-phaseValue(w.reg,start+k)));}}
     if(nativeStreams){
      block.native.resize(streamCount);block.counts.resize(streamCount);values.push_back(block.shapes);
-     size_t estimate=3,rawSize=3;for(unsigned r=0;r<streamCount;++r)if(!values[r].empty()){block.counts[r]=unsigned(values[r].size());block.native[r]=packNativeStream(values[r]);block.data[r]=nativeStreamKey(block.native[r]);estimate+=8+block.native[r].size();}
+     size_t estimate=3,rawSize=3;for(unsigned r=0;r<streamCount;++r)if(!values[r].empty()){block.counts[r]=unsigned(values[r].size());block.native[r]=packNativeStream(values[r],phraseStreams);block.data[r]=nativeStreamKey(block.native[r]);estimate+=8+block.native[r].size();}
      for(unsigned k=0;k<count;++k)rawSize+=1+2*frames[start+k].size();
      // A few boundary frames are cheaper as ordinary pairs; avoid
      // starting twenty independent machines for a single restart tick.
@@ -760,6 +767,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
 
  if(nativeStreams){
+  const bool hasPhrases=std::any_of(streamBlocks.begin(),streamBlocks.end(),[](const auto& b){return !b.raw&&std::any_of(b.native.begin(),b.native.end(),[](const auto& n){return (n.mode&15)==7;});});
   enum State{ptrLo,ptrHi,mode,auxLo,auxHi,endLo,endHi,bits,value,delta,phase};
   auto state=[&](unsigned op,State v){emit({op});streamFix[v].push_back(a.size());word(0);};
   auto jsr=[&](){emit({0x20});auto at=a.size();word(0);return at;};
@@ -807,7 +815,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   patchWord(getValue,pc());patchWord(shapeValue,pc());state(0xbd,ptrLo);emit({0x85,0xf9});state(0xbd,ptrHi);emit({0x85,0xfa});state(0xbd,mode);emit({0x29,15});auto packed=forward(0xd0);
   std::vector<size_t> readCalls,bitCalls;auto read=[&](){readCalls.push_back(jsr());};auto readBits=[&](){bitCalls.push_back(jsr());};
   emit({0xa0,0,0xb1,0xf9,0x48});state(0xfe,ptrLo);auto noCarry=forward(0xd0);state(0xfe,ptrHi);patchBranch(noCarry);state(0xbd,ptrLo);state(0xdd,endLo);auto noRewindLo=forward(0xd0);state(0xbd,ptrHi);state(0xdd,endHi);auto noRewindHi=forward(0xd0);state(0xbd,auxLo);state(0x9d,ptrLo);state(0xbd,auxHi);state(0x9d,ptrHi);patchBranch(noRewindHi);patchBranch(noRewindLo);auto rawIntegrate=jmp();
-  patchBranch(packed);emit({0xa8,0xc9,4});auto not4=forward(0xd0);
+  patchBranch(packed);size_t phraseCall=0;if(hasPhrases){emit({0xc9,7,0xd0,3});phraseCall=jmp();}emit({0xa8,0xc9,4});auto not4=forward(0xd0);
   state(0xbd,phase);auto lowNibble=forward(0xd0);read();state(0x9d,bits);emit({0xa9,1});state(0x9d,phase);state(0xbd,bits);emit({0x4a,0x4a,0x4a,0x4a});auto lookup4=jmp();
   patchBranch(lowNibble);emit({0xa9,0});state(0x9d,phase);state(0xbd,bits);emit({0x29,15});auto lookupLow=jmp();
   patchBranch(not4);emit({0xc9,2});auto not2=forward(0xd0);state(0xbd,phase);auto haveTwo=forward(0xd0);read();state(0x9d,bits);emit({0xa9,4});state(0x9d,phase);patchBranch(haveTwo);state(0xbd,bits);state(0x1e,bits);state(0x1e,bits);emit({0x4a,0x4a,0x4a,0x4a,0x4a,0x4a});state(0xde,phase);auto lookup2=jmp();
@@ -818,6 +826,12 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
   patchWord(biased,pc());patchWord(escaped,pc());emit({0x48,0xa5,0xf9});state(0x9d,ptrLo);emit({0xa5,0xfa});state(0x9d,ptrHi);patchWord(rawIntegrate,pc());
   state(0xbd,mode);emit({0x29,0x30});auto noOrder=forward(0xf0);emit({0xc9,0x20});auto noSecond=forward(0xd0);emit({0x68,0x18});state(0x7d,delta);state(0x9d,delta);emit({0x48});patchBranch(noSecond);
   emit({0x68,0x18});state(0x7d,value);auto store=jmp();patchBranch(noOrder);emit({0x68});patchWord(store,pc());state(0x9d,value);emit({0x60});
+  if(hasPhrases){patchWord(phraseCall,pc());state(0xbd,phase);auto havePhrase=forward(0xd0);
+   read();state(0x9d,phase);read();emit({0x18});state(0x7d,endLo);state(0x9d,auxLo); // low offset + dictionary base
+   // Read preserves carry, so the high-byte addition includes low-byte carry.
+   read();state(0x7d,endHi);state(0x9d,auxHi);emit({0xa5,0xf9});state(0x9d,ptrLo);emit({0xa5,0xfa});state(0x9d,ptrHi);
+   patchBranch(havePhrase);state(0xbd,auxLo);emit({0x85,0xf9});state(0xbd,auxHi);emit({0x85,0xfa,0xa0,0,0xb1,0xf9,0x48});state(0xfe,auxLo);auto noCarryPhrase=forward(0xd0);state(0xfe,auxHi);patchBranch(noCarryPhrase);state(0xde,phase);abs(0x4c,unsigned(a[rawIntegrate])|(unsigned(a[rawIntegrate+1])<<8));
+  }
   // MSB-first sentinel bit reader. ASL consumes the next bit; when only
   // the sentinel remains, refill and ROL in that sentinel. Read preserves C.
   for(auto at:bitCalls)patchWord(at,pc());emit({0xa9,0});variable(0x8d,bitResult);const auto bitLoop=pc();state(0x1e,bits);auto haveBit=forward(0xd0);read();emit({0x2a});state(0x9d,bits);patchBranch(haveBit);variable(0x2e,bitResult);emit({0x88});branch(0xd0,bitLoop);variable(0xad,bitResult);emit({0x60});
@@ -891,7 +905,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
      else{const auto entriesAt=a.size();a.resize(a.size()+8*activeStreams,0);size_t pos=entriesAt;
       for(unsigned r=0;r<streamCount;++r){if(block.data[r].empty())continue;const auto& ns=block.native[r];const unsigned address=nativePoolBase+nativePayloadOffsets[i][r];
        a[pos++]=nativeStreamIds[r];a[pos++]=ns.mode;patchWord(pos,address+unsigned(ns.table.size()));pos+=2;
-       patchWord(pos,(ns.mode&64)?unsigned(ns.base):address+(ns.mode&15?0u:ns.loop));pos+=2;patchWord(pos,ns.mode&15?address+unsigned(ns.table.size()+ns.bytes.size()):address+unsigned(ns.size()));pos+=2;
+       patchWord(pos,(ns.mode&64)?unsigned(ns.base):address+(ns.mode&15?0u:ns.loop));pos+=2;patchWord(pos,(ns.mode&15)==7?address:ns.mode&15?address+unsigned(ns.table.size()+ns.bytes.size()):address+unsigned(ns.size()));pos+=2;
       }
      }
     }
@@ -959,7 +973,7 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  }
  for(auto cycles:p.monitor.frameCycles)p.monitor.peakCycles=std::max(p.monitor.peakCycles,cycles);
  p.recordAddresses.push_back(pc());p.recordSteps.push_back((columns||music)?unsigned(p.streamFrames.size()):0);emit({0xff});a.insert(a.end(),nativeSidLengthTag.begin(),nativeSidLengthTag.end());a.resize(a.size()+8,0);p.monitor.used=unsigned(a.size());
- if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize,phraseColumns,nativeStreams,selectiveFields,deepPhrases,music,musicTemplates,musicCode,musicPhase,phaseBits,phaseMask,phaseMedian);
+ if(!banked&&p.monitor.used>basicBoundary-loadAddress)return compileVariant(cfg,frames,sections,loopSection,compact,ramps,true,fullDictionary,columns,columnBlockSize,phraseColumns,nativeStreams,selectiveFields,deepPhrases,music,musicTemplates,musicCode,musicPhase,phaseBits,phaseMask,phaseMedian,phraseStreams);
  return p;
 }
 // Select the smallest complete executable that meets the CPU budget.
@@ -1024,6 +1038,13 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
       const unsigned peak=deep->verify(candidate);
       if(peak&&peak<=ceiling)best=std::move(candidate);
      }catch(const std::invalid_argument&){/* ineligible representation */}
+    }
+    for(unsigned policy:{0u,1u,2u})for(unsigned limit:{65534u,1024u,512u})for(bool selective:{false,true}){
+     deep->update(80);
+     try{auto candidate=compileVariant(cfg,frames,sections,loopSection,false,false,false,false,true,limit,true,true,selective,policy,nullptr,false,false,-1,8,~uint64_t(0),false,true);
+      if(!candidate.fits()||(best.fits()&&candidate.image.size()>=best.image.size())||candidate.monitor.peakCycles>cfg.cyclesPerFrame()*80/100)continue;
+      const unsigned peak=deep->verify(candidate);if(peak&&peak<=ceiling)best=std::move(candidate);
+     }catch(const std::invalid_argument&){/* ineligible ROM phrase layout */}
     }
    }
   }

@@ -1,0 +1,7 @@
+Pristine TEST32.60 vs migration: 52 SID/PRG files byte-identical
+Synthetic Dual NTSC loop: exact ordered writes; bad value, BSS overlap and ZP accesses rejected
+Research 10 vs resolved project: 10000 calls, 32764 writes, 32764 changed buffered cycle positions, 2944 loaded bytes, 73 BSS, 3017 total; mean 1740.86, peak 2320 cycles; ZP 0/0; Gate intervals 773, same frame 7, shortest 198 cycles; TEST intervals 0
+Saved subslice curves and native fragment LFOs verified in PAL and NTSC
+Fragment tempo, beats, pitch, PWM, waveform, ADSR and filter verified
+Binary-only comparison: ordered equality 1, writes 14044, changed Play write cycles 0 (10000 calls)
+Migration preflight passed. No Windows, audio or physical hardware claim.

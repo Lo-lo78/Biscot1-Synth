@@ -163,7 +163,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.59"
+  +"\nDevelopment build: TEST32.61"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -2158,7 +2158,8 @@ void BiscotEditor::openC64TrackerExport(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  menu.addItem(3,"Open SID");
 #endif
- menu.addItem(1,"Export SID");menu.addItem(2,"Export PRG");
+ menu.addItem(7,"Export SID, Fast (direct writes)");menu.addItem(8,"Export SID, Compact");menu.addItem(1,"Export SID, Legacy");
+ menu.addItem(9,"Export PRG, Fast (direct writes)");menu.addItem(10,"Export PRG, Compact");menu.addItem(2,"Export PRG, Legacy");
  menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");
  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
   if(!safe)return;
@@ -2175,10 +2176,12 @@ void BiscotEditor::openC64TrackerExport(){
    safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->proc.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->proc.setTrackerNativeMode(false);safe->proc.newSidPlaylist();safe->trackerReturnToPlayer=false;safe->openSidPlayer();safe->sidPanel->importTrackerSid(file);});});return;
   }
 #endif
-  try{const auto stamp=safe->proc.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->proc.prepareNativeTrackerExport(),[safe,result,stamp](c64tracker::Program program,juce::String error){
+  const bool sidFormat=result==1||result==7||result==8;
+  const auto profile=result==7||result==9?c64tracker::ExportProfile::fast:result==8||result==10?c64tracker::ExportProfile::compact:c64tracker::ExportProfile::legacy;
+  try{const auto stamp=safe->proc.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->proc.prepareNativeTrackerExport(profile),[safe,sidFormat,stamp](c64tracker::Program program,juce::String error){
    if(!safe)return;
    if(error.isNotEmpty()){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(error);return;}
-   try{auto data=std::make_shared<std::vector<uint8_t>>(result==1?program.sid():program.prg());safe->proc.rememberNativeTrackerExportSize(stamp,program.sidFileSize());const juce::String ext=result==1?"sid":"prg";
+   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->proc.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";
    auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
    auto directory=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
    const auto previous=safe->proc.state.state.getProperty("c64TrackerExportDirectory").toString();if(previous.isNotEmpty()){juce::File saved(previous);if(saved.isDirectory())directory=saved;}

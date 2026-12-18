@@ -10,7 +10,7 @@ namespace biscot::c64tracker {
 // Never run on an audio callback. The bounded budget keeps the monitor usable.
 struct NominalCycleMeasurement {
  bool complete=false;
- unsigned peak=0;
+ unsigned peak=0,zeroPageBytes=0;
  double mean=0.;
  std::vector<unsigned> frames;
 };
@@ -23,15 +23,16 @@ inline NominalCycleMeasurement measureNominalCycles(const Program& p,uint64_t ma
   std::array<uint8_t,65536> ram{};
   std::vector<unsigned> costs;
   libsidplayfp::event_clock_t start=0;
-  bool active=false,valid=true;
+  bool active=false,valid=true,started=false;
+  unsigned initAddress=0;std::array<bool,256> zeroPage{};
   const Program* program=nullptr;
   Frame expected;size_t written=0;
   void beginTick(){if(!program)return;const auto t=costs.size(),n=program->monitor.frameCycles.size();
    expected=t<n?program->writesAt(t):program->config.loop&&program->loopFrame<n?program->writesAt(program->loopFrame+(t-n)%(n-program->loopFrame)):Frame{};written=0;}
 
-  uint8_t cpuRead(uint_least16_t a) override{return ram[a];}
+  uint8_t cpuRead(uint_least16_t a) override{if(a==initAddress)started=true;if(started&&a<256)zeroPage[a]=true;return ram[a];}
   void cpuWrite(uint_least16_t a,uint8_t v) override{
-   ram[a]=v;
+   if(started&&a<256)zeroPage[a]=true;ram[a]=v;
    if(a==0x0200){active=true;start=scheduler.getTime(libsidplayfp::EVENT_CLOCK_PHI2);beginTick();}
    if(program&&active&&a>=0xd400&&a<=0xd438){const auto elapsed=scheduler.getTime(libsidplayfp::EVENT_CLOCK_PHI2)-start;
     if(written>=expected.size()||expected[written].reg!=a-0xd400||expected[written].value!=v||elapsed!=40+28*written)valid=false;
@@ -41,7 +42,7 @@ inline NominalCycleMeasurement measureNominalCycles(const Program& p,uint64_t ma
     costs.push_back(elapsed>=12?unsigned(elapsed-12):0u);}
   }
  } bus;
- if(verifyWrites)bus.program=&p;
+ bus.initAddress=p.init;if(verifyWrites)bus.program=&p;
  std::copy(p.image.begin(),p.image.end(),bus.ram.begin()+loadAddress);
  // Interrupts off, binary mode, valid stack; call Init then Play repeatedly.
  const std::array<uint8_t,26> caller{0x78,0xd8,0xa2,0xff,0x9a,0xa9,0,0x20,uint8_t(p.init),uint8_t(p.init>>8),0xa9,0,0x8d,0,2,0x20,uint8_t(p.play),uint8_t(p.play>>8),0xa9,0,0x8d,1,2,0x4c,0x0a,4};
@@ -54,6 +55,7 @@ inline NominalCycleMeasurement measureNominalCycles(const Program& p,uint64_t ma
  catch(const libsidplayfp::MOS6510::haltInstruction&){return out;}
  if(bus.costs.size()!=measuredTicks||!bus.valid)return out; // never present a partial peak as a full-song result
  out.peak=*std::max_element(bus.costs.begin(),bus.costs.end());
+ out.zeroPageBytes=unsigned(std::count(bus.zeroPage.begin(),bus.zeroPage.end(),true));
  bus.costs.resize(ticks);out.frames=std::move(bus.costs);out.complete=true;
  out.mean=double(std::accumulate(out.frames.begin(),out.frames.end(),uint64_t(0)))/out.frames.size();
  return out;

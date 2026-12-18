@@ -12,6 +12,7 @@
 #include "SidFragmentTempoContinuity.h"
 #include "SidFragmentBpm.h"
 #include "TrackerC64CycleMeasure.h"
+#include "TrackerC64NativeCompiler.h"
 #endif
 #include <cstring>
 #include "TrackerSongParameters.h"
@@ -4918,7 +4919,7 @@ juce::String BiscotProcessor::nativeFragmentLabel(int id) const {
 #endif
  return "SID Fragment, missing source";
 }
-c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start,int limit,int lane,NativeTrackerExportWork* deferred){
+c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start,int limit,int lane,NativeTrackerExportWork* deferred,c64tracker::ExportProfile profile){
  auto cfg=trackerNativeConfig;std::array<TrackerSong,2> local;
  const bool arrangement=!pattern&&limit<=0&&start==0;
  const int arrangementStart=trackerEditSongs().activeSong;
@@ -5010,15 +5011,29 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
   if(!arrangement)throw std::logic_error("Offline export requires a complete arrangement");
   // Copy the editable banks and converted fragment inputs on the message
   // thread. The worker must not touch the processor, host or JUCE state.
-  *deferred=[cfg,patternBanks=trackerNativePatterns,songBanks=trackerNativeSongs,arrangementStart,fragments=std::move(imported)](const c64tracker::DeepCompileOptions& deep){
-   return c64tracker::compileArrangement(cfg,{&patternBanks[0],&patternBanks[1]},{&songBanks[0],&songBanks[1]},arrangementStart,&fragments,&deep);
+  *deferred=[cfg,patternBanks=trackerNativePatterns,songBanks=trackerNativeSongs,arrangementStart,profile,fragments=std::move(imported)](const c64tracker::DeepCompileOptions& deep){
+   if(profile==c64tracker::ExportProfile::legacy){
+    auto p=c64tracker::compileArrangement(cfg,{&patternBanks[0],&patternBanks[1]},{&songBanks[0],&songBanks[1]},arrangementStart,&fragments,&deep);
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+    deep.update(99);
+    auto m=c64tracker::measureNominalCycles(p,80000000,true);
+    if(m.complete){p.zeroPageBytes=m.zeroPageBytes;p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalFrameCycles=std::move(m.frames);p.monitor.nominalPeakCycles=m.peak;p.monitor.nominalMeanCycles=m.mean;}
+#endif
+    return p;
+   }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+   auto input=c64tracker::resolveNativeArrangement(cfg,{&patternBanks[0],&patternBanks[1]},{&songBanks[0],&songBanks[1]},arrangementStart,&fragments,nullptr,&deep);
+   return c64tracker::compileGeneralNative(input,profile,&deep);
+#else
+   throw std::runtime_error("Native C64 compiler unavailable in this build. Select Legacy explicitly.");
+#endif
   };return {};
  }
  if(arrangement)return c64tracker::compileArrangement(cfg,banks,{&trackerNativeSongs[0],&trackerNativeSongs[1]},arrangementStart,&imported);
  return c64tracker::compileSong(cfg,banks,{&local[0],&local[1]},&imported);
 }
-BiscotProcessor::NativeTrackerExportWork BiscotProcessor::prepareNativeTrackerExport(){
- NativeTrackerExportWork work;compileNativeTracker(false,0,0,-1,&work);return work;
+BiscotProcessor::NativeTrackerExportWork BiscotProcessor::prepareNativeTrackerExport(c64tracker::ExportProfile profile){
+ NativeTrackerExportWork work;compileNativeTracker(false,0,0,-1,&work,profile);return work;
 }
 unsigned BiscotProcessor::verifyNativeTrackerExport(const c64tracker::Program& p){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -5030,8 +5045,10 @@ unsigned BiscotProcessor::verifyNativeTrackerExport(const c64tracker::Program& p
 BiscotProcessor::NativeTrackerExportStamp BiscotProcessor::nativeTrackerExportStamp()const noexcept{
  return {nativeTrackerExportRevision.load(),fragmentRevision.load(),trackerNativeSongs[trackerNativeChip].activeSong};
 }
-void BiscotProcessor::rememberNativeTrackerExportSize(NativeTrackerExportStamp stamp,size_t size){
- if(stamp==nativeTrackerExportStamp())nativeTrackerLastCompiledSize=std::make_pair(stamp,size);
+void BiscotProcessor::rememberNativeTrackerExportReport(NativeTrackerExportStamp stamp,const c64tracker::Program& p){
+ if(stamp==nativeTrackerExportStamp())nativeTrackerLastCompiledReport=NativeTrackerCompiledReport{
+  stamp,p.profile,p.sidFileSize(),p.image.size(),p.bssBytes,p.zeroPageBytes,p.monitor.nominalPeakCycles,
+  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming};
 }
 juce::String BiscotProcessor::startNativeTracker(bool pattern,int start,int limit,int lane){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -5190,14 +5207,27 @@ juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
  const auto ramNote=report&&m.ramWarning()?juce::String(". Warning: RAM at or above 95 percent"):juce::String{};
  const auto cpuNote=report&&m.cpuWarning(report->config)?juce::String(". Warning: CPU peak at or above 95 percent"):juce::String{};
  const auto cpu=[&](double cycles){return juce::String(100.*cycles/trackerNativeConfig.cyclesPerFrame(),2)+" percent";};
- if(field==5){
-  const bool exact=nativeTrackerLastCompiledSize&&nativeTrackerLastCompiledSize->first==nativeTrackerExportStamp();
-  if(!exact&&!report)return "SID file size unavailable. "+nativeTrackerReportError;
-  const auto bytes=exact?nativeTrackerLastCompiledSize->second:report->sidFileSize();
-  return juce::String(exact?"SID file size, compiled, ":"SID file size estimate before deep optimization, ")+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Fast compile exceeds RAM or CPU budget"):juce::String{});
+ if(field>=5){
+  const auto* exact=nativeTrackerLastCompiledReport&&nativeTrackerLastCompiledReport->stamp==nativeTrackerExportStamp()?&*nativeTrackerLastCompiledReport:nullptr;
+  if(field==5){
+   if(!exact&&!report)return "SID file size unavailable. "+nativeTrackerReportError;
+   const auto bytes=exact?exact->sidBytes:report->sidFileSize();
+   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", ":juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
+  }
+  if(!exact)return "Compile an export for current project to measure "+juce::String(field==6?"loaded RAM":field==7?"BSS":field==8?"Zero Page":field==9?"mean CPU":field==10?"peak CPU":"write timing");
+  const auto profileName=juce::String(c64tracker::exportProfileName(exact->profile))+", ";
+  const auto measuredCpu=[&](double cycles){return juce::String(100.*cycles/exact->cyclesPerFrame,2)+" percent nominal";};
+  switch(field){
+   case 6:return profileName+"RAM loaded, "+juce::String(unsigned(exact->loadedBytes))+" bytes";
+   case 7:return profileName+"BSS, "+juce::String(exact->bssBytes)+" bytes"+(exact->profile==c64tracker::ExportProfile::legacy?juce::String(", workspace included in loaded image"):juce::String(", total RAM ")+juce::String(unsigned(exact->loadedBytes)+exact->bssBytes)+" bytes");
+   case 8:return profileName+"Zero Page, "+(!exact->measured?juce::String("not measured"):juce::String(exact->zeroPageBytes)+(exact->profile==c64tracker::ExportProfile::legacy?" distinct bytes accessed, nominal":" bytes verified"));
+   case 9:return profileName+"CPU mean, "+(exact->measured?measuredCpu(exact->mean):juce::String("measurement unavailable"));
+   case 10:return profileName+"CPU maximum, "+(exact->measured?measuredCpu(exact->peak):juce::String("measurement unavailable"));
+   default:return profileName+(exact->profile==c64tracker::ExportProfile::legacy?juce::String("Legacy timing"):exact->changedTiming?juce::String("Direct writes, timing differs from Legacy, listening test recommended"):juce::String("Nominal ordered write timing matches Legacy"));
+  }
  }
  if(!report&&field<3)return "RAM unavailable. "+nativeTrackerReportError;
- switch(field){case 0:return "RAM Used, "+juce::String(m.used)+" bytes"+ramNote;case 1:return "RAM Free, "+juce::String(m.free())+" bytes"+ramNote;case 2:return "RAM Total, "+juce::String(m.total)+" bytes";case 3:return juce::String(currentMeasured?"CPU Current nominal, ":"CPU Current estimate, ")+cpu(current)+cpuNote;default:
+ switch(field){case 0:return "Preview RAM Used, "+juce::String(m.used)+" bytes"+ramNote;case 1:return "Preview RAM Free, "+juce::String(m.free())+" bytes"+ramNote;case 2:return "Preview RAM Total, "+juce::String(m.total)+" bytes";case 3:return juce::String(currentMeasured?"CPU Current nominal, ":"CPU Current estimate, ")+cpu(current)+cpuNote;default:
   if(!m.nominalFrameCycles.empty())return "CPU Peak measured, "+cpu(m.nominalPeakCycles)+", mean "+cpu(m.nominalMeanCycles)+", nominal, estimate "+cpu(std::max(observed,m.peakCycles))+cpuNote;
   return "CPU Peak estimate, "+cpu(std::max(observed,m.peakCycles))+cpuNote;}
 }

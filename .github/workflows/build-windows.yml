@@ -321,7 +321,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest SidFragmentTest SidTraceTest
+          TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -402,6 +402,14 @@ jobs:
         run: .\build\Release\TrackerC64ProgramTest.exe
       - name: Verify ordered SID writes at exact 6510 bus cycles
         run: .\build\Release\TrackerC64CycleTest.exe
+      - name: Verify native compiler shared musical resolution
+        run: .\build\Release\TrackerC64CompilerInputTest.exe
+      - name: Verify native memory contract
+        run: .\build\Release\TrackerC64NativeVerifyTest.exe
+      - name: Verify Fast and Compact 6510 exports
+        run: .\build\Release\TrackerC64NativeCompilerTest.exe
+      - name: Verify native PSID driver and reSIDfp playback
+        run: .\build\Release\TrackerC64NativePlaybackTest.exe
       - name: Test synthetic SID fragment resynthesis
         run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test autonomous SID register capture
@@ -617,7 +625,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
-          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.59.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.61.md" -Destination (Join-Path $root "Documentation")
           Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
           Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.10.Windows.x64.Portable.zip" -Force

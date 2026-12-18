@@ -1,0 +1,69 @@
+Single PAL legacy columns RAM 1662 peak cycles 3579
+Single PAL variant 0 RAM 3111 peak cycles 797 mean 479.39
+Single PAL variant 1 RAM 2174 peak cycles 810 mean 542.979
+Single PAL variant 2 RAM 1539 peak cycles 887 mean 544.94
+Single PAL variant 3 RAM 876 peak cycles 885 mean 557.629
+Single PAL variant 4 RAM 1584 peak cycles 2677 mean 1197.57
+Single PAL variant 5 RAM 1209 peak cycles 1855 mean 953.651
+Single PAL variant 6 RAM 1209 peak cycles 1855 mean 953.651
+Single NTSC legacy columns RAM 1662 peak cycles 3579
+Single NTSC variant 0 RAM 3111 peak cycles 797 mean 479.39
+Single NTSC variant 1 RAM 2174 peak cycles 810 mean 542.979
+Single NTSC variant 2 RAM 1539 peak cycles 887 mean 544.94
+Single NTSC variant 3 RAM 876 peak cycles 885 mean 557.629
+Single NTSC variant 4 RAM 1584 peak cycles 2677 mean 1197.57
+Single NTSC variant 5 RAM 1209 peak cycles 1855 mean 953.651
+Single NTSC variant 6 RAM 1209 peak cycles 1855 mean 953.651
+Dual PAL legacy columns RAM 2258 peak cycles 5336
+Dual PAL variant 0 RAM 3764 peak cycles 897 mean 578.808
+Dual PAL variant 1 RAM 2572 peak cycles 921 mean 659.506
+Dual PAL variant 2 RAM 1803 peak cycles 1004 mean 656.267
+Dual PAL variant 3 RAM 921 peak cycles 994 mean 674.872
+Dual PAL variant 4 RAM 1997 peak cycles 3105 mean 1419.03
+Dual PAL variant 5 RAM 1270 peak cycles 1977 mean 1155.81
+Dual PAL variant 6 RAM 1270 peak cycles 1977 mean 1155.81
+Dual NTSC legacy columns RAM 2258 peak cycles 5336
+Dual NTSC variant 0 RAM 3764 peak cycles 897 mean 578.808
+Dual NTSC variant 1 RAM 2572 peak cycles 921 mean 659.506
+Dual NTSC variant 2 RAM 1803 peak cycles 1004 mean 656.267
+Dual NTSC variant 3 RAM 921 peak cycles 994 mean 674.872
+Dual NTSC variant 4 RAM 1997 peak cycles 3105 mean 1419.03
+Dual NTSC variant 5 RAM 1270 peak cycles 1977 mean 1155.81
+Dual NTSC variant 6 RAM 1270 peak cycles 1977 mean 1155.81
+Deep search Single PAL 2642 -> 2086 bytes
+Deep search Single NTSC 2642 -> 2086 bytes
+Deep search Dual PAL 2681 -> 2125 bytes
+Deep search Dual NTSC 2681 -> 2125 bytes
+Native music 00 layout 0 bytes 2446 peak 2533
+Native music 00 layout 1 bytes 1361 peak 2995
+Native music 00 layout 2 bytes 1472 peak 1141
+Native selection 00 1434 -> 1361
+Native music 01 layout 0 bytes 2446 peak 2533
+Native music 01 layout 1 bytes 1361 peak 2995
+Native music 01 layout 2 bytes 1472 peak 1141
+Native selection 01 1434 -> 1361
+Native music 10 layout 0 bytes 4040 peak 4804
+Native music 10 layout 1 bytes 1842 peak 5710
+Native music 10 layout 2 bytes 2078 peak 1964
+Native selection 10 6101 -> 2078
+Native music 11 layout 0 bytes 4040 peak 4804
+Native music 11 layout 1 bytes 1842 peak 5710
+Native music 11 layout 2 bytes 2078 peak 1964
+Native selection 11 6101 -> 2078
+Native phase 00 columns 0 bytes 1376 peak 879
+Native phase 00 columns 1 bytes 1731 peak 1923
+Phase selection 00 2142 -> 1376
+Native phase 01 columns 0 bytes 1376 peak 879
+Native phase 01 columns 1 bytes 1731 peak 1923
+Phase selection 01 2142 -> 1376
+Native phase 10 columns 0 bytes 1400 peak 1045
+Native phase 10 columns 1 bytes 1790 peak 2314
+Phase selection 10 2289 -> 1400
+Native phase 11 columns 0 bytes 1400 peak 1045
+Native phase 11 columns 1 bytes 1790 peak 2314
+Phase selection 11 2289 -> 1400
+ROM phrases 00 stream 1380 -> 435 program 2886 -> 2226
+ROM phrases 01 stream 1380 -> 435 program 2886 -> 2226
+ROM phrases 10 stream 1380 -> 435 program 4334 -> 2938
+ROM phrases 11 stream 1380 -> 435 program 4334 -> 2938
+Cycle-stable ordered SID writer passed

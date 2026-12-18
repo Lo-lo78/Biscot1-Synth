@@ -1,0 +1,8 @@
+# TEST32.60 — exact per-register ROM phrases (experimental)
+
+Based on TEST32.59 BuildFix. The deep export additionally tests 18 independent stream layouts with an optional ROM phrase mode. A phrase descriptor contains a length and a 16-bit offset into immutable dictionary bytes. It may be reused at independent points in each register's occurrence stream, including first/second differences. The decoder only runs when the representation uses it. No change to the musical trace, 28-cycle nominal writer, project format, interface, DSP or Windows target selection. Keep the existing size and measured CPU admission rules. This is not a native source-level portamento routine.
+
+## Local verification
+- Dedicated ROM phrase 6510 bus regression passed on GCC for Single/Dual SID, PAL/NTSC, repeated and looped sections, sparse writes and repeated Gate writes. Synthetic native variants: 2886 to 2226 bytes (Single) and 4334 to 2938 bytes (Dual).
+- Reconstructed portamentio SID from 1731 ticks and 16772 ordered writes. Original 7346 bytes, previous deep search on reconstructed flat trace 7487 bytes, new candidate 7228 bytes. Verified candidate on actual emulated 6510 with nominal writer and compared ordered register trace to original. Nominal peak 4648 to 4293 cycles. Standalone comparison preserves original header metadata and duration trailer. Original project was not supplied; section boundaries and source musical hints are not recovered by this experiment. Do not equate this size to a project re-export.
+- Full TrackerC64CycleTest and complete Python workflow attempts did not complete within the local execution limits. Windows/JUCE, full CI, NVDA and physical C64 remain unverified. Do not claim that they passed.

@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include "TrackerC64CompilerInput.h"
+#include "TrackerC64NativeVerify.h"
+#include <tuple>
+#include <optional>
+
+namespace biscot::c64tracker {
+namespace native61 {
+// Local assembler: labels and writable operands are per compilation. Code
+// and BSS addresses are fixed only after all tables have been emitted.
+struct Assembler {
+ std::vector<uint8_t> bytes;
+ std::map<std::string,unsigned> labels;
+ struct Fix {size_t at;std::string label;int offset;bool relative;};
+ std::vector<Fix> fixes;
+ unsigned pc()const{return loadAddress+unsigned(bytes.size());}
+ void mark(const std::string& label,unsigned address=0){if(!labels.emplace(label,address?address:pc()).second)throw std::logic_error("Duplicate native symbol "+label);}
+ void emit(std::initializer_list<unsigned> v){for(auto x:v){if(x>255)throw std::logic_error("Native byte overflow");bytes.push_back(uint8_t(x));}}
+ void word(unsigned n){emit({n&255,n>>8});}
+ void address(const std::string& name,int offset=0){fixes.push_back({bytes.size(),name,offset,false});word(0);}
+ void op(unsigned opcode,const std::string& name,int offset=0){emit({opcode});address(name,offset);}
+ void branch(unsigned opcode,const std::string& name){emit({opcode});fixes.push_back({bytes.size(),name,0,true});emit({0});}
+ void jump(const std::string& name){op(0x4c,name);}
+ void call(const std::string& name){op(0x20,name);}
+ void resolve(){for(const auto& f:fixes){const int v=int(labels.at(f.label))+f.offset;if(f.relative){const int d=v-int(loadAddress+f.at+1);if(d< -128||d>127)throw std::logic_error("Native branch out of range: "+f.label);bytes[f.at]=uint8_t(d);}else{if(v<0||v>65535)throw std::logic_error("Native address overflow");bytes[f.at]=uint8_t(v);bytes[f.at+1]=uint8_t(v>>8);}}}
+};
+struct Packed {uint8_t mode=0,base=0;std::vector<uint8_t> data;}; // 0 raw, 1 constant, 2 packet runs, 3..5 nibble order 0..2
+// Exact modulo-256 affine runs. DP optimizes the encoded byte count rather
+// than quantizing frequency or discarding small variations.
+inline Packed packRuns(const std::vector<uint8_t>& v,bool allowNibbles,bool preferSpeed){
+ if(v.empty())return {1,0,{}};
+ if(std::all_of(v.begin(),v.end(),[&](uint8_t b){return b==v.front();}))return {1,v.front(),{}};
+ Packed best{0,0,v};
+ const size_t n=v.size();
+ std::vector<unsigned> costs(n+1);std::vector<uint8_t> kind(n),len(n);
+ for(size_t i=n;i-->0;){
+  unsigned score=std::numeric_limits<unsigned>::max();auto offer=[&](unsigned k,unsigned l,unsigned overhead){const auto cost=overhead+costs[i+l];if(cost<score){score=cost;kind[i]=uint8_t(k);len[i]=uint8_t(l);}};
+  for(unsigned l=1;l<=128&&i+l<=n;++l)offer(0,l,l+1);
+  if(i+1<n){
+   const uint8_t step=uint8_t(v[i+1]-v[i]);unsigned l=2;
+   while(l<64&&i+l<n&&uint8_t(v[i+l]-v[i+l-1])==step)++l;
+   for(unsigned k=2;k<=l;++k)offer(step?2:1,k,step?3:2);
+  }
+  costs[i]=score;
+ }
+ if(costs[0]+(preferSpeed?unsigned(n/32+4):0)<best.data.size()){
+  best={2,0,{}};best.data.reserve(costs[0]);
+  for(size_t i=0;i<n;){const unsigned k=kind[i],l=len[i];if(k==0){best.data.push_back(uint8_t(l-1));best.data.insert(best.data.end(),v.begin()+i,v.begin()+i+l);}
+   else{best.data.push_back(uint8_t((k==1?128:192)+l-1));best.data.push_back(v[i]);if(k==2)best.data.push_back(uint8_t(v[i+1]-v[i]));}i+=l;}
+ }
+ if(allowNibbles){
+  auto residual=v;
+  for(unsigned order=0;order<3;++order){
+   std::array<unsigned,256> histogram{};for(auto q:residual)++histogram[q];
+   unsigned covered=0,base=0,count=0;for(unsigned i=0;i<15;++i)count+=histogram[i];
+   for(unsigned i=0;i<256;++i){if(count>covered){covered=count;base=i;}count-=histogram[i];count+=histogram[(i+15)&255];}
+   const size_t bytes=(n+2*(n-covered)+1)/2;
+   if(bytes+(preferSpeed?n/8+8:0)<best.data.size()){
+    Packed p{uint8_t(3+order),uint8_t(base),{}};p.data.reserve(bytes);bool high=false;
+    const auto put=[&](uint8_t q){if(!high)p.data.push_back(q);else p.data.back()|=uint8_t(q<<4);high=!high;};
+    for(auto q:residual){const auto code=uint8_t(q-base);if(code<15)put(code);else{put(15);put(q&15);put(q>>4);}}
+    best=std::move(p);
+   }
+   uint8_t prev=0;for(auto& q:residual){const auto old=q;q=uint8_t(q-prev);prev=old;}
+  }
+ }
+ return best;
+}
+inline std::vector<uint8_t> unpack(const Packed& p,size_t n){
+ std::vector<uint8_t> out;out.reserve(n);size_t i=0,nibble=0;uint8_t x=0,d=0;
+ const auto get=[&](){return p.data.at(i++);};
+ const auto nib=[&](){const auto pos=nibble++;return uint8_t((p.data.at(pos/2)>>(4*(pos&1)))&15);};
+ if(p.mode==0){if(p.data.size()!=n)throw std::logic_error("Native raw stream size");return p.data;}
+ if(p.mode==1){out.assign(n,p.base);return out;}
+ if(p.mode==2){while(out.size()<n){const unsigned t=get(),l=t<128?t+1:(t&63)+1;if(t<128){for(unsigned j=0;j<l;++j)out.push_back(get());}else{uint8_t value=get(),step=t>=192?get():0;for(unsigned j=0;j<l;++j){out.push_back(value);value=uint8_t(value+step);}}}return out;}
+ while(out.size()<n){auto q=nib();if(q==15){const uint8_t lo=nib();q=uint8_t(lo|(nib()<<4));}else q=uint8_t(q+p.base);
+  if(p.mode==5){d=uint8_t(d+q);q=d;}if(p.mode>=4){x=uint8_t(x+q);q=x;}out.push_back(q);}
+ return out;
+}
+struct SectionData {unsigned length=0,repeat=1;std::vector<Packed> streams;};
+struct Plan {
+ std::vector<uint8_t> registers; // dense stream ID -> SID register
+ std::vector<std::vector<uint8_t>> shapes;
+ std::vector<SectionData> sections;
+ unsigned loop=255,maxWrites=0;bool nibble=false,packets=false;
+};
+inline Plan plan(const NativeResolvedInput& in,bool nibble,bool fast,const DeepCompileOptions* work,bool rawOnly=false){
+ if(in.frames.empty()||in.frames.size()>maxArrangementFrames)throw std::invalid_argument("Native C64 empty or oversized arrangement");
+ Plan p;std::array<bool,57> used{};std::map<std::vector<uint8_t>,unsigned> counts;
+ for(const auto& f:in.frames){if(f.size()>126)throw std::invalid_argument("Native C64 too many writes per frame");p.maxWrites=std::max(p.maxWrites,unsigned(f.size()));std::vector<uint8_t> shape;shape.reserve(f.size());
+  for(auto w:f){if(w.reg>=25&&(!in.config.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Native C64 invalid SID register");used[w.reg]=true;shape.push_back(w.reg);}++counts[shape];}
+ std::array<unsigned,57> dense{};for(unsigned r=0;r<used.size();++r)if(used[r]){dense[r]=unsigned(p.registers.size());p.registers.push_back(uint8_t(r));}
+ std::vector<std::pair<std::vector<uint8_t>,unsigned>> ranked(counts.begin(),counts.end());
+ std::sort(ranked.begin(),ranked.end(),[](const auto& a,const auto& b){const auto score=[](const auto& x){return uint64_t(x.first.size()+1)*x.second;};return score(a)!=score(b)?score(a)>score(b):a.first<b.first;});
+ std::map<std::vector<uint8_t>,unsigned> ids;
+ for(const auto& [shape,count]:ranked){(void)count;if(p.shapes.size()==255)break;ids[shape]=unsigned(p.shapes.size());std::vector<uint8_t> s;for(auto r:shape)s.push_back(uint8_t(dense[r]));p.shapes.push_back(std::move(s));}
+ auto sections=in.sections;if(sections.empty()){sections.push_back({unsigned(in.frames.size()),1});if(in.config.loop)p.loop=0;}else if(in.loopSection>=0)p.loop=unsigned(in.loopSection);
+ if(sections.empty()||sections.size()>254||p.loop!=255&&p.loop>=sections.size())throw std::invalid_argument("Native C64 section descriptor limit");
+ unsigned begin=0;size_t total=0;const unsigned streamCount=unsigned(p.registers.size()+1);
+ for(unsigned sec=0;sec<sections.size();++sec){const auto section=sections[sec];if(section.end<=begin||section.end>in.frames.size()||section.end-begin>65534||!section.repeats||section.repeats>256)throw std::invalid_argument("Native C64 invalid section");
+  total+=size_t(section.end-begin)*section.repeats;if(total>maxArrangementFrames)throw std::invalid_argument("Native C64 arrangement too long");
+  std::vector<std::vector<uint8_t>> raw(streamCount);auto& tags=raw.back();
+  for(unsigned i=begin;i<section.end;++i){const auto& f=in.frames[i];std::vector<uint8_t> shape;for(auto w:f){shape.push_back(w.reg);raw[dense[w.reg]].push_back(w.value);}
+   if(auto it=ids.find(shape);it!=ids.end())tags.push_back(uint8_t(it->second));else{tags.push_back(255);tags.push_back(uint8_t(shape.size()));for(auto r:shape)tags.push_back(uint8_t(dense[r]));}}
+  SectionData s;s.length=section.end-begin;s.repeat=section.repeats;
+  for(unsigned j=0;j<raw.size();++j){if(work)work->update(25+unsigned((uint64_t(sec)*streamCount+j)*20/(sections.size()*streamCount)));
+   auto packed=rawOnly&&!raw[j].empty()&&!std::all_of(raw[j].begin(),raw[j].end(),[&](uint8_t v){return v==raw[j].front();})?Packed{0,0,raw[j]}:packRuns(raw[j],nibble,fast);if(unpack(packed,raw[j].size())!=raw[j])throw std::logic_error("Native stream encoding mismatch");
+   p.nibble|=packed.mode>=3;p.packets|=packed.mode==2;s.streams.push_back(std::move(packed));}
+  p.sections.push_back(std::move(s));begin=section.end;
+ }
+ if(begin!=in.frames.size())throw std::invalid_argument("Native C64 unreferenced timeline");
+ return p;
+}
+inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buffered,unsigned specializedShapes=0){
+ Assembler a;const unsigned streams=unsigned(p.registers.size()+1),shapeStream=streams-1;const auto nSections=unsigned(p.sections.size());
+ const unsigned queueBytes=2*p.maxWrites;
+ const unsigned specialized=buffered?0:std::min<unsigned>(specializedShapes,unsigned(p.shapes.size()));
+ // PSID starts at Init. PRG starts with a BASIC SYS stub that banks BASIC
+ // out (standalone loader only) and polls the video raster. Kernel Init and
+ // Play never read/write $00/$01 and reserve only declared ordinary RAM.
+ a.emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
+ a.emit({0x78,0xd8,0xa9,0x35,0x85,0x01,0xa9,0});a.call("init");
+ a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");
+ a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");
+ a.mark("init");a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0x00,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
+ // All BSS state that is read is initialized explicitly. The queue is
+ // completely written before use; skipped/unused bytes are never read.
+ for(auto name:{"section","remainingLo","remainingHi","finished","tickLo","tickHi","queueCount","queueReady"})a.op(0x8d,name);
+ a.call("newSection");if(buffered)a.call("decodeFrame");a.emit({0x28,0x60});
+ a.mark("play");
+ if(buffered){
+  // Identical nominal ordered writer to TEST32.60. Page-align queue in BSS.
+  a.op(0xad,"queueReady");a.branch(0xd0,"haveFrame");a.emit({0x60});a.mark("haveFrame");
+  a.op(0xad,"queueCount");a.branch(0xf0,"noWrites");a.emit({0xa0,0});a.mark("output");
+  a.op(0xb9,"queue");a.emit({0xaa,0xc8});a.op(0xb9,"queue");a.emit({0xea,0x9d,0x00,0xd4,0xc8});a.op(0xcc,"queueCount");a.branch(0xd0,"output");a.mark("noWrites");
+  a.call("bumpTick");a.emit({0x08,0xd8});a.call("decodeFrame");a.emit({0x28,0x60});
+ }else{
+  a.emit({0x08,0xd8});a.call("decodeFrame");a.call("bumpTick");a.emit({0x28,0x60});
+ }
+ a.mark("bumpTick");a.op(0xee,"tickLo");a.branch(0xd0,"tickDone");a.op(0xee,"tickHi");a.mark("tickDone");a.emit({0x60});
+ a.mark("newSection");a.op(0xae,"section");a.op(0xbd,"repeats");a.op(0x8d,"repeatLeft");
+ a.mark("loadSection");a.op(0xae,"section");a.op(0xbd,"lengthLo");a.op(0x8d,"remainingLo");a.op(0xbd,"lengthHi");a.op(0x8d,"remainingHi");
+ // Descriptor is four parallel arrays of size streams: ptr low/high, mode, base.
+ a.op(0xbd,"descriptorLo");for(auto name:{"loadLo","loadHi","loadMode","loadBase"})a.op(0x8d,name,1);
+ a.op(0xbd,"descriptorHi");for(auto name:{"loadLo","loadHi","loadMode","loadBase"})a.op(0x8d,name,2);
+ // X walks every descriptor byte, Y walks streams. Indexed absolute
+ // operands share the descriptor base, so no page-crossing pointer writes.
+ a.emit({0xa2,0,0xa0,0});a.mark("loadLoop");
+ a.mark("loadLo");a.emit({0xbd,0,0});a.op(0x99,"ptrLo");a.emit({0xe8});
+ a.mark("loadHi");a.emit({0xbd,0,0});a.op(0x99,"ptrHi");a.emit({0xe8});
+ a.mark("loadMode");a.emit({0xbd,0,0});a.op(0x99,"mode");a.emit({0xe8});
+ a.mark("loadBase");a.emit({0xbd,0,0});a.op(0x99,"base");a.emit({0xe8,0xa9,0});
+ if(p.packets){a.op(0x99,"runLeft");}
+ if(p.nibble){a.op(0x99,"nibPhase");a.op(0x99,"integral");a.op(0x99,"derivative");}
+ a.emit({0xc8,0xc0,streams});a.branch(0xd0,"loadLoop");a.emit({0x60});
+ a.mark("decodeFrame");a.emit({0xa9,0});if(buffered){a.op(0x8d,"queueReady");a.op(0x8d,"queueCount");}a.op(0xad,"finished");a.branch(0xf0,"notFinished");a.emit({0x60});a.mark("notFinished");
+ a.op(0xad,"remainingLo");a.op(0x0d,"remainingHi");a.branch(0xd0,"frameReady");
+ a.op(0xce,"repeatLeft");a.branch(0xf0,"nextSection");a.call("loadSection");a.jump("frameReady");
+ a.mark("nextSection");a.op(0xee,"section");a.op(0xad,"section");a.emit({0xc9,nSections});a.branch(0xd0,"nextLoad");
+ if(p.loop==255){a.emit({0xa9,1});a.op(0x8d,"finished");a.emit({0x60});}else{a.emit({0xa9,p.loop});a.op(0x8d,"section");}
+ a.mark("nextLoad");a.call("newSection");
+ a.mark("frameReady");
+ a.op(0xad,"remainingLo");a.branch(0xd0,"decLo");a.op(0xce,"remainingHi");a.mark("decLo");a.op(0xce,"remainingLo");
+ if(buffered){a.emit({0xa9,1});a.op(0x8d,"queueReady");}
+ a.emit({0xa2,shapeStream});a.call("getValue");a.emit({0xc9,255});a.branch(0xf0,"literalShape");a.emit({0xaa});
+ if(specialized){
+  a.emit({0xe0,specialized});a.branch(0xb0,"genericShape");
+  a.op(0xbd,"specialLo");a.op(0x8d,"specialJump",1);a.op(0xbd,"specialHi");a.op(0x8d,"specialJump",2);a.mark("specialJump");a.emit({0x4c,0,0});a.mark("genericShape");
+ }
+ a.op(0xbd,"shapeCount");a.op(0x8d,"writesLeft");a.branch(0xd0,"nonempty");a.emit({0x60});a.mark("nonempty");
+ a.op(0xbd,"shapeLo");a.op(0x8d,"shapeRead",1);a.op(0xbd,"shapeHi");a.op(0x8d,"shapeRead",2);a.emit({0xa0,0});
+ a.mark("shapeLoop");a.mark("shapeRead");a.emit({0xbe,0,0});a.call("getValue");a.call("write");a.emit({0xc8});a.op(0xce,"writesLeft");a.branch(0xd0,"shapeLoop");a.emit({0x60});
+ a.mark("literalShape");a.call("getValue");a.op(0x8d,"writesLeft");a.branch(0xd0,"literalLoop");a.emit({0x60});
+ a.mark("literalLoop");a.emit({0xa2,shapeStream});a.call("getValue");a.emit({0xaa});a.call("getValue");a.call("write");a.op(0xce,"writesLeft");a.branch(0xd0,"literalLoop");a.emit({0x60});
+ a.mark("write");a.emit({0x48});a.op(0xbd,"registerMap");
+ if(buffered){a.op(0xae,"queueCount");a.op(0x9d,"queue");a.emit({0xe8,0x68});a.op(0x9d,"queue");a.emit({0xe8});a.op(0x8e,"queueCount");}
+ else a.emit({0xaa,0x68,0x9d,0x00,0xd4});
+ a.emit({0x60});
+ // X=stream ID, Y preserved by all readers. Return A=value. Raw streams
+ // need no run state, constant streams need no data fetch or cursor.
+ a.mark("getValue");a.op(0xbd,"mode");a.branch(0xd0,"notRaw");a.jump("fetch");
+ a.mark("notRaw");a.emit({0xc9,1});a.branch(0xd0,"notConstant");a.op(0xbd,"base");a.emit({0x60});a.mark("notConstant");
+ if(p.packets&&p.nibble){a.emit({0xc9,2});a.branch(0xf0,"packet");a.jump("nibbleValue");}
+ else if(p.nibble)a.jump("nibbleValue");else if(p.packets)a.jump("packet");else a.emit({0x60});
+ if(p.packets){
+  a.mark("packet");a.op(0xbd,"runLeft");a.branch(0xd0,"havePacket");a.call("fetch");a.branch(0x30,"nonLiteral");
+  a.emit({0x18,0x69,1});a.op(0x9d,"runLeft");a.emit({0xa9,0});a.op(0x9d,"runKind");a.jump("havePacket");
+  a.mark("nonLiteral");a.op(0x9d,"runKind");a.emit({0x29,63,0x18,0x69,1});a.op(0x9d,"runLeft");a.call("fetch");a.op(0x9d,"runValue");
+  a.emit({0xa9,0});a.op(0x9d,"runStep");a.op(0xbd,"runKind");a.emit({0xc9,192});a.branch(0x90,"havePacket");a.call("fetch");a.op(0x9d,"runStep");
+  a.mark("havePacket");a.op(0xde,"runLeft");a.op(0xbd,"runKind");a.branch(0xd0,"runRepeat");a.jump("fetch");
+  a.mark("runRepeat");a.op(0xbd,"runValue");a.emit({0x48,0x18});a.op(0x7d,"runStep");a.op(0x9d,"runValue");a.emit({0x68,0x60});
+ }
+ if(p.nibble){
+  a.mark("nibbleValue");a.call("getNibble");a.emit({0xc9,15});a.branch(0xd0,"biased");a.call("getNibble");a.op(0x8d,"nibTemp");a.call("getNibble");a.emit({0x0a,0x0a,0x0a,0x0a});a.op(0x0d,"nibTemp");a.jump("integrate");
+  a.mark("biased");a.emit({0x18});a.op(0x7d,"base");a.mark("integrate");a.emit({0x48});a.op(0xbd,"mode");a.emit({0xc9,3});a.branch(0xd0,"integrated");a.emit({0x68,0x60});a.mark("integrated");
+  a.emit({0xc9,5});a.branch(0xd0,"firstOrder");a.emit({0x68,0x18});a.op(0x7d,"derivative");a.op(0x9d,"derivative");a.emit({0x48});
+  a.mark("firstOrder");a.emit({0x68,0x18});a.op(0x7d,"integral");a.op(0x9d,"integral");a.emit({0x60});
+  a.mark("getNibble");a.op(0xbd,"nibPhase");a.branch(0xd0,"highNibble");a.call("fetch");a.op(0x9d,"nibCache");a.op(0xfe,"nibPhase");a.emit({0x29,15,0x60});
+  a.mark("highNibble");a.op(0xde,"nibPhase");a.op(0xbd,"nibCache");a.emit({0x4a,0x4a,0x4a,0x4a,0x60});
+ }
+ a.mark("fetch");a.op(0xbd,"ptrLo");a.op(0x8d,"readByte",1);a.op(0xbd,"ptrHi");a.op(0x8d,"readByte",2);a.op(0xfe,"ptrLo");a.branch(0xd0,"readByte");a.op(0xfe,"ptrHi");a.mark("readByte");a.emit({0xad,0,0,0x60});
+ // Frequently used shapes can execute direct absolute SID stores. This
+ // specializes on structurally observed write shapes, not a particular song.
+ if(specialized){
+  std::vector<unsigned> entries;
+  for(unsigned i=0;i<specialized;++i){entries.push_back(a.pc());for(auto stream:p.shapes[i]){
+   a.emit({0xa2,stream});a.call("getValue");a.emit({0x8d,p.registers[stream],0xd4});
+  }a.emit({0x60});}
+  a.mark("specialLo");for(auto address:entries)a.emit({address&255});
+  a.mark("specialHi");for(auto address:entries)a.emit({address>>8});
+ }
+ // SID register order dictionaries; shape tables also store empty shapes.
+ a.mark("registerMap");a.bytes.insert(a.bytes.end(),p.registers.begin(),p.registers.end());
+ a.mark("shapeCount");for(const auto& s:p.shapes)a.emit({unsigned(s.size())});
+ std::vector<unsigned> shapeAt;unsigned shAddress=a.pc()+unsigned(p.shapes.size()*2);for(const auto& s:p.shapes){shapeAt.push_back(shAddress);shAddress+=unsigned(s.size());}
+ a.mark("shapeLo");for(auto x:shapeAt)a.emit({x&255});a.mark("shapeHi");for(auto x:shapeAt)a.emit({x>>8});for(const auto& s:p.shapes)a.bytes.insert(a.bytes.end(),s.begin(),s.end());
+ // Immutable stream data pooled across sections/operators, including
+ // exact substrings and suffix/prefix overlap. No runtime bookkeeping.
+ std::map<std::vector<uint8_t>,unsigned> pool;std::vector<const std::vector<uint8_t>*> unique;
+ for(const auto& section:p.sections)for(const auto& stream:section.streams)if(!stream.data.empty()&&pool.emplace(stream.data,0).second)unique.push_back(&stream.data);
+ std::sort(unique.begin(),unique.end(),[](auto* a,auto* b){return a->size()!=b->size()?a->size()>b->size():*a<*b;});
+ const auto poolStart=a.bytes.size();
+ for(const auto* data:unique){
+  const auto& d=*data;const auto first=a.bytes.begin()+poolStart;
+  const auto hit=std::search(first,a.bytes.end(),d.begin(),d.end());
+  if(hit!=a.bytes.end())pool[d]=loadAddress+unsigned(hit-a.bytes.begin());
+  else {
+   const size_t max=std::min(d.size(),a.bytes.size()-poolStart);
+   size_t overlap=max;while(overlap&&!std::equal(d.begin(),d.begin()+overlap,a.bytes.end()-overlap))--overlap;
+   pool[d]=a.pc()-unsigned(overlap);a.bytes.insert(a.bytes.end(),d.begin()+overlap,d.end());
+  }
+  if(a.pc()>0x9c00)throw std::invalid_argument("Native C64 streams exceed safe RAM");
+ }
+ std::vector<std::vector<unsigned>> addresses;
+ for(const auto& section:p.sections){std::vector<unsigned> row;for(const auto& stream:section.streams)row.push_back(stream.data.empty()?loadAddress:pool.at(stream.data));addresses.push_back(std::move(row));}
+ if(a.pc()+nSections*(4*streams+5)+biscot::nativeSidLengthTag.size()+8>0x9c00)throw std::invalid_argument("Native C64 section descriptors exceed safe RAM");
+ std::vector<unsigned> descriptors;
+ for(unsigned i=0;i<nSections;++i){descriptors.push_back(a.pc());for(unsigned j=0;j<streams;++j){const auto at=addresses[i][j];const auto& stream=p.sections[i].streams[j];a.emit({at&255,at>>8,stream.mode,stream.base});}}
+ a.mark("descriptorLo");for(auto x:descriptors)a.emit({x&255});a.mark("descriptorHi");for(auto x:descriptors)a.emit({x>>8});
+ a.mark("lengthLo");for(auto& s:p.sections)a.emit({s.length&255});a.mark("lengthHi");for(auto& s:p.sections)a.emit({s.length>>8});a.mark("repeats");for(auto& s:p.sections)a.emit({s.repeat&255});
+ a.bytes.insert(a.bytes.end(),biscot::nativeSidLengthTag.begin(),biscot::nativeSidLengthTag.end());a.bytes.resize(a.bytes.size()+8,0);
+ const unsigned loadedEnd=a.pc();unsigned state=loadedEnd;
+ auto reserve=[&](const std::string& name,unsigned n=1){a.mark(name,state);state+=n;};
+ for(auto n:{"section","remainingLo","remainingHi","finished","tickLo","tickHi","queueCount","queueReady","repeatLeft","writesLeft"})reserve(n);
+ for(auto n:{"ptrLo","ptrHi","mode","base"})reserve(n,streams);
+ if(p.packets)for(auto n:{"runLeft","runKind","runValue","runStep"})reserve(n,streams);
+ if(p.nibble){for(auto n:{"nibPhase","nibCache","integral","derivative"})reserve(n,streams);reserve("nibTemp");}
+ if(buffered){state=(state+255)&~255u;reserve("queue",std::max(2u,queueBytes));}
+ // At least three full pages for a relocating driver. Never enter BASIC ROM.
+ if(state>0x9c00)throw std::invalid_argument("Native C64 image and BSS exceed unbanked RAM (no Legacy fallback)");
+ a.resolve();Program out;out.config=in.config;out.config.loop=p.loop!=255;out.config.bufferedWrites=buffered;
+ out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));
+ out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;out.monitor.used=unsigned(out.image.size())+out.bssBytes;
+ out.monitor.total=0xa000-loadAddress;out.profile=buffered?ExportProfile::compact:ExportProfile::fast;
+ out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;
+ // Match Legacy duration metadata exactly without compiling the Legacy image.
+ std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
+ for(const auto& f:in.frames)for(auto w:f){final[w.reg]=w.value;const unsigned c=w.reg/32,r=w.reg%32;if(r<21&&r%7==4&&(w.value&0xf1)>0x10&&(w.value&1))sounded[c*3+r/7]=true;}
+ if(!in.compiledTail)for(unsigned i=0;i<(in.config.dual?6u:3u);++i){const unsigned o=(i/3)*32+(i%3)*7;if(sounded[i]&&(final[o+4]&0xf0)&&!(final[o+4]&1))out.previewReleaseSeconds=std::max(out.previewReleaseSeconds,releaseTimes[final[o+6]&15]*1000000./in.config.clock()+.05);}
+ // Host diagnostics use the resolved source; actual verification below is
+ // independent of Program::writesAt and executes the emitted bytes.
+ out.independentStreams=true;out.streamFrames=in.frames;out.monitor.frameCycles.reserve(in.playCalls());out.recordSteps.reserve(in.playCalls());
+ unsigned begin=0;for(unsigned sec=0;sec<p.sections.size();++sec){const auto& s=p.sections[sec];if(sec==p.loop)out.loopFrame=unsigned(out.recordSteps.size());for(unsigned r=0;r<s.repeat;++r)for(unsigned t=0;t<s.length;++t){out.recordSteps.push_back(begin+t);out.monitor.frameCycles.push_back(0);}begin+=s.length;}
+ return out;
+}
+} // namespace native61
+
+inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
+ if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
+ const bool buffered=profile==ExportProfile::compact;
+ std::optional<Program> best;std::string error="No eligible native representation";
+ // All candidates are in the same new engine, never Legacy. Compact
+ // chooses minimum total RAM among nominal-timing-preserving candidates.
+ // Fast tests raw, packed and direct-specialized variants by measured peak,
+ // then mean, then RAM. Progress is partitioned by candidate.
+ const unsigned candidates=buffered?2u:4u;
+ for(unsigned candidate=0;candidate<candidates;++candidate){
+  const bool nibble=candidate==1,rawOnly=candidate==2;
+  const unsigned begin=17+82*candidate/candidates,end=17+82*(candidate+1)/candidates;
+  DeepCompileOptions phase;
+  phase.progress=[&](unsigned step){if(work)work->update(begin+(end-begin)*std::min(step,100u)/100);};
+  if(work)work->update(begin);
+  try{
+   auto plan=native61::plan(in,nibble,!buffered,work?&phase:nullptr,rawOnly);
+   auto p=native61::emitProgram(in,plan,buffered,candidate>=2?24:0);
+   phase.update(45);
+   NativeImageView image{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount};
+   auto v=verifyZeroPageFreeImage(in,image,80000000,0,work?&phase:nullptr);
+   if(!v.complete){error=v.error;continue;}
+   if(buffered&&v.changedBufferedTiming){error="Compact ordered writer timing verification failed";continue;}
+   p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
+   p.monitor.frameCycles=p.monitor.nominalFrameCycles;
+   p.changedWriteTiming=v.changedBufferedTiming;
+   if(!best||(buffered?std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(best->monitor.used,best->monitor.peakCycles):std::tie(p.monitor.peakCycles,p.monitor.nominalMeanCycles,p.monitor.used)<std::tie(best->monitor.peakCycles,best->monitor.nominalMeanCycles,best->monitor.used)))best=std::move(p);
+  }catch(const std::invalid_argument& e){error=e.what();}
+ }
+ if(!best)throw std::runtime_error(std::string(profile==ExportProfile::fast?"Fast":"Compact")+" export unavailable: "+error+". Select Legacy explicitly if needed.");
+ if(work)work->update(99);return std::move(*best);
+}
+} // namespace biscot::c64tracker

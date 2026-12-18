@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "TrackerC64Program.h"
+#include "TrackerC64CompilerInput.h"
 #include <memory>
 #include <iterator>
 #include "TrackerSongPlayback.h"
@@ -217,8 +218,9 @@ struct PolyOverlay {
   if(double(tick)+1e-8>=gateEnd)gate=false;
  }
 };
-inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr){
- NativeMusicHints localMusic;auto* music=(arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
+inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr,NativeResolvedInput* resolved=nullptr,const NativeResolutionObserver* observer=nullptr,int songSlot=-1){
+ if(rendered&&resolved)throw std::invalid_argument("Conflicting C64 resolution outputs");
+ NativeMusicHints localMusic;auto* music=(resolved||arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
  const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=rate*15./cfg.bpm;
  std::array<TrackerPlayableSong,2> song;
@@ -378,6 +380,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     // otherwise prefer the resolved filter owner among depth claimants.
     const int depthOwner=cutoffClaim[l]?trackerSongResolveOwner(cutoffClaim[l],filterSource):ownerIndex;
     cutoffDepth+=lfo[l]*sounding[depthOwner-1].v[b+10]*2047.;
+    if(observer&&observer->lfo)observer->lfo({songSlot,tick,c,l,unsigned(ownerIndex-1),unsigned(depthOwner-1),lfos[c][l].phase,lfo[l],rateMod[l],sounding[depthOwner-1].v[b+10],retrigger[ownerIndex-1],owner});
    }
    std::array<const NativeFragmentEvent*,3> activeFragment{};
    std::array<const std::array<uint8_t,25>*,3> fragmentRegs{};
@@ -467,6 +470,14 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     const bool outputGate=(regs[o+4]&1)&&(regs[o+4]&0xf0)&&mode<4&&!activeFragment[op];
     if(outputGate||outputWasGated[vi])outputReleaseUntil[vi]=tick+releaseFrames(x[43]);
     outputWasGated[vi]=outputGate;
+    if(observer&&observer->voice){
+     NativeVoiceObservation item;item.songSlot=songSlot;item.tick=tick;item.chip=c;item.op=op;
+     if(v.current&&!activeFragment[op]){item.patternSlot=v.current->clip->patternId;item.songRow=v.current->clip->songRow;item.patternStep=v.current->step;}
+     item.overlayLane=selected[op];item.note=activeFragment[op]?-1:v.note;item.fragment=bool(activeFragment[op]);
+     item.gate=(regs[o+4]&1)!=0;item.retrigger=retrigger[op];item.releaseUntil=outputReleaseUntil[vi];item.triggerMode=activeFragment[op]?0:mode;
+     item.pitch=v.pitch;item.age=v.age;item.modEnvelope=mod[op];item.params=x;
+     std::copy_n(regs.begin()+o,7,item.registers.begin());observer->voice(item);
+    }
     previousFragment[vi]=activeFragment[op];previousMode[vi]=activeFragment[op]?0:mode;v.age+=1./rate;
     auto& under=voices[c*3+op];
     if(selected[op]>=0){auto& ov=overlays[c][unsigned(selected[op])][op];ov.age=v.age;ov.pitch=v.pitch;ov.pitchReady=v.pitchReady;
@@ -500,6 +511,10 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      regs[base+24]=uint8_t((mode<<4)|quantize(a.value(7,tick,raw[24]&15),15)|((op==2&&e->voice->sourceOperator==2)?raw[24]&0x80:regs[base+24]&0x80));
     }
    }
+   if(observer&&observer->filter){
+    NativeFilterObservation item{songSlot,tick,c,unsigned(filterSource-1),env,cutoffDepth,fv,{}};
+    std::copy_n(regs.begin()+base+21,4,item.registers.begin());observer->filter(item);
+   }
    // ADSR and frequency must precede the new Gate edge.
    for(unsigned i=0;i<25;++i)if(i!=4&&i!=11&&i!=18&&regs[base+i]!=previous[base+i])frame.push_back({uint8_t(base+i),regs[base+i]});
    for(unsigned i:{4u,11u,18u})if(regs[base+i]!=previous[base+i])frame.push_back({uint8_t(base+i),regs[base+i]});
@@ -532,6 +547,10 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   Frame init;for(unsigned c=0;c<chips;++c)for(unsigned r=0;r<25;++r)if(!written[c*32+r])init.push_back({uint8_t(c*32+r),0});
   init.insert(init.end(),frames.front().begin(),frames.front().end());frames.front()=std::move(init);
   *rendered=std::move(frames);if(arrangementMusic)*arrangementMusic=std::move(localMusic);
+ }else if(resolved){
+  resolved->config=cfg;resolved->frames=std::move(frames);resolved->sections.clear();resolved->loopSection=-1;
+  resolved->music=std::move(localMusic);resolved->compiledTail=compiledTail;
+  resolved->sourceSpans={{songSlot,0,unsigned(resolved->frames.size()),-int(preroll),NativeSpanKind::wholeSong}};
  }else result=compile(cfg,frames,{},-1,deep,music);
  if(compiledTail)result.previewReleaseSeconds=.02;
  for(unsigned i=0;i<chips*3;++i){result.rowFrames[i]=std::move(lanes[i].rowFrames);for(auto& t:result.rowFrames[i])t=std::ceil(t-1e-8)+preroll;
@@ -557,7 +576,8 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
  return plan;
 }
 inline Program compileArrangement(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,
- const std::array<const TrackerSongBank*,2>& songBanks,int start,const NativeFragmentBank* fragments=nullptr,const DeepCompileOptions* deep=nullptr){
+ const std::array<const TrackerSongBank*,2>& songBanks,int start,const NativeFragmentBank* fragments=nullptr,const DeepCompileOptions* deep=nullptr,NativeResolvedInput* resolved=nullptr,const NativeResolutionObserver* observer=nullptr){
+ const bool collectMusic=resolved||(deep&&deep->verify);
  if(!songBanks[0]||(cfg.dual&&!songBanks[1]))throw std::invalid_argument("Missing Song bank");
  const auto plan=planArrangement(*songBanks[0],start);
  TrackerSong empty;empty.laneLengths={1,1,1};
@@ -565,18 +585,18 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  if(plan.songs.size()==1&&plan.loopSection<0&&get(0,start)->songRepeat==1){
   // Preserve the established single-Song byte stream and audition timing.
   auto a=*get(0,start),b=*get(1,start);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;
-  return compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep);
+  return compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,start);
  }
  // Compile each distinct Song once. Preparation is outside musical time:
  // initial preparation plays once; on subsequent transitions its writes are
  // folded into the preceding section's last frames, not inserted as silence.
- struct Block {std::vector<Frame> prep,initial,body,tail;unsigned repeat=1;NativeMusicHints music;};
+ struct Block {std::vector<Frame> prep,initial,body,tail;unsigned repeat=1;NativeMusicHints music;int songSlot=-1;};
  NativeMusicHints music;
  std::vector<Block> blocks;Program first;uint64_t total=0;bool compiledTail=false;
  for(int slot:plan.songs){
-  Block section;std::vector<Frame> all;unsigned musical=0;
+  Block section;section.songSlot=slot;std::vector<Frame> all;unsigned musical=0;
   const bool terminal=slot==plan.songs.back()&&plan.loopSection<0;
-  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&all,terminal,&musical,&section.prep,deep,deep&&deep->verify?&section.music:nullptr);if(deep&&deep->verify)music.mergeOperands(section.music);
+  auto info=compileSong(cfg,banks,{get(0,slot),get(1,slot)},fragments,&all,terminal,&musical,&section.prep,deep,collectMusic?&section.music:nullptr,nullptr,observer,slot);if(collectMusic)music.mergeOperands(section.music);
   const unsigned pre=unsigned(section.prep.size());
   section.repeat=unsigned(std::clamp(get(0,slot)->songRepeat,1,256));
   section.initial.assign(all.begin(),all.begin()+pre);
@@ -610,19 +630,34 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  // the same native repeat descriptor. Other body variants still share data.
  auto samePrep=[](const std::vector<Frame>& a,const std::vector<Frame>& b){if(a.size()!=b.size())return false;for(size_t i=0;i<a.size();++i){if(a[i].size()!=b[i].size())return false;for(size_t j=0;j<a[i].size();++j)if(a[i][j].reg!=b[i][j].reg||a[i][j].value!=b[i][j].value)return false;}return true;};
  std::vector<Frame> frames;std::vector<Section> sections;int loopSection=-1;
- auto append=[&](const std::vector<Frame>& part,unsigned repeat,const Block& source,int offset){if(part.empty())return;const auto begin=unsigned(frames.size());frames.insert(frames.end(),part.begin(),part.end());sections.push_back({unsigned(frames.size()),repeat});if(deep&&deep->verify)music.spans.push_back({begin,unsigned(frames.size()),offset,source.music.clocks});};
- append(blocks.front().initial,1,blocks.front(),-int(blocks.front().prep.size()));
+ auto append=[&](const std::vector<Frame>& part,unsigned repeat,const Block& source,int offset,NativeSpanKind kind){if(part.empty())return;const auto begin=unsigned(frames.size());frames.insert(frames.end(),part.begin(),part.end());sections.push_back({unsigned(frames.size()),repeat});if(collectMusic)music.spans.push_back({begin,unsigned(frames.size()),offset,source.music.clocks});if(resolved)resolved->sourceSpans.push_back({source.songSlot,begin,unsigned(frames.size()),offset,kind});};
+ append(blocks.front().initial,1,blocks.front(),-int(blocks.front().prep.size()),NativeSpanKind::preparation);
  const std::vector<Frame> emptyPrep;
  for(size_t i=0;i<blocks.size();++i){const auto& b=blocks[i];if(int(i)==plan.loopSection)loopSection=int(sections.size());
   const auto& next=i+1<blocks.size()?blocks[i+1].prep:plan.loopSection>=0?blocks[size_t(plan.loopSection)].prep:emptyPrep;
-  if(b.repeat>1&&!samePrep(b.prep,next)){append(prepareBoundary(b.body,b.prep),b.repeat-1,b,0);append(prepareBoundary(b.body,next),1,b,0);}
-  else append(prepareBoundary(b.body,next),b.repeat,b,0);
-  if(!b.tail.empty()){append(b.tail,1,b,int(b.body.size()));compiledTail=true;}
+  if(b.repeat>1&&!samePrep(b.prep,next)){append(prepareBoundary(b.body,b.prep),b.repeat-1,b,0,NativeSpanKind::body);append(prepareBoundary(b.body,next),1,b,0,NativeSpanKind::body);}
+  else append(prepareBoundary(b.body,next),b.repeat,b,0,NativeSpanKind::body);
+  if(!b.tail.empty()){append(b.tail,1,b,int(b.body.size()),NativeSpanKind::tail);compiledTail=true;}
  }
- auto result=compile(cfg,frames,sections,loopSection,deep,deep&&deep->verify?&music:nullptr);
+ Program result;
+ if(resolved){
+  resolved->config=cfg;resolved->frames=std::move(frames);resolved->sections=std::move(sections);resolved->loopSection=loopSection;
+  resolved->music=std::move(music);resolved->compiledTail=compiledTail;
+ }else result=compile(cfg,frames,sections,loopSection,deep,deep&&deep->verify?&music:nullptr);
  if(compiledTail)result.previewReleaseSeconds=.02;
  result.rowFrames=std::move(first.rowFrames);result.patternFrames=std::move(first.patternFrames);
  return result;
+}
+// Pure offline resolver. Do not call on the audio thread. No backend is
+// executed, even if progress is supplied. The old public compile calls keep
+// their behaviour; native offline export uses this path, preview stays Legacy.
+inline NativeResolvedInput resolveNativeArrangement(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,
+ const std::array<const TrackerSongBank*,2>& songs,int start,const NativeFragmentBank* fragments=nullptr,
+ const NativeResolutionObserver* observer=nullptr,const DeepCompileOptions* progress=nullptr){
+ NativeResolvedInput input;
+ auto metadata=compileArrangement(cfg,banks,songs,start,fragments,progress,&input,observer);
+ input.rowFrames=std::move(metadata.rowFrames);input.patternFrames=std::move(metadata.patternFrames);
+ return input;
 }
 // Shared-bank overload for historical tests and callers.
 inline Program compileSong(const Config& cfg,const TrackerPatternBank& bank,const std::array<const TrackerSong*,2>& source){

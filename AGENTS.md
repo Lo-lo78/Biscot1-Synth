@@ -161,3 +161,39 @@ Keep the fast playback and TEST32.58 offline representations. Native musical ope
 
 ### TEST32.59 BuildFix portable host automation boundary
 Windows CI built and uploaded VST3 and passed the native 6510/reSIDfp and cycle tests, then failed compiling the portable PluginEditor.cpp with MSVC C3861 at the two getHostContext() calls. The portable shared Fragment editor inherits juce::Component, not juce::AudioProcessorEditor. Compile the host menu classifier, host envelope queries/toggle and DAW automation gestures only in the hosted editor; portable queries return unavailable, and toggles/shortcut handling return false. Preserve the native Fragment automation/curves and the VST3 host branch unchanged. Extend the existing portable source guard. Both product targets and all CI tests remain enabled. This correction was checked locally using the 103 Python CI invocations and a minimal C++ compile/run of the extracted portable methods, not a complete JUCE/MSVC build.
+
+### TEST32.60 ROM phrase backend (experimental)
+Preserve TEST32.59 BuildFix, existing fast/deep candidates and CPU gate. Native stream mode 7 uses exact immutable ROM phrases, length plus relative offset; no replay RAM, no approximated glide or dropped writes. Emit the extra decoder only if used; verify ordered bus timing, section repeats and loops before admitting a smaller candidate. The original source project for portamentio was not supplied, so the trace reconstruction is not a source-level portamento compiler. Keep both Windows products and all tests enabled. See TEST32.60 notes for actual test scope and limitations.
+
+### Migrazione C64 fase 1 (preparazione, versione produzione ancora TEST32.60)
+Read Docs/C64_MIGRAZIONE_FASE1.md and the preflight log before extending
+the new compiler. NativeResolvedInput is the independent source reference;
+do not reintroduce a project-specific CSV or probe edit. New offline
+source observers use borrowed views, local ticks before HR, and explicit
+Song/section provenance. Preserve all duplicate Gate/Test/ADSR writes and
+boundary preparation. Never use a candidate's own decoded diagnostics as
+the sole verification reference. No new profile is enabled yet. Keep
+Legacy explicit and unchanged; do not silently fall back when Compact/Fast
+are unsupported. The first native verifier deliberately restricts its
+memory contract to ordinary writable RAM below BASIC ROM, with explicit
+PSID driver free pages excluding BSS; do not call it a hardware proof.
+Do not use the test-only project parser in production or publish private
+benchmarks. Do not bump TEST32.61 before a generalized executable backend
+and documented tests are ready. Keep both Windows products in sync.
+
+### TEST32.61 generalized native export
+Fast and Compact are now explicit offline SID/PRG profiles in the same VST3 and
+portable worker; Legacy remains the independent TEST32.60 backend and quick
+preview. Never silently fall back to Legacy. Preserve the typed source
+resolver, exact ordered SID writes, section repeats/loops and duration, and
+validate the actual emitted 6510 instructions against the source before
+acceptance, including re-Init, BSS/driver reservation, and Zero Page reads
+and writes. Compact additionally preserves nominal buffered cycles; Fast
+direct writes may change intra-frame gate/test timing. Ctrl+T reports
+profile-specific measured export diagnostics for a matching revision only.
+Do not declare the Research 10 size/peak targets reached (see measured
+release notes); optimize using source-level mathematical operands next.
+No project-format, keyboard-grid, Synth/Player/Digi changes. Always run new
+standalone and reSIDfp regression tests for both profiles; keep private
+benchmark projects out of release archives. Windows build, NVDA and hardware
+validation are still required.

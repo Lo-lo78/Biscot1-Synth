@@ -688,3 +688,12 @@ In F2, Shift+Enter, Export SID or Export PRG runs the deeper search for smaller 
 
 ### TEST32.59 native musical export
 Deep SID/PRG export additionally tests shared note/instrument operands and native LFO phase programs. It retains the previous verified result whenever smaller or more suitable for CPU headroom. The progress dialog and Ctrl+T SID size field retain their existing behavior. No new shortcuts or project formats.
+
+### TEST32.60 offline ROM phrases
+Deep export can reuse exact per-register phrases. The previous encodings remain available; the candidate must pass the nominal 6510 bus verification and CPU budget. No shortcut changes.
+
+### TEST32.61: C64 export profiles
+
+In C64 Tracker, F2 Song, Shift+Enter (or your configured Export command), choose Export SID or Export PRG and Fast, Compact or Legacy. Fast selects a CPU-oriented verified program with direct SID writes and can change intra-frame timing versus Legacy. Compact selects for minimum RAM among new candidates retaining Legacy's nominal write timing. Both reserve code and BSS and keep Zero Page free during Init and Play. Legacy retains the previous exporter. Unsupported native projects report an error; select Legacy explicitly if needed. The unchanged quick Legacy backend remains in preview.
+
+Ctrl+T, Left/Right: the five preview fields are followed by compiled PSID size, loaded RAM, BSS (including alignment and total RAM), Zero Page, mean CPU, peak CPU and write timing. Exact figures refer to the current revision's most recently compiled export and name the profile. CPU measurements are nominal 6510 cycles, excluding VIC-II/IRQ stalls. Edges remain silent, Escape restores the previous focus; export progress and Cancel remain. Research 10 size/peak targets are not yet reached; listen and test on hardware before publishing native SID files. See RELEASE_NOTES_0.99.10_TEST32.61.md.

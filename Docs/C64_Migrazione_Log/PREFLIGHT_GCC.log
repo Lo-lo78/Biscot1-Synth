@@ -1,0 +1,99 @@
+Single PAL finite HR: 29 frames, 44 ordered writes, 609 SID bytes, SID FNV64 c40947c52370bd70, PRG FNV64 f8af05e31f5b00e1
+  resolved: 29 stored frames, 0 descriptors, 81 voice observations, 0 fragment observations; byte-identical Legacy
+Single PAL non-linear loop: 158 frames, 313 ordered writes, 804 SID bytes, SID FNV64 788413bfbe697cdf, PRG FNV64 30b152822b01d213
+  resolved: 80 stored frames, 4 descriptors, 243 voice observations, 0 fragment observations; byte-identical Legacy
+Single PAL linked finite: 159 frames, 310 ordered writes, 811 SID bytes, SID FNV64 c40fe79e8e8dc833, PRG FNV64 a000d46cebf3a90f
+  resolved: 81 stored frames, 5 descriptors, 243 voice observations, 0 fragment observations; byte-identical Legacy
+Single PAL fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 fa7db12c7c25be0f, PRG FNV64 5deebbc6228278e4
+  resolved: 19 stored frames, 0 descriptors, 57 voice observations, 18 fragment observations; byte-identical Legacy
+Single PAL modulated release: 109 frames, 579 ordered writes, 1260 SID bytes, SID FNV64 358ddee183e2b31f, PRG FNV64 fedcf58c3c278a13
+  resolved: 83 stored frames, 2 descriptors, 249 voice observations, 0 fragment observations; byte-identical Legacy
+Single PAL Song automation: 77 frames, 145 ordered writes, 822 SID bytes, SID FNV64 7d68767b76bb5d6d, PRG FNV64 3dca7813de5a173a
+  resolved: 77 stored frames, 0 descriptors, 264 voice observations, 0 fragment observations; byte-identical Legacy
+Single NTSC finite HR: 33 frames, 44 ordered writes, 617 SID bytes, SID FNV64 3cce1283813e7047, PRG FNV64 5ba1b23789ee38c6
+  resolved: 33 stored frames, 0 descriptors, 93 voice observations, 0 fragment observations; byte-identical Legacy
+Single NTSC non-linear loop: 182 frames, 313 ordered writes, 854 SID bytes, SID FNV64 a71b292e1af0f729, PRG FNV64 e108a53147419251
+  resolved: 92 stored frames, 4 descriptors, 279 voice observations, 0 fragment observations; byte-identical Legacy
+Single NTSC linked finite: 183 frames, 310 ordered writes, 851 SID bytes, SID FNV64 911e746a5186b035, PRG FNV64 42785d66b2aa129d
+  resolved: 93 stored frames, 5 descriptors, 279 voice observations, 0 fragment observations; byte-identical Legacy
+Single NTSC fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 3ad1d565b20e0445, PRG FNV64 6d48b0fdfbbe0ee
+  resolved: 19 stored frames, 0 descriptors, 57 voice observations, 18 fragment observations; byte-identical Legacy
+Single NTSC modulated release: 125 frames, 637 ordered writes, 1322 SID bytes, SID FNV64 6f4615921bd50c7, PRG FNV64 420900db1e78a9af
+  resolved: 95 stored frames, 2 descriptors, 285 voice observations, 0 fragment observations; byte-identical Legacy
+Single NTSC Song automation: 91 frames, 166 ordered writes, 844 SID bytes, SID FNV64 1de343a9175ef83d, PRG FNV64 c33ff4fdec52d3ea
+  resolved: 91 stored frames, 0 descriptors, 309 voice observations, 0 fragment observations; byte-identical Legacy
+Dual PAL finite HR: 29 frames, 88 ordered writes, 738 SID bytes, SID FNV64 40ee83768910d8dc, PRG FNV64 baa5b366adebdc4d
+  resolved: 29 stored frames, 0 descriptors, 162 voice observations, 0 fragment observations; byte-identical Legacy
+Dual PAL non-linear loop: 158 frames, 626 ordered writes, 999 SID bytes, SID FNV64 21ca83db32be4a24, PRG FNV64 fa98933ee38665dc
+  resolved: 80 stored frames, 4 descriptors, 486 voice observations, 0 fragment observations; byte-identical Legacy
+Dual PAL linked finite: 159 frames, 620 ordered writes, 1006 SID bytes, SID FNV64 3c53996214ea1fc6, PRG FNV64 fad551ee05d082e
+  resolved: 81 stored frames, 5 descriptors, 486 voice observations, 0 fragment observations; byte-identical Legacy
+Dual PAL fragment: 29 frames, 90 ordered writes, 746 SID bytes, SID FNV64 fc21b5ccc7fc728d, PRG FNV64 56b4ab1a9c236be8
+  resolved: 29 stored frames, 0 descriptors, 162 voice observations, 18 fragment observations; byte-identical Legacy
+Dual PAL modulated release: 109 frames, 1166 ordered writes, 1947 SID bytes, SID FNV64 d138c46795a34efd, PRG FNV64 50325bc133181fa5
+  resolved: 83 stored frames, 2 descriptors, 498 voice observations, 0 fragment observations; byte-identical Legacy
+Dual PAL Song automation: 77 frames, 290 ordered writes, 1076 SID bytes, SID FNV64 a7275a564da47cdd, PRG FNV64 319a081a7bee2bc4
+  resolved: 77 stored frames, 0 descriptors, 528 voice observations, 0 fragment observations; byte-identical Legacy
+Dual NTSC finite HR: 33 frames, 88 ordered writes, 746 SID bytes, SID FNV64 cfa776e286f789f0, PRG FNV64 7eca52f6c6520b09
+  resolved: 33 stored frames, 0 descriptors, 186 voice observations, 0 fragment observations; byte-identical Legacy
+Dual NTSC non-linear loop: 182 frames, 626 ordered writes, 1158 SID bytes, SID FNV64 a4b9c19069a8e295, PRG FNV64 909b6c8cfe978729
+  resolved: 92 stored frames, 4 descriptors, 558 voice observations, 0 fragment observations; byte-identical Legacy
+Dual NTSC linked finite: 183 frames, 620 ordered writes, 1155 SID bytes, SID FNV64 1427078534d75d10, PRG FNV64 5dfdab9ad1f94564
+  resolved: 93 stored frames, 5 descriptors, 558 voice observations, 0 fragment observations; byte-identical Legacy
+Dual NTSC fragment: 33 frames, 90 ordered writes, 749 SID bytes, SID FNV64 6dca7c75e9803b2a, PRG FNV64 7f0e9ba75ab74eb5
+  resolved: 33 stored frames, 0 descriptors, 186 voice observations, 18 fragment observations; byte-identical Legacy
+Dual NTSC modulated release: 125 frames, 1287 ordered writes, 2058 SID bytes, SID FNV64 5d0d5e4793c02338, PRG FNV64 c4a878f516701ebc
+  resolved: 95 stored frames, 2 descriptors, 570 voice observations, 0 fragment observations; byte-identical Legacy
+Dual NTSC Song automation: 91 frames, 332 ordered writes, 1107 SID bytes, SID FNV64 435a64cabb644ec9, PRG FNV64 4e7ba4dbe511bc62
+  resolved: 91 stored frames, 0 descriptors, 618 voice observations, 0 fragment observations; byte-identical Legacy
+Portamentio 4 repeats: 3335 frames, 32764 ordered writes, 10871 SID bytes, SID FNV64 23c7534db9017172, PRG FNV64 dadeece23bd857b6
+  resolved: 1731 stored frames, 4 descriptors, 2781 voice observations, 0 fragment observations; byte-identical Legacy
+Bassoloso2: 929 frames, 7991 ordered writes, 3956 SID bytes, SID FNV64 cb45d7d15a7bb601, PRG FNV64 e47a820a14043be3
+  resolved: 929 stored frames, 4 descriptors, 1578 voice observations, 0 fragment observations; byte-identical Legacy
+Single PAL finite HR: 29 frames, 44 ordered writes, 609 SID bytes, SID FNV64 c40947c52370bd70, PRG FNV64 f8af05e31f5b00e1
+Single PAL non-linear loop: 158 frames, 313 ordered writes, 804 SID bytes, SID FNV64 788413bfbe697cdf, PRG FNV64 30b152822b01d213
+Single PAL linked finite: 159 frames, 310 ordered writes, 811 SID bytes, SID FNV64 c40fe79e8e8dc833, PRG FNV64 a000d46cebf3a90f
+Single PAL fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 fa7db12c7c25be0f, PRG FNV64 5deebbc6228278e4
+Single PAL modulated release: 109 frames, 579 ordered writes, 1260 SID bytes, SID FNV64 358ddee183e2b31f, PRG FNV64 fedcf58c3c278a13
+Single PAL Song automation: 77 frames, 145 ordered writes, 822 SID bytes, SID FNV64 7d68767b76bb5d6d, PRG FNV64 3dca7813de5a173a
+Single NTSC finite HR: 33 frames, 44 ordered writes, 617 SID bytes, SID FNV64 3cce1283813e7047, PRG FNV64 5ba1b23789ee38c6
+Single NTSC non-linear loop: 182 frames, 313 ordered writes, 854 SID bytes, SID FNV64 a71b292e1af0f729, PRG FNV64 e108a53147419251
+Single NTSC linked finite: 183 frames, 310 ordered writes, 851 SID bytes, SID FNV64 911e746a5186b035, PRG FNV64 42785d66b2aa129d
+Single NTSC fragment: 19 frames, 46 ordered writes, 604 SID bytes, SID FNV64 3ad1d565b20e0445, PRG FNV64 6d48b0fdfbbe0ee
+Single NTSC modulated release: 125 frames, 637 ordered writes, 1322 SID bytes, SID FNV64 6f4615921bd50c7, PRG FNV64 420900db1e78a9af
+Single NTSC Song automation: 91 frames, 166 ordered writes, 844 SID bytes, SID FNV64 1de343a9175ef83d, PRG FNV64 c33ff4fdec52d3ea
+Dual PAL finite HR: 29 frames, 88 ordered writes, 738 SID bytes, SID FNV64 40ee83768910d8dc, PRG FNV64 baa5b366adebdc4d
+Dual PAL non-linear loop: 158 frames, 626 ordered writes, 999 SID bytes, SID FNV64 21ca83db32be4a24, PRG FNV64 fa98933ee38665dc
+Dual PAL linked finite: 159 frames, 620 ordered writes, 1006 SID bytes, SID FNV64 3c53996214ea1fc6, PRG FNV64 fad551ee05d082e
+Dual PAL fragment: 29 frames, 90 ordered writes, 746 SID bytes, SID FNV64 fc21b5ccc7fc728d, PRG FNV64 56b4ab1a9c236be8
+Dual PAL modulated release: 109 frames, 1166 ordered writes, 1947 SID bytes, SID FNV64 d138c46795a34efd, PRG FNV64 50325bc133181fa5
+Dual PAL Song automation: 77 frames, 290 ordered writes, 1076 SID bytes, SID FNV64 a7275a564da47cdd, PRG FNV64 319a081a7bee2bc4
+Dual NTSC finite HR: 33 frames, 88 ordered writes, 746 SID bytes, SID FNV64 cfa776e286f789f0, PRG FNV64 7eca52f6c6520b09
+Dual NTSC non-linear loop: 182 frames, 626 ordered writes, 1158 SID bytes, SID FNV64 a4b9c19069a8e295, PRG FNV64 909b6c8cfe978729
+Dual NTSC linked finite: 183 frames, 620 ordered writes, 1155 SID bytes, SID FNV64 1427078534d75d10, PRG FNV64 5dfdab9ad1f94564
+Dual NTSC fragment: 33 frames, 90 ordered writes, 749 SID bytes, SID FNV64 6dca7c75e9803b2a, PRG FNV64 7f0e9ba75ab74eb5
+Dual NTSC modulated release: 125 frames, 1287 ordered writes, 2058 SID bytes, SID FNV64 5d0d5e4793c02338, PRG FNV64 c4a878f516701ebc
+Dual NTSC Song automation: 91 frames, 332 ordered writes, 1107 SID bytes, SID FNV64 435a64cabb644ec9, PRG FNV64 4e7ba4dbe511bc62
+Portamentio 4 repeats: 3335 frames, 32764 ordered writes, 10871 SID bytes, SID FNV64 23c7534db9017172, PRG FNV64 dadeece23bd857b6
+Bassoloso2: 929 frames, 7991 ordered writes, 3956 SID bytes, SID FNV64 cb45d7d15a7bb601, PRG FNV64 e47a820a14043be3
+Pristine TEST32.60 vs migration: 52 SID/PRG files byte-identical
+Synthetic Dual NTSC loop: exact ordered writes; bad value, BSS overlap and ZP accesses rejected
+Research 10 vs resolved project: 10000 calls, 32764 writes, 32764 changed buffered cycle positions, 2944 loaded bytes, 73 BSS, 3017 total; mean 1740.86, peak 2320 cycles; ZP 0/0; Gate intervals 773, same frame 7, shortest 198 cycles; TEST intervals 0
+Saved subslice curves and native fragment LFOs verified in PAL and NTSC
+Fragment tempo, beats, pitch, PWM, waveform, ADSR and filter verified
+Init ordered register/value 1; Play ordered register/value 1; calls 10000; writes 32764; writes with changed cycle 32764; nominal cycle delta min/max -152/1842
+Host stress 1; violations 0; ZP addresses written:
+ZP read addresses:; outside reads 0; reinit writes equal 1 (0)
+Reference Gate off/on intervals 773, within frame 7, nominal min/max cycles 308/7882420
+Candidate Gate off/on intervals 773, within frame 7, nominal min/max cycles 198/7882168
+Peak all calls 2320 cycles
+Init ordered register/value 1; Play ordered register/value 1; calls 10000; writes 65528; writes with changed cycle 65528; nominal cycle delta min/max -152/1842
+Host stress 1; violations 0; ZP addresses written:
+ZP read addresses:; outside reads 0; reinit writes equal 1 (25)
+Reference Gate off/on intervals 1549, within frame 14, nominal min/max cycles 308/43105972
+Candidate Gate off/on intervals 1549, within frame 14, nominal min/max cycles 198/43105728
+Peak all calls 2320 cycles
+SID bytes 9153, loaded 9029, duration tag 34554 ms; average over 1733 calls 1062.02 cycles, peak 2497 cycles
+SID bytes 5643, loaded 5519, duration tag 34554 ms; average over 1733 calls 2349.5 cycles, peak 4712 cycles
+Binary-only comparison: ordered equality 1, writes 14044, changed Play write cycles 0 (10000 calls)
+Migration preflight passed. No Windows, audio or physical hardware claim.

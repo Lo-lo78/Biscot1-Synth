@@ -111,5 +111,19 @@ int main(){try{
   for(bool columns:{false,true}){auto p=compileVariant(c,trace,sections,1,false,false,false,false,columns,columns?65534:255,columns,columns,columns,columns?1:0,&h,!columns,!columns,0,7);Bus b;b.run(p,1300);check(a.frames==b.frames,"native phase exact across section restarts and residuals");check(verifiedNominalPeak(p)>0,"native phase verified");std::cout<<"Native phase "<<dual<<ntsc<<" columns "<<columns<<" bytes "<<p.sidFileSize()<<" peak "<<verifiedNominalPeak(p)<<'\n';}
   DeepCompileOptions options;options.verify=verifiedNominalPeak;auto old=compile(c,trace,sections,1,&options);auto chosen=compile(c,trace,sections,1,&options,&h);check(chosen.sidFileSize()<=old.sidFileSize(),"phase search retains deep fallback");Bus b;b.run(chosen,1300);check(a.frames==b.frames,"selected phase exact");std::cout<<"Phase selection "<<dual<<ntsc<<" "<<old.sidFileSize()<<" -> "<<chosen.sidFileSize()<<'\n';
  }
+ // ROM phrase programs: nonperiodic phrase ordering, independent register
+ // cadences, sparse writes, exact restarts and cross-page dictionary pointers.
+ for(bool dual:{false,true})for(bool ntsc:{false,true}){
+  Config c;c.dual=dual;c.ntsc=ntsc;
+  std::array<std::array<uint8_t,23>,12> motifs{};uint32_t seed=42;
+  for(auto& m:motifs)for(auto& v:m){seed=1664525u*seed+1013904223u;v=uint8_t(seed>>24);}
+  std::vector<uint8_t> sequence;std::vector<Frame> trace;
+  for(unsigned i=0;i<60;++i){seed=1664525u*seed+1013904223u;const auto& m=motifs[(seed>>24)%motifs.size()];for(unsigned j=0;j<m.size();++j){sequence.push_back(m[j]);Frame f{{0,m[j]},{2,uint8_t(i*17+j)}};if(j%3==0)f.push_back({1,uint8_t(i%12)});if(dual)f.push_back({32,m[22-j]});if(j==0){f.push_back({4,9});f.push_back({4,0x41});}trace.push_back(std::move(f));}}
+  const auto raw=packNativeStream(sequence);const auto phrase=packNativeStream(sequence,true);
+  check((phrase.mode&15)==7&&phrase.size()<raw.size(),"independent ROM phrase saves data");check(unpackNativeStream(phrase,sequence.size())==sequence,"ROM phrase host decode exact");
+  const std::vector<Section> sections{{690,2},{1380,1}};auto ref=compileVariant(c,trace,sections,1,false,false,false,false,true,65534,true,true,false);auto p=compileVariant(c,trace,sections,1,false,false,false,false,true,65534,true,true,false,0,nullptr,false,false,-1,8,~uint64_t(0),false,true);
+  Bus a,b;a.run(ref,2200);b.run(p,2200);check(a.frames==b.frames,"ROM phrase 6510 bus exact across repeats and loop");check(verifiedNominalPeak(p)>0,"ROM phrase verified on full loop");
+  std::cout<<"ROM phrases "<<dual<<ntsc<<" stream "<<raw.size()<<" -> "<<phrase.size()<<" program "<<ref.sidFileSize()<<" -> "<<p.sidFileSize()<<'\n';
+ }
  std::cout<<"Cycle-stable ordered SID writer passed\n";return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

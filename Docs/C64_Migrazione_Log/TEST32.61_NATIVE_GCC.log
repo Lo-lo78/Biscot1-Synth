@@ -1,0 +1,26 @@
+Single PAL finite Fast: file 1694 loaded 1570 BSS 42 RAM 1612 mean 361.84 peak 906 changed cycles 2596 Legacy quick 1523
+Single PAL finite Compact: file 1278 loaded 1154 BSS 141 RAM 1295 mean 815.115 peak 1723 changed cycles 0 Legacy quick 1523
+Single PAL loop Fast: file 1693 loaded 1569 BSS 42 RAM 1611 mean 361.837 peak 910 changed cycles 3692 Legacy quick 1527
+Single PAL loop Compact: file 1277 loaded 1153 BSS 142 RAM 1295 mean 817.351 peak 1728 changed cycles 0 Legacy quick 1527
+Single NTSC finite Fast: file 1694 loaded 1570 BSS 42 RAM 1612 mean 361.84 peak 906 changed cycles 2596 Legacy quick 1523
+Single NTSC finite Compact: file 1278 loaded 1154 BSS 141 RAM 1295 mean 815.115 peak 1723 changed cycles 0 Legacy quick 1523
+Single NTSC loop Fast: file 1693 loaded 1569 BSS 42 RAM 1611 mean 361.837 peak 910 changed cycles 3692 Legacy quick 1527
+Single NTSC loop Compact: file 1277 loaded 1153 BSS 142 RAM 1295 mean 817.351 peak 1728 changed cycles 0 Legacy quick 1527
+Dual PAL finite Fast: file 1792 loaded 1668 BSS 98 RAM 1766 mean 685.188 peak 1928 changed cycles 4976 Legacy quick 1630
+Dual PAL finite Compact: file 1659 loaded 1535 BSS 280 RAM 1815 mean 1324.91 peak 2617 changed cycles 0 Legacy quick 1630
+Dual PAL loop Fast: file 2285 loaded 2161 BSS 54 RAM 2215 mean 544.13 peak 1269 changed cycles 7072 Legacy quick 1634
+Dual PAL loop Compact: file 1658 loaded 1534 BSS 281 RAM 1815 mean 1328.32 peak 2622 changed cycles 0 Legacy quick 1634
+Dual NTSC finite Fast: file 1792 loaded 1668 BSS 98 RAM 1766 mean 685.188 peak 1928 changed cycles 4976 Legacy quick 1630
+Dual NTSC finite Compact: file 1659 loaded 1535 BSS 280 RAM 1815 mean 1324.91 peak 2617 changed cycles 0 Legacy quick 1630
+Dual NTSC loop Fast: file 2285 loaded 2161 BSS 54 RAM 2215 mean 544.13 peak 1269 changed cycles 7072 Legacy quick 1634
+Dual NTSC loop Compact: file 1658 loaded 1534 BSS 281 RAM 1815 mean 1328.32 peak 2622 changed cycles 0 Legacy quick 1634
+Literal shapes / 126 writes Fast: file 9101 loaded 8977 BSS 50 RAM 9027 mean 1448.61 peak 10106 changed cycles 2466 Legacy quick 6113
+Literal shapes / 126 writes Compact: file 5459 loaded 5335 BSS 548 RAM 5883 mean 2123.97 peak 17449 changed cycles 0 Legacy quick 6113
+256 repeats Fast: file 614 loaded 490 BSS 22 RAM 512 mean 293.035 peak 502 changed cycles 768 Legacy quick 539
+256 repeats Compact: file 617 loaded 493 BSS 278 RAM 771 mean 403.341 peak 639 changed cycles 0 Legacy quick 539
+10000-call stress Fast: 32764 ordered SID writes, ZP 0/0
+Portamentio 4 repeats Fast: file 13772 loaded 13648 BSS 114 RAM 13762 mean 863.596 peak 4342 changed cycles 32764 Legacy quick 10871
+10000-call stress Compact: 32764 ordered SID writes, ZP 0/0
+Portamentio 4 repeats Compact: file 9922 loaded 9798 BSS 497 RAM 10295 mean 2416.36 peak 8722 changed cycles 0 Legacy quick 10871
+Bassoloso2 Fast: file 7917 loaded 7793 BSS 114 RAM 7907 mean 666.31 peak 3151 changed cycles 7991 Legacy quick 3956
+Bassoloso2 Compact: file 4570 loaded 4446 BSS 473 RAM 4919 mean 2188.63 peak 8408 changed cycles 0 Legacy quick 3956

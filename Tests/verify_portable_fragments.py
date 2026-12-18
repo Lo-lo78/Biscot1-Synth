@@ -36,8 +36,8 @@ print('OK: shared portable Fragment workspace, project/playlist separation, shor
 # announce percentage progress, and retain both artifacts on normal pushes.
 job=read('Source/TrackerC64ExportJob.h'); compiler=read('Source/TrackerC64Program.h'); cycles=read('Source/TrackerC64CycleMeasure.h')
 for src,processor in ((editor,'proc'),(app,'processor')):
-    assert f'safe->{processor}.prepareNativeTrackerExport()' in src
-    assert f'safe->{processor}.rememberNativeTrackerExportSize(stamp,program.sidFileSize())' in src
+    assert f'safe->{processor}.prepareNativeTrackerExport(profile)' in src
+    assert f'safe->{processor}.rememberNativeTrackerExportReport(stamp,program)' in src
     assert 'c64ExportOperation.start(*safe' in src
 assert 'patternBanks=trackerNativePatterns,songBanks=trackerNativeSongs' in proc
 assert 'fragments=std::move(imported)' in proc
@@ -46,7 +46,7 @@ assert 'PlayerOperationDialog' in job and 'updateProgress(p,' in job
 assert 'worker->signalThreadShouldExit()' in job and 'waitForThreadToExit(-1)' in job
 assert 'verifiedNominalPeak(p)' in proc and 'deep->verify(candidate)' in compiler
 assert 'elapsed!=40+28*written' in cycles and '!bus.valid' in cycles
-assert 'SID file size estimate before deep optimization' in proc
+assert 'SID file size, Legacy estimate' in proc
 assert ci.count("if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}")==3
 print('OK: shared deep C64 export, offline verification, progress and default two-product CI')
 
@@ -68,3 +68,24 @@ for name, next_name, fallback, host_token in (
     assert 'getHostContext()' not in portable and 'param->beginChangeGesture()' not in portable,name
 assert editor.count('getHostContext()')==2
 print('OK: portable Component excludes DAW-only host-context calls and gestures')
+
+# TEST32.61: use the same explicit profiles and compiler worker in both
+# targets, no profile switch or Legacy fallback hidden behind the menu.
+native=read('Source/TrackerC64NativeCompiler.h')
+monitor=read('Source/TrackerC64Monitor.h')
+for src in (editor,app):
+    for fmt in ('SID','PRG'):
+        for profile in ('Fast','Compact','Legacy'):
+            assert f'Export {fmt}, {profile}' in src
+    assert 'result==1||result==7||result==8' in src
+    assert 'prepareNativeTrackerExport(profile)' in src
+assert 'if(result>=4&&result<=6)' in app
+assert 'if(profile==c64tracker::ExportProfile::legacy)' in proc
+assert 'resolveNativeArrangement(cfg' in proc and 'compileGeneralNative(input,profile,&deep)' in proc
+assert 'verifyZeroPageFreeImage(in,image' in native and 'compileResolvedLegacy(' not in native
+assert 'Select Legacy explicitly' in native
+assert 'i<12' in monitor and ',0,11)' in monitor
+assert 'nativeTrackerLastCompiledReport->stamp==nativeTrackerExportStamp()' in proc
+for field in ('RAM loaded','BSS','Zero Page','CPU mean','CPU maximum'):
+    assert field in proc
+print('OK: explicit Fast/Compact/Legacy, matching revision monitor and standalone native verification')
