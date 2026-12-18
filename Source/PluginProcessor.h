@@ -164,13 +164,14 @@ public:
  void setTrackerNativeMode(bool enabled);
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
+ void setNativeTrackerTempo(unsigned frames);
  void restoreNativeTrackerState(const juce::ValueTree&);
  juce::File c64SavedProjectFile;
  juce::String c64SavedProjectSignature;
  juce::String c64ProjectSignature() const;
  bool c64ProjectHasUnsavedChanges() const;
- bool saveC64TrackerProject(const juce::File&);
- bool loadC64TrackerProject(const juce::File&);
+ bool saveC64TrackerProject(const juce::File&,bool remember=true);
+ bool loadC64TrackerProject(const juce::File&,bool remember=true);
  using NativeTrackerExportWork=std::function<c64tracker::Program(const c64tracker::DeepCompileOptions&)>;
  NativeTrackerExportWork prepareNativeTrackerExport(c64tracker::ExportProfile profile=c64tracker::ExportProfile::legacy);
  static unsigned verifyNativeTrackerExport(const c64tracker::Program&);

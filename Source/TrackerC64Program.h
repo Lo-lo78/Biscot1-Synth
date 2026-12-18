@@ -33,6 +33,30 @@ struct Config {
  double clock()const noexcept{return ntsc?1022727.:985248.;}
  unsigned cyclesPerFrame()const noexcept{return ntsc?17095u:19656u;}
  double frameRate()const noexcept{return clock()/cyclesPerFrame();}
+ // Native Tempo: one tracker row (a sixteenth note) occupies a whole
+ // number of raster frames. Zero retains the old arbitrary-BPM projects.
+ unsigned nativeStepFrames=0;
+ double bpmForFrames(unsigned frames)const noexcept{return frames?15.*frameRate()/frames:0.;}
+ unsigned minStepFrames()const noexcept{return unsigned(std::ceil(15.*frameRate()/400.));}
+ unsigned maxStepFrames()const noexcept{return unsigned(std::floor(15.*frameRate()/20.));}
+ bool validStepFrames(unsigned frames)const noexcept{return frames>=minStepFrames()&&frames<=maxStepFrames();}
+ unsigned nearestStepFrames(double target)const noexcept{
+  if(!std::isfinite(target))target=120.;
+  unsigned best=minStepFrames();
+  for(unsigned n=best+1;n<=maxStepFrames();++n)
+   if(std::abs(bpmForFrames(n)-target)<std::abs(bpmForFrames(best)-target))best=n;
+  return best;
+ }
+ void setNativeStepFrames(unsigned frames)noexcept{
+  nativeStepFrames=std::clamp(frames,minStepFrames(),maxStepFrames());
+  bpm=bpmForFrames(nativeStepFrames);
+ }
+ void restoreTempo(double savedBpm,int savedFrames)noexcept{
+  nativeStepFrames=0;
+  bpm=std::isfinite(savedBpm)?std::clamp(savedBpm,20.,400.):120.;
+  if(savedFrames>0&&validStepFrames(unsigned(savedFrames)))setNativeStepFrames(unsigned(savedFrames));
+ }
+ double stepFrames()const noexcept{return validStepFrames(nativeStepFrames)?double(nativeStepFrames):15.*frameRate()/bpm;}
 };
 // Nominal full-scale hardware Release durations at 1 MHz.
 inline constexpr std::array<double,16> releaseTimes{.006,.024,.048,.072,.114,.168,.204,.240,.300,.750,1.5,2.4,3.,9.,15.,24.};

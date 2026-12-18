@@ -197,3 +197,13 @@ No project-format, keyboard-grid, Synth/Player/Digi changes. Always run new
 standalone and reSIDfp regression tests for both profiles; keep private
 benchmark projects out of release archives. Windows build, NVDA and hardware
 validation are still required.
+
+### TEST32.65 native C64 tempo
+New C64 projects choose non-editable BPM presets corresponding to integer
+PAL/NTSC frames per sixteenth-note row within the established BPM range.
+Keep the integer frame count authoritative in native compilation and the
+full derived BPM for modulation and compatibility. Legacy projects with no
+frame count retain their old BPM until explicitly converted via Project BPM.
+Do not globally quantize intentional Pattern speed, offset or Fragment
+timing; do not modify Synth/Player tempo controls. Keep the shared
+KeyboardAlertWindow selector and regression in both product builds.

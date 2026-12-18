@@ -4824,6 +4824,15 @@ void BiscotProcessor::switchTrackerNativeChip(){
  auto& bank=trackerEditPatterns();
  if(!bank.find(pattern))bank.patterns.emplace(pattern,c64tracker::initialPattern());
 }
+void BiscotProcessor::setNativeTrackerTempo(unsigned frames){
+ if(!trackerNativeConfig.validStepFrames(frames)||trackerNativeConfig.nativeStepFrames==frames)return;
+ stopNativeTracker();
+ trackerNativeConfig.setNativeStepFrames(frames);
+ // A manual time anchor from the old tempo is no longer valid. Keep the
+ // logical row/lane cursor, so the next Play uses the new frame grid.
+ nativeTrackerAnchorSeconds=-1.;
+ commitNativeTrackerState();
+}
 void BiscotProcessor::commitNativeTrackerState(){
  stopNativeTracker();nativeTrackerPeak=0;nativeTrackerLastCycles=0;
  for(auto& b:trackerNativePatterns)c64tracker::sanitize(b);
@@ -4842,7 +4851,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  const auto& c=trackerNativeConfig;
  tree.setProperty("c64TrackerDual",c.dual,nullptr);tree.setProperty("c64TrackerNTSC",c.ntsc,nullptr);
  tree.setProperty("c64Tracker8580",c.model8580,nullptr);tree.setProperty("c64TrackerSecond8580",c.second8580,nullptr);
- tree.setProperty("c64TrackerBPM",c.bpm,nullptr);tree.setProperty("c64TrackerTitle",juce::String::fromUTF8(c.title.c_str()),nullptr);
+ tree.setProperty("c64TrackerBPM",c.bpm,nullptr);tree.setProperty("c64TrackerFramesPerStep",int(c.nativeStepFrames),nullptr);tree.setProperty("c64TrackerTitle",juce::String::fromUTF8(c.title.c_str()),nullptr);
  tree.setProperty("c64TrackerAuthor",juce::String::fromUTF8(c.author.c_str()),nullptr);tree.setProperty("c64TrackerReleased",juce::String::fromUTF8(c.released.c_str()),nullptr);
  nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
@@ -4863,7 +4872,8 @@ void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
  for(const auto& [slot,song]:trackerNativeSongs[0].songs){auto& other=trackerNativeSongs[1].at(slot);other.songEnd=song.songEnd;other.songRepeat=song.songRepeat;}
  auto& c=trackerNativeConfig;c.dual=bool(tree.getProperty("c64TrackerDual",false));c.ntsc=bool(tree.getProperty("c64TrackerNTSC",false));
  c.model8580=bool(tree.getProperty("c64Tracker8580",true));c.second8580=bool(tree.getProperty("c64TrackerSecond8580",true));
- c.bpm=std::clamp(double(tree.getProperty("c64TrackerBPM",120.)),20.,400.);
+ c.restoreTempo(double(tree.getProperty("c64TrackerBPM",120.)),int(tree.getProperty("c64TrackerFramesPerStep",0)));
+ if(!tree.hasProperty("c64TrackerBPM"))c.setNativeStepFrames(c.nearestStepFrames(120.));
  c.title=tree.getProperty("c64TrackerTitle").toString().toStdString();c.author=tree.getProperty("c64TrackerAuthor").toString().toStdString();c.released=tree.getProperty("c64TrackerReleased").toString().toStdString();
 }
 namespace {
@@ -4880,7 +4890,7 @@ juce::String BiscotProcessor::c64ProjectSignature() const {
  for(auto bank:trackerNativePatterns){bank.activePattern=0;writeTrackerBank(bank,out);}
  for(auto bank:trackerNativeSongs){bank.activeSong=0;writeSongBank(bank,out);}
  const auto& c=trackerNativeConfig;
- out.writeBool(c.dual);out.writeBool(c.ntsc);out.writeBool(c.model8580);out.writeBool(c.second8580);out.writeDouble(c.bpm);
+ out.writeBool(c.dual);out.writeBool(c.ntsc);out.writeBool(c.model8580);out.writeBool(c.second8580);out.writeDouble(c.bpm);out.writeInt(int(c.nativeStepFrames));
  out.writeString(juce::String::fromUTF8(c.title.c_str()));out.writeString(juce::String::fromUTF8(c.author.c_str()));out.writeString(juce::String::fromUTF8(c.released.c_str()));
  out.writeInt(fragmentRevision.load());
  return out.getMemoryBlock().toBase64Encoding();
@@ -4888,7 +4898,7 @@ juce::String BiscotProcessor::c64ProjectSignature() const {
 bool BiscotProcessor::c64ProjectHasUnsavedChanges() const {
  return c64SavedProjectSignature.isEmpty()||c64SavedProjectSignature!=c64ProjectSignature();
 }
-bool BiscotProcessor::saveC64TrackerProject(const juce::File& file){
+bool BiscotProcessor::saveC64TrackerProject(const juce::File& file,bool remember){
  if(!bool(state.state.getProperty("c64TrackerProjectOpen",false)))return false;
  commitNativeTrackerState();
  juce::ValueTree tree("C64Tracker");
@@ -4897,9 +4907,9 @@ bool BiscotProcessor::saveC64TrackerProject(const juce::File& file){
  tree.addChild(snapshotTrackerFragments(),-1,nullptr);
 #endif
  auto xml=tree.createXml();const bool ok=xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
- if(ok){c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();}return ok;
+ if(ok&&remember){c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();}return ok;
 }
-bool BiscotProcessor::loadC64TrackerProject(const juce::File& file){
+bool BiscotProcessor::loadC64TrackerProject(const juce::File& file,bool remember){
  if(!file.existsAsFile()||file.getSize()>64LL*1024*1024)return false;
  auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("C64Tracker"))return false;
  const auto tree=juce::ValueTree::fromXml(*xml);
@@ -4917,7 +4927,7 @@ bool BiscotProcessor::loadC64TrackerProject(const juce::File& file){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  restoreTrackerFragments(tree.getChildWithName("SIDFragments"));
 #endif
- target.setProperty("c64TrackerProjectOpen",true,nullptr);c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();return true;
+ target.setProperty("c64TrackerProjectOpen",true,nullptr);if(remember){c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();}return true;
 }
 std::vector<int> BiscotProcessor::nativeFragmentChoices() const {
  std::vector<int> choices{-1};
@@ -4988,7 +4998,7 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
   data.originalBpm=f.mix[sidSourceBpmIndex];data.bpmSync=f.mix[sidTempoSyncIndex]>.5f;
   data.tempo=f.mix[sidTempoIndex];data.varispeed=f.mix[sidSpeedIndex];
   data.sourceFrames=(end-begin)*rate;
-  if(limit>0&&!pattern)data.previewFrames=std::ceil(limit*rate*15./cfg.bpm);
+  if(limit>0&&!pattern)data.previewFrames=std::ceil(limit*cfg.stepFrames());
   std::array<uint8_t,25> regs{};std::copy_n(trace->initial.registers.begin(),25,regs.begin());size_t event=0,reset=0,regionIndex=0;
   // Avoid copying the large fragment control bank unless a subslice actually has automation.
   auto localSound=std::make_unique<SidFragment>(f);const auto& regions=f.subslices->regions;

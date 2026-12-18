@@ -222,7 +222,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  if(rendered&&resolved)throw std::invalid_argument("Conflicting C64 resolution outputs");
  NativeMusicHints localMusic;auto* music=(resolved||arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
- const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=rate*15./cfg.bpm;
+ const unsigned chips=cfg.dual?2:1;const double rate=cfg.frameRate(),grid=cfg.stepFrames();
  std::array<TrackerPlayableSong,2> song;
  std::array<LaneTimeline,6> lanes;std::array<Voice,6> voices;
  std::array<std::array<std::array<PolyOverlay,3>,3>,2> overlays{};

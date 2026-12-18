@@ -289,7 +289,7 @@ inline vib04::Plan vibratoModel(const NativeResolvedInput& in){
  check(p.notes.size()<=4&&p.starts.size()<255,"Research vibrato note range");vib04::fitTable(p);return p;
 }
 inline pitch02::SourceScore scoreModel(const NativeResolvedInput& in,const Arrangement& a,std::array<std::vector<unsigned>,2>& expected){
- pitch02::SourceScore score;const auto grid=unsigned(std::llround(in.config.frameRate()*15./in.config.bpm*65536.));check(grid>=65536&&grid<255u*65536,"Research glide grid range");
+ pitch02::SourceScore score;const auto grid=unsigned(std::llround(in.config.stepFrames()*65536.));check(grid>=65536&&grid<255u*65536,"Research glide grid range");
  for(unsigned i=0;i<2;++i){const unsigned op=i*2;std::vector<unsigned> starts;int note=-999,pattern=-999,step=-999,row=-999;
   for(unsigned t=0;t<in.mathTicks.size();++t){const auto& v=in.mathTicks[t].voice[op];check(v.present&&!v.fragment,"Missing glide voice");expected[i].push_back(v.frequency);if(t<a.body&&(v.note!=note||v.pattern!=pattern||v.step!=step||v.row!=row)){check(v.note>=0&&v.pattern>=0&&v.step>=0&&v.glide>0.,"Unsupported glide source note");starts.push_back(t);note=v.note;pattern=v.pattern;step=v.step;row=v.row;}}
   check(!starts.empty()&&starts.front()==0,"Missing glide note start");unsigned frac=65535,at=0;for(auto start:starts){check(start==at,"Nonuniform source note grid");frac+=grid;const unsigned dur=frac>>16;frac&=65535;check(dur==6||dur==7,"Research glide duration range");score.durations[i].push_back(dur);at+=dur;}

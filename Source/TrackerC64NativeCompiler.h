@@ -291,21 +291,23 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    }
   }
  }
- std::optional<Program> best;std::string error="No eligible native representation";
+ std::optional<Program> best,bestBudget;std::string error="No eligible native representation";
  // All candidates are in the same new engine, never Legacy. Compact
  // chooses minimum total RAM among nominal-timing-preserving candidates.
- // Fast tests raw, packed and direct-specialized variants by measured peak,
- // then mean, then RAM. Progress is partitioned by candidate.
- const unsigned candidates=buffered?2u:4u;
+ // Official direct export balances size and measured CPU. Keep the fastest
+ // candidate as a safety net; a smaller image may win only within a nominal
+ // 12% peak and 9% mean budget, and only for a material RAM saving.
+ const unsigned candidates=buffered?2u:6u;
  for(unsigned candidate=0;candidate<candidates;++candidate){
-  const bool nibble=candidate==1,rawOnly=candidate==2;
+  const bool nibble=candidate==1||candidate>=4,rawOnly=candidate==2;
+  const unsigned specialization=candidate>=4?20u:candidate>=2?24u:0u;
   const unsigned begin=17+82*candidate/candidates,end=17+82*(candidate+1)/candidates;
   DeepCompileOptions phase;
   phase.progress=[&](unsigned step){if(work)work->update(begin+(end-begin)*std::min(step,100u)/100);};
   if(work)work->update(begin);
   try{
-   auto plan=native61::plan(in,nibble,!buffered,work?&phase:nullptr,rawOnly);
-   auto p=native61::emitProgram(in,plan,buffered,candidate>=2?24:0);
+   auto plan=native61::plan(in,nibble,!buffered&&candidate!=5,work?&phase:nullptr,rawOnly);
+   auto p=native61::emitProgram(in,plan,buffered,specialization);
    phase.update(45);
    NativeImageView image{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount};
    auto v=verifyZeroPageFreeImage(in,image,80000000,0,work?&phase:nullptr);
@@ -314,10 +316,13 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
    p.monitor.frameCycles=p.monitor.nominalFrameCycles;
    p.changedWriteTiming=v.changedBufferedTiming;
+   if(!buffered&&p.fits()&&p.monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&p.monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09&&
+      (!bestBudget||std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(bestBudget->monitor.used,bestBudget->monitor.peakCycles)))bestBudget=p;
    if(!best||(buffered?std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(best->monitor.used,best->monitor.peakCycles):std::tie(p.monitor.peakCycles,p.monitor.nominalMeanCycles,p.monitor.used)<std::tie(best->monitor.peakCycles,best->monitor.nominalMeanCycles,best->monitor.used)))best=std::move(p);
   }catch(const std::invalid_argument& e){error=e.what();}
  }
  if(!best)throw std::runtime_error(std::string(profile==ExportProfile::fast?"Fast":"Compact")+" export unavailable: "+error+". Select Legacy explicitly if needed.");
+ if(bestBudget&&uint64_t(bestBudget->monitor.used)*100<=uint64_t(best->monitor.used)*85)best=std::move(bestBudget);
  if(work)work->update(99);return std::move(*best);
 }
 } // namespace biscot::c64tracker

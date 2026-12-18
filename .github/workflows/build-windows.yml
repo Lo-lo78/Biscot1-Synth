@@ -321,7 +321,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -396,6 +396,8 @@ jobs:
         run: python Tests/verify_sid_playlist_sets.py
       - name: Verify C64 cursor and transport separation
         run: python Tests/verify_c64_transport_cursor.py
+      - name: Test native PAL and NTSC integer tempo grid
+        run: .\build\Release\TrackerC64TempoTest.exe
       - name: Test native Fragment timing and register controls
         run: .\build\Release\TrackerC64FragmentControlsTest.exe
       - name: Test C64 Tracker 6510 and reSIDfp

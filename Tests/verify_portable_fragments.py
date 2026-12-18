@@ -92,3 +92,32 @@ assert 'nativeTrackerLastCompiledReport->stamp==nativeTrackerExportStamp()' in p
 for field in ('RAM loaded','BSS','Zero Page','CPU mean','CPU maximum'):
     assert field in proc
 print('OK: official Export and explicit Legacy, matching revision monitor and standalone native verification')
+
+# TEST32.64: automatic recovery is not a user-selected project destination.
+assert 'loadTrackerProject(trackerProjectFile(),false)' in app
+assert 'processor.saveC64TrackerProject(trackerProjectFile(),false)' in app
+assert 'if(ok&&remember){c64SavedProjectFile=file;' in proc
+assert 'if(remember){c64SavedProjectFile=file;' in proc
+assert 'currentC64Project.existsAsFile()' in app
+reset=read('Source/TrackerResetConfirmation.h')
+assert 'c64SavedProjectFile.existsAsFile()' in reset
+assert 'juce::MessageManager::callAsync([safe,&processor,reset,report,subject]' in reset
+assert 'if(file==juce::File{}){report("Initialize cancelled");return;}' in reset
+assert 'target.getFileName()' in reset
+assert 'bestBudget' in native and 'in.config.cyclesPerFrame()*12/100' in native
+print('OK: recovery cannot become the first named project save; verified native candidate budget selection')
+
+# TEST32.65: both project setup dialogs use the shared integer-frame selector,
+# while the project loader preserves legacy free BPM until the user converts.
+tempo=read('Source/TrackerC64TempoDialog.h')
+for src in (editor,app):
+    assert 'addC64TempoSelector(*d,c,true)' in src
+    assert 'addTextEditor("bpm"' not in src and 'getTextEditorContents("bpm")' not in src
+    assert 'config.setNativeStepFrames(unsigned(d->getComboBoxComponent("bpm")->getSelectedId()))' in src
+    assert 'menu.addItem(10,"Project BPM")' in src and 'showC64TempoDialog(*safe' in src
+assert 'box.addItem(c64TempoLabel(c,n),int(n))' in tempo
+assert 'bpm->setEditableText(false)' in tempo and 'clock->onChange=' in tempo
+assert 'c64TrackerFramesPerStep' in proc and 'c.restoreTempo(' in proc
+assert 'grid=cfg.stepFrames()' in read('Source/TrackerC64Song.h')
+assert 'TrackerC64TempoTest' in cmake and 'TrackerC64TempoTest.exe' in ci
+print('OK: shared native tempo selector, PAL/NTSC clock changes, project persistence and explicit legacy conversion')

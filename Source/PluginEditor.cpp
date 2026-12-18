@@ -1,3 +1,4 @@
+#include "TrackerC64TempoDialog.h"
 #include "PluginEditor.h"
 #include "SidWaveVolume.h"
 #include "PlayerPortablePaths.h"
@@ -163,7 +164,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.63"
+  +"\nDevelopment build: TEST32.65"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -2112,7 +2113,7 @@ void BiscotEditor::openC64TrackerSetup(){
  choice("clock","Clock",{"PAL","NTSC"},c.ntsc);
  choice("model1","SID 1 Model",{"6581","8580"},c.model8580);
  choice("model2","SID 2 Model",{"6581","8580"},c.second8580);
- d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");d->addTextEditor("bpm",juce::String(c.bpm,2),"BPM");
+ d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");addC64TempoSelector(*d,c,true);
  d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
  d->interceptEscapeFromChildren();
  d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d](int result){if(!safe)return;if(result!=1){
@@ -2122,7 +2123,7 @@ void BiscotEditor::openC64TrackerSetup(){
  safe->focus(Control::grid,true);return;}
   auto& config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
   config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
-  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.bpm=juce::jlimit(20.,400.,d->getTextEditorContents("bpm").getDoubleValue());
+  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.setNativeStepFrames(unsigned(d->getComboBoxComponent("bpm")->getSelectedId()));
   safe->proc.setTrackerNativeMode(true);safe->proc.commitNativeTrackerState();safe->proc.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->proc.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);safe->proc.state.state.setProperty("trackerLastMode",0,nullptr);safe->proc.state.state.setProperty("c64TrackerLastChip",0,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
  }),true);
  juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d)]{if(safe&&safe->isCurrentlyModal())if(auto* combo=safe->getComboBoxComponent("chips"))combo->grabKeyboardFocus();});
@@ -2134,7 +2135,7 @@ void BiscotEditor::openC64ProjectDialog(bool save){
  const auto directory=biscotDataRoot().getChildFile("Tracker Projects");directory.createDirectory();
  const juce::String key=save?"LastC64ProjectSave":"LastC64ProjectOpen";
  auto initial=c64DialogLocation(key,directory);
- if(save&&initial.isDirectory())initial=initial.getChildFile("Project.biscot-c64project");
+ if(save){if(initial.isDirectory())initial=initial.getChildFile("Project.biscot-c64project");else if(proc.c64SavedProjectFile==juce::File{})initial=initial.getSiblingFile("Project.biscot-c64project");}
  c64TrackerChooser=std::make_unique<juce::FileChooser>(save?"Save C64 project":"Load C64 project",initial,"*.biscot-c64project");
  const auto flags=juce::FileBrowserComponent::canSelectFiles|(save?juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::warnAboutOverwriting:juce::FileBrowserComponent::openMode);
  c64TrackerChooser->launchAsync(flags,[safe=juce::Component::SafePointer<BiscotEditor>(this),save,song,key](const juce::FileChooser& f){
@@ -2143,7 +2144,7 @@ void BiscotEditor::openC64ProjectDialog(bool save){
    if(!safe)return;safe->c64TrackerChooser.reset();
    const auto report=[&](const juce::String& message){if(song){safe->songPanel->restoreNativeFocus();if(message.isNotEmpty())safe->songPanel->announceLibraryResult(message);}else{safe->trackerPanel->restoreNativeFocus();if(message.isNotEmpty())safe->trackerPanel->announceLibraryResult(message);}};
    if(file==juce::File{}){report({});return;}
-   if(save){const auto target=file.withFileExtension(".biscot-c64project");const bool ok=safe->proc.saveC64TrackerProject(target);if(ok)rememberC64Dialog(key,target);report(ok?"C64 project saved":"C64 project save failed");return;}
+   if(save){const auto target=file.withFileExtension(".biscot-c64project");const bool ok=safe->proc.saveC64TrackerProject(target);if(ok)rememberC64Dialog(key,target);report(ok?juce::String("C64 project saved: ")+target.getFileName():juce::String("C64 project save failed"));return;}
    if(!safe->proc.loadC64TrackerProject(file)){report("Cannot open C64 project");return;}
    rememberC64Dialog(key,file);
    safe->trackerPanel->suspendForSong();safe->songPanel->close();safe->openTracker(false);
@@ -2160,11 +2161,22 @@ void BiscotEditor::openC64TrackerExport(){
 #endif
  menu.addItem(7,"Export");menu.addItem(1,"Export SID, Legacy");
  menu.addItem(9,"Export PRG");menu.addItem(2,"Export PRG, Legacy");
- menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");
+ menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(10,"Project BPM");
  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
   if(!safe)return;
   if(!result){safe->songPanel->restoreNativeFocus();return;}
   if(result==4||result==5){safe->openC64ProjectDialog(result==5);return;}
+  if(result==10){
+   showC64TempoDialog(*safe,safe->proc.trackerNativeConfig,[safe](unsigned frames){
+    if(!safe)return;
+    auto& config=safe->proc.trackerNativeConfig;
+    if(config.validStepFrames(frames)){
+     safe->proc.setNativeTrackerTempo(frames);
+    }
+    safe->songPanel->restoreNativeFocus();
+    if(config.validStepFrames(frames))safe->songPanel->announceLibraryResult(c64TempoLabel(config,frames));
+   });return;
+  }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(result==3){
    auto initial=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
