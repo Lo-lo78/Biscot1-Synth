@@ -1,4 +1,5 @@
 #include "TrackerC64TempoDialog.h"
+#include "TrackerProjectRestart.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
@@ -122,6 +123,28 @@ class PlayerContent final : public juce::Component, private juce::Timer {
    else if(safe->loadTrackerProject(file)){safe->currentC64Project=file;rememberC64Dialog("LastC64ProjectOpen",file);safe->trackerPanel->suspendForSong();safe->songPanel->close();safe->openTracker(false);return;}else safe->announceProject("Cannot open C64 project");}
    safe->restoreProjectFocus();
   });});
+ }
+ void newC64TrackerProject(){
+  if(!processor.trackerNativeMode||c64TrackerChooser||c64ExportOperation.active()||panel.bulkImportInProgress())return;
+  auto safe=juce::Component::SafePointer<PlayerContent>(this);
+  confirmNewC64TrackerProject(*this,processor,biscotDataRoot().getChildFile("Tracker Projects"),c64TrackerChooser,
+   [safe]{
+    if(!safe)return;
+    // Do not let the portable startup restore the abandoned project again.
+    const auto cache=trackerProjectFile();
+    if(cache.existsAsFile()&&!cache.deleteFile()){
+     safe->announceProject("Cannot clear C64 recovery file. New project cancelled");return;
+    }
+    safe->trackerPanel->suspendForSong();safe->songPanel->close();
+    safe->processor.resetC64TrackerProject();
+    safe->trackerSetupDone=false;safe->lastTrackerWasSong=false;
+    safe->currentC64Project=juce::File{};
+    safe->returnToPlayer();
+    safe->openC64TrackerSetup();
+   },
+   [safe](const juce::String& message){if(safe&&message.isNotEmpty()){
+    safe->restoreProjectFocus();safe->announceProject(message);
+   }});
  }
  void openTracker(bool choose=true){
   if(panel.bulkImportInProgress()||processor.fragmentCaptureInProgress()||c64TrackerChooser)return;
@@ -311,7 +334,8 @@ public:
   trackerPanel->onOpenSong=[this]{trackerPanel->suspendForSong();processor.state.state.setProperty("trackerLastMode",1,nullptr);songPanel->setCursorRegion(trackerPanel->cursorRegion());songPanel->open();};
   songPanel->onPattern=[this]{processor.state.state.setProperty("trackerLastMode",0,nullptr);trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();};
   songPanel->onNativeExport=[this]{openC64TrackerExport();};
-  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.65\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  trackerPanel->onNewC64Project=songPanel->onNewC64Project=[this]{newC64TrackerProject();};
+  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.66\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Ctrl+Alt+Shift+I: New C64 project in Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
   trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
   trackerPanel->onPortableSaveAs=songPanel->onPortableSaveAs=[this]{projectDialog(true,true);};
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
@@ -356,7 +380,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.65";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.66";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String&) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

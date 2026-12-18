@@ -307,6 +307,7 @@ private:
  void openTracker(bool choose=true);
  void openSynthPatterns();
  void openC64TrackerSetup();
+ void newC64TrackerProject();
  void openC64TrackerExport();
  void openC64ProjectDialog(bool save);
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;

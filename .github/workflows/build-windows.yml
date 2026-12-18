@@ -34,6 +34,8 @@ jobs:
         run: python Tests/verify_sid_export_selection.py
       - name: Verify per-song fades and FX grid persistence
         run: python Tests/verify_sid_song_fades.py
+      - name: Verify new C64 project Save, Dont save, Cancel
+        run: python Tests/verify_new_c64_project.py
       - name: Verify editor keyboard isolation and modal Escape
         run: python Tests/verify_editor_keyboard_boundary.py
       - name: Verify silent SID Player and Fragments boundaries
@@ -627,7 +629,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
-          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.63.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.66.md" -Destination (Join-Path $root "Documentation")
           Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
           Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.10.Windows.x64.Portable.zip" -Force

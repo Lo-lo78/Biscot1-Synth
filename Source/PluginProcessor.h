@@ -166,6 +166,7 @@ public:
  void commitNativeTrackerState();
  void setNativeTrackerTempo(unsigned frames);
  void restoreNativeTrackerState(const juce::ValueTree&);
+ void resetC64TrackerProject();
  juce::File c64SavedProjectFile;
  juce::String c64SavedProjectSignature;
  juce::String c64ProjectSignature() const;

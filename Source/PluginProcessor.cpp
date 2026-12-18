@@ -4885,6 +4885,28 @@ bool c64ProjectProperty(const juce::Identifier& id){
   (name.startsWith("trackerSong")&&name!="trackerSongsV1");
 }
 }
+void BiscotProcessor::resetC64TrackerProject(){
+ // Only the C64 project is replaced: do not reset the synth, DAW preset,
+ // MIDI routing or the SID Player playlists.
+ stopNativeTracker();setTrackerNativeMode(false);
+ auto& tree=state.state;
+ for(int i=tree.getNumProperties()-1;i>=0;--i){
+  const auto id=tree.getPropertyName(i);
+  if(id.toString().startsWith("c64Tracker")||id.toString()=="trackerLastMode")
+   tree.removeProperty(id,nullptr);
+ }
+ restoreNativeTrackerState(juce::ValueTree("C64Tracker"));
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ // The C64 project file owns its fragment pool, including referenced traces.
+ // A new project must not retain fragments from the previous arrangement.
+ restoreTrackerFragments({});
+#endif
+ commitNativeTrackerState();
+ tree.setProperty("c64TrackerProjectOpen",false,nullptr);
+ tree.setProperty("c64TrackerLastMode",false,nullptr);
+ tree.setProperty("c64TrackerLastChip",0,nullptr);
+ tree.setProperty("trackerLastMode",0,nullptr);
+}
 juce::String BiscotProcessor::c64ProjectSignature() const {
  juce::MemoryOutputStream out;
  for(auto bank:trackerNativePatterns){bank.activePattern=0;writeTrackerBank(bank,out);}

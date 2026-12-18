@@ -30,7 +30,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  header.setText("Biscot1 Tracker - F1 Patterns",juce::dontSendNotification);
- help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Esc: back",juce::dontSendNotification);
+ help.setText("F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
  for(auto* label:{&header,&help}){label->setAccessible(false);label->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*label);}
  navigator.setName("Tracker Grid");navigator.setDescription({});navigator.setWantsKeyboardFocus(true);
  navigator.setEditableText(false);navigator.setExplicitFocusOrder(1);
@@ -576,6 +576,9 @@ void TrackerPatternPanel::resetWholePattern(){
 }
 bool TrackerPatternPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
+ if(processor.trackerNativeMode && shortcuts::fromKey(inputKey)==shortcuts::Chord{'I',shortcuts::ctrl|shortcuts::alt|shortcuts::shift}){
+  if(onNewC64Project)onNewC64Project();return true;
+ }
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;

@@ -1,4 +1,5 @@
 #include "TrackerC64TempoDialog.h"
+#include "TrackerProjectRestart.h"
 #include "PluginEditor.h"
 #include "SidWaveVolume.h"
 #include "PlayerPortablePaths.h"
@@ -164,13 +165,13 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.65"
+  +"\nDevelopment build: TEST32.66"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
-  +"\nC64 Tracker: F2 Song End contains Song Repeat (1–256) and Next Song (Off or 0–99). Native linked Songs and loops export as one subsong; Ctrl+T reports compiled RAM."
+  +"\nC64 Tracker: F2 Song End contains Song Repeat (1–256) and Next Song (Off or 0–99). Native linked Songs and loops export as one subsong; Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project (Save / Don't save / Cancel)."
   +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H toggles SID 1/2 directly in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
@@ -275,6 +276,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   lastTrackerWasSong=false;proc.state.state.setProperty(juce::Identifier("trackerLastMode"),0,nullptr);
   showSynthWidgets(false);if(trackerPanel){trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
  songPanel->onNativeExport=[this]{openC64TrackerExport();};
+ trackerPanel->onNewC64Project=songPanel->onNewC64Project=[this]{newC64TrackerProject();};
  trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int slot){openFragmentFromTracker(slot);};
  songPanel->onExit=[this]{proc.setTrackerNativeMode(false);songPanel->setVisible(false);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -2104,6 +2106,27 @@ void BiscotEditor::openSynthPatterns(){
  proc.setTrackerNativeMode(false);
  if(samplerPage()){rememberSamplerLocation();clearSamplerPreview();}
  trackerPanel->restoreAfterPreset(false);showSynthWidgets(false);trackerPanel->open();
+}
+void BiscotEditor::newC64TrackerProject(){
+ if(!proc.trackerNativeMode||c64TrackerChooser||c64ExportOperation.active())return;
+ auto safe=juce::Component::SafePointer<BiscotEditor>(this);
+ confirmNewC64TrackerProject(*this,proc,biscotDataRoot().getChildFile("Tracker Projects"),c64TrackerChooser,
+  [safe]{
+   if(!safe)return;
+   safe->trackerPanel->suspendForSong();safe->songPanel->close();
+   safe->proc.resetC64TrackerProject();
+   safe->lastTrackerWasSong=false;safe->trackerReturnToPlayer=false;
+   safe->showSynthWidgets(true);
+   safe->openC64TrackerSetup();
+  },
+  [safe](const juce::String& message){
+   if(!safe||message.isEmpty())return;
+   if(safe->songPanel->isVisible()){
+    safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(message);
+   }else{
+    safe->trackerPanel->restoreNativeFocus();safe->trackerPanel->announceLibraryResult(message);
+   }
+  });
 }
 void BiscotEditor::openC64TrackerSetup(){
  auto* d=new KeyboardAlertWindow("Commodore 64",juce::String{},juce::MessageBoxIconType::NoIcon,this);

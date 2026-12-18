@@ -27,7 +27,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  title.setText("Biscot1 Tracker - F2 Song",juce::dontSendNotification);
- help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Esc: exit",juce::dontSendNotification);
+ help.setText("F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
  for(auto* l:{&title,&help}){l->setAccessible(false);l->setColour(juce::Label::textColourId,fg);addAndMakeVisible(*l);}
  navigator.setName("Song Grid");navigator.setWantsKeyboardFocus(true);navigator.setEditableText(false);
  navigator.setExplicitFocusOrder(1);
@@ -644,6 +644,9 @@ void TrackerSongPanel::renameSong(){
 }
 bool TrackerSongPanel::keyPressed(const juce::KeyPress& k){return handle(k,false);}
 bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
+ if(processor.trackerNativeMode && shortcuts::fromKey(inputKey)==shortcuts::Chord{'I',shortcuts::ctrl|shortcuts::alt|shortcuts::shift}){
+  if(onNewC64Project)onNewC64Project();return true;
+ }
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
