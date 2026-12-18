@@ -69,16 +69,19 @@ for name, next_name, fallback, host_token in (
 assert editor.count('getHostContext()')==2
 print('OK: portable Component excludes DAW-only host-context calls and gestures')
 
-# TEST32.61: use the same explicit profiles and compiler worker in both
-# targets, no profile switch or Legacy fallback hidden behind the menu.
+# TEST32.63: official Fast export and explicitly selectable Legacy in both
+# targets. Compact is no longer exposed; verify the menu IDs and routing.
 native=read('Source/TrackerC64NativeCompiler.h')
 monitor=read('Source/TrackerC64Monitor.h')
 for src in (editor,app):
-    for fmt in ('SID','PRG'):
-        for profile in ('Fast','Compact','Legacy'):
-            assert f'Export {fmt}, {profile}' in src
-    assert 'result==1||result==7||result==8' in src
-    assert 'prepareNativeTrackerExport(profile)' in src
+    export=src.split('void '+('BiscotEditor::' if src is editor else '')+'openC64TrackerExport(){',1)[1]
+    menu=export.split('menu.showMenuAsync',1)[0]
+    for item,label in ((7,'Export'),(1,'Export SID, Legacy'),(9,'Export PRG'),(2,'Export PRG, Legacy')):
+        assert f'menu.addItem({item},"{label}")' in menu
+    assert 'Compact' not in menu and 'Fast' not in menu
+    assert 'const bool sidFormat=result==1||result==7;' in export
+    assert 'const auto profile=result==7||result==9?c64tracker::ExportProfile::fast:c64tracker::ExportProfile::legacy;' in export
+    assert 'prepareNativeTrackerExport(profile)' in export
 assert 'if(result>=4&&result<=6)' in app
 assert 'if(profile==c64tracker::ExportProfile::legacy)' in proc
 assert 'resolveNativeArrangement(cfg' in proc and 'compileGeneralNative(input,profile,&deep)' in proc
@@ -88,4 +91,4 @@ assert 'i<12' in monitor and ',0,11)' in monitor
 assert 'nativeTrackerLastCompiledReport->stamp==nativeTrackerExportStamp()' in proc
 for field in ('RAM loaded','BSS','Zero Page','CPU mean','CPU maximum'):
     assert field in proc
-print('OK: explicit Fast/Compact/Legacy, matching revision monitor and standalone native verification')
+print('OK: official Export and explicit Legacy, matching revision monitor and standalone native verification')
