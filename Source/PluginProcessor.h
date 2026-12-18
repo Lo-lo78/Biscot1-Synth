@@ -165,6 +165,8 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void setNativeTrackerTempo(unsigned frames);
+ void setNativeTrackerFixedGrid(bool fixed);
+ void setNativeTrackerSongOrder(std::vector<c64tracker::SongOrderEntry> order,int loop);
  void restoreNativeTrackerState(const juce::ValueTree&);
  void resetC64TrackerProject();
  juce::File c64SavedProjectFile;
@@ -179,8 +181,8 @@ public:
  struct NativeTrackerExportStamp {uint64_t revision;int fragments,song;bool operator==(const NativeTrackerExportStamp&)const=default;};
  NativeTrackerExportStamp nativeTrackerExportStamp()const noexcept;
  void rememberNativeTrackerExportReport(NativeTrackerExportStamp,const c64tracker::Program&);
- c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1,NativeTrackerExportWork* deferred=nullptr,c64tracker::ExportProfile profile=c64tracker::ExportProfile::legacy);
- juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1);
+ c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1,NativeTrackerExportWork* deferred=nullptr,c64tracker::ExportProfile profile=c64tracker::ExportProfile::legacy,bool playArrangement=false);
+ juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1,bool playArrangement=false);
  void stopNativeTracker() noexcept;
  void stopNativeTrackerAudition() noexcept;
  void haltNativeTrackerPlayback() noexcept;
@@ -190,6 +192,7 @@ public:
  std::vector<int> nativeFragmentChoices() const;
  juce::String nativeFragmentLabel(int id) const;
  std::atomic<int> nativeTrackerSeekSeconds{5};
+ bool nativeTrackerSongPlayback=false; // F3 transport must never become an F2 seek anchor
  int nativeTrackerCursorRow=-1,nativeTrackerCursorLane=0;bool nativeTrackerCursorPattern=true;
  unsigned nativeTrackerCursorChip=0;int nativeTrackerCursorSlot=-1;
  std::atomic<bool> nativeTrackerPausedByUser{false};
@@ -216,7 +219,7 @@ public:
  struct NativeTrackerCompiledReport {
   NativeTrackerExportStamp stamp; c64tracker::ExportProfile profile;
   size_t sidBytes,loadedBytes; unsigned bssBytes,zeroPageBytes,peak;
-  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel;
+  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel,phraseKernel;
  };
  std::optional<NativeTrackerCompiledReport> nativeTrackerLastCompiledReport;
  int nativeTrackerReportFragmentRevision=-1;

@@ -207,3 +207,16 @@ frame count retain their old BPM until explicitly converted via Project BPM.
 Do not globally quantize intentional Pattern speed, offset or Fragment
 timing; do not modify Synth/Player tempo controls. Keep the shared
 KeyboardAlertWindow selector and regression in both product builds.
+
+### TEST32.67 fixed grid and reusable 6510 phrases
+C64 F1 = SID Table, F2 = Pattern, F3 = explicit Song order. All automatic
+production loads without a timing flag now use the fixed grid by user
+decision. Never reintroduce serial clip-length timing into F2. Empty cells
+leave a running Table alone; new triggers replace the same voice.
+Keep musical intent and trace verification distinct. Fast phrase kernel
+compresses the resolved ordered writes and uses repeat counters, not a fully
+generalized source-level modulation interpreter. It must remain zero-page
+free and pass actual 6510 trace equivalence. Continue work on preserving
+modulation/gate state across F2 boundaries before claiming full fidelity.
+Keep private benchmark files and temporary local export helpers out of the
+source ZIP. Build and test both VST3 and portable on Windows.

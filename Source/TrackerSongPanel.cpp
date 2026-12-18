@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerSongPanel.h"
 #include "EditorKeyboardBoundary.h"
+#include "TrackerC64SongOrderDialog.h"
 #include "TrackerResetConfirmation.h"
 #include "SidChipSelector.h"
 #include "ScreenReaderAnnouncer.h"
@@ -142,7 +143,8 @@ void TrackerSongPanel::restoreAfterPreset(bool clearHistory){
 const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()const{
  static const std::vector<TrackerSongParameter> all(songParameters.begin(),songParameters.end());
  static const auto native=[] {auto v=all;v.erase(std::remove_if(v.begin(),v.end(),[](auto& p){return !c64tracker::songParameterAllowed(p.id);}),v.end());v.insert(v.begin()+1,nativeFragmentParameter);const auto& automation=nativeSongAutomationParameters();v.insert(v.end(),automation.begin(),automation.end());return v;}();
- return processor.trackerNativeMode?native:all;
+ static const auto fixed=[] {auto v=native;for(auto& p:v)if(p.id==1)p.name="SID Table";return v;}();
+ return processor.trackerNativeMode?(processor.trackerNativeConfig.fixedPatternGrid?fixed:native):all;
 }
 int TrackerSongPanel::visibleCount()const{
  if(picker)return (int)pickerParameters().size();
@@ -186,7 +188,7 @@ juce::String TrackerSongPanel::paramLabel(int id,double v)const{
   return label+", "+juce::String::fromUTF8(trackerCellValue(patternId,v).c_str());
  }
  if(id==24)return processor.nativeFragmentLabel(int(v));
- if(id==1)return v<0?"Pattern, Off":"Pattern, "+juce::String((int)v);
+ if(id==1){const juce::String label=processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"SID Table":"Pattern";return label+", "+(v<0?juce::String("Off"):juce::String((int)v));}
  if(id==23)return "Preview Steps, "+juce::String((int)v);
  if(id==5)return "Pattern Start, step "+juce::String((int)v);
  if(id==6)return "Play Length, "+juce::String((int)v)+" steps";
@@ -219,7 +221,7 @@ bool TrackerSongPanel::parameterAlreadyInStep(int id)const{
 }
 juce::String TrackerSongPanel::positionText(bool full)const{
  const juce::String chip=processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+". ":juce::String{};
- const juce::String prefix=full?(chip+"Song "+juce::String(processor.trackerEditSongs().activeSong)+
+ const juce::String prefix=full?(chip+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Pattern ":"Song ")+juce::String(processor.trackerEditSongs().activeSong)+
   (song().name.empty()?juce::String{}:" "+juce::String::fromUTF8(song().name.c_str()))+". "):juce::String{};
  if(picker){const auto& def=pickerParameters()[(size_t)juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex)];
   return (processor.trackerNativeMode?prefix:juce::String{})+"Song parameters. "+juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name;}
@@ -231,7 +233,7 @@ juce::String TrackerSongPanel::positionText(bool full)const{
  if(speedRow()){
   const int index=(row-length()-1)*10+cell;
   const auto& speeds=song().laneSpeeds[(size_t)lane];
-  return laneText+"Speed "+juce::String(index+1)+", "+(index<(int)speeds.size()?number(speeds[(size_t)index]):juce::String("1"))+"x";
+  return laneText+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Table Speed ":"Speed ")+juce::String(index+1)+", "+(index<(int)speeds.size()?number(speeds[(size_t)index]):juce::String("1"))+"x";
  }
  const int id=selectedParameter();
  if(id<0)return laneText+"step "+juce::String(row)+". empty";
@@ -263,7 +265,8 @@ void TrackerSongPanel::persistCursor(){
   state.setProperty(juce::Identifier(juce::String("trackerSongLastStep")+juce::String(i)),lastStep[(size_t)i],nullptr);
 }
 void TrackerSongPanel::refresh(bool speak){
- title.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+"F2 Song",juce::dontSendNotification);
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | 1/2/3: Operator | Space: play Pattern | Shift+Enter: export Song":"F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
+ title.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F2 Pattern":"F2 Song"),juce::dontSendNotification);
  refreshing=true;
  navigator.clear(juce::dontSendNotification);
  if(picker){
@@ -288,7 +291,7 @@ void TrackerSongPanel::refresh(bool speak){
   const int start=(row-length()-1)*10;
   const auto& speeds=song().laneSpeeds[(size_t)lane];
   for(int i=start;i<std::min(start+10,song().laneRepeats[(size_t)lane]);++i)
-   navigator.addItem("Speed "+juce::String(i+1)+", "+(i<(int)speeds.size()?number(speeds[(size_t)i]):juce::String("1"))+"x",i-start+1);
+   navigator.addItem(juce::String(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Table Speed ":"Speed ")+juce::String(i+1)+", "+(i<(int)speeds.size()?number(speeds[(size_t)i]):juce::String("1"))+"x",i-start+1);
   cell=juce::jlimit(0,std::max(0,navigator.getNumItems()-1),cell);
   navigator.setSelectedId(cell+1,juce::dontSendNotification);
  }else{
@@ -744,6 +747,9 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  const auto& bindings=defaultShortcuts;
  if(bindings.matches("trackerPagePattern",shortcut)){close();if(onPattern)onPattern();return true;}
  if(bindings.matches("trackerPageSong",shortcut)){announce(positionText(true));return true;}
+ if(processor.trackerNativeMode&&bindings.matches("trackerPageOrder",shortcut)){
+  showC64SongOrderDialog(*this,processor,[safe=juce::Component::SafePointer<TrackerSongPanel>(this)](const juce::String& result){if(safe){safe->navigator.grabKeyboardFocus();if(result.isNotEmpty())safe->announce(result);}});return true;}
+
  if(shortcut==shortcuts::Chord{juce::KeyPress::F1Key,0}||shortcut==shortcuts::Chord{juce::KeyPress::F2Key,0})return true;
  if(code==32){
   if(processor.sidTransportBlocksSong()){announce("Song Transport Stop. SID Player active");return true;}

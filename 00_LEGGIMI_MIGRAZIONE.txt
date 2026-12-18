@@ -1,7 +1,10 @@
-BISCOT1 SYNTH 0.99.10 TEST32.62
-Sorgente completo VST3 e Player. Prima integrazione effettiva del kernel matematico Research 10 in Fast e Compact, con supporto ancora parziale.
-In F2 Song, Shift+Invio: scegliere formato SID/PRG e profilo.
-Ctrl+T: monitor, Sinistra/Destra fra i 12 campi. Il campo dimensione SID e l'annuncio di esportazione indicano mathematical kernel o register streams, mathematical kernel unavailable.
-Legacy invariato. Portamentio originale: Fast 3110 byte, Compact 3228 byte. Bassoloso2 usa ancora il backend a flussi della 61.
-Test C++ con emulatore 6510 passati; compilazione Windows completa e prova C64 reale non effettuate.
-Leggere RELEASE_NOTES_0.99.10_TEST32.62.md. Nessun progetto benchmark privato incluso.
+BISCOT1 SYNTH 0.99.10 TEST32.67
+Sorgente completo VST3 e Player portable.
+Tracker C64: F1 SID Table, F2 Pattern, F3 Song. Griglia temporale fissa di default.
+F3: ordine dei Pattern e ripetizioni (es. 0x4, 1, 0x2), loop 1-based (0 = no loop).
+Space F2: ascolta Pattern, F3 Apply and play song: ascolta Song.
+F2 Shift+Invio: export SID/PRG della Song, save progetto, Pattern timing.
+I vecchi progetti senza flag adottano Fixed grid. È disponibile Legacy timing per confronti.
+Fast: nuovo kernel 6510 a frasi ripetibili con contatori, Zero Page libera.
+Leggere RELEASE_NOTES_0.99.10_TEST32.67.md per misure, test e limitazioni.
+Nessun benchmark privato incluso.

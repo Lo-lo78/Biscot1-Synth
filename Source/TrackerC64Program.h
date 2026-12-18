@@ -13,6 +13,9 @@
 #include <map>
 #include <set>
 #include <numeric>
+#include <charconv>
+#include <string_view>
+#include <cctype>
 #include "SidV5Metadata.h"
 #include "TrackerC64NativeStreams.h"
 namespace biscot::c64tracker {
@@ -24,9 +27,29 @@ inline constexpr unsigned ramTotal=endAddress-loadAddress;
 inline constexpr unsigned maxSongFrames=65534;
 inline constexpr unsigned maxArrangementFrames=4000000; // host cursor/monitor safety limit, not C64 RAM
 struct Section {unsigned end=0,repeats=1;};
+struct SongOrderEntry {int pattern=0;unsigned repeat=1;bool operator==(const SongOrderEntry&)const=default;};
+// User-facing order list uses the existing zero-based F2 slot numbers.
+// Empty list retains the older Next Song graph. No silent coercion.
+inline std::string songOrderText(const std::vector<SongOrderEntry>& order){
+ std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);}return s;
+}
+inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& out){
+ std::vector<SongOrderEntry> next;
+ auto trim=[&]{while(!text.empty()&&std::isspace(static_cast<unsigned char>(text.front())))text.remove_prefix(1);};
+ auto number=[&](unsigned& value){trim();if(text.empty())return false;auto r=std::from_chars(text.data(),text.data()+text.size(),value);if(r.ec!=std::errc{})return false;text.remove_prefix(size_t(r.ptr-text.data()));trim();return true;};
+ trim();while(!text.empty()){
+  unsigned pattern=0,repeat=1;if(!number(pattern)||pattern>=100)return false;
+  if(!text.empty()&&(text.front()=='x'||text.front()=='X'||text.front()=='*')){text.remove_prefix(1);if(!number(repeat)||repeat<1||repeat>256)return false;}
+  if(next.size()>=100)return false;next.push_back({int(pattern),repeat});
+  if(text.empty())break;if(text.front()!=',')return false;text.remove_prefix(1);trim();if(text.empty())return false;
+ }
+ out=std::move(next);return true;
+}
 struct Config {
  bool dual=false,ntsc=false,model8580=true,second8580=true,loop=false;
  bool optimize=true; // host compiler selection; legacy reference remains available
+ std::vector<SongOrderEntry> songOrder;int songOrderLoop=-1; // loop order position, not Pattern ID
+ bool fixedPatternGrid=false; // old saved projects retain serial clip timing until explicitly converted
  bool bufferedWrites=true; // prefetch tick zero in Init, emit ordered writes first in Play
  double bpm=120.;
  std::string title,author,released;
@@ -218,7 +241,7 @@ struct Program {
  unsigned bssBytes=0,zeroPageBytes=0;
  uint8_t freePageStart=0,freePageCount=0;
  uint64_t changedWriteTiming=0;
- bool nativeMathKernel=false;
+ bool nativeMathKernel=false,nativePhraseKernel=false;
  double previewReleaseSeconds=.02; // host-only; does not change the SID image
  bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
  std::vector<uint8_t> prg()const {

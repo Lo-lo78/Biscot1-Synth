@@ -30,12 +30,12 @@ static int testShortcutSettings()
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check (definitions.size() == 373);
+    check (definitions.size() == 374);
     check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
     check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
 #else
-    check (definitions.size() == 372);
+    check (definitions.size() == 373);
 #endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
@@ -206,7 +206,7 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() == 200);
+    check (definitions.size() == 201);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
@@ -216,9 +216,9 @@ static int testShortcutSettings()
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // Retired commands remain hidden; all active tracker actions have rows.
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check(counts[0]==44&&counts[1]==158&&counts[2]==163);
+    check(counts[0]==44&&counts[1]==159&&counts[2]==163);
 #else
-    check(counts[0]==44&&counts[1]==158&&counts[2]==162);
+    check(counts[0]==44&&counts[1]==159&&counts[2]==162);
 #endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
@@ -303,7 +303,7 @@ static int testShortcutSettings()
     check(settings.assigned({K::F10Key,0},sidGridScope)==indexOf("sidCtlPage1"));
     check(settings.assigned({K::F10Key,0},sidPlayerAreaScope)==indexOf("sidCtlPage1"));
 #else
-    check(counts[0]==42&&counts[1]==158&&counts[2]==0);
+    check(counts[0]==42&&counts[1]==159&&counts[2]==0);
 #endif
     check(settings.get("synthPageGlobal")==Chord{K::F1Key,0});
     check(settings.get("synthPageLfoCross")==Chord{K::F12Key,0});
@@ -311,6 +311,8 @@ static int testShortcutSettings()
     check(settings.assigned({K::F1Key,0})==indexOf("synthPageGlobal"));
     check(settings.assigned({K::F1Key,0},patternScope)==indexOf("trackerPagePattern"));
     check(settings.assigned({K::F1Key,0},songScope)==indexOf("trackerPagePattern"));
+    check(settings.assigned({K::F3Key,0},patternScope)==indexOf("trackerPageOrder"));
+    check(settings.assigned({K::F3Key,0},songScope)==indexOf("trackerPageOrder"));
     check(settings.change(indexOf("trackerPagePattern"),{'S',ctrl}).isNotEmpty());
     check(settings.change(indexOf("trackerPageSong"),{K::F1Key,0}).isNotEmpty());
     check(settings.change(indexOf("trackerPagePattern"),{K::F9Key,0}).isEmpty());

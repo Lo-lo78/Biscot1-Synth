@@ -1,0 +1,122 @@
+TEST32.67: 104 controlli statici CI passati.
+Preflight C++20 e fixed-grid con ordine F3, loop, repeat, singolo/doppio SID, PAL/NTSC passati.
+Old timing 4087 bytes, 2347 frames, 8874 writes, peak 1853 mean 258.075 gate min 39194 test min 38692 zero page 0/0
+reSIDfp completed: frame 2347/2347, energy 6485.39
+Fixed 3980 bytes, 2076 frames, 4597 writes, peak 1858 mean 212.564 gate min 39265 test min 38726 zero page 0/0
+reSIDfp completed: frame 2076/2076, energy 2645.39
+
+Single PAL Fast reSIDfp: frame 116, energy 815.008
+Single PAL Compact reSIDfp: frame 116, energy 814.895
+Single NTSC Fast reSIDfp: frame 119, energy 684.563
+Single NTSC Compact reSIDfp: frame 119, energy 683.678
+Dual PAL Fast reSIDfp: frame 116, energy 1068.35
+Dual PAL Compact reSIDfp: frame 116, energy 1074.52
+Dual NTSC Fast reSIDfp: frame 119, energy 915.364
+Dual NTSC Compact reSIDfp: frame 119, energy 907.43
+Portamentio 4 repeats Fast reSIDfp: frame 3334/3335, energy 30561.3
+Portamentio 4 repeats Compact reSIDfp: frame 3334/3335, energy 30595.1
+Bassoloso2 Fast reSIDfp: frame 928/929, energy 8283.52
+Bassoloso2 Compact reSIDfp: frame 928/929, energy 8283.31
+
+PAL 125.311 BPM, 6 frames: Fast export verified, 727 bytes
+NTSC 112.174 BPM, 8 frames: Fast export verified, 727 bytes
+78 PAL/NTSC native tempos: identical integer spacing for 32 compiled notes; legacy and persistence verified
+
+Native shared filter LFO regression passed
+Single PAL RAM 477 CPU peak 5.10786 energy 3573.78
+Single NTSC RAM 477 CPU peak 5.87306 energy 3608.82
+Dual PAL RAM 589 CPU peak 8.52666 energy 3566.43
+Dual NTSC RAM 584 CPU peak 9.80404 energy 3477.86
+Independent SID Pattern banks passed
+Selective polyphonic Song overlay passed
+Native Song automation, independent grid, curve markers, filter ownership and actual 6510 passed
+Repeated phrase: 5000 uncompressed data bytes, 381 compressed program bytes
+6000 ticks, previous 33069 bytes, independent streams 1369 bytes
+Independent register programs: predictor, >255 ticks, ordered writes, repeated sections, PAL/NTSC and Single/Dual SID passed
+Native affine modulation, dictionary, ordered writes, repeated sections and extended BASIC RAM passed
+Native Song chain, repeat 256, loop target, single/dual SID PAL/NTSC and stop passed
+6581 Original RMS mean difference 0.000671778 dB, worst 0.240833 dB
+8580 Original RMS mean difference 0.00099869 dB, worst 0.21576 dB
+Dual Original RMS differences L 0.141957 R 0.0664062 dB
+Native ADSR quantization, registers and audible release passed
+Native modulated Release after lane and Song end, repeat and loop timing passed
+Hard Restart, Waveform Gate and exact temporal seek passed
+Explicit filter routing, implicit HR, ordered attack and 396 reSIDfp envelope phases passed
+Silent seek Single 6581 max sample difference 0
+Silent seek Single 8580 max sample difference 0
+Silent seek Dual 6581 max sample difference 0
+Silent seek Dual 8580 max sample difference 0
+Fragment mapping, filter ownership, gate, timeline and real playback passed; seek max sample difference 0
+Native C64 compiler and actual 6510/reSIDfp playback passed
+
+Single PAL legacy columns RAM 1662 peak cycles 3579
+Single PAL variant 0 RAM 3111 peak cycles 797 mean 479.39
+Single PAL variant 1 RAM 2174 peak cycles 810 mean 542.979
+Single PAL variant 2 RAM 1539 peak cycles 887 mean 544.94
+Single PAL variant 3 RAM 876 peak cycles 885 mean 557.629
+Single PAL variant 4 RAM 1584 peak cycles 2677 mean 1197.57
+Single PAL variant 5 RAM 1209 peak cycles 1855 mean 953.651
+Single PAL variant 6 RAM 1209 peak cycles 1855 mean 953.651
+Single NTSC legacy columns RAM 1662 peak cycles 3579
+Single NTSC variant 0 RAM 3111 peak cycles 797 mean 479.39
+Single NTSC variant 1 RAM 2174 peak cycles 810 mean 542.979
+Single NTSC variant 2 RAM 1539 peak cycles 887 mean 544.94
+Single NTSC variant 3 RAM 876 peak cycles 885 mean 557.629
+Single NTSC variant 4 RAM 1584 peak cycles 2677 mean 1197.57
+Single NTSC variant 5 RAM 1209 peak cycles 1855 mean 953.651
+Single NTSC variant 6 RAM 1209 peak cycles 1855 mean 953.651
+Dual PAL legacy columns RAM 2258 peak cycles 5336
+Dual PAL variant 0 RAM 3764 peak cycles 897 mean 578.808
+Dual PAL variant 1 RAM 2572 peak cycles 921 mean 659.506
+Dual PAL variant 2 RAM 1803 peak cycles 1004 mean 656.267
+Dual PAL variant 3 RAM 921 peak cycles 994 mean 674.872
+Dual PAL variant 4 RAM 1997 peak cycles 3105 mean 1419.03
+Dual PAL variant 5 RAM 1270 peak cycles 1977 mean 1155.81
+Dual PAL variant 6 RAM 1270 peak cycles 1977 mean 1155.81
+Dual NTSC legacy columns RAM 2258 peak cycles 5336
+Dual NTSC variant 0 RAM 3764 peak cycles 897 mean 578.808
+Dual NTSC variant 1 RAM 2572 peak cycles 921 mean 659.506
+Dual NTSC variant 2 RAM 1803 peak cycles 1004 mean 656.267
+Dual NTSC variant 3 RAM 921 peak cycles 994 mean 674.872
+Dual NTSC variant 4 RAM 1997 peak cycles 3105 mean 1419.03
+Dual NTSC variant 5 RAM 1270 peak cycles 1977 mean 1155.81
+Dual NTSC variant 6 RAM 1270 peak cycles 1977 mean 1155.81
+Deep search Single PAL 2642 -> 2086 bytes
+Deep search Single NTSC 2642 -> 2086 bytes
+Deep search Dual PAL 2681 -> 2125 bytes
+Deep search Dual NTSC 2681 -> 2125 bytes
+Native music 00 layout 0 bytes 2446 peak 2533
+Native music 00 layout 1 bytes 1361 peak 2995
+Native music 00 layout 2 bytes 1472 peak 1141
+Native selection 00 1434 -> 1361
+Native music 01 layout 0 bytes 2446 peak 2533
+Native music 01 layout 1 bytes 1361 peak 2995
+Native music 01 layout 2 bytes 1472 peak 1141
+Native selection 01 1434 -> 1361
+Native music 10 layout 0 bytes 4040 peak 4804
+Native music 10 layout 1 bytes 1842 peak 5710
+Native music 10 layout 2 bytes 2078 peak 1964
+Native selection 10 6101 -> 2078
+Native music 11 layout 0 bytes 4040 peak 4804
+Native music 11 layout 1 bytes 1842 peak 5710
+Native music 11 layout 2 bytes 2078 peak 1964
+Native selection 11 6101 -> 2078
+Native phase 00 columns 0 bytes 1376 peak 879
+Native phase 00 columns 1 bytes 1731 peak 1923
+Phase selection 00 2142 -> 1376
+Native phase 01 columns 0 bytes 1376 peak 879
+Native phase 01 columns 1 bytes 1731 peak 1923
+Phase selection 01 2142 -> 1376
+Native phase 10 columns 0 bytes 1400 peak 1045
+Native phase 10 columns 1 bytes 1790 peak 2314
+Phase selection 10 2289 -> 1400
+Native phase 11 columns 0 bytes 1400 peak 1045
+Native phase 11 columns 1 bytes 1790 peak 2314
+Phase selection 11 2289 -> 1400
+ROM phrases 00 stream 1380 -> 435 program 2886 -> 2226
+ROM phrases 01 stream 1380 -> 435 program 2886 -> 2226
+ROM phrases 10 stream 1380 -> 435 program 4334 -> 2938
+ROM phrases 11 stream 1380 -> 435 program 4334 -> 2938
+Cycle-stable ordered SID writer passed
+
+Non eseguita compilazione Windows o prova su hardware.

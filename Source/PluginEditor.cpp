@@ -165,7 +165,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.66"
+  +"\nDevelopment build: TEST32.67"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -2146,7 +2146,7 @@ void BiscotEditor::openC64TrackerSetup(){
  safe->focus(Control::grid,true);return;}
   auto& config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
   config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
-  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.setNativeStepFrames(unsigned(d->getComboBoxComponent("bpm")->getSelectedId()));
+  config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();config.setNativeStepFrames(unsigned(d->getComboBoxComponent("bpm")->getSelectedId()));config.fixedPatternGrid=true;
   safe->proc.setTrackerNativeMode(true);safe->proc.commitNativeTrackerState();safe->proc.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->proc.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);safe->proc.state.state.setProperty("trackerLastMode",0,nullptr);safe->proc.state.state.setProperty("c64TrackerLastChip",0,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
  }),true);
  juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d)]{if(safe&&safe->isCurrentlyModal())if(auto* combo=safe->getComboBoxComponent("chips"))combo->grabKeyboardFocus();});
@@ -2184,11 +2184,19 @@ void BiscotEditor::openC64TrackerExport(){
 #endif
  menu.addItem(7,"Export");menu.addItem(1,"Export SID, Legacy");
  menu.addItem(9,"Export PRG");menu.addItem(2,"Export PRG, Legacy");
- menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(10,"Project BPM");
+ menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(10,"Project BPM");menu.addItem(11,"Pattern timing");
  menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
   if(!safe)return;
   if(!result){safe->songPanel->restoreNativeFocus();return;}
   if(result==4||result==5){safe->openC64ProjectDialog(result==5);return;}
+  if(result==11){
+   showC64GridDialog(*safe,safe->proc.trackerNativeConfig,[safe](int choice){
+    if(!safe)return;
+    if(choice)safe->proc.setNativeTrackerFixedGrid(choice==1);
+    safe->songPanel->restoreNativeFocus();
+    if(choice)safe->songPanel->announceLibraryResult(choice==1?"Fixed Pattern grid":"Legacy Pattern timing");
+   });return;
+  }
   if(result==10){
    showC64TempoDialog(*safe,safe->proc.trackerNativeConfig,[safe](unsigned frames){
     if(!safe)return;
@@ -2216,7 +2224,7 @@ void BiscotEditor::openC64TrackerExport(){
   try{const auto stamp=safe->proc.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->proc.prepareNativeTrackerExport(profile),[safe,sidFormat,stamp](c64tracker::Program program,juce::String error){
    if(!safe)return;
    if(error.isNotEmpty()){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(error);return;}
-   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->proc.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";const juce::String engine=program.profile==c64tracker::ExportProfile::legacy?juce::String{}:program.nativeMathKernel?juce::String(", mathematical kernel"):juce::String(", register streams, mathematical kernel unavailable");
+   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->proc.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";const juce::String engine=program.profile==c64tracker::ExportProfile::legacy?juce::String{}:program.nativeMathKernel?juce::String(", mathematical kernel"):program.nativePhraseKernel?juce::String(", shared phrases"):juce::String(", register streams, mathematical kernel unavailable");
    auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
    auto directory=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
    const auto previous=safe->proc.state.state.getProperty("c64TrackerExportDirectory").toString();if(previous.isNotEmpty()){juce::File saved(previous);if(saved.isDirectory())directory=saved;}

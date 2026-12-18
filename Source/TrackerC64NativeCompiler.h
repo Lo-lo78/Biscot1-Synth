@@ -113,6 +113,17 @@ inline Plan plan(const NativeResolvedInput& in,bool nibble,bool fast,const DeepC
  if(begin!=in.frames.size())throw std::invalid_argument("Native C64 unreferenced timeline");
  return p;
 }
+inline void finishDiagnostics(Program& out,const NativeResolvedInput& in){
+ // Match Legacy duration metadata exactly without compiling the Legacy image.
+ std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
+ for(const auto& f:in.frames)for(auto w:f){final[w.reg]=w.value;const unsigned c=w.reg/32,r=w.reg%32;if(r<21&&r%7==4&&(w.value&0xf1)>0x10&&(w.value&1))sounded[c*3+r/7]=true;}
+ if(!in.compiledTail)for(unsigned i=0;i<(in.config.dual?6u:3u);++i){const unsigned o=(i/3)*32+(i%3)*7;if(sounded[i]&&(final[o+4]&0xf0)&&!(final[o+4]&1))out.previewReleaseSeconds=std::max(out.previewReleaseSeconds,releaseTimes[final[o+6]&15]*1000000./in.config.clock()+.05);}
+ // Host diagnostics use the resolved source; actual verification below is
+ // independent of Program::writesAt and executes the emitted bytes.
+ out.independentStreams=true;out.streamFrames=in.frames;out.monitor.frameCycles.reserve(in.playCalls());out.recordSteps.reserve(in.playCalls());
+ auto sections=in.sections;if(sections.empty())sections.push_back({unsigned(in.frames.size()),1});
+ unsigned begin=0;for(unsigned sec=0;sec<sections.size();++sec){const auto& s=sections[sec];if(int(sec)==in.loopSection)out.loopFrame=unsigned(out.recordSteps.size());for(unsigned r=0;r<s.repeats;++r)for(unsigned t=begin;t<s.end;++t){out.recordSteps.push_back(t);out.monitor.frameCycles.push_back(0);}begin=s.end;}
+}
 inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buffered,unsigned specializedShapes=0){
  Assembler a;const unsigned streams=unsigned(p.registers.size()+1),shapeStream=streams-1;const auto nSections=unsigned(p.sections.size());
  const unsigned queueBytes=2*p.maxWrites;
@@ -255,17 +266,13 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
  out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;out.monitor.used=unsigned(out.image.size())+out.bssBytes;
  out.monitor.total=0xa000-loadAddress;out.profile=buffered?ExportProfile::compact:ExportProfile::fast;
  out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;
- // Match Legacy duration metadata exactly without compiling the Legacy image.
- std::array<uint8_t,64> final{};std::array<bool,6> sounded{};
- for(const auto& f:in.frames)for(auto w:f){final[w.reg]=w.value;const unsigned c=w.reg/32,r=w.reg%32;if(r<21&&r%7==4&&(w.value&0xf1)>0x10&&(w.value&1))sounded[c*3+r/7]=true;}
- if(!in.compiledTail)for(unsigned i=0;i<(in.config.dual?6u:3u);++i){const unsigned o=(i/3)*32+(i%3)*7;if(sounded[i]&&(final[o+4]&0xf0)&&!(final[o+4]&1))out.previewReleaseSeconds=std::max(out.previewReleaseSeconds,releaseTimes[final[o+6]&15]*1000000./in.config.clock()+.05);}
- // Host diagnostics use the resolved source; actual verification below is
- // independent of Program::writesAt and executes the emitted bytes.
- out.independentStreams=true;out.streamFrames=in.frames;out.monitor.frameCycles.reserve(in.playCalls());out.recordSteps.reserve(in.playCalls());
- unsigned begin=0;for(unsigned sec=0;sec<p.sections.size();++sec){const auto& s=p.sections[sec];if(sec==p.loop)out.loopFrame=unsigned(out.recordSteps.size());for(unsigned r=0;r<s.repeat;++r)for(unsigned t=0;t<s.length;++t){out.recordSteps.push_back(begin+t);out.monitor.frameCycles.push_back(0);}begin+=s.length;}
+ finishDiagnostics(out,in);
  return out;
 }
 } // namespace native61
+} // namespace biscot::c64tracker
+#include "TrackerC64PhraseCompiler.h"
+namespace biscot::c64tracker {
 
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
  if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
@@ -297,11 +304,23 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  // Official direct export balances size and measured CPU. Keep the fastest
  // candidate as a safety net; a smaller image may win only within a nominal
  // 12% peak and 9% mean budget, and only for a material RAM saving.
+ if(!buffered){
+  try{
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(17+13*std::min(step,100u)/100);};
+   auto phrase=nativePhrase::plan(in,work?&phase:nullptr);auto p=nativePhrase::emit(in,phrase);
+   auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+   if(v.complete&&p.fits()){
+    p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
+    if(p.monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&p.monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09)bestBudget=p;
+    best=std::move(p);
+   }
+  }catch(const std::invalid_argument& e){error=e.what();}
+ }
  const unsigned candidates=buffered?2u:6u;
  for(unsigned candidate=0;candidate<candidates;++candidate){
   const bool nibble=candidate==1||candidate>=4,rawOnly=candidate==2;
   const unsigned specialization=candidate>=4?20u:candidate>=2?24u:0u;
-  const unsigned begin=17+82*candidate/candidates,end=17+82*(candidate+1)/candidates;
+  const unsigned first=buffered?17:30;const unsigned begin=first+(99-first)*candidate/candidates,end=first+(99-first)*(candidate+1)/candidates;
   DeepCompileOptions phase;
   phase.progress=[&](unsigned step){if(work)work->update(begin+(end-begin)*std::min(step,100u)/100);};
   if(work)work->update(begin);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerPatternPanel.h"
 #include "EditorKeyboardBoundary.h"
+#include "TrackerC64SongOrderDialog.h"
 #include "TrackerResetConfirmation.h"
 #include "ScreenReaderAnnouncer.h"
 #include <algorithm>
@@ -193,6 +194,7 @@ void TrackerPatternPanel::refresh(bool speakPosition){
  auto& pat=currentPattern();
  const int maxRow=pat.length+(pat.repeat+4)/5;
  row=juce::jlimit(-1,maxRow,row);
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Enter: parameters | Alt+E: edit | Space: play Table | Esc: back":"F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
  refreshing=true;navigator.clear(juce::dontSendNotification);
  if(page==2){
   refreshParameterList();
@@ -203,7 +205,7 @@ void TrackerPatternPanel::refresh(bool speakPosition){
   navigator.setSelectedId(parameterIndex+1,juce::dontSendNotification);
   header.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+juce::String(sectionNames[tab])+" parameter picker",juce::dontSendNotification);
  }else{
-  header.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+"F1 Pattern "+juce::String(processor.trackerEditPatterns().activePattern)+" / "+sectionNames[tab],juce::dontSendNotification);
+  header.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table ":"F1 Pattern ")+juce::String(processor.trackerEditPatterns().activePattern)+" / "+sectionNames[tab],juce::dontSendNotification);
   if(row==-1){
    navigator.addItem("Length, "+juce::String(pat.length),1);
    navigator.addItem("MIDI Note, "+(pat.midiNote<0?juce::String("Off"):noteName(pat.midiNote)),2);
@@ -674,7 +676,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
 #if defined(BISCOT_PORTABLE_PLAYER)
    announce("Use Control S to save the C64 project");
 #else
-   announce("Use F2 Song, Shift Enter, Save C64 project");
+   announce("Use F2, Shift Enter, Save C64 project");
 #endif
    return true;}
   openNumericEditor(NumericPurpose::savePatternName,
@@ -699,8 +701,11 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  }
  // F2 is reserved for the forthcoming Song page. The old F2 parameter
  // picker is now opened with Enter from an actual Pattern step.
- if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::returnKey){announce("Export is available in F2 Song");return true;}
+ if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::returnKey){announce("Export is available in F2");return true;}
  if(bindings.matches("trackerPageSong",shortcut)){if(onOpenSong)onOpenSong();return true;}
+ if(processor.trackerNativeMode&&bindings.matches("trackerPageOrder",shortcut)){
+  showC64SongOrderDialog(*this,processor,[safe=juce::Component::SafePointer<TrackerPatternPanel>(this)](const juce::String& result){if(safe){safe->navigator.grabKeyboardFocus();if(result.isNotEmpty())safe->announce(result);}});return true;}
+
  if(shortcut==shortcuts::Chord{juce::KeyPress::F1Key,0}||shortcut==shortcuts::Chord{juce::KeyPress::F2Key,0})return true;
  if(code>=juce::KeyPress::F3Key&&code<=juce::KeyPress::F6Key){announce("Song, browser and diagnostics arrive in later tracker versions");return true;}
  if(m.isCtrlDown()&&code==juce::KeyPress::tabKey&&page==2){setTab((tab+(m.isShiftDown()?2:1))%3);return true;}

@@ -244,6 +244,7 @@ inline const std::array definitions {
 #endif
     Definition {"trackerPagePattern", "Tracker page: Pattern", {K::F1Key, 0}},
     Definition {"trackerPageSong", "Tracker page: Song", {K::F2Key, 0}},
+    Definition {"trackerPageOrder", "C64 Tracker: Song order", {K::F3Key, 0}},
     Definition {"patSave", "Tracker Pattern: Save instrument preset", {'S', ctrl}},
     Definition {"patOpen", "Tracker Pattern: Open C64 project / tracker library", {'O', ctrl}},
     Definition {"patSavePatternFile", "Tracker Pattern: Export Pattern file", {'S', ctrl|alt|shift}},

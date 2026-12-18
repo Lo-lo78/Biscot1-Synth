@@ -707,3 +707,7 @@ Existing projects keep their previous BPM. Convert explicitly via F2 Song, Shift
 ### New C64 project (TEST32.66)
 
 In F1 Pattern or F2 Song (VST3 and portable Player), press **Ctrl+Alt+Shift+I** for Save / Don't save / Cancel. Save reuses the named C64 project, or asks for a filename when unnamed. Don't save discards the current C64 project; Cancel or Escape leaves it untouched. Cancelling or failing Save prevents the restart. After Save or Don't save, configure Single/Dual SID, PAL/NTSC, chip models, Title, Author, Released, and native frame BPM. Old Patterns, Songs and SID Fragments do not carry into the new project. Portable recovery no longer restores the abandoned C64 workspace; named project files remain on disk.
+
+### C64 Tracker — TEST32.67: F1 SID Table, F2 Pattern, F3 Song
+
+Fixed grid gives F2 a common, deterministic time grid across lanes. SID Table speed changes the Table duration, not the F2 cell duration. Empty cells leave the Table running; a new trigger replaces it on the same voice. Space plays the Table in F1 or current Pattern in F2. F3 opens the Song order: `0x4, 1, 0x2` plays Pattern 0 four times, Pattern 1 once and Pattern 0 twice. Loop position is 1-based (0 means no loop). Tab navigates fields and Apply, Apply and play song, Cancel. F2 Shift+Enter exports the Song as SID/PRG and offers Pattern timing. Fixed grid is the default, also for older projects without a timing flag; Legacy timing is an explicit comparison option. Continuous modulation state across sections remains under development.

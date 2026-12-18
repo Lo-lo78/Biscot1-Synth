@@ -41,4 +41,16 @@ inline void showC64TempoDialog(juce::Component& parent,const c64tracker::Config&
  }),true);
  juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d)]{if(safe&&safe->isCurrentlyModal())safe->getComboBoxComponent("bpm")->grabKeyboardFocus();});
 }
+// Do not reinterpret a saved composition without the author's approval.
+inline void showC64GridDialog(juce::Component& parent,const c64tracker::Config& config,std::function<void(int)> done){
+ auto* d=new KeyboardAlertWindow("Pattern timing","Fixed grid: every F2 cell has the same duration. A SID Table continues until finished or replaced. Legacy timing: cells follow Table duration. Changing timing changes existing arrangements; use Save As to keep the original.",juce::MessageBoxIconType::NoIcon,&parent);
+ d->addComboBox("grid",{"Fixed grid","Legacy timing"},"Pattern timing");
+ auto* box=d->getComboBoxComponent("grid");box->setEditableText(false);box->setSelectedId(config.fixedPatternGrid?1:2,juce::dontSendNotification);
+ d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));
+ d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
+ d->interceptEscapeFromChildren();
+ d->enterModalState(true,juce::ModalCallbackFunction::create([d,done=std::move(done)](int result){done(result==1?d->getComboBoxComponent("grid")->getSelectedId():0);}),true);
+ juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d)]{if(safe&&safe->isCurrentlyModal())safe->getComboBoxComponent("grid")->grabKeyboardFocus();});
+}
+
 }
