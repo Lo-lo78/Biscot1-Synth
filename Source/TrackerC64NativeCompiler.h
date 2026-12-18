@@ -2,6 +2,7 @@
 #pragma once
 #include "TrackerC64CompilerInput.h"
 #include "TrackerC64NativeVerify.h"
+#include "TrackerC64ResearchMath.h"
 #include <tuple>
 #include <optional>
 
@@ -269,6 +270,27 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
  if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
  const bool buffered=profile==ExportProfile::compact;
+ // Prefer actual mathematical generation when the resolved musical model is
+ // supported. Reject it unless the independent emulator proves every write.
+ if(!in.mathTicks.empty()){
+  if(work)work->update(17);
+  std::optional<Program> math;
+  try{math=research62::build(in,buffered);}
+  catch(const std::runtime_error&){} catch(const std::logic_error&){}
+  if(math){
+   if(work)work->update(20);
+   auto& p=*math;
+   NativeImageView image{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount};
+   DeepCompileOptions phase;
+   phase.progress=[&](unsigned step){if(work)work->update(20+79*std::min(step,100u)/100);};
+   auto v=verifyZeroPageFreeImage(in,image,80000000,0,work?&phase:nullptr);
+   if(v.complete&&(!buffered||!v.changedBufferedTiming)){
+    p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
+    p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;p.nativeMathKernel=true;
+    if(p.fits()){if(work)work->update(99);return std::move(p);}
+   }
+  }
+ }
  std::optional<Program> best;std::string error="No eligible native representation";
  // All candidates are in the same new engine, never Legacy. Compact
  // chooses minimum total RAM among nominal-timing-preserving candidates.

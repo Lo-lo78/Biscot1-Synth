@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerSongPanel.h"
 #include "EditorKeyboardBoundary.h"
+#include "TrackerResetConfirmation.h"
 #include "SidChipSelector.h"
 #include "ScreenReaderAnnouncer.h"
 #include "TrackerManualNumeric.h"
@@ -593,7 +594,7 @@ void TrackerSongPanel::clearSelected(){
  if(selectionActive()){
   const auto [a,b]=selectionBounds();eraseSongSteps(song(),lane,a,b);clearSelection();
  }else {if(song().lanes[(size_t)lane].erase(row)==0)return;}
- cell=logicalCell=0;commitEdit(before);refresh(true);
+ cell=logicalCell=0;commitEdit(before);refresh(false);announce("Song steps cleared");
 }
 void TrackerSongPanel::reorder(int direction){
  if(!realStep())return;
@@ -843,12 +844,11 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('v')){pasteClipboard();return true;}
   if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&letter('v')){if(clipboard.mode==TrackerSongClipboard::Mode::wholeSong)pasteClipboard();else announce("Song clipboard empty");return true;}
   if(m.isCtrlDown()&&m.isShiftDown()&&m.isAltDown()&&code==juce::KeyPress::deleteKey){
-   const TrackerSong before=song();song()=TrackerSong{};clearSelection();row=-1;cell=logicalCell=0;
-   commitEdit(before);refresh(true);return true;
+   confirmTrackerReset(*this,processor,"Song",[safe=juce::Component::SafePointer<TrackerSongPanel>(this)]{if(safe){const TrackerSong before=safe->song();safe->song()=TrackerSong{};safe->clearSelection();safe->row=-1;safe->cell=safe->logicalCell=0;safe->commitEdit(before);safe->refresh(false);safe->navigator.grabKeyboardFocus();safe->announce("Song initialized");}},[safe=juce::Component::SafePointer<TrackerSongPanel>(this)](const juce::String& text){if(safe){safe->navigator.grabKeyboardFocus();safe->announce(text);}});return true;
   }
   if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::deleteKey){
    if(lane<3){const TrackerSong before=song();song().lanes[(size_t)lane].clear();clearSelection();
-    commitEdit(before);refresh(true);}return true;
+    commitEdit(before);refresh(false);announce("Song section cleared");}return true;
   }
   if(m.isCtrlDown()&&!m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::deleteKey){clearSelected();return true;}
   if(m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&lane<3){

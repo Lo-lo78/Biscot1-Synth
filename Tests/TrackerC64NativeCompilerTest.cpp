@@ -16,6 +16,9 @@ static void test(const std::string& tag,const NativeResolvedInput& in){
   check(p.loopFrame==legacy.loopFrame&&p.config.loop==legacy.config.loop&&p.monitor.frameCycles.size()==in.playCalls(),"loop, frames");
   check(p.monitor.nominalFrameCycles.size()==in.playCalls()&&p.monitor.nominalPeakCycles==p.monitor.peakCycles,"nominal CPU");
   if(profile==ExportProfile::compact)check(p.changedWriteTiming==0,"Compact exact timing");
+  if(tag=="Portamentio 4 repeats"||tag=="Portamentio original"){
+   check(p.nativeMathKernel&&sid.size()<=3500&&p.monitor.peakCycles<=(profile==ExportProfile::fast?2400u:4000u),"Research 10 regression");
+  }
   if(tag=="Portamentio 4 repeats"){
    NativeImageView view{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount};
    auto stress=verifyZeroPageFreeImage(in,view,80000000,10000);
@@ -39,7 +42,7 @@ int main(int argc,char** argv){try{
  // Maximum ordered write packet, >255 unique shapes and 256 repetition counter.
  {NativeResolvedInput in;in.config.dual=true;for(unsigned i=0;i<260;++i){Frame f;for(unsigned j=0;j<9;++j)f.push_back({uint8_t((i>>j)&1?32:0),uint8_t(j)});in.frames.push_back(f);}Frame f;for(unsigned j=0;j<126;++j)f.push_back({uint8_t(j%2?36:4),uint8_t(j)});in.frames.push_back(f);in.sections={{261,1}};test("Literal shapes / 126 writes",in);}
  {NativeResolvedInput in;in.frames={Frame{{0,1},{4,0x41}},Frame{{4,0x40}},Frame{}};in.sections={{3,256}};test("256 repeats",in);}
- if(argc==3){for(int i=1;i<argc;++i){auto proj=compilerlab::loadProject(argv[i]);compilerlab::checkFragments(proj);if(i==1)proj.songs[0].at(proj.start).songRepeat=4;
+ if(argc==3){for(int i=1;i<argc;++i){auto proj=compilerlab::loadProject(argv[i]);compilerlab::checkFragments(proj);if(i==1){auto original=resolveNativeArrangement(proj.cfg,{&proj.patterns[0],&proj.patterns[1]},{&proj.songs[0],&proj.songs[1]},proj.start);test("Portamentio original",original);proj.songs[0].at(proj.start).songRepeat=4;}
    auto in=resolveNativeArrangement(proj.cfg,{&proj.patterns[0],&proj.patterns[1]},{&proj.songs[0],&proj.songs[1]},proj.start);
    test(i==1?"Portamentio 4 repeats":"Bassoloso2",in);}}
  return 0;

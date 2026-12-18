@@ -165,6 +165,10 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void restoreNativeTrackerState(const juce::ValueTree&);
+ juce::File c64SavedProjectFile;
+ juce::String c64SavedProjectSignature;
+ juce::String c64ProjectSignature() const;
+ bool c64ProjectHasUnsavedChanges() const;
  bool saveC64TrackerProject(const juce::File&);
  bool loadC64TrackerProject(const juce::File&);
  using NativeTrackerExportWork=std::function<c64tracker::Program(const c64tracker::DeepCompileOptions&)>;
@@ -210,7 +214,7 @@ public:
  struct NativeTrackerCompiledReport {
   NativeTrackerExportStamp stamp; c64tracker::ExportProfile profile;
   size_t sidBytes,loadedBytes; unsigned bssBytes,zeroPageBytes,peak;
-  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming;
+  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel;
  };
  std::optional<NativeTrackerCompiledReport> nativeTrackerLastCompiledReport;
  int nativeTrackerReportFragmentRevision=-1;

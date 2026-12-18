@@ -625,7 +625,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
-          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.61.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.10_TEST32.63.md" -Destination (Join-Path $root "Documentation")
           Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
           Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.10.Windows.x64.Portable.zip" -Force

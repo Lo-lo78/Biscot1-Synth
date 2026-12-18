@@ -1,10 +1,7 @@
-BISCOT1 SYNTH 0.99.10 TEST32.61
-Sorgente completo — prima integrazione generalizzata Fast/Compact/Legacy.
+BISCOT1 SYNTH 0.99.10 TEST32.62
+Sorgente completo VST3 e Player. Prima integrazione effettiva del kernel matematico Research 10 in Fast e Compact, con supporto ancora parziale.
 In F2 Song, Shift+Invio: scegliere formato SID/PRG e profilo.
-Ctrl+T: monitor, Sinistra/Destra fra i 12 campi.
-Entrambi i target sono configurati nel workflow Windows. Nessun binario
-VST3/Player Windows viene dichiarato compilato da questo archivio.
-I benchmark locali hanno superato la verifica 6510 e la riproduzione reSIDfp.
-Research 10 resta il riferimento da raggiungere per RAM e CPU di picco.
-Leggere RELEASE_NOTES_0.99.10_TEST32.61.md e Docs/C64_Migrazione_Log.
-Nessun brano o progetto benchmark privato è incluso.
+Ctrl+T: monitor, Sinistra/Destra fra i 12 campi. Il campo dimensione SID e l'annuncio di esportazione indicano mathematical kernel o register streams, mathematical kernel unavailable.
+Legacy invariato. Portamentio originale: Fast 3110 byte, Compact 3228 byte. Bassoloso2 usa ancora il backend a flussi della 61.
+Test C++ con emulatore 6510 passati; compilazione Windows completa e prova C64 reale non effettuate.
+Leggere RELEASE_NOTES_0.99.10_TEST32.62.md. Nessun progetto benchmark privato incluso.

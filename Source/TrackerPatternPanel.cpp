@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerPatternPanel.h"
 #include "EditorKeyboardBoundary.h"
+#include "TrackerResetConfirmation.h"
 #include "ScreenReaderAnnouncer.h"
 #include <algorithm>
 #include <cmath>
@@ -825,7 +826,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
   announce("Entire Pattern copied");return true;
  }
  if(m.isCtrlDown() && m.isShiftDown() && m.isAltDown() && code==juce::KeyPress::deleteKey){
-  resetWholePattern();return true;
+  confirmTrackerReset(*this,processor,"Pattern",[safe=juce::Component::SafePointer<TrackerPatternPanel>(this)]{if(safe){safe->resetWholePattern();safe->navigator.grabKeyboardFocus();}},[safe=juce::Component::SafePointer<TrackerPatternPanel>(this)](const juce::String& text){if(safe){safe->navigator.grabKeyboardFocus();safe->announce(text);}});return true;
  }
  if(!m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() &&
     code==juce::KeyPress::backspaceKey){resetCurrentCell();return true;}

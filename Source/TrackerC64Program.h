@@ -194,6 +194,7 @@ struct Program {
  unsigned bssBytes=0,zeroPageBytes=0;
  uint8_t freePageStart=0,freePageCount=0;
  uint64_t changedWriteTiming=0;
+ bool nativeMathKernel=false;
  double previewReleaseSeconds=.02; // host-only; does not change the SID image
  bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
  std::vector<uint8_t> prg()const {

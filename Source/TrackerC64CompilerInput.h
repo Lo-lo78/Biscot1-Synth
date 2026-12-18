@@ -51,12 +51,29 @@ struct NativeSourceSpan {
  int sourceTickOffset=0;
  NativeSpanKind kind=NativeSpanKind::wholeSong;
 };
+// Musical operands for the Research 10 kernel. Captured only for eligible
+// single-SID finite Songs. The general stream backend remains independent.
+struct NativeMathVoice {
+ int note=-1,pattern=-1,step=-1,row=-1;
+ double pitch=0,pwmBase=0,pwmDepth=0,vibratoDepth=0,glide=0;
+ uint16_t frequency=0,pwm=0;
+ bool present=false,fragment=false;
+};
+struct NativeMathTick {
+ std::array<NativeMathVoice,3> voice;
+ std::array<double,3> phase{},lfo{},cutoffDepth{};
+ std::array<bool,3> lfoPresent{};
+ double cutoffBase=0;
+ uint16_t cutoff=0;
+ bool filterPresent=false;
+};
 struct NativeResolvedInput {
  Config config;
  std::vector<Frame> frames;
  std::vector<Section> sections;
  int loopSection=-1;
  NativeMusicHints music;
+ std::vector<NativeMathTick> mathTicks;
  std::vector<NativeSourceSpan> sourceSpans;
  std::array<std::vector<double>,6> rowFrames,patternFrames;
  bool compiledTail=false;

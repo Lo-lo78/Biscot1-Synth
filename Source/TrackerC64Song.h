@@ -655,7 +655,18 @@ inline NativeResolvedInput resolveNativeArrangement(const Config& cfg,const std:
  const std::array<const TrackerSongBank*,2>& songs,int start,const NativeFragmentBank* fragments=nullptr,
  const NativeResolutionObserver* observer=nullptr,const DeepCompileOptions* progress=nullptr){
  NativeResolvedInput input;
- auto metadata=compileArrangement(cfg,banks,songs,start,fragments,progress,&input,observer);
+ // A bounded typed observation path, not a second render. Other arrangements
+ // retain the established general backend. Forward caller observations too.
+ NativeResolutionObserver combined;bool mathEligible=false;
+ if(!cfg.dual&&!cfg.ntsc&&songs[0]&&(!fragments||fragments->empty())){
+  const auto arrangement=planArrangement(*songs[0],start);
+  mathEligible=arrangement.songs.size()==1&&arrangement.loopSection<0&&songs[0]->find(start)->songRepeat>1;
+ }
+ auto getTick=[&](unsigned tick)->NativeMathTick*{if(!mathEligible||tick>=maxSongFrames)return nullptr;if(input.mathTicks.size()<=tick)input.mathTicks.resize(tick+1);return &input.mathTicks[tick];};
+ combined.voice=[&](const NativeVoiceObservation& o){if(observer&&observer->voice)observer->voice(o);if(o.chip||o.op>=3||o.params.size()<=182)return;if(auto* t=getTick(o.tick)){auto& v=t->voice[o.op];v={o.note,o.patternSlot,o.patternStep,o.songRow,o.pitch,o.params[31],o.params[136]*2047.,o.params[156],o.params[46],uint16_t(o.registers[0]|unsigned(o.registers[1])<<8),uint16_t(o.registers[2]|unsigned(o.registers[3])<<8),true,o.fragment};}};
+ combined.lfo=[&](const NativeLfoObservation& o){if(observer&&observer->lfo)observer->lfo(o);if(o.chip||o.lfo>=3)return;if(auto* t=getTick(o.tick)){t->phase[o.lfo]=o.phase;t->lfo[o.lfo]=o.output;t->cutoffDepth[o.lfo]=o.cutoffDepth*2047.;t->lfoPresent[o.lfo]=true;}};
+ combined.filter=[&](const NativeFilterObservation& o){if(observer&&observer->filter)observer->filter(o);if(o.chip||o.ownerParams.size()<=108)return;if(auto* t=getTick(o.tick)){t->cutoffBase=o.ownerParams[108];t->cutoff=uint16_t((o.registers[0]&7)|unsigned(o.registers[1])<<3);t->filterPresent=true;}};
+ auto metadata=compileArrangement(cfg,banks,songs,start,fragments,progress,&input,mathEligible?&combined:observer);
  input.rowFrames=std::move(metadata.rowFrames);input.patternFrames=std::move(metadata.patternFrames);
  return input;
 }

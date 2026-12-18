@@ -4847,6 +4847,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
 void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
+ c64SavedProjectFile=juce::File{};c64SavedProjectSignature.clear();
  trackerHistoryEpoch.fetch_add(1);
  stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;nativeTrackerReport.reset();nativeTrackerReportError.clear();nativeTrackerReportDirty=true;++nativeTrackerExportRevision;nativeTrackerPeak=0;nativeTrackerLastCycles=0;
  trackerNativePatterns={c64tracker::initialBank(),c64tracker::initialBank()};trackerNativeSongs={};trackerNativeChip=0;trackerNativeConfig={};
@@ -4874,6 +4875,19 @@ bool c64ProjectProperty(const juce::Identifier& id){
   (name.startsWith("trackerSong")&&name!="trackerSongsV1");
 }
 }
+juce::String BiscotProcessor::c64ProjectSignature() const {
+ juce::MemoryOutputStream out;
+ for(auto bank:trackerNativePatterns){bank.activePattern=0;writeTrackerBank(bank,out);}
+ for(auto bank:trackerNativeSongs){bank.activeSong=0;writeSongBank(bank,out);}
+ const auto& c=trackerNativeConfig;
+ out.writeBool(c.dual);out.writeBool(c.ntsc);out.writeBool(c.model8580);out.writeBool(c.second8580);out.writeDouble(c.bpm);
+ out.writeString(juce::String::fromUTF8(c.title.c_str()));out.writeString(juce::String::fromUTF8(c.author.c_str()));out.writeString(juce::String::fromUTF8(c.released.c_str()));
+ out.writeInt(fragmentRevision.load());
+ return out.getMemoryBlock().toBase64Encoding();
+}
+bool BiscotProcessor::c64ProjectHasUnsavedChanges() const {
+ return c64SavedProjectSignature.isEmpty()||c64SavedProjectSignature!=c64ProjectSignature();
+}
 bool BiscotProcessor::saveC64TrackerProject(const juce::File& file){
  if(!bool(state.state.getProperty("c64TrackerProjectOpen",false)))return false;
  commitNativeTrackerState();
@@ -4882,7 +4896,8 @@ bool BiscotProcessor::saveC64TrackerProject(const juce::File& file){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  tree.addChild(snapshotTrackerFragments(),-1,nullptr);
 #endif
- auto xml=tree.createXml();return xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
+ auto xml=tree.createXml();const bool ok=xml&&file.getParentDirectory().createDirectory().wasOk()&&file.replaceWithText(xml->toString());
+ if(ok){c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();}return ok;
 }
 bool BiscotProcessor::loadC64TrackerProject(const juce::File& file){
  if(!file.existsAsFile()||file.getSize()>64LL*1024*1024)return false;
@@ -4902,7 +4917,7 @@ bool BiscotProcessor::loadC64TrackerProject(const juce::File& file){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  restoreTrackerFragments(tree.getChildWithName("SIDFragments"));
 #endif
- target.setProperty("c64TrackerProjectOpen",true,nullptr);return true;
+ target.setProperty("c64TrackerProjectOpen",true,nullptr);c64SavedProjectFile=file;c64SavedProjectSignature=c64ProjectSignature();return true;
 }
 std::vector<int> BiscotProcessor::nativeFragmentChoices() const {
  std::vector<int> choices{-1};
@@ -5048,7 +5063,7 @@ BiscotProcessor::NativeTrackerExportStamp BiscotProcessor::nativeTrackerExportSt
 void BiscotProcessor::rememberNativeTrackerExportReport(NativeTrackerExportStamp stamp,const c64tracker::Program& p){
  if(stamp==nativeTrackerExportStamp())nativeTrackerLastCompiledReport=NativeTrackerCompiledReport{
   stamp,p.profile,p.sidFileSize(),p.image.size(),p.bssBytes,p.zeroPageBytes,p.monitor.nominalPeakCycles,
-  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming};
+  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming,p.nativeMathKernel};
 }
 juce::String BiscotProcessor::startNativeTracker(bool pattern,int start,int limit,int lane){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -5212,7 +5227,7 @@ juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
   if(field==5){
    if(!exact&&!report)return "SID file size unavailable. "+nativeTrackerReportError;
    const auto bytes=exact?exact->sidBytes:report->sidFileSize();
-   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", ":juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
+   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", "+(exact->profile==c64tracker::ExportProfile::legacy?juce::String{}:exact->mathKernel?juce::String("mathematical kernel, "):juce::String("register streams, mathematical kernel unavailable, ")):juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
   }
   if(!exact)return "Compile an export for current project to measure "+juce::String(field==6?"loaded RAM":field==7?"BSS":field==8?"Zero Page":field==9?"mean CPU":field==10?"peak CPU":"write timing");
   const auto profileName=juce::String(c64tracker::exportProfileName(exact->profile))+", ";
