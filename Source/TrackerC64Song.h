@@ -63,7 +63,7 @@ inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,
 }
 struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0,transpose=0;double stopAt=1.e30;double end()const noexcept{return std::min(at+duration,stopAt);}};
 struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;};
-inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.,double fixedEnd=0.){
+inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.,double fixedEnd=0.,bool carryPastEnd=false){
  const bool fixed=fixedEnd>0.;
  LaneTimeline t;const auto k=size_t(lane);const auto& clips=song.clips[k];
  auto truncate=[&](double at){
@@ -111,7 +111,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double fullDuration=(sourceEnd-sourceStart)/fragmentSpeed;
     const double duration=fragment.previewFrames>0?std::min(fullDuration,fragment.previewFrames):fullDuration;
     if(duration<1.)throw std::runtime_error("SID Fragment shorter than one video frame");
-    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96),&fragment,step,rates.pitch,sourceStart});position+=duration;}
+    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96),&fragment,step,rates.pitch,sourceStart});position+=duration;}
     if(!fixed)t.end=position;continue;
    }}
    if(ci>=clips.size()||clips[ci].songRow!=row){t.end+=grid/speed;continue;}
@@ -126,12 +126,12 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const int tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
     const double d=grid/(speed*c.speed*ps);
     if(d<1.)throw std::runtime_error("Pattern step faster than one video frame; reduce speed");
-    for(int step=0;step<c.playLength;++step){if(fixed&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,(dynamicTranspose?0:c.transpose)+tr});position+=d;}
+    for(int step=0;step<c.playLength;++step){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,(dynamicTranspose?0:c.transpose)+tr});position+=d;}
    }
    if(!fixed){if(overlay){t.polyEnd=std::max(t.polyEnd,position);t.end+=grid/speed;}else t.end=position;}
   }
  }
- if(fixed){truncate(fixedEnd);t.end=fixedEnd;t.polyEnd=0.;}
+ if(fixed){if(!carryPastEnd)truncate(fixedEnd);t.end=fixedEnd;t.polyEnd=0.;}
  std::stable_sort(t.polyEvents.begin(),t.polyEvents.end(),[](const Event& a,const Event& b){return a.at<b.at;});
  return t;
 }
@@ -228,7 +228,50 @@ struct PolyOverlay {
   if(double(tick)+1e-8>=gateEnd)gate=false;
  }
 };
-inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr,NativeResolvedInput* resolved=nullptr,const NativeResolutionObserver* observer=nullptr,int songSlot=-1){
+// A fixed-grid arrangement is resolved on one musical clock, including the
+// boundaries between repeated Patterns. The cached source blocks own all
+// pointers used by the merged lane events until the render is finished.
+struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigned repeat;};
+struct FixedArrangement {std::vector<FixedOccurrence> order;int loop=-1;};
+struct FixedBlock {
+ std::array<TrackerPlayableSong,2> songs;
+ std::array<LaneTimeline,6> lanes;
+ double duration=0;
+};
+inline void appendFixedLane(LaneTimeline& dst,const LaneTimeline& src,double offset){
+ double first=1.e30;
+ if(!src.events.empty())first=std::min(first,src.events.front().at+offset);
+ if(!src.polyEvents.empty())first=std::min(first,src.polyEvents.front().at+offset);
+ if(!src.fragments.empty())first=std::min(first,src.fragments.front().at+offset);
+ auto appendEvents=[&](auto& to,const auto& from){
+  while(!to.empty()&&to.back().at>=first-1.e-8)to.pop_back();
+  if(!to.empty())to.back().stopAt=std::min(to.back().stopAt,first);
+  for(auto e:from){e.at+=offset;e.stopAt+=offset;to.push_back(e);}
+ };
+ if(first<1.e29){
+  appendEvents(dst.events,src.events);appendEvents(dst.polyEvents,src.polyEvents);
+  while(!dst.fragments.empty()&&dst.fragments.back().at>=first-1.e-8)dst.fragments.pop_back();
+  if(!dst.fragments.empty())dst.fragments.back().duration=std::min(dst.fragments.back().duration,first-dst.fragments.back().at);
+  for(auto f:src.fragments){f.at+=offset;dst.fragments.push_back(f);}
+ }
+ for(auto fx:src.fx){fx.first+=offset;dst.fx.push_back(fx);}
+ // Pattern automation is local; persistent F1 voice/LFO state is not reset.
+ // Explicit row-0 marker also clears effects from the preceding Pattern if
+ // this Pattern has an empty automation lane.
+ if(src.automation.empty())dst.automation.push_back({offset,offset+src.end,0,nullptr});
+ else{
+  for(auto a:src.automation){a.at+=offset;a.end+=offset;dst.automation.push_back(a);}
+ }
+ if(dst.rowFrames.empty())dst.rowFrames=src.rowFrames;
+}
+inline void limitFixedLane(LaneTimeline& t,double end){
+ auto cut=[&](auto& events){while(!events.empty()&&events.back().at>=end-1.e-8)events.pop_back();if(!events.empty())events.back().stopAt=std::min(events.back().stopAt,end);};
+ cut(t.events);cut(t.polyEvents);
+ while(!t.fragments.empty()&&t.fragments.back().at>=end-1.e-8)t.fragments.pop_back();
+ if(!t.fragments.empty())t.fragments.back().duration=std::min(t.fragments.back().duration,end-t.fragments.back().at);
+ t.end=end;t.polyEnd=0.;
+}
+inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr,NativeResolvedInput* resolved=nullptr,const NativeResolutionObserver* observer=nullptr,int songSlot=-1,const FixedArrangement* arrangement=nullptr){
  if(rendered&&resolved)throw std::invalid_argument("Conflicting C64 resolution outputs");
  NativeMusicHints localMusic;auto* music=(resolved||arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
  if(!std::isfinite(cfg.bpm)||cfg.bpm<20||cfg.bpm>400)throw std::invalid_argument("BPM must be 20 to 400");
@@ -242,13 +285,14 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  std::array<int,6> previousSource{-1,-1,-1,-1,-1,-1};
  std::array<int,6> previousNote{-1,-1,-1,-1,-1,-1};
  double length=0;
- for(unsigned c=0;c<chips;++c){if(!source[c]||!banks[c])throw std::invalid_argument("Missing Song or Pattern bank");
-  if(!rendered&&(source[c]->songEnd>=0||source[c]->chainLoop||source[c]->songRepeat!=1))throw std::invalid_argument("Use native arrangement compiler for Song End / Repeat");
-  song[c]=compileTrackerSong(*source[c],0,*banks[c]);
+ auto createSong=[&](unsigned c,const TrackerSong* src){
+  if(!src||!banks[c])throw std::invalid_argument("Missing Song or Pattern bank");
+  if(!arrangement&&!rendered&&(src->songEnd>=0||src->chainLoop||src->songRepeat!=1))throw std::invalid_argument("Use native arrangement compiler for Song End / Repeat");
+  auto compiled=compileTrackerSong(*src,0,*banks[c]);
   // Native hardware ownership: routing alone is not a filter-control claim;
   // OP pitch/PWM depths are destinations, not shared LFO generator controls.
   // Bits 5..7 independently claim cutoff depths, bit 4 is routing fallback.
-  for(auto& lane:song[c].clips)for(auto& clip:lane){clip.resourceFlags=0;
+  for(auto& lane:compiled.clips)for(auto& clip:lane){clip.resourceFlags=0;
    for(const auto& row:clip.pattern->rows)for(const auto& a:row.automation){
     const int id=a.synthIndex;const int resource=trackerSongSharedResource(id);
     if(id>=114&&id<=116)clip.resourceFlags|=16;
@@ -259,14 +303,43 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     }
    }
   }
- }
- double fixedEnd=0.;
- if(cfg.fixedPatternGrid){for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op)
+  return compiled;
+ };
+ std::map<int,FixedBlock> cache;
+ struct Occurrence {double at;int slot;const FixedBlock* block;};
+ std::vector<Occurrence> occurrences;
+ int loopOccurrence=-1;bool continuousLoop=arrangement&&arrangement->loop>=0;
+ if(arrangement){
+  for(size_t orderIndex=0;orderIndex<arrangement->order.size();++orderIndex){
+   const auto& entry=arrangement->order[orderIndex];
+   auto [it,inserted]=cache.try_emplace(entry.slot);
+   auto& b=it->second;
+   if(inserted){
+    for(unsigned c=0;c<chips;++c){b.songs[c]=createSong(c,entry.source[c]);for(unsigned op=0;op<3;++op)b.duration=std::max(b.duration,grid*b.songs[c].lengths[op]*b.songs[c].repeats[op]);}
+    if(b.duration>=maxSongFrames-1)throw std::runtime_error("Pattern exceeds C64 frame capacity");
+    for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op)b.lanes[c*3+op]=timeline(b.songs[c],op,grid,entry.source[c],fragments,cfg.bpm,b.duration,true);
+   }
+   if(int(orderIndex)==arrangement->loop)loopOccurrence=int(occurrences.size());
+   for(unsigned rep=0;rep<entry.repeat;++rep){
+    if(length+b.duration>=250000.)throw std::runtime_error("Continuous C64 arrangement exceeds 250000 frame capacity");
+    occurrences.push_back({length,entry.slot,&b});
+    for(unsigned i=0;i<chips*3;++i)appendFixedLane(lanes[i],b.lanes[i],length);
+    length+=b.duration;
+   }
+  }
+  if(occurrences.empty())throw std::runtime_error("Empty C64 order");
+  for(unsigned i=0;i<chips*3;++i)limitFixedLane(lanes[i],length);
+  song=occurrences.front().block->songs;
+ }else{
+  for(unsigned c=0;c<chips;++c)song[c]=createSong(c,source[c]);
+  double fixedEnd=0.;
+  if(cfg.fixedPatternGrid){for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op)
    fixedEnd=std::max(fixedEnd,grid*song[c].lengths[op]*song[c].repeats[op]);
-  if(fixedEnd>=maxSongFrames-1)throw std::runtime_error("Pattern exceeds C64 frame capacity");}
- for(unsigned c=0;c<chips;++c)for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid,source[c],fragments,cfg.bpm,fixedEnd);length=std::max({length,t.end,t.polyEnd});}
- const unsigned count=std::max(1u,unsigned(std::ceil(length)))+1;
- if(count>maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");
+   if(fixedEnd>=maxSongFrames-1)throw std::runtime_error("Pattern exceeds C64 frame capacity");}
+  for(unsigned c=0;c<chips;++c)for(int op=0;op<3;++op){auto& t=lanes[c*3+op];t=timeline(song[c],op,grid,source[c],fragments,cfg.bpm,fixedEnd);length=std::max({length,t.end,t.polyEnd});}
+ }
+ const unsigned count=std::max(1u,unsigned(std::ceil(length-1.e-8)))+1;
+ if(count>(arrangement?250001u:maxSongFrames))throw std::runtime_error("Song exceeds C64 frame capacity");
  std::vector<Frame> frames(count);std::array<uint8_t,64> previous{};
  unsigned renderCount=count;bool tailWrites=false;
  std::array<unsigned,6> outputReleaseUntil{};std::array<bool,6> outputWasGated{};
@@ -279,11 +352,23 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  std::array<int,2> lastFilterOwner{};std::array<std::array<int,3>,2> lastLfoOwner{};
  for(unsigned c=0;c<chips;++c){filterOwner[c]=song[c].filterOwner;filterMask[c]=song[c].filterMask;lfoOwners[c]=song[c].lfoOwners;lastFilterOwner[c]=filterOwner[c];lastLfoOwner[c]=lfoOwners[c];}
  for(auto& c:lfos)for(int l=0;l<3;++l)c[l].reset(l);
+ size_t occurrenceIndex=0;
  for(unsigned tick=0;tick<renderCount;++tick){
   if(deep&&tick%128==0)deep->update(5+unsigned(10ull*tick/std::max(1u,renderCount)));
+  if(arrangement){
+   while(occurrenceIndex+1<occurrences.size()&&occurrences[occurrenceIndex+1].at<=tick+1.e-8){
+    const auto& old=occurrences[occurrenceIndex++].block->songs;const auto& next=occurrences[occurrenceIndex].block->songs;
+    for(unsigned c=0;c<chips;++c){
+     if(old[c].filterOwner!=next[c].filterOwner){filterOwner[c]=next[c].filterOwner;songOwnsFilter[c]=false;}
+     if(old[c].filterMask!=next[c].filterMask){filterMask[c]=next[c].filterMask;songOwnsMask[c]=false;}
+     for(unsigned l=0;l<3;++l)if(old[c].lfoOwners[l]!=next[c].lfoOwners[l]){lfoOwners[c][l]=next[c].lfoOwners[l];songOwnsLfo[c][l]=false;}
+    }
+   }
+   songSlot=occurrences[occurrenceIndex].slot;
+  }
   auto& frame=frames[tick];std::array<uint8_t,64> regs{};
   auto forceGateOff=[&](unsigned reg){if(previous[reg]&1){previous[reg]&=0xfe;frame.push_back({uint8_t(reg),previous[reg]});}};
-  for(unsigned c=0;c<chips;++c){const unsigned base=c*32;const auto& s=song[c];
+  for(unsigned c=0;c<chips;++c){const unsigned base=c*32;const auto& s=arrangement?occurrences[occurrenceIndex].block->songs[c]:song[c];
    for(unsigned op=0;op<3;++op){auto& v=voices[c*3+op];const auto& t=lanes[c*3+op];
     while(v.nextFx<t.fx.size()&&t.fx[v.nextFx].first<=double(tick)+1e-8){const auto& fx=*t.fx[v.nextFx++].second;
      if(fx.present[10]){filterOwner[c]=std::clamp(int(fx.value[10]),1,3);songOwnsFilter[c]=true;}
@@ -539,7 +624,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    for(unsigned i=0;i<25;++i)previous[base+i]=regs[base+i];
   }
   if(tick>=count&&!frame.empty())tailWrites=true;
-  if(tick+1==count&&terminalTail&&!cfg.loop){
+  if(tick+1==count&&terminalTail&&!cfg.loop&&!continuousLoop){
    // Only the terminal section gets a tail. Repetitions and jumps retain
    // their exact musical spacing. Static tails need no additional SID data.
    renderCount=std::max(count,*std::max_element(outputReleaseUntil.begin(),outputReleaseUntil.end()));
@@ -549,6 +634,13 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  if(!tailWrites)frames.resize(count);
  const bool compiledTail=frames.size()>count;
  const auto unpreparedSize=frames.size();
+ // A Hard Restart at the loop entry also needs its lead frames on the
+ // previous loop's final ticks; do not insert an extra raster frame.
+ if(continuousLoop){
+  const unsigned entry=unsigned(std::ceil(occurrences[size_t(loopOccurrence)].at-1.e-8));
+  const size_t n=restarts.size();
+  for(size_t i=0;i<n;++i){auto r=restarts[i];if(r.tick>=entry&&r.tick-entry<r.lead){r.tick=count-1+(r.tick-entry);restarts.push_back(r);}}
+ }
  applyRestarts(frames,restarts);
  const auto preroll=frames.size()-unpreparedSize;if(music)music->preroll=unsigned(preroll);
  if(preparation)preparation->assign(frames.begin(),frames.begin()+preroll);
@@ -556,7 +648,48 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  if(rendered&&!terminalTail&&frames.size()>1)frames.pop_back();
  if(musicalFrames)*musicalFrames=std::max(1u,unsigned(count-1+preroll));
  Program result;
- if(rendered){
+ if(arrangement){
+  if(continuousLoop)frames.resize(count-1+preroll);
+  const unsigned loopAt=continuousLoop?unsigned(std::ceil(occurrences[size_t(loopOccurrence)].at-1.e-8)+preroll):0;
+  if(continuousLoop){
+   std::array<uint8_t,64> before{},last{};
+   for(unsigned t=0;t<frames.size();++t){if(t==loopAt)before=last;for(auto w:frames[t])last[w.reg]=w.value;}
+   std::array<bool,64> written{};for(auto w:frames[loopAt])written[w.reg]=true;
+   // Restore only actually different registers that the loop entry doesn't
+   // already write. Never clear the chip or insert an additional Play call.
+   Frame restore;
+   for(unsigned c=0;c<chips;++c)for(unsigned r=0;r<25;++r)if(r!=4&&r!=11&&r!=18&&!written[c*32+r]&&before[c*32+r]!=last[c*32+r])restore.push_back({uint8_t(c*32+r),before[c*32+r]});
+   for(unsigned c=0;c<chips;++c)for(unsigned r:{4u,11u,18u})if(!written[c*32+r]&&before[c*32+r]!=last[c*32+r])restore.push_back({uint8_t(c*32+r),before[c*32+r]});
+   restore.insert(restore.end(),frames[loopAt].begin(),frames[loopAt].end());frames[loopAt]=std::move(restore);
+  }
+  std::vector<Frame> stored;std::vector<Section> sections;std::vector<NativeSourceSpan> spans;
+  int loopSection=-1;
+  auto equalFrame=[](const Frame& a,const Frame& b){return a.size()==b.size()&&std::equal(a.begin(),a.end(),b.begin(),[](Write x,Write y){return x.reg==y.reg&&x.value==y.value;});};
+  auto append=[&](unsigned from,unsigned to,int slot,NativeSpanKind kind,bool loopStart=false){
+   if(from>=to)return;
+   if(loopStart)loopSection=int(sections.size());
+   const unsigned prevBegin=sections.size()>1?sections[sections.size()-2].end:0;
+   if(!loopStart&&!sections.empty()&&spans.back().kind==kind&&sections.back().repeats<256&&to-from==stored.size()-prevBegin&&
+      std::equal(frames.begin()+from,frames.begin()+to,stored.begin()+prevBegin,equalFrame)){++sections.back().repeats;return;}
+   const unsigned begin=unsigned(stored.size());stored.insert(stored.end(),frames.begin()+from,frames.begin()+to);
+   sections.push_back({unsigned(stored.size()),1});spans.push_back({slot,begin,unsigned(stored.size()),0,kind});
+  };
+  if(preroll)append(0,unsigned(preroll),occurrences.front().slot,NativeSpanKind::preparation);
+  for(size_t i=0;i<occurrences.size();++i){
+   const auto from=unsigned(std::ceil(occurrences[i].at-1.e-8)+preroll);
+   const auto to=i+1<occurrences.size()?unsigned(std::ceil(occurrences[i+1].at-1.e-8)+preroll):count-1+unsigned(preroll);
+   append(from,to,occurrences[i].slot,NativeSpanKind::body,int(i)==loopOccurrence);
+  }
+  if(frames.size()>count-1+preroll)append(count-1+unsigned(preroll),unsigned(frames.size()),occurrences.back().slot,NativeSpanKind::tail);
+  // Very long nonperiodic songs need no hundreds of order descriptors.
+  // Keep the intro/loop split exact if combining large numbers of sections.
+  if(sections.size()>254){stored=std::move(frames);sections.clear();spans.clear();
+   if(continuousLoop&&loopAt){sections.push_back({loopAt,1});loopSection=1;}else loopSection=continuousLoop?0:-1;
+   sections.push_back({unsigned(stored.size()),1});
+  }
+  if(resolved){resolved->config=cfg;resolved->frames=std::move(stored);resolved->sections=std::move(sections);resolved->loopSection=loopSection;resolved->music=std::move(localMusic);resolved->compiledTail=compiledTail;resolved->sourceSpans=std::move(spans);}
+  else result=compile(cfg,stored,sections,loopSection,deep,music);
+ }else if(rendered){
   // Each compiled section has an explicit initial register state. In the
   // existing cold-start compiler missing first writes mean zero. Materialize
   // those zeroes so a jump from another section cannot inherit stale values.
@@ -613,6 +746,11 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
   // Preserve the established single-Song byte stream and audition timing.
   const int slot=plan.songs.front();auto a=*get(0,slot),b=*get(1,slot);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;a.songEnd=-1;a.songRepeat=1;
   return compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,slot);
+ }
+ if(cfg.fixedPatternGrid){
+  FixedArrangement arrangement;arrangement.loop=plan.loopSection;
+  for(size_t i=0;i<plan.songs.size();++i){const int slot=plan.songs[i];arrangement.order.push_back({slot,{get(0,slot),get(1,slot)},plan.repeats[i]});}
+  return compileSong(cfg,banks,arrangement.order.front().source,fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,plan.songs.front(),&arrangement);
  }
  // Compile each distinct Song once. Preparation is outside musical time:
  // initial preparation plays once; on subsequent transitions its writes are
@@ -687,7 +825,7 @@ inline NativeResolvedInput resolveNativeArrangement(const Config& cfg,const std:
  NativeResolutionObserver combined;bool mathEligible=false;
  if(!cfg.dual&&!cfg.ntsc&&songs[0]&&(!fragments||fragments->empty())){
   const auto arrangement=planArrangement(cfg,*songs[0],start);
-  mathEligible=arrangement.songs.size()==1&&arrangement.loopSection<0&&arrangement.repeats.front()>1;
+  mathEligible=!cfg.fixedPatternGrid&&arrangement.songs.size()==1&&arrangement.loopSection<0&&arrangement.repeats.front()>1;
  }
  auto getTick=[&](unsigned tick)->NativeMathTick*{if(!mathEligible||tick>=maxSongFrames)return nullptr;if(input.mathTicks.size()<=tick)input.mathTicks.resize(tick+1);return &input.mathTicks[tick];};
  combined.voice=[&](const NativeVoiceObservation& o){if(observer&&observer->voice)observer->voice(o);if(o.chip||o.op>=3||o.params.size()<=182)return;if(auto* t=getTick(o.tick)){auto& v=t->voice[o.op];v={o.note,o.patternSlot,o.patternStep,o.songRow,o.pitch,o.params[31],o.params[136]*2047.,o.params[156],o.params[46],uint16_t(o.registers[0]|unsigned(o.registers[1])<<8),uint16_t(o.registers[2]|unsigned(o.registers[3])<<8),true,o.fragment};}};

@@ -16,7 +16,7 @@ inline void showC64SongOrderDialog(juce::Component& parent,BiscotProcessor& proc
    for(size_t i=0;i<plan.songs.size();++i)order.push_back({plan.songs[i],plan.repeats[i]});loop=plan.loopSection;
   }catch(const std::exception&){order={{processor.trackerEditSongs().activeSong,1}};loop=-1;}
  }
- auto* d=new KeyboardAlertWindow("F3 Song","Order: enter F2 Pattern numbers separated by commas. For repeats use 0x4, 1, 0x2. Patterns are numbered 0 to 99. Loop position is 1-based; 0 means no loop. Empty order uses the existing Next Pattern links.",juce::MessageBoxIconType::NoIcon,&parent);
+ auto* d=new KeyboardAlertWindow("F3 Song","Order: enter F2 Pattern numbers separated by commas. For repeats use 0x4, 1, 0x2. Patterns are numbered 0 to 99. Loop position is 1-based; 0 means Song End, no loop. Empty order uses the existing Next Pattern links. Alt+P toggles Pattern / Song playback.",juce::MessageBoxIconType::NoIcon,&parent);
  d->addTextEditor("order",juce::String::fromUTF8(c64tracker::songOrderText(order).c_str()),"Song order");
  d->addTextEditor("loop",juce::String(loop+1),"Loop position");
  d->addButton("Apply",1,juce::KeyPress(juce::KeyPress::returnKey));

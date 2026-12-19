@@ -1,10 +1,11 @@
-BISCOT1 SYNTH 0.99.10 TEST32.67
+BISCOT1 SYNTH 0.99.10 TEST32.69
 Sorgente completo VST3 e Player portable.
-Tracker C64: F1 SID Table, F2 Pattern, F3 Song. Griglia temporale fissa di default.
+Tracker C64 invariato rispetto alla 32.68: F1 SID Table, F2 Pattern, F3 Song.
+Alt+P in F1/F2: Pattern Mode / Song Mode; Space avvia il modo scelto.
 F3: ordine dei Pattern e ripetizioni (es. 0x4, 1, 0x2), loop 1-based (0 = no loop).
-Space F2: ascolta Pattern, F3 Apply and play song: ascolta Song.
+F3 Apply and play song: attiva Song Mode.
 F2 Shift+Invio: export SID/PRG della Song, save progetto, Pattern timing.
-I vecchi progetti senza flag adottano Fixed grid. È disponibile Legacy timing per confronti.
-Fast: nuovo kernel 6510 a frasi ripetibili con contatori, Zero Page libera.
-Leggere RELEASE_NOTES_0.99.10_TEST32.67.md per misure, test e limitazioni.
+Fast: template misti, clustering, frasi a offset variabile, dati condivisi,
+9 byte BSS, Zero Page libera. Clock e logica musicale della 32.68 invariati.
+Leggere RELEASE_NOTES_0.99.10_TEST32.69.md per misure e limiti.
 Nessun benchmark privato incluso.

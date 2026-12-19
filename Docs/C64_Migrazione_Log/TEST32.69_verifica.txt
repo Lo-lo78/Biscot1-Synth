@@ -1,0 +1,54 @@
+TEST32.69 -- final verification
+
+Mixed template, shared suffix, dual SID, loop and trim passed
+Fixed F2 grid, retriggers, blank continuation, interruption, legacy timing and zero-page-free phrase execution passed
+integer speed 1 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 657 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 112.065
+integer speed 1 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 681 bytes, frames 337, gate edges 70, shortest gate off 78, peak 1596, mean 118.677
+integer speed 2 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 667 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 116.57
+integer speed 2 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 684 bytes, frames 337, gate edges 70, shortest gate off 78, peak 1596, mean 117.142
+integer speed 3 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 667 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 116.57
+integer speed 3 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 687 bytes, frames 337, gate edges 70, shortest gate off 141, peak 1596, mean 135.374
+fractional speed 1 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 741 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1596, mean 107.929
+fractional speed 1 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 778 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1596, mean 126.071
+fractional speed 2 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 750 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1571, mean 115.386
+fractional speed 2 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 764 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1571, mean 127.169
+fractional speed 3 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 738 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1571, mean 115.719
+fractional speed 3 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 775 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1571, mean 134.444
+SID 634 bytes, frames 31, gate edges 3, shortest gate off 141, peak 1596, mean 165.387
+SID 619 bytes, frames 31, gate edges 1, shortest gate off 66, peak 1596, mean 144.032
+Transpose removal, Speed removal, independent lane clocks passed
+SID 633 bytes, frames 26, gate edges 7, shortest gate off 39485, peak 1808, mean 244.385
+Hard Restart loop and re-init passed
+SID 607 bytes, frames 120, gate edges 7, shortest gate off 354034, peak 1587, mean 81.45
+SID 617 bytes, frames 4801, gate edges 199, shortest gate off 354034, peak 1596, mean 80.3322
+Copy order: 617 -> 617 bytes, 4 -> 200 occurrences
+Continuous arrangement suite passed
+
+Full checkpoint migration preflight: passed. Private benchmark data omitted.
+105 static verification scripts: passed.
+
+Actual reSIDfp playback tests:
+Single PAL Fast reSIDfp: frame 116, energy 815.083
+Single PAL Compact reSIDfp: frame 116, energy 814.895
+Single NTSC Fast reSIDfp: frame 119, energy 684.648
+Single NTSC Compact reSIDfp: frame 119, energy 683.678
+Dual PAL Fast reSIDfp: frame 116, energy 1068.35
+Dual PAL Compact reSIDfp: frame 116, energy 1074.52
+Dual NTSC Fast reSIDfp: frame 119, energy 915.364
+Dual NTSC Compact reSIDfp: frame 119, energy 907.43
+
+Direct binary comparisons against TEST32.68, 10000 Play calls per pair:
+Project A: ordered equality 1, writes 3153, changed intra-frame write cycles 3127, duration 31697 ms in both versions.
+Project B: ordered equality 1, writes 4484, changed intra-frame write cycles 4317, duration 41437 ms in both versions.

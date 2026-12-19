@@ -323,7 +323,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -414,6 +414,8 @@ jobs:
         run: .\build\Release\TrackerC64NativeCompilerTest.exe
       - name: Verify fixed Pattern grid and reusable 6510 phrases
         run: .\build\Release\TrackerC64FixedGridTest.exe
+      - name: Verify continuous Song clock, drums, transpose and reuse
+        run: .\build\Release\TrackerC64ContinuousSongTest.exe
       - name: Verify native PSID driver and reSIDfp playback
         run: .\build\Release\TrackerC64NativePlaybackTest.exe
       - name: Test synthetic SID fragment resynthesis

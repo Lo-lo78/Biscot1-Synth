@@ -192,6 +192,8 @@ public:
  std::vector<int> nativeFragmentChoices() const;
  juce::String nativeFragmentLabel(int id) const;
  std::atomic<int> nativeTrackerSeekSeconds{5};
+ bool nativeTrackerSongMode=false; // Alt+P, runtime only; default local work
+ juce::String toggleNativeTrackerPlaybackMode();
  bool nativeTrackerSongPlayback=false; // F3 transport must never become an F2 seek anchor
  int nativeTrackerCursorRow=-1,nativeTrackerCursorLane=0;bool nativeTrackerCursorPattern=true;
  unsigned nativeTrackerCursorChip=0;int nativeTrackerCursorSlot=-1;

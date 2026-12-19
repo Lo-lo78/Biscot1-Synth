@@ -30,7 +30,7 @@ public:
  void restoreNativeFocus(){navigator.grabKeyboardFocus();}
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
- void close();
+ void close(bool preserveSongTransport=false);
  std::function<void()> onPattern, onExit,onNativeExport;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;

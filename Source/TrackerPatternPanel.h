@@ -27,7 +27,7 @@ public:
  void open();
  int cursorRegion() const;
  void setCursorRegion(int region);
- void suspendForSong();
+ void suspendForSong(bool preserveSongTransport=false);
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
  void restoreAfterPreset(bool clearHistory=true);

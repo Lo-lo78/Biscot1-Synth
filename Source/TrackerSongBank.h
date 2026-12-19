@@ -47,7 +47,9 @@ struct TrackerSongStep {
   if(id==5||id==6||id==7||id==8||id==21)id=1;
   const auto it=std::find(order.begin(),order.end(),id);
   if(it==order.end())return false;
-  order.erase(it);values.automation.erase(id);return true;
+  order.erase(it);values.automation.erase(id);
+  if(id<25){TrackerSongStep defaults;values[id]=defaults.values[id];if(id==1){values[5]=0;values[6]=1;}}
+  return true;
  }
  std::vector<int> visible() const {
   std::vector<int> result;

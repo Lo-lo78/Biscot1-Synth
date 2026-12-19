@@ -16,11 +16,11 @@ vst_prefs=re.sub(portable_definition,'',prefs,flags=re.M)
 assert 'sidCtlOpenTracker' in command_ids(prefs) and 'sidCtlOpenTracker' not in command_ids(vst_prefs)
 base_ids=command_ids(without_player(vst_prefs))
 ids=command_ids(vst_prefs)
-assert len(base_ids)==len(set(base_ids))==201, base_ids
+assert len(base_ids)==len(set(base_ids))==202, base_ids
 base_main=[i for i in base_ids if not i.startswith(("trackerPage","pat","song"))]
 tracker_ids=[i for i in base_ids if i.startswith(("trackerPage","pat","song"))]
-assert len(base_main)==42 and len(tracker_ids)==159
-assert len(ids)==len(set(ids))==373 and ids[:44]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[44:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
+assert len(base_main)==42 and len(tracker_ids)==160
+assert len(ids)==len(set(ids))==374 and ids[:44]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[44:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs
@@ -35,4 +35,4 @@ assert 'std::array<bool,mainGroupCount> keyboardThemes' in h
 assert 'navigateList' in panel and 'disableSelected' in panel
 for doc in [f'Docs/BISCOT1_{release_version}_GUIDE_EN.md',f'Docs/BISCOT1_{release_version}_GUIDA_IT.md',f'Docs/GITHUB_RELEASE_{release_version}_BODY_EN.md',f'RELEASE_NOTES_{release_version}.md']:
     for needle in [release_version,'Ctrl+Alt+K','Edit Shortcuts']: assert needle in src(doc),(doc,needle)
-print(f'OK: {release_version} metadata, 42 base main commands + 172 optional SID commands + 159 tracker commands, theme and editor wiring')
+print(f'OK: {release_version} metadata, 42 base main commands + 172 optional SID commands + 160 tracker commands, theme and editor wiring')

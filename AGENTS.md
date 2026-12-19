@@ -220,3 +220,29 @@ free and pass actual 6510 trace equivalence. Continue work on preserving
 modulation/gate state across F2 boundaries before claiming full fidelity.
 Keep private benchmark files and temporary local export helpers out of the
 source ZIP. Build and test both VST3 and portable on Windows.
+
+## TEST32.68 checkpoint
+Fixed-grid F3 now resolves consecutive finite Pattern occurrences on one
+absolute clock; never reset gate, LFO, envelope or Table runtime merely
+because an order entry changes. Only explicit musical commands should
+interrupt a voice. Keep the legacy resolver separate. Pattern-local
+automation can change at its own boundary. Alt+P mode is shared between F1
+and F2, defaults to Pattern Mode, and must be announced accessibly. The
+phrase kernel now has nine BSS bytes and preserves Zero Page. Run
+TrackerC64ContinuousSongTest in addition to the earlier preflight; do not
+infer PCM equality or physical PAL raster safety from ordered SID writes.
+The user's private recordings/projects and candidate historic binaries
+remain outside version control.
+
+## TEST32.69 checkpoint
+Fast phrase data compression now supports mixed-value templates, bounded
+value clustering, exact variable-size phrase discovery, and immutable byte
+record aliasing. Never elide ordered Gate, TEST or ADSR writes. Collision
+hashes are not proof of equality: compare the full token sequence.
+The packed bytes are immutable, and aliases only share identical data,
+never SMC operands or BSS. Preserve the 9-byte RAM/zero-page-free contract.
+For tiny packed images avoid page-crossing backward branches whose CPU dummy
+read would touch undeclared RAM. Every emitted candidate must pass the
+independent ordered MOS6510 verifier, including poisoned re-init.
+No changes to musical resolution, tracker transport, Legacy or Compact.
+Keep private input projects and exports outside the source archive.

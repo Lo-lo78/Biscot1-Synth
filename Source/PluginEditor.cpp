@@ -165,7 +165,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.67"
+  +"\nDevelopment build: TEST32.69"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -290,7 +290,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  };
  trackerPanel->onOpenSong=[this]{
   if(!songPanel||!proc.trackerNativeMode)return;
-  trackerPanel->suspendForSong();
+  trackerPanel->suspendForSong(true);
   lastTrackerWasSong=true;
   songPanel->setCursorRegion(trackerPanel->cursorRegion());
   proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);

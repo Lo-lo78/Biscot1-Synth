@@ -709,3 +709,16 @@ In F1 Pattern e F2 Song, nel VST3 e nel Player portable, **Ctrl+Alt+Shift+I** ap
 ### Tracker C64 — TEST32.67: F1 SID Table, F2 Pattern, F3 Song
 
 In Fixed grid, F2 è una griglia temporale comune alle corsie. La velocità della SID Table (F1) cambia la sua durata, non quella di una cella F2. Una cella vuota lascia continuare la Table; un nuovo trigger sostituisce la precedente sulla stessa voce. Space ascolta la Table in F1 o il Pattern corrente in F2. F3 apre l'ordine della Song: `0x4, 1, 0x2` ripete il Pattern 0 quattro volte, il Pattern 1 una volta e il Pattern 0 due volte. Loop position va da 1 al numero di voci dell'ordine; 0 non ripete la Song. Tab passa fra i campi e i pulsanti Apply, Apply and play song e Cancel. Il menu F2 Shift+Enter esporta SID/PRG della Song e consente di scegliere Pattern timing. Fixed grid è il default anche per i vecchi progetti senza flag. Il vecchio timing è disponibile per confronti espliciti. La continuità delle modulazioni fra sezioni è ancora oggetto di sviluppo.
+
+### Tracker C64 — TEST32.68: trasporto Pattern/Song
+Alt+P, in F1 oppure F2, alterna Pattern Mode e Song Mode. Il default è
+Pattern Mode: Space riproduce la SID Table (F1) o il Pattern corrente (F2).
+In Song Mode Space riproduce la concatenazione F3, Ctrl+Space mette in
+pausa/riprende e i controlli di trasporto si riferiscono alla Song.
+Navigare tra celle non sposta il trasporto Song; una modifica può fermarlo.
+F3 Apply and play song seleziona Song Mode. In F3 scrivere per esempio
+`0x2, 1x3, 0`: Pattern 0 due volte, Pattern 1 tre volte, Pattern 0 una volta.
+Loop position è 1-based, 0 significa fine dopo l'ultimo Pattern.
+F2 fixed grid non contiene più i vecchi comandi globali Song End/Off/Repeat.
+Delete su Transpose torna alla nota della Table; Speed è per singolo operatore.
+I confini di Pattern e ripetizione mantengono il clock e le voci attive.

@@ -14,7 +14,7 @@ static void verifyPhrase(const NativeResolvedInput& in){
  auto plan=nativePhrase::plan(in);auto p=nativePhrase::emit(in,plan);
  auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount});
  if(!v.complete)throw std::runtime_error("Phrase verifier: "+v.error);
- check(v.zeroPageReads==0&&v.zeroPageWrites==0&&p.bssBytes==10,"Phrase memory contract");
+ check(v.zeroPageReads==0&&v.zeroPageWrites==0&&p.bssBytes==9,"Phrase memory contract");
  check(v.activeFrameCycles.size()==in.playCalls(),"Phrase frame count");
  check(p.sidFileSize()==p.sid().size()&&p.prg().size()==p.image.size()+2,"SID/PRG container bytes");
  check(p.monitor.frameCycles.size()==in.playCalls(),"Phrase host transport count");
@@ -80,6 +80,45 @@ int main(int argc,char** argv){try{
   for(unsigned i=0;i<100;++i)in.frames.insert(in.frames.end(),body.begin(),body.end());
   auto plan=nativePhrase::plan(in);bool repeat=false;for(auto& order:plan.orders)for(auto x:order)repeat|=x.repeat>1;check(repeat,"shared block repeat counter selected");
   auto out=nativePhrase::emit(in,plan);check(out.sidFileSize()<800,"100 identical phrases stored once");verifyPhrase(in);
+ }
+ // Manual dictionary vectors force the mixed-template decoder and shared
+ // physical byte suffixes, including a constant with bit 7 set, repeated
+ // writes to the same Gate, variable bytes, and dual-SID register 56.
+ {using namespace nativePhrase;
+  NativeResolvedInput in;in.config.dual=true;in.config.ntsc=true;
+  const Frame first={{4,0x80},{0,0xfe},{4,0x81},{56,0x88}};
+  const Frame second={{4,0x80},{0,0x7f},{4,0x81},{56,0x01}};
+  const Frame full={{32,1},{33,0x81},{36,0x21}};
+  in.frames={first,second,full,{},second,full,{}};
+  in.sections={{4,2},{7,3}};in.loopSection=1;
+  Plan p;p.sections=in.sections;p.loop=1;
+  p.packets={{uint8_t(128|4),uint8_t(128|4),0x80,0,uint8_t(128|4),0x81,56},{3,32,1,33,0x81,36,0x21}};
+  p.blocks={{128,0xfe,0x88,128,0x7f,0x01,129,64,127},{128,0x7f,0x01,129,64,127}};
+  p.orders={{{0,1}},{{1,1}}};
+  check(p.mixedPackets()&&packetArgs(p.packets[0])==2,"mixed descriptor operands");
+  auto packed=packRecords(p.blocks);check(packed.data.size()==p.blocks[0].size()&&packed.offset[1]==3,"shared physical suffix");
+  auto out=emit(in,p);auto v=verifyZeroPageFreeImage(in,{out.image,loadAddress,out.init,out.play,out.bssBytes,out.freePageStart,out.freePageCount});
+  if(!v.complete)throw std::runtime_error("mixed template: "+v.error+" at "+std::to_string(v.firstBadAddress));check(v.zeroPageReads==0&&v.zeroPageWrites==0,"mixed template/aliased block actual 6510");
+  // Force a one-use mixed descriptor to be more expensive than literal.
+  NativeResolvedInput one;one.config.dual=true;one.frames={first};
+  Plan tiny;tiny.sections={{1,1}};tiny.packets={p.packets[0]};tiny.blocks={{128,0xfe,0x88,127}};tiny.orders={{{0,1}}};
+  trimPackets(tiny);check(tiny.packets.empty()&&tiny.blocks[0]==Bytes({4,4,0x80,0,0xfe,4,0x81,56,0x88,127}),"mixed descriptor expands to exact literal");
+  auto oneOut=emit(one,tiny);auto oneV=verifyZeroPageFreeImage(one,{oneOut.image,loadAddress,oneOut.init,oneOut.play,oneOut.bssBytes,oneOut.freePageStart,oneOut.freePageCount});
+  check(oneV.complete,"one-use mixed trim");
+  trimPackets(p);auto trimmed=emit(in,p);
+  auto v2=verifyZeroPageFreeImage(in,{trimmed.image,loadAddress,trimmed.init,trimmed.play,trimmed.bssBytes,trimmed.freePageStart,trimmed.freePageCount});
+  check(v2.complete,"trimmed mixed descriptors preserve ordered register/value");
+  std::cout<<"Mixed template, shared suffix, dual SID, loop and trim passed\n";
+ }
+ // Max representable full packet (126 writes, 252 bytes in Y), short
+ // waits near the threshold and long waits crossing a memory page.
+ {using namespace nativePhrase;
+  NativeResolvedInput in;Frame longFrame;for(unsigned i=0;i<126;++i)longFrame.push_back({uint8_t(i%25),uint8_t(i*7)});
+  in.frames.push_back(longFrame);in.frames.resize(260);in.frames.push_back(longFrame);
+  Plan p;p.shortWaitBase=127;p.sections={{261,1}};Bytes packet{126};for(auto w:longFrame){packet.push_back(w.reg);packet.push_back(w.value);}p.packets={packet};
+  p.blocks={{128,0,255,0,4,128,127}};p.orders={{{0,1}}};
+  auto out=emit(in,p);auto v=verifyZeroPageFreeImage(in,{out.image,loadAddress,out.init,out.play,out.bssBytes,out.freePageStart,out.freePageCount});
+  check(v.complete&&v.zeroPageReads==0&&v.zeroPageWrites==0,"126-write packet and long waits");
  }
  // The Song is a true order list: nonconsecutive references to the same
  // F2 Pattern can have different repeats and a loop to an order position.

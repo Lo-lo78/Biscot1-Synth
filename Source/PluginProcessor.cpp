@@ -4810,7 +4810,7 @@ void BiscotProcessor::commitTrackerState(){
                                   std::memory_order_release);
 }
 void BiscotProcessor::setTrackerNativeMode(bool enabled){
- stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;requestTrackerStop();requestSongStop();trackerStepRecording.store(false);
+ nativeTrackerSongMode=false;stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;requestTrackerStop();requestSongStop();trackerStepRecording.store(false);
  trackerNativeMode=enabled;trackerNativeChip=0;nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
 void BiscotProcessor::switchTrackerNativeChip(){
@@ -4845,7 +4845,7 @@ void BiscotProcessor::setNativeTrackerSongOrder(std::vector<c64tracker::SongOrde
  stopNativeTracker();trackerNativeConfig=std::move(config);nativeTrackerAnchorSeconds=-1.;commitNativeTrackerState();
 }
 void BiscotProcessor::commitNativeTrackerState(){
- stopNativeTracker();nativeTrackerPeak=0;nativeTrackerLastCycles=0;
+ stopNativeTracker();if(nativeTrackerSongMode)nativeTrackerAnchorSeconds=0.;nativeTrackerPeak=0;nativeTrackerLastCycles=0;
  for(auto& b:trackerNativePatterns)c64tracker::sanitize(b);
  const int slot=trackerNativeSongs[trackerNativeChip].activeSong;
  for(auto& bank:trackerNativeSongs){bank.activeSong=slot;bank.at(slot);c64tracker::sanitize(bank);}
@@ -4867,6 +4867,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
 void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
+ nativeTrackerSongMode=false;
  c64SavedProjectFile=juce::File{};c64SavedProjectSignature.clear();
  trackerHistoryEpoch.fetch_add(1);
  stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;nativeTrackerReport.reset();nativeTrackerReportError.clear();nativeTrackerReportDirty=true;++nativeTrackerExportRevision;nativeTrackerPeak=0;nativeTrackerLastCycles=0;
@@ -4999,12 +5000,12 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
  }else if(lane>=0&&lane<3&&limit>0){
   const auto& original=trackerEditSongs();const auto* song=original.find(original.activeSong);const auto* step=song?song->findStep(lane,start):nullptr;
   if(!step)throw std::runtime_error("Empty Song step");
-  if(step->contains(24)&&step->values[24]>=0){for(auto& songLocal:local)songLocal.laneLengths={1,1,1};auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.atStep(lane,0)=*step;preview.atStep(lane,0).values[4]=1;cfg.loop=false;}
+  if(step->contains(24)&&step->values[24]>=0){for(auto& songLocal:local)songLocal.laneLengths={1,1,1};auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.laneSpeeds[lane]=song->laneSpeeds[lane];preview.atStep(lane,0)=*step;preview.atStep(lane,0).values[4]=1;cfg.loop=false;}
   else {
   if(!step->contains(1)||step->values[1]<0)throw std::runtime_error("Empty Song step");
   const auto& b=trackerNativePatterns[trackerNativeChip];const int slot=int(step->values[1]);const auto* patternSource=b.find(slot);if(!patternSource)throw std::runtime_error("Missing Pattern");
   for(auto& songLocal:local)songLocal.laneLengths={1,1,1};
-  auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.lfoOwners=song->lfoOwners;
+  auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.lfoOwners=song->lfoOwners;preview.laneSpeeds[lane]=song->laneSpeeds[lane];
   auto& entry=preview.atStep(lane,0);entry=*step;entry.values[4]=1;entry.values[6]=std::clamp(limit,1,int(std::max(1.,step->values[6])));
   auditionBank.patterns.clear();auditionBank.patterns.emplace(slot,*patternSource);auto& one=auditionBank.at(slot);one.repeat=1;one.repeatSpeeds.resize(1,1.);one.repeatTransposes.resize(1,0);banks[trackerNativeChip]=&auditionBank;cfg.loop=false;
   }
@@ -5115,7 +5116,7 @@ void BiscotProcessor::rememberNativeTrackerExportReport(NativeTrackerExportStamp
 }
 juce::String BiscotProcessor::startNativeTracker(bool pattern,int start,int limit,int lane,bool playArrangement){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- try{const bool micro=limit>0;if(micro&&nativeTrackerPlaying())return {};if(micro)stopNativeTrackerAudition();else stopNativeTracker();auto program=compileNativeTracker(pattern,start,limit,lane,nullptr,c64tracker::ExportProfile::legacy,playArrangement);
+ try{const bool micro=limit>0;if(micro&&(nativeTrackerSongMode||nativeTrackerPlaying()))return {};if(playArrangement){nativeTrackerSongMode=true;nativeTrackerAnchorSeconds=0.;}if(micro)stopNativeTrackerAudition();else stopNativeTracker();auto program=compileNativeTracker(pattern,start,limit,lane,nullptr,c64tracker::ExportProfile::legacy,playArrangement);
   if(!program.fits()){if(!pattern&&!micro&&start==0&&(!trackerNativeConfig.fixedPatternGrid||playArrangement)){nativeTrackerReport=std::move(program);nativeTrackerReportDirty=false;}return "C64 RAM or CPU budget exceeded";}
   requestTrackerStop();requestSongStop();
   const double sr=getSampleRate()>0?getSampleRate():44100.;
@@ -5162,6 +5163,12 @@ bool BiscotProcessor::nativeTrackerPlaying() const noexcept{
  return false;
 #endif
 }
+juce::String BiscotProcessor::toggleNativeTrackerPlaybackMode(){
+ stopNativeTracker();nativeTrackerSongMode=!nativeTrackerSongMode;
+ nativeTrackerAnchorSeconds=nativeTrackerSongMode?0.:-1.;
+ nativeTrackerCursorSlot=-1;
+ return nativeTrackerSongMode?"Song Mode":"Pattern Mode";
+}
 juce::String BiscotProcessor::toggleNativeTracker(bool pattern,int start,bool pauseOnly,int lane){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  // Same distinction as Alt+P: Space stops at the manual anchor, Ctrl+Space
@@ -5170,14 +5177,15 @@ juce::String BiscotProcessor::toggleNativeTracker(bool pattern,int start,bool pa
   if(!pauseOnly){haltNativeTrackerPlayback();return {};}
   nativeTrackerPausedByUser=true;nativeTrackerRunRequested.store(false,std::memory_order_release);return {};
  }
+ if(nativeTrackerSongMode){pattern=false;start=0;lane=0;}
  const int slot=pattern?trackerEditPatterns().activePattern:trackerEditSongs().activeSong;
  const bool sameCursor=nativeTrackerCursorPattern==pattern&&nativeTrackerCursorChip==trackerNativeChip&&nativeTrackerCursorSlot==slot&&nativeTrackerCursorRow==start&&nativeTrackerCursorLane==lane;
- if(!sameCursor)followNativeTrackerStep(pattern,start,lane);
+ if(!nativeTrackerSongMode&&!sameCursor)followNativeTrackerStep(pattern,start,lane);
  if(nativeTrackerPausedByUser){
   nativeTrackerPausedByUser=false;
   std::lock_guard lock(nativeTrackerSeekMutex);
   if(nativeTrackerSeeking.load()){nativeTrackerRunRequested.store(true);return {};}
-  if(auto session=nativeTrackerTransport.load();session&&session->wholeSong!=pattern&&!session->finished.load()&&!session->failed.load()){
+  if(auto session=nativeTrackerTransport.load();session&&nativeTrackerSongPlayback==nativeTrackerSongMode&&session->wholeSong!=pattern&&!session->finished.load()&&!session->failed.load()){
    stopNativeTrackerAudition();session->paused.store(false);nativeTrackerSession.store(session);nativeTrackerRunRequested.store(true);return {};
   }
  }
@@ -5190,7 +5198,9 @@ juce::String BiscotProcessor::toggleNativeTracker(bool pattern,int start,bool pa
 juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool rewind,int step,int lane,bool startPlayback){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  try{
-  if(nativeTrackerSongPlayback)stopNativeTracker();
+  const bool songMode=nativeTrackerSongMode;
+  if(songMode){pattern=false;step=-1;lane=0;}
+  if(nativeTrackerSongPlayback!=songMode)stopNativeTracker();
   std::unique_lock lock(nativeTrackerSeekMutex);
   auto old=nativeTrackerTransport.load(std::memory_order_acquire);
   const bool same=old&&old->wholeSong!=pattern;
@@ -5202,14 +5212,14 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
   old=nativeTrackerTransport.load(std::memory_order_acquire);
   const bool reuse=old&&old->wholeSong!=pattern;
   const double sr=reuse?old->sampleRate():getSampleRate()>0?getSampleRate():44100.;
-  auto program=reuse?old->program:compileNativeTracker(pattern,0);
+  auto program=reuse?old->program:compileNativeTracker(pattern,0,0,-1,nullptr,c64tracker::ExportProfile::legacy,songMode);
   if(!program.fits())return "C64 RAM or CPU budget exceeded";
   const uint64_t duration=uint64_t(std::ceil(program.monitor.frameCycles.size()*sr/program.config.frameRate()));
   const auto rowSample=[&](int row,int targetLane)->uint64_t{
    const unsigned index=trackerNativeChip*3+unsigned(pattern?0:std::clamp(targetLane,0,2));const auto& rows=pattern?program.patternFrames[index]:program.rowFrames[index];
    return row>=0&&size_t(row)<rows.size()&&rows[size_t(row)]>=0.?uint64_t(rows[size_t(row)]*sr/program.config.frameRate()):0;
   };
-  if(startPlayback||(!pending&&!running))base=nativeTrackerAnchorSeconds>=0.?uint64_t(nativeTrackerAnchorSeconds*sr+.5):rowSample(nativeTrackerCursorRow,nativeTrackerCursorLane);
+  if(startPlayback||(!pending&&!running))base=nativeTrackerAnchorSeconds>=0.?uint64_t(nativeTrackerAnchorSeconds*sr+.5):songMode?0:rowSample(nativeTrackerCursorRow,nativeTrackerCursorLane);
   // The emulator's sample clock is monotonic even inside a native Song loop.
   // Map it back into the intro + one cycle before applying scrub offsets.
   const uint64_t loopSample=uint64_t(program.loopFrame*sr/program.config.frameRate());
@@ -5226,7 +5236,7 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
   for(const auto& candidate:nativeTrackerParked)if(!candidate->monitorFinished.load()&&candidate->samplePosition.load()<=target&&(!anchor||candidate->samplePosition.load()>anchor->samplePosition.load()))anchor=candidate;
   nativeTrackerParked.erase(std::remove(nativeTrackerParked.begin(),nativeTrackerParked.end(),anchor),nativeTrackerParked.end());
   while(nativeTrackerParked.size()>3)nativeTrackerParked.erase(nativeTrackerParked.begin());
-  nativeTrackerSeekFailed.store(false);nativeTrackerSeekTarget.store(target);nativeTrackerRunRequested.store(play);nativeTrackerSeeking.store(true,std::memory_order_release);
+  nativeTrackerSongPlayback=songMode;nativeTrackerSeekFailed.store(false);nativeTrackerSeekTarget.store(target);nativeTrackerRunRequested.store(play);nativeTrackerSeeking.store(true,std::memory_order_release);
   nativeTrackerSeekWorker=std::jthread([this,program=std::move(program),sr,pattern,target,anchor=std::move(anchor)](std::stop_token stop)mutable{
    try{auto next=anchor?anchor:std::make_shared<c64tracker::Session>(program,sr,!pattern,false);
     std::unique_lock renderLock(next->renderMutex);
@@ -5245,6 +5255,7 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
 #endif
 }
 void BiscotProcessor::followNativeTrackerStep(bool pattern,int step,int lane){
+ if(nativeTrackerSongMode)return; // grid selection never moves the full Song transport
  // A grid move is NEVER a seek or a Play command. It only sets the next
  // manual Play origin. The panel separately auditions the selected cell.
  const int slot=pattern?trackerEditPatterns().activePattern:trackerEditSongs().activeSong;

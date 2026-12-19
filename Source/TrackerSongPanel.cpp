@@ -119,11 +119,11 @@ void TrackerSongPanel::restoreManualPlayOrigin(){
  processor.commitSongState();
  refresh(false);
 }
-void TrackerSongPanel::close(){
- if(processor.trackerNativeMode)processor.stopNativeTracker();stopTimer();processor.requestSongStop();manualPlayOriginValid=false;awaitingManualStop=false;setVisible(false);}
+void TrackerSongPanel::close(bool preserveSongTransport){
+ if(processor.trackerNativeMode&&!(preserveSongTransport&&processor.nativeTrackerSongMode))processor.stopNativeTracker();stopTimer();processor.requestSongStop();manualPlayOriginValid=false;awaitingManualStop=false;setVisible(false);}
 void TrackerSongPanel::open(){
  monitor.setVisible(processor.trackerNativeMode);resized();
- processor.commitSongState();
+ if(!(processor.trackerNativeMode&&processor.nativeTrackerSongMode))processor.commitSongState();
  picker=false;search.reset();clearSelection();numeric.setVisible(false);refresh(false);setVisible(true);toFront(false);
  lastObservedPlayingSong=processor.songPlaybackStatus.load(std::memory_order_relaxed)==1?processor.playingSongNumber():-1;
  manualPlayOriginValid=false;awaitingManualStop=false;
@@ -224,7 +224,7 @@ juce::String TrackerSongPanel::positionText(bool full)const{
  const juce::String prefix=full?(chip+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Pattern ":"Song ")+juce::String(processor.trackerEditSongs().activeSong)+
   (song().name.empty()?juce::String{}:" "+juce::String::fromUTF8(song().name.c_str()))+". "):juce::String{};
  if(picker){const auto& def=pickerParameters()[(size_t)juce::jlimit(0,(int)pickerParameters().size()-1,pickerIndex)];
-  return (processor.trackerNativeMode?prefix:juce::String{})+"Song parameters. "+juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name;}
+  return (processor.trackerNativeMode?prefix:juce::String{})+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Pattern parameters. ":"Song parameters. ")+juce::String(parameterAlreadyInStep(def.id)?"Set, ":"")+def.name;}
  if(lane==3){if(processor.trackerNativeMode&&cell==0)return prefix+"Song End. Song Repeat, "+juce::String(song().songRepeat);
   return prefix+(processor.trackerNativeMode?"Song End. Next Song, ":"Global. Song End, ")+(song().songEnd<0?juce::String("Off"):juce::String(song().songEnd));}
  const juce::String laneText=prefix+(full?("Operator "+juce::String(lane+1)+". "):juce::String{});
@@ -265,7 +265,8 @@ void TrackerSongPanel::persistCursor(){
   state.setProperty(juce::Identifier(juce::String("trackerSongLastStep")+juce::String(i)),lastStep[(size_t)i],nullptr);
 }
 void TrackerSongPanel::refresh(bool speak){
- help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | 1/2/3: Operator | Space: play Pattern | Shift+Enter: export Song":"F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
+ if(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid&&lane==3){lane=lastOperatorLane;row=length()+1;cell=0;logicalCell=0;}
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | 1/2/3: Operator | Space: play | Shift+Enter: export Song":"F1 Pattern | 1/2/3: Operator | Ctrl+Up/Down: region | Ctrl+Shift+Up/Down: Song | Enter: Song parameters | Alt+E: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
  title.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F2 Pattern":"F2 Song"),juce::dontSendNotification);
  refreshing=true;
  navigator.clear(juce::dontSendNotification);
@@ -309,6 +310,7 @@ void TrackerSongPanel::refresh(bool speak){
 }
 void TrackerSongPanel::previewCurrentStep(){
  if(processor.trackerNativeMode){
+  if(processor.nativeTrackerSongMode)return;
   if(picker||!realStep())return;
   const bool moved=row!=lastNativeAuditionRow||lane!=lastNativeAuditionLane||lastNativeAuditionChip!=processor.trackerNativeChip||processor.nativeTrackerCursorSlot!=processor.trackerEditSongs().activeSong||processor.nativeTrackerCursorPattern;lastNativeAuditionRow=row;lastNativeAuditionLane=lane;lastNativeAuditionChip=processor.trackerNativeChip;
   if(moved)processor.followNativeTrackerStep(false,row,lane);
@@ -325,6 +327,7 @@ void TrackerSongPanel::previewCurrentStep(){
  processor.requestSongPreview(lane,row,juce::jlimit(1,1024,length));
 }
 void TrackerSongPanel::changeLane(int next){
+ if(next==3&&processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid){announce("F3 Song order");return;}
  if(next<0||next>3||next==lane)return;
  const int region=(lane==3?0:row<0?0:row<length()?1:row==length()?2:3);
  if(realStep())lastStep[(size_t)lane]=row;
@@ -381,7 +384,7 @@ void TrackerSongPanel::navigateArea(int direction){
   else {lastStep[(size_t)lane]=row;row=length();cell=0;}
  }else{
   if(direction<0){row=lastStep[(size_t)lane];cell=0;logicalCell=0;}
-  else {rememberedRow=row;lastOperatorLane=lane;lane=3;row=-1;cell=0;}
+  else {if(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid){announce("F3 Song order");return;}rememberedRow=row;lastOperatorLane=lane;lane=3;row=-1;cell=0;}
  }
  refresh(true);
 }
@@ -422,6 +425,7 @@ void TrackerSongPanel::currentValue(double value){
  }else if(speedRow()){
   const int idx=(row-length()-1)*10+cell;
   auto& speeds=s.laneSpeeds[(size_t)lane];
+  speeds.resize(size_t(s.laneRepeats[(size_t)lane]),1.);
   if(idx<0||idx>=(int)speeds.size())return;
   newValue=std::clamp(std::round(value*4.)/4.,0.25,16.);
   if(newValue==speeds[(size_t)idx])return;speeds[(size_t)idx]=newValue;
@@ -659,6 +663,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  const auto m=k.getModifiers();const int code=k.getKeyCode();
  if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
+ if(processor.trackerNativeMode&&!editing&&defaultShortcuts.matches("trackerPagePlaybackMode",shortcuts::fromKey(k))){announce(processor.toggleNativeTrackerPlaybackMode());return true;}
  if(processor.trackerNativeMode&&!editing&&!m.isShiftDown()&&m.isCtrlDown()&&m.isAltDown()&&(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey||code==juce::KeyPress::spaceKey)){
   if(processor.nativeTrackerCursorSlot!=processor.trackerEditSongs().activeSong||processor.nativeTrackerCursorPattern!=false||processor.nativeTrackerCursorChip!=processor.trackerNativeChip)processor.followNativeTrackerStep(false,realStep()?row:0,lane);
   if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){const auto message=processor.seekNativeTracker(false,(code==juce::KeyPress::leftKey?-1:1)*processor.nativeTrackerSeekSeconds.load());if(message.isNotEmpty())announce(message);return true;}
@@ -745,7 +750,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(processor.trackerNativeMode&&code==32&&!m.isAltDown()&&!m.isShiftDown()){const auto message=processor.toggleNativeTracker(false,realStep()?row:0,m.isCtrlDown(),lane);if(message.isNotEmpty())announce(message);return true;}
  const auto shortcut=shortcuts::fromKey(k);
  const auto& bindings=defaultShortcuts;
- if(bindings.matches("trackerPagePattern",shortcut)){close();if(onPattern)onPattern();return true;}
+ if(bindings.matches("trackerPagePattern",shortcut)){close(true);if(onPattern)onPattern();return true;}
  if(bindings.matches("trackerPageSong",shortcut)){announce(positionText(true));return true;}
  if(processor.trackerNativeMode&&bindings.matches("trackerPageOrder",shortcut)){
   showC64SongOrderDialog(*this,processor,[safe=juce::Component::SafePointer<TrackerSongPanel>(this)](const juce::String& result){if(safe){safe->navigator.grabKeyboardFocus();if(result.isNotEmpty())safe->announce(result);}});return true;}
@@ -810,7 +815,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  }
  if(!m.isCtrlDown()&&code==juce::KeyPress::tabKey){announce(positionText(true));return true;}
  if(m.isAltDown()&&code==juce::KeyPress::returnKey){
-  openNumeric(EditPurpose::songNumber,"Go to Song 0 to 99",juce::String(processor.trackerEditSongs().activeSong));return true;
+  openNumeric(EditPurpose::songNumber,processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Go to Pattern 0 to 99":"Go to Song 0 to 99",juce::String(processor.trackerEditSongs().activeSong));return true;
  }
  // Direct F1/F2-compatible numeric shortcuts. Keep the original cursor
  // and restore it after Enter or Escape, including when editing from steps.

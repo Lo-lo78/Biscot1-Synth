@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory(prefix='biscot-migration-') as tmp:
     run([exe,*args])
     exe=build(test/'TrackerC64FixedGridTest.cpp','fixed-grid',root/'Source',True)
     run([exe])
+    exe=build(test/'TrackerC64ContinuousSongTest.cpp','continuous-song',root/'Source',True)
+    run([exe])
     exe=build(test/'TrackerC64FragmentControlsTest.cpp','fragments',root/'Source')
     run([exe])
     if args:

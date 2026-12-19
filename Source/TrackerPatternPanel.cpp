@@ -81,8 +81,8 @@ void TrackerPatternPanel::suspendForLibrary(){
  stopTimer();setStepRecording(false);setVisible(false);
 }
 void TrackerPatternPanel::announceLibraryResult(const juce::String& s){announce(s);}
-void TrackerPatternPanel::suspendForSong(){
- if(processor.trackerNativeMode)processor.stopNativeTracker();
+void TrackerPatternPanel::suspendForSong(bool preserveSongTransport){
+ if(processor.trackerNativeMode&&!(preserveSongTransport&&processor.nativeTrackerSongMode))processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);
 }
 void TrackerPatternPanel::restoreAfterPreset(bool clearHistory){
@@ -194,7 +194,7 @@ void TrackerPatternPanel::refresh(bool speakPosition){
  auto& pat=currentPattern();
  const int maxRow=pat.length+(pat.repeat+4)/5;
  row=juce::jlimit(-1,maxRow,row);
- help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Enter: parameters | Alt+E: edit | Space: play Table | Esc: back":"F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | Enter: parameters | Alt+E: edit | Space: play Table | Esc: back":"F1 Pattern | Enter: parameters | Alt+E: edit value | Alt+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
  refreshing=true;navigator.clear(juce::dontSendNotification);
  if(page==2){
   refreshParameterList();
@@ -527,6 +527,7 @@ void TrackerPatternPanel::setCurrentValueExtreme(bool maximum){
 }
 void TrackerPatternPanel::auditionCurrentStep(){
  if(processor.trackerNativeMode){
+  if(processor.nativeTrackerSongMode)return;
   if(page!=1||row<0||row>=currentPattern().length){lastNativeAuditionRow=-1;return;}
   const bool moved=row!=lastNativeAuditionRow||lastNativeAuditionChip!=processor.trackerNativeChip||processor.nativeTrackerCursorSlot!=processor.trackerEditPatterns().activePattern||!processor.nativeTrackerCursorPattern;lastNativeAuditionRow=row;lastNativeAuditionChip=processor.trackerNativeChip;
   if(moved)processor.followNativeTrackerStep(true,row);
@@ -596,6 +597,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(processor.trackerNativeMode&&code==juce::KeyPress::tabKey&&!m.isCtrlDown()){if(!editing)navigator.grabKeyboardFocus();return true;}
  const auto letter=[&](char c){return trackerShortcutLetterMatches(
   code,(int)k.getTextCharacter(),c,m.isCtrlDown());};
+ if(processor.trackerNativeMode&&!editing&&defaultShortcuts.matches("trackerPagePlaybackMode",shortcuts::fromKey(k))){announce(processor.toggleNativeTrackerPlaybackMode());return true;}
  if(processor.trackerNativeMode&&!editing&&!m.isShiftDown()&&m.isCtrlDown()&&m.isAltDown()&&(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey||code==juce::KeyPress::spaceKey)){
   if(processor.nativeTrackerCursorSlot!=processor.trackerEditPatterns().activePattern||processor.nativeTrackerCursorPattern!=true||processor.nativeTrackerCursorChip!=processor.trackerNativeChip)processor.followNativeTrackerStep(true,row>=0&&row<currentPattern().length?row:0,0);
   if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){const auto message=processor.seekNativeTracker(true,(code==juce::KeyPress::leftKey?-1:1)*processor.nativeTrackerSeekSeconds.load());if(message.isNotEmpty())announce(message);return true;}
