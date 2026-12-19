@@ -176,7 +176,7 @@ assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
 assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
 assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
-assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
+assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
 
 # TEST29.1: local tracker save/open bindings and independent scopes.
@@ -265,7 +265,7 @@ print('OK: scoped Page seek and Alt+Page parameter adjustment; Ctrl+Page player-
 
 # New imports are inserted after the selected row and start at their first entry.
 append=p[p.index('BiscotProcessor::SidImportResult BiscotProcessor::prepareSidFiles('):p.index('juce::String BiscotProcessor::selectSidEntry(')]
-assert 'lastAdded=int(rows.size());' in append and 'const int firstAdded=oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount);' in append
+assert 'lastAdded=int(rows.size());' in append and 'const int firstAdded=appendAtEnd?oldCount:(oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount));' in append
 assert 'for(int song=1;song<=count;++song)' in append and 'rows.push_back(std::move(entry));' in append and 'tree.addChild(result.rows[i],firstAdded+int(i),nullptr);' in append
 assert 'if(firstAdded==oldCount)refreshSidLengths(firstAdded,&result.embeddedLengths);' in append
 assert 'selectSidEntry(firstAdded,false,false)' in append

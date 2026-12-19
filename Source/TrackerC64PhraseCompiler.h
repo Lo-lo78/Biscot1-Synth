@@ -16,11 +16,17 @@ inline unsigned packetArgs(const Bytes& p){
  return n;
 }
 inline bool mixedPacket(const Bytes& p){return (p[0]&128)&&p.size()>size_t(1+(p[0]&127));}
+struct Generated {
+ std::array<int,57> source{};
+ std::vector<unsigned> periods;
+ std::vector<std::vector<Bytes>> tables; // section -> shared source -> phases
+ unsigned replacements=0;
+};
 struct Plan {
  std::vector<Bytes> packets,blocks;
  std::vector<std::vector<Order>> orders;
  std::vector<Section> sections;
- unsigned loop=255;unsigned shortWaitBase=64;bool carryWait=false;
+ unsigned loop=255;unsigned shortWaitBase=64;bool carryWait=false;bool generated=false;
  bool mixedPackets()const{return std::any_of(packets.begin(),packets.end(),mixedPacket);}
  size_t orderBytes(bool compact)const {
   std::set<std::vector<Order>> unique(orders.begin(),orders.end());size_t n=0;
@@ -52,7 +58,7 @@ inline void trimPackets(Plan& p){
  std::vector<int> mapping(p.packets.size(),-1);std::vector<Bytes> packets;
  for(size_t i=0;i<p.packets.size();++i){const auto& x=p.packets[i];const unsigned count=x[0]&127;
   const unsigned saving=2*count-packetArgs(x);
-  if(uint64_t(used[i])*saving>x.size()+2){mapping[i]=int(packets.size());packets.push_back(x);}
+  if(uint64_t(used[i])*saving>(x.size())+2){mapping[i]=int(packets.size());packets.push_back(x);}
  }
  for(auto& b:p.blocks){Bytes out;walk(b,[&](size_t begin,size_t end,int id){
    if(id<0){out.insert(out.end(),b.begin()+begin,b.begin()+end);return;}
@@ -169,9 +175,9 @@ inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Byte
  return results;
 }
 
-inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr,bool adaptive=true,bool extended=true){
+inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr,bool adaptive=true,bool extended=true,bool generated=false){
  if(in.frames.empty()||in.frames.size()>250000)throw std::invalid_argument("Phrase timeline size");
- Plan common;common.sections=in.sections;common.shortWaitBase=adaptive?1:64;common.carryWait=adaptive||extended;
+ Plan common;common.generated=generated;common.sections=in.sections;common.shortWaitBase=adaptive?1:64;common.carryWait=adaptive||extended;
  if(common.sections.empty()){common.sections.push_back({unsigned(in.frames.size()),1});if(in.config.loop)common.loop=0;}
  else if(in.loopSection>=0)common.loop=unsigned(in.loopSection);
  if(common.sections.size()>254||common.loop!=255&&common.loop>=common.sections.size())throw std::invalid_argument("Phrase section count");
@@ -190,7 +196,7 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
   if(f.size()>126)throw std::invalid_argument("Phrase frame write limit");
   if(f.size()>=common.shortWaitBase)common.shortWaitBase=adaptive?unsigned(f.size())+1:(f.size()<96?96:f.size()<112?112:127);
   Bytes b{uint8_t(f.size())};
-  for(auto w:f){if(w.reg>=25&&(!in.config.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid phrase SID register");b.push_back(w.reg);b.push_back(w.value);}
+  for(auto w:f){const unsigned reg=generated&&w.reg>=64?w.reg-64:w.reg;if(reg>=25&&(!in.config.dual||reg<32||reg>=57))throw std::invalid_argument("Invalid phrase SID register");b.push_back(w.reg);b.push_back(w.value);}
   auto [it,inserted]=ids.emplace(b,unsigned(literals.size()));
   if(inserted){literals.push_back(std::move(b));counts.push_back(0);}
   ++counts[it->second];sequence.push_back(it->second);
@@ -233,7 +239,7 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
    for(auto i:members)use+=counts[i];
    for(unsigned j=0;j<n;++j){
     const auto value=literals[members.front()][2+2*j];
-    const bool constant=templateMode!=0&&std::all_of(members.begin(),members.end(),[&](auto i){return literals[i][2+2*j]==value;});
+    const bool constant=(generated&&shape[j+1]>=64)||templateMode!=0&&std::all_of(members.begin(),members.end(),[&](auto i){return literals[i][2+2*j]==value;});
     desc.push_back(uint8_t(shape[j+1]|(constant?128:0)));
     if(constant)desc.push_back(value);
    }
@@ -358,8 +364,11 @@ inline PackedRecords packRecords(const std::vector<Bytes>& records){
  }
  return result;
 }
-inline Program emit(const NativeResolvedInput& in,const Plan& p){
+inline Program emit(const NativeResolvedInput& in,const Plan& p,const Generated* gen=nullptr){
  native61::Assembler a;const bool compact=p.compactOrders(),mixed=p.mixedPackets();
+ const unsigned sources=gen?unsigned(gen->tables.front().size()):0;
+ if(p.generated!=bool(gen)||gen&&gen->periods.size()!=p.sections.size())throw std::invalid_argument("Invalid phase plan");
+ auto writeSid=[&](const std::string& tag){if(gen){a.emit({0xe0,64});a.branch(0x90,tag);a.emit({0x8a,0x29,63,0xaa});a.op(0xbd,"genByReg");a.mark(tag);}a.emit({0x9d,0,0xd4});};
  auto reserveByte=[&](const std::string& n,unsigned& state){a.mark(n,state++);};
  auto loopBranch=[&](const std::string& target){
   if(((a.pc()+2)>>8)==(a.labels.at(target)>>8))a.branch(0xd0,target);
@@ -378,9 +387,15 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p){
  a.mark("init");a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
  for(auto n:{"section","wait","tickLo","tickHi"})a.op(0x8d,n);
  a.call("newSection");a.emit({0x28,0x60});
- a.mark("play");a.emit({0x08,0xd8});a.call("decode");a.op(0xee,"tickLo");a.branch(0xd0,"playDone");a.op(0xee,"tickHi");a.mark("playDone");a.emit({0x28,0x60});
+ a.mark("play");a.emit({0x08,0xd8});a.call("decode");
+ if(gen){a.op(0xee,"phase");a.op(0xad,"phase");a.mark("phaseLimit");a.emit({0xc9,0});a.branch(0xd0,"phaseDone");a.emit({0xa9,0});a.op(0x8d,"phase");a.mark("phaseDone");}
+ a.op(0xee,"tickLo");a.branch(0xd0,"playDone");a.op(0xee,"tickHi");a.mark("playDone");a.emit({0x28,0x60});
  a.mark("newSection");a.op(0xae,"section");a.op(0xbd,"sectionRepeats");a.op(0x8d,"sectionRepeat");
- a.mark("resetOrder");a.op(0xae,"section");a.op(0xbd,"sectionLo");a.op(0x8d,"readOrder",1);a.op(0xbd,"sectionHi");a.op(0x8d,"readOrder",2);a.emit({0xa9,0});a.op(0x8d,"blockRepeat");a.emit({0x60});
+ if(gen){
+  a.op(0xbd,"phaseLengths");a.op(0x8d,"phaseLimit",1);
+  for(unsigned i=0;i<sources;++i){auto n=std::to_string(i);a.op(0xbd,"genLo"+n);a.op(0x8d,"genRead"+n,1);a.op(0xbd,"genHi"+n);a.op(0x8d,"genRead"+n,2);}
+ }
+ a.mark("resetOrder");a.op(0xae,"section");a.op(0xbd,"sectionLo");a.op(0x8d,"readOrder",1);a.op(0xbd,"sectionHi");a.op(0x8d,"readOrder",2);a.emit({0xa9,0});a.op(0x8d,"blockRepeat");if(gen)a.op(0x8d,"phase");a.emit({0x60});
  a.mark("decode");if(p.loop==255){a.op(0xad,"section");a.emit({0xc9,unsigned(p.sections.size())});a.branch(0xd0,"checkWait");a.emit({0x60});}
  a.mark("checkWait");a.op(0xad,"wait");a.branch(0xf0,"nextToken");a.op(0xce,"wait");a.emit({0x60});
  a.mark("nextToken");a.op(0xad,"blockRepeat");a.branch(0xd0,"readToken");a.jump("nextOrder");
@@ -393,19 +408,22 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p){
  a.emit({0xc9,0});a.branch(0xd0,"literal");
  a.call("readBlock");if(!p.carryWait)a.emit({0x38});a.emit({0xe9,1});a.op(0x8d,"wait");a.emit({0x60});
  // Literal register/value pairs; no flattened write buffer.
- a.mark("literal");a.op(0x8d,"writesLeft");
- a.mark("literalLoop");a.call("readBlock");a.emit({0xaa});a.call("readBlock");a.emit({0x9d,0,0xd4});a.op(0xce,"writesLeft");loopBranch("literalLoop");a.emit({0x60});
+ a.mark("literal");a.op(0x8d,"writesLeft");if(gen)a.call("prepareGenerated");
+ a.mark("literalLoop");a.call("readBlock");a.emit({0xaa});a.call("readBlock");
+ writeSid("literalWrite");a.op(0xce,"writesLeft");loopBranch("literalLoop");a.emit({0x60});
  // Shared packet: direct ordered writes. Y advances two bytes per full packet
  // write, so compare with the patched last byte instead of decrementing RAM.
- a.mark("packet");a.emit({0x29,127,0xaa});a.op(0xbd,"packetLo");for(auto n:{"packetCount","packetReg","packetVal","shapeReg"})a.op(0x8d,n,1);if(mixed)a.op(0x8d,"shapeConst",1);
+ a.mark("packet");
+ if(gen){a.emit({0x48});a.call("prepareGenerated");a.emit({0x68});}
+ a.emit({0x29,127,0xaa});a.op(0xbd,"packetLo");for(auto n:{"packetCount","packetReg","packetVal","shapeReg"})a.op(0x8d,n,1);if(mixed)a.op(0x8d,"shapeConst",1);
  a.op(0xbd,"packetHi");for(auto n:{"packetCount","packetReg","packetVal","shapeReg"})a.op(0x8d,n,2);if(mixed)a.op(0x8d,"shapeConst",2);
  a.emit({0xa0,0});a.mark("packetCount");a.emit({0xb9,0xff,0xff,0xc9,128});a.branch(0xb0,"shape");a.emit({0x0a});a.op(0x8d,"packetEnd",1);
- a.mark("packetLoop");a.emit({0xc8});a.mark("packetReg");a.emit({0xb9,0xff,0xff,0xaa,0xc8});a.mark("packetVal");a.emit({0xb9,0xff,0xff,0x9d,0,0xd4});
+ a.mark("packetLoop");a.emit({0xc8});a.mark("packetReg");a.emit({0xb9,0xff,0xff,0xaa,0xc8});a.mark("packetVal");a.emit({0xb9,0xff,0xff});writeSid("packetWrite");
  a.mark("packetEnd");a.emit({0xc0,0xff});loopBranch("packetLoop");a.emit({0x60});
  a.mark("shape");a.emit({0x29,127});a.op(0x8d,"writesLeft");
  a.mark("shapeLoop");a.emit({0xc8});a.mark("shapeReg");a.emit({0xb9,0xff,0xff});
  if(mixed){a.branch(0x10,"shapeVariable");a.emit({0x29,127,0xaa,0xc8});a.mark("shapeConst");a.emit({0xb9,0xff,0xff});a.jump("shapeWrite");a.mark("shapeVariable");}
- a.emit({0xaa});a.call("readBlock");if(mixed)a.mark("shapeWrite");a.emit({0x9d,0,0xd4});a.op(0xce,"writesLeft");loopBranch("shapeLoop");a.emit({0x60});
+ a.emit({0xaa});a.call("readBlock");if(mixed)a.mark("shapeWrite");writeSid("shapeValueWrite");a.op(0xce,"writesLeft");loopBranch("shapeLoop");a.emit({0x60});
  a.mark("endBlock");a.op(0xce,"blockRepeat");a.branch(0xf0,"nextOrder");
  a.op(0xad,"blockLo");a.op(0x8d,"readBlock",1);a.op(0xad,"blockHi");a.op(0x8d,"readBlock",2);a.jump("readToken");
  a.mark("nextOrder");a.call("readOrder");a.emit({0xc9,0});a.branch(0xf0,"endSection");
@@ -425,11 +443,22 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p){
   std::string n=name;a.mark(n);a.emit({0xad,0xff,0xff});a.op(0xee,n,1);a.branch(0xd0,n+"Done");a.op(0xee,n,2);a.mark(n+"Done");a.emit({0x60});
  }
  std::vector<unsigned> packetAt,blockAt,orderAt;
+ if(gen){
+  a.mark("prepareGenerated");a.op(0xae,"phase");
+  for(unsigned i=0;i<sources;++i){a.mark("genRead"+std::to_string(i));a.emit({0xbd,0xff,0xff});
+   for(unsigned reg=0;reg<gen->source.size();++reg)if(gen->source[reg]==int(i))a.op(0x8d,"genByReg",reg);
+  }
+  a.emit({0x60});
+
+ }
+
  // Preserve logical IDs, even if a packet and a block share physical bytes.
- std::vector<Bytes> records=p.packets;records.insert(records.end(),p.blocks.begin(),p.blocks.end());
+ std::vector<Bytes> records=p.packets;const auto packetRecords=records.size();
+ records.insert(records.end(),p.blocks.begin(),p.blocks.end());
+ const auto tableStart=records.size();if(gen)for(const auto& row:gen->tables)for(const auto& table:row)records.push_back(table);
  auto packed=packRecords(records);const auto recordsStart=a.pc();
- for(unsigned i=0;i<p.packets.size();++i)packetAt.push_back(recordsStart+packed.offset[i]);
- for(unsigned i=0;i<p.blocks.size();++i)blockAt.push_back(recordsStart+packed.offset[p.packets.size()+i]);
+ for(unsigned i=0;i<packetRecords;++i)packetAt.push_back(recordsStart+packed.offset[i]);
+ for(unsigned i=0;i<p.blocks.size();++i)blockAt.push_back(recordsStart+packed.offset[packetRecords+i]);
  a.bytes.insert(a.bytes.end(),packed.data.begin(),packed.data.end());
  a.mark("packetLo");for(unsigned x:packetAt)a.emit({x&255});a.mark("packetHi");for(unsigned x:packetAt)a.emit({x>>8});
  if(compact){a.mark("blockPtrLo");for(auto x:blockAt)a.emit({x&255});a.mark("blockPtrHi");for(auto x:blockAt)a.emit({x>>8});}
@@ -445,14 +474,28 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p){
  a.bytes.insert(a.bytes.end(),packedOrders.data.begin(),packedOrders.data.end());
  a.mark("sectionLo");for(unsigned x:orderAt)a.emit({x&255});a.mark("sectionHi");for(unsigned x:orderAt)a.emit({x>>8});
  a.mark("sectionRepeats");for(auto s:p.sections)a.emit({s.repeats&255});
+ if(gen){
+  a.mark("phaseLengths");for(unsigned period:gen->periods)a.emit({period&255});
+  for(unsigned i=0;i<sources;++i)for(bool hi:{false,true}){
+   a.mark(std::string(hi?"genHi":"genLo")+std::to_string(i));
+   for(unsigned s=0;s<p.sections.size();++s){unsigned ptr=recordsStart+packed.offset[tableStart+s*sources+i];a.emit({hi?ptr>>8:ptr&255});}
+  }
+ }
  a.bytes.insert(a.bytes.end(),biscot::nativeSidLengthTag.begin(),biscot::nativeSidLengthTag.end());a.bytes.resize(a.bytes.size()+8,0);
  const unsigned loadedEnd=a.pc();unsigned state=loadedEnd;
  for(auto n:{"section","sectionRepeat","wait","tickLo","tickHi","blockRepeat","blockLo","blockHi","writesLeft"})reserveByte(n,state);
+ if(gen){
+  reserveByte("phase",state);
+  const auto lo=unsigned(std::find_if(gen->source.begin(),gen->source.end(),[](int id){return id>=0;})-gen->source.begin());
+  const auto hi=unsigned(gen->source.rend()-std::find_if(gen->source.rbegin(),gen->source.rend(),[](int id){return id>=0;}));
+  if(lo>=hi||hi>gen->source.size())throw std::invalid_argument("Invalid phase register span");
+  a.mark("genByReg",state-lo);state+=hi-lo;
+ }
  if(state>0x9c00)throw std::invalid_argument("Phrase code and state exceed safe RAM");
  a.resolve();Program out;out.config=in.config;out.config.loop=p.loop!=255;out.config.bufferedWrites=false;
  out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));
  out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;
- out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;
+ out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;out.nativeModulationKernel=bool(gen);
  out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;native61::finishDiagnostics(out,in);return out;
 }
 } // namespace

@@ -258,3 +258,22 @@ ordered 6510 verifier. CMP already establishes carry on both WAIT paths
 (readBlock preserves it); retain fallback and zero-page-free contract.
 F1/F2 Enter edit, Alt+Enter picker, Ctrl+Enter slot; F3 Ctrl+Enter opens F2.
 Keep private inputs out of the source archive; test portable/NVDA on Windows.
+
+## TEST32.71 checkpoint
+Fast may use shared exact periodic PWM/cutoff value tables with literal
+exceptions. The phase advances on all Play calls, including WAIT; it
+resets only on the exact stored-section transition/repetition. No SID
+write may be dropped, inserted or reordered. Compare independently
+executed MOS6510 against the original resolved input (never virtual
+registers); keep original TEST32.70 candidates, material RAM savings
+and the existing Fast cycle budget. This is not a general source-level
+LFO/curve interpreter. The BSS register span can vary; Zero Page remains 0.
+F2 Speed/Transpose pairs are per operator/lane repeat, additive and
+independent of F3; persist BTS4 and Song package V3 when needed.
+Explorer's single dedicated playlist is identified by a session
+ValueTree marker, not display name; ordinary saved playlist files do
+not export that marker. Queue all incoming files and append at the end;
+normal Open retains insertion after selection. Never overwrite saved
+playlists automatically. Run TrackerC64ModulationTest plus previous
+suites. Private project/SID samples are never part of source releases.
+Windows, NVDA and hardware validation remain required.

@@ -43,7 +43,7 @@ assert 'ffmpegDialog=dialog;dialog->enterModalState(true,nullptr,true)' in f and
 # Multi-file import: never use the live ValueTree on the worker, and commit
 # exactly once after native FileChooser callback has returned.
 assert 'safe->chooser.reset();safe->startSidImport(std::move(results))' in s
-assert 'BiscotProcessor::prepareSidFiles(files,' in s and 'proc.commitSidFiles(std::move(sidImportJob->result))' in s
+assert 'BiscotProcessor::prepareSidFiles(files,' in s and 'proc.commitSidFiles(std::move(sidImportJob->result),sidImportAppendAtEnd)' in s
 prep=p.split('BiscotProcessor::SidImportResult BiscotProcessor::prepareSidFiles(',1)[1].split('juce::String BiscotProcessor::commitSidFiles',1)[0]
 assert 'state.state' not in prep and 'sidPlaylistTree()' not in prep and 'selectSidEntry(' not in prep
 assert 'rows.push_back(std::move(entry))' in prep

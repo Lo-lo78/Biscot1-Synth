@@ -983,7 +983,7 @@ static juce::ValueTree sidPlaylistComparison(juce::ValueTree tree){
   }}
  };
  static const MixKeys keys;
- auto copy=tree.createCopy();copy.removeProperty("selected",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("libraryFile",nullptr);copy.removeProperty("libraryPath",nullptr);copy.removeProperty("bundleTitle",nullptr);if(copy.getNumChildren()==0)copy.removeProperty("lengthMode",nullptr);
+ auto copy=tree.createCopy();copy.removeProperty("selected",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("libraryFile",nullptr);copy.removeProperty("libraryPath",nullptr);copy.removeProperty("bundleTitle",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);if(copy.getNumChildren()==0)copy.removeProperty("lengthMode",nullptr);
  for(int i=0;i<copy.getNumChildren();++i){auto row=copy.getChild(i);
   if(!bool(row.getProperty("noisePitchPerOperator",false)))for(const auto& [key,k]:keys.noise){
    if(!row.hasProperty(key)){const auto value=sidEntryMixDefault(row,k);if(!sidIsSongSetting(k)||value!=sidStoredFilterDefault(k,bool(row.getProperty("locked",false))))row.setProperty(key,value,nullptr);}
@@ -1016,6 +1016,23 @@ void BiscotProcessor::newSidPlaylist(){
  state.state.addChild(tree,-1,nullptr);state.state.setProperty("sidLengthMode",0,nullptr);
  sidPlayerUi.pauseSelected=false;setSidValue(sidTriggerIndex,0.f);enterSidMode();sidPlaylistRevision.fetch_add(1);
 }
+void BiscotProcessor::ensureExplorerSidPlaylist(){
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
+ for(int i=0;i<sidPlaylistTabCount();++i){
+  auto tree=sidPlaylistTabTree(i);
+  if(tree.isValid()&&bool(tree.getProperty("explorerOpenPlaylist",false))){
+   if(i!=sidPlaylistTabIndex())switchSidPlaylistTab(i);
+   return;
+  }
+ }
+ auto tree=sidPlaylistTree();
+ // Reuse a pristine unnamed tab, but never replace a personal playlist.
+ if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
+ else if(tree.getNumChildren()!=0||tree.hasProperty("bundleTitle")||currentSidPlaylistFile()!=juce::File()){
+  newSidPlaylist();tree=sidPlaylistTree();
+ }
+ if(tree.isValid()){tree.setProperty("explorerOpenPlaylist",true,nullptr);tree.setProperty("bundleTitle","Explorer SID",nullptr);sidPlaylistRevision.fetch_add(1);}
+}
 juce::String BiscotProcessor::switchSidPlaylistTab(int index,bool discard){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);auto tabs=sidTabsTree();const int old=sidPlaylistTabIndex(),count=sidPlaylistTabCount();
  if(index<0||index>=count||(!discard&&index==old))return {};
@@ -1043,7 +1060,7 @@ juce::String BiscotProcessor::saveSidPlaylist(const juce::File& target){
 
   if(dest!=target&&dest.existsAsFile())return "Choose the existing playlist with its extension to confirm overwrite";
  if(dest.getParentDirectory().createDirectory().failed())return "Cannot create playlist folder";
- auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr);copy.setProperty("libraryPath",dest.getFullPathName(),nullptr);
+ auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr);copy.setProperty("libraryPath",dest.getFullPathName(),nullptr);
  auto xml=copy.createXml();if(xml&&xml->toString().getNumBytesAsUTF8()>64*1024*1024)return "Playlist too large";if(!xml||!dest.replaceWithText(xml->toString())){sidPlaylistSaveFailed.store(true);return "Cannot save playlist";}
  tree.removeProperty("autosave",nullptr);tree.setProperty("libraryFile",dest.getFileName(),nullptr);tree.setProperty("libraryPath",dest.getFullPathName(),nullptr);sidPlaylistRevision.fetch_add(1);sidPlaylistSaveFailed.store(false);rememberSavedSidPlaylist();return {};
 }
@@ -1056,12 +1073,12 @@ static juce::ValueTree readSidPlaylistFile(const juce::File& path,juce::String& 
  if(path.getSize()>64*1024*1024){error="Playlist too large";return {};}
  auto xml=juce::XmlDocument::parse(path);if(!xml||!xml->hasTagName("SIDPlaylist")){error="Invalid playlist";return {};}
  auto tree=juce::ValueTree::fromXml(*xml);if(!validSidPlaylistLinks(tree)){error="Invalid SID link";return {};}
- error.clear();return tree;
+ tree.removeProperty("explorerOpenPlaylist",nullptr);error.clear();return tree;
 }
 static void detachSidPlaylistSetFile(juce::ValueTree tree){
  auto name=tree.getProperty("libraryFile").toString();if(name.isNotEmpty())tree.setProperty("bundleTitle",name.upToLastOccurrenceOf(".biscot-sidplaylist",false,true),nullptr);
  else if(!tree.hasProperty("bundleTitle"))tree.setProperty("bundleTitle","Untitled",nullptr);
- for(const auto* key:{"libraryFile","libraryPath","autosave"})tree.removeProperty(key,nullptr);
+ for(const auto* key:{"libraryFile","libraryPath","autosave","explorerOpenPlaylist"})tree.removeProperty(key,nullptr);
 }
 juce::String BiscotProcessor::copySidPlaylistSong(){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();auto tree=sidPlaylistTree();migrateSidSongFx(tree);
@@ -1149,7 +1166,7 @@ juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspa
    // session was clean. Undo/redo must always restore the actual snapshot.
    if(fromSession&&clean){juce::String error;auto disk=readSidPlaylistFile(resolved,error);if(disk.isValid()){
     const auto baseline=sidPlaylistComparison(disk);
-    if(!baseline.isEquivalentTo(sidPlaylistComparison(tree))){tree=disk;migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);}
+    if(!baseline.isEquivalentTo(sidPlaylistComparison(tree))){const bool explorer=bool(tree.getProperty("explorerOpenPlaylist",false));tree=disk;migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);if(explorer)tree.setProperty("explorerOpenPlaylist",true,nullptr);}
     tree.setProperty("libraryFile",resolved.getFileName(),nullptr);sidSavedPlaylists.emplace_back(tree,sidPlaylistComparison(tree));
    }}
    tree.setProperty("libraryPath",resolved.getFullPathName(),nullptr);
@@ -1242,13 +1259,13 @@ BiscotProcessor::SidImportResult BiscotProcessor::prepareSidFiles(const juce::Ar
  if(progress)progress(processed,files.size());
  return result;
 }
-juce::String BiscotProcessor::commitSidFiles(SidImportResult result){
+juce::String BiscotProcessor::commitSidFiles(SidImportResult result,bool appendAtEnd){
  std::lock_guard<std::recursive_mutex> libraryLock(sidLibraryMutex);
  if(result.lastAdded<0)return result.failed?juce::String(result.failed)+" SID files skipped. "+result.lastError:juce::String("No SID files selected");
  captureSidFx();auto tree=sidPlaylistTree();migrateSidSongFx(tree);
  if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
  const int oldCount=tree.getNumChildren();
- const int firstAdded=oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount);
+ const int firstAdded=appendAtEnd?oldCount:(oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount));
  for(size_t i=0;i<result.rows.size();++i)tree.addChild(result.rows[i],firstAdded+int(i),nullptr);
  // A middle insertion invalidates the append-only duration hint range.
  if(firstAdded==oldCount)refreshSidLengths(firstAdded,&result.embeddedLengths);
@@ -4670,11 +4687,12 @@ bool readTrackerBank(const juce::String& text,TrackerPatternBank& result){
 // Song serialization is independent of Pattern V1. Old .biscot files remain
 // readable; missing trackerSongsV1 means an empty Song bank. No audio thread IO.
 namespace {
-constexpr int trackerSongAutomationMagic=0x42545333, trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS3 / BTS2 / BTS1
+constexpr int trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333, trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS4 / BTS3 / BTS2 / BTS1
 void writeSongBank(const TrackerSongBank& b,juce::MemoryOutputStream& out){
  bool hasAutomation=false;for(const auto& [slot,song]:b.songs)for(const auto& lane:song.lanes)for(const auto& [row,step]:lane)if(std::any_of(step.order.begin(),step.order.end(),[](int id){return c64tracker::songCell(id)!=nullptr;}))hasAutomation=true;
- const bool hasRepeat=hasAutomation||std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){return entry.second.songRepeat!=1;});
- out.writeInt(hasAutomation?trackerSongAutomationMagic:hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
+ const bool hasTranspose=std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){for(const auto& lane:entry.second.laneTransposes)if(std::any_of(lane.begin(),lane.end(),[](int n){return n!=0;}))return true;return false;});
+ const bool hasRepeat=hasTranspose||hasAutomation||std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){return entry.second.songRepeat!=1;});
+ out.writeInt(hasTranspose?trackerSongTransposeMagic:hasAutomation?trackerSongAutomationMagic:hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
  for(const auto& [slot,s]:b.songs){
   out.writeInt(slot);out.writeString(juce::String::fromUTF8(s.name.c_str()));
   out.writeInt(s.midiNote);out.writeInt(s.songEnd);out.writeInt(s.loopTarget);out.writeInt(s.chainLoop?1:0);
@@ -4687,6 +4705,7 @@ void writeSongBank(const TrackerSongBank& b,juce::MemoryOutputStream& out){
    const int repeats=s.laneRepeats[(size_t)lane];out.writeInt(repeats);
    for(int i=0;i<repeats;++i)
     out.writeDouble(i<(int)s.laneSpeeds[(size_t)lane].size()?s.laneSpeeds[(size_t)lane][(size_t)i]:1.0);
+   if(hasTranspose)for(int i=0;i<repeats;++i)out.writeInt(i<(int)s.laneTransposes[(size_t)lane].size()?s.laneTransposes[(size_t)lane][(size_t)i]:0);
    const auto& a=s.lanes[(size_t)lane];
    int count=0;for(const auto& [step,entry]:a)if(step>=0&&step<4096&&!entry.empty())++count;
    out.writeInt(count);
@@ -4708,7 +4727,7 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
  juce::MemoryInputStream in(binary,false);
  const auto available=[&](int64_t n){return n>=0 && in.getPosition()<=in.getDataSize() &&
     n<=(int64_t)(in.getDataSize()-in.getPosition());};
- if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;
+ if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool hasTranspose=magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
  TrackerSongBank fresh;fresh.songs.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=100||count<0||count>100)return false;
@@ -4733,7 +4752,7 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
   for(int lane=0;lane<3;++lane){
    if(!available(8))return false;
    const int len=in.readInt(),repeats=in.readInt();
-   if(len<1||len>4096||repeats<1||repeats>1000||!available((int64_t)repeats*8+4))return false;
+   if(len<1||len>4096||repeats<1||repeats>1000||!available((int64_t)repeats*(hasTranspose?12:8)+4))return false;
    song.laneLengths[(size_t)lane]=len;song.laneRepeats[(size_t)lane]=repeats;
    auto& speeds=song.laneSpeeds[(size_t)lane];speeds.clear();
    for(int i=0;i<repeats;++i){
@@ -4741,16 +4760,17 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
     if(!std::isfinite(speed)||speed<0.25||speed>16.)return false;
     speeds.push_back(speed);
    }
+   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt();if(n< -96||n>96)return false;}
    const int rows=in.readInt();if(rows<0||rows>4096)return false;
    auto& a=song.lanes[(size_t)lane];
    for(int r=0;r<rows;++r){
     if(!available(8))return false;
     const int step=in.readInt(),entries=in.readInt();
-    if(step<0||step>=4096||entries<1||entries>(magic==trackerSongAutomationMagic?int(maxSongStepCells):18)||a.count(step)||!available((int64_t)entries*12))return false;
+    if(step<0||step>=4096||entries<1||entries>(hasAutomation?int(maxSongStepCells):18)||a.count(step)||!available((int64_t)entries*12))return false;
     TrackerSongStep entry;
     for(int k=0;k<entries;++k){
      const int id=in.readInt();const double value=in.readDouble();
-     if(!std::isfinite(value)||(id>24&&magic!=trackerSongAutomationMagic)||!entry.insert(id))return false;
+     if(!std::isfinite(value)||(id>24&&!hasAutomation)||!entry.insert(id))return false;
      if(const auto* def=songParam(id)){
       if(value<def->min-1.0e-7||value>def->max+1.0e-7)return false;
      }
@@ -5000,12 +5020,12 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
  }else if(lane>=0&&lane<3&&limit>0){
   const auto& original=trackerEditSongs();const auto* song=original.find(original.activeSong);const auto* step=song?song->findStep(lane,start):nullptr;
   if(!step)throw std::runtime_error("Empty Song step");
-  if(step->contains(24)&&step->values[24]>=0){for(auto& songLocal:local)songLocal.laneLengths={1,1,1};auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.laneSpeeds[lane]=song->laneSpeeds[lane];preview.atStep(lane,0)=*step;preview.atStep(lane,0).values[4]=1;cfg.loop=false;}
+  if(step->contains(24)&&step->values[24]>=0){for(auto& songLocal:local)songLocal.laneLengths={1,1,1};auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.laneSpeeds[lane]=song->laneSpeeds[lane];preview.laneTransposes[lane]=song->laneTransposes[lane];preview.atStep(lane,0)=*step;preview.atStep(lane,0).values[4]=1;cfg.loop=false;}
   else {
   if(!step->contains(1)||step->values[1]<0)throw std::runtime_error("Empty Song step");
   const auto& b=trackerNativePatterns[trackerNativeChip];const int slot=int(step->values[1]);const auto* patternSource=b.find(slot);if(!patternSource)throw std::runtime_error("Missing Pattern");
   for(auto& songLocal:local)songLocal.laneLengths={1,1,1};
-  auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.lfoOwners=song->lfoOwners;preview.laneSpeeds[lane]=song->laneSpeeds[lane];
+  auto& preview=local[trackerNativeChip];preview.filterOwner=song->filterOwner;preview.filterMask=song->filterMask;preview.lfoOwners=song->lfoOwners;preview.laneSpeeds[lane]=song->laneSpeeds[lane];preview.laneTransposes[lane]=song->laneTransposes[lane];
   auto& entry=preview.atStep(lane,0);entry=*step;entry.values[4]=1;entry.values[6]=std::clamp(limit,1,int(std::max(1.,step->values[6])));
   auditionBank.patterns.clear();auditionBank.patterns.emplace(slot,*patternSource);auto& one=auditionBank.at(slot);one.repeat=1;one.repeatSpeeds.resize(1,1.);one.repeatTransposes.resize(1,0);banks[trackerNativeChip]=&auditionBank;cfg.loop=false;
   }
@@ -5112,7 +5132,7 @@ BiscotProcessor::NativeTrackerExportStamp BiscotProcessor::nativeTrackerExportSt
 void BiscotProcessor::rememberNativeTrackerExportReport(NativeTrackerExportStamp stamp,const c64tracker::Program& p){
  if(stamp==nativeTrackerExportStamp())nativeTrackerLastCompiledReport=NativeTrackerCompiledReport{
   stamp,p.profile,p.sidFileSize(),p.image.size(),p.bssBytes,p.zeroPageBytes,p.monitor.nominalPeakCycles,
-  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming,p.nativeMathKernel,p.nativePhraseKernel};
+  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming,p.nativeMathKernel,p.nativePhraseKernel,p.nativeModulationKernel};
 }
 juce::String BiscotProcessor::startNativeTracker(bool pattern,int start,int limit,int lane,bool playArrangement){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -5288,7 +5308,7 @@ juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
   if(field==5){
    if(!exact&&!report)return "SID file size unavailable. "+nativeTrackerReportError;
    const auto bytes=exact?exact->sidBytes:report->sidFileSize();
-   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", "+(exact->profile==c64tracker::ExportProfile::legacy?juce::String{}:exact->mathKernel?juce::String("mathematical kernel, "):exact->phraseKernel?juce::String("shared phrases, "):juce::String("register streams, mathematical kernel unavailable, ")):juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
+   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", "+(exact->profile==c64tracker::ExportProfile::legacy?juce::String{}:exact->mathKernel?juce::String("mathematical kernel, "):exact->modulationKernel?juce::String("shared modulation phases, "):exact->phraseKernel?juce::String("shared phrases, "):juce::String("register streams, mathematical kernel unavailable, ")):juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
   }
   if(!exact)return "Compile an export for current project to measure "+juce::String(field==6?"loaded RAM":field==7?"BSS":field==8?"Zero Page":field==9?"mean CPU":field==10?"peak CPU":"write timing");
   const auto profileName=juce::String(c64tracker::exportProfileName(exact->profile))+", ";

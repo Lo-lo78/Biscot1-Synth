@@ -608,10 +608,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
   if(dialog){auto* window=dialog.getComponent();dialog=nullptr;window->exitModalState(1);}
   durationDialog=false;
  }
- void startSidImport(juce::Array<juce::File> files,bool rememberFileFolder=true){
+ bool sidImportAppendAtEnd=false;
+ void startSidImport(juce::Array<juce::File> files,bool rememberFileFolder=true,bool appendAtEnd=false){
   if(sidImportJob||collectionInstalling()||files.isEmpty()){restoreFocus();return;}
   if(rememberFileFolder)proc.rememberSidBrowseFolder(files[0].getParentDirectory());
-  sidImportProgress=-1;sidImportJob=std::make_unique<SidImportJob>(std::move(files));
+  sidImportAppendAtEnd=appendAtEnd;sidImportProgress=-1;sidImportJob=std::make_unique<SidImportJob>(std::move(files));
   if(!sidImportJob->startThread()){sidImportJob.reset();dialogResult="Cannot start SID import";restoreFocus();return;}
   durationDialog=true;returningFromDialog=true;
   juce::Component::SafePointer<SidPlayerPanel> safe(this);
@@ -624,7 +625,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    const int progress=sidImportJob->progress.load();if(progress!=sidImportProgress){const bool speak=sidImportProgress<0||progress/10!=sidImportProgress/10;sidImportProgress=progress;if(sidImportDialog)sidImportDialog->updateProgress(progress,"Preparing SID files, "+juce::String(progress)+" percent",speak);}return;
   }
   auto error=sidImportJob->error;const bool cancelled=sidImportJob->threadShouldExit();const auto previousCount=playlistNames.size();
-  if(error.isEmpty()&&!cancelled){if(sidImportDialog)sidImportDialog->updateProgress(-1,"Updating playlist and song lengths",true);try{error=proc.commitSidFiles(std::move(sidImportJob->result));}catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}catch(...){error="Cannot update SID playlist";}}
+  if(error.isEmpty()&&!cancelled){if(sidImportDialog)sidImportDialog->updateProgress(-1,"Updating playlist and song lengths",true);try{error=proc.commitSidFiles(std::move(sidImportJob->result),sidImportAppendAtEnd);}catch(const std::exception& e){error=juce::String::fromUTF8(e.what());}catch(...){error="Cannot update SID playlist";}}
   sidImportJob.reset();syncPlaylist();syncSongs();
   if(playlistNames.size()>previousCount){const int row=playlist.getSelectedRow();if(juce::isPositiveAndBelow(row,playlistNames.size()))playlist.scrollToEnsureRowIsOnscreen(row);lastFocus=&playlist;playerFocus=&playlist;}
   dialogResult=cancelled?juce::String("SID import cancelled"):error.isNotEmpty()?error:juce::String("SID opened");status.setText(dialogResult,juce::dontSendNotification);
@@ -1672,6 +1673,7 @@ public:
   if(!focused){if(hostFocusKnown||hostClosing){hostFocusKnown=false;hostClosing=false;hostRestorePending=true;returningFromDialog=true;if(fxPanel)fxPanel->suspendUiTracking();}return;}
   if(!hostClosing&&hostRestorePending)restoreAfterHostFocus();
  }
+ void importExplorerSids(juce::Array<juce::File> files){rememberTabMarks();proc.ensureExplorerSidPlaylist();finishTabChange();startSidImport(std::move(files),false,true);}
  void importTrackerSid(const juce::File& file){juce::Array<juce::File> files;files.add(file);startSidImport(std::move(files),false);}
 #if defined(BISCOT_PORTABLE_PLAYER)
  void activateAfterWorkspace(){
@@ -1702,6 +1704,7 @@ public:
   if(!hvscJob){try{hvscLocal=hvsc::installed(hvscPath(proc.sidRoot().getChildFile("HVSC")));}catch(...){}startHvsc();}
  }
  bool bulkImportInProgress()const{return sidImportJob!=nullptr;}
+ bool externalImportBlocked()const{return sidImportJob!=nullptr||collectionInstalling()||chooser||durationDialog;}
  void refresh(){serviceHostFocus();if(!isShowing())return;pollHvsc();pollSidImport();if(collectionInstalling()||sidImportJob)return;syncGlobalVolume();
 #if !defined(BISCOT_PORTABLE_PLAYER)
   if(embeddedExport)return; // keep the underlying controls hidden and focus stable

@@ -293,8 +293,8 @@ int TrackerSongPanel::visibleCount()const{
  const int len=length();
  if(row==len)return 1;
  if(row>len){
-  const int first=(row-len-1)*10;
-  return std::max(1,std::min(10,song().laneRepeats[(size_t)lane]-first));
+  const int first=(row-len-1)*5;
+  return std::max(1,2*std::min(5,song().laneRepeats[(size_t)lane]-first));
  }
  const auto* t=song().findStep(lane,row);
  return t?std::max(1,(int)t->visible().size()):1;
@@ -372,8 +372,9 @@ juce::String TrackerSongPanel::positionText(bool full,bool includeStep)const{
  if(row<0)return laneText+(cell==0?"Length, "+juce::String(length()):"MIDI Note, "+midiLabel(song().midiNote));
  if(row==length())return laneText+"Repeat, "+juce::String(song().laneRepeats[(size_t)lane]);
  if(speedRow()){
-  const int index=(row-length()-1)*10+cell;
+  const int index=(row-length()-1)*5+cell/2;
   const auto& speeds=song().laneSpeeds[(size_t)lane];
+  if(cell%2){const auto& trans=song().laneTransposes[(size_t)lane];return laneText+"Transpose "+juce::String(index+1)+", "+juce::String(index<(int)trans.size()?trans[(size_t)index]:0);}
   return laneText+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Table Speed ":"Speed ")+juce::String(index+1)+", "+(index<(int)speeds.size()?number(speeds[(size_t)index]):juce::String("1"))+"x";
  }
  const int id=selectedParameter();
@@ -392,7 +393,7 @@ void TrackerSongPanel::readCursor(){
   lastStep[(size_t)i]=juce::jlimit(0,4095,(int)state.getProperty(juce::Identifier(juce::String("trackerSongLastStep")+juce::String(i)),0));
  if(lane<3){
   const int len=length();
-  row=juce::jlimit(-1,len+(song().laneRepeats[(size_t)lane]+9)/10,row);
+  row=juce::jlimit(-1,len+(song().laneRepeats[(size_t)lane]+4)/5,row);
  }else row=-1;
 }
 void TrackerSongPanel::persistCursor(){
@@ -431,10 +432,13 @@ void TrackerSongPanel::refresh(bool speak){
   navigator.addItem("Repeat, "+juce::String(song().laneRepeats[(size_t)lane]),1);
   cell=0;navigator.setSelectedId(1,juce::dontSendNotification);
  }else if(speedRow()){
-  const int start=(row-length()-1)*10;
+  const int start=(row-length()-1)*5;
   const auto& speeds=song().laneSpeeds[(size_t)lane];
-  for(int i=start;i<std::min(start+10,song().laneRepeats[(size_t)lane]);++i)
-   navigator.addItem(juce::String(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Table Speed ":"Speed ")+juce::String(i+1)+", "+(i<(int)speeds.size()?number(speeds[(size_t)i]):juce::String("1"))+"x",i-start+1);
+  const auto& trans=song().laneTransposes[(size_t)lane];
+  for(int i=start;i<std::min(start+5,song().laneRepeats[(size_t)lane]);++i){
+   navigator.addItem(juce::String(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"Table Speed ":"Speed ")+juce::String(i+1)+", "+(i<(int)speeds.size()?number(speeds[(size_t)i]):juce::String("1"))+"x",2*(i-start)+1);
+   navigator.addItem("Transpose "+juce::String(i+1)+", "+juce::String(i<(int)trans.size()?trans[(size_t)i]:0),2*(i-start)+2);
+  }
   cell=juce::jlimit(0,std::max(0,navigator.getNumItems()-1),cell);
   navigator.setSelectedId(cell+1,juce::dontSendNotification);
  }else{
@@ -496,7 +500,7 @@ void TrackerSongPanel::changeSong(int next){
   if(oldRow<0)row=-1;
   else if(oldRow<oldLength)row=juce::jlimit(0,length()-1,oldRow);
   else if(oldRow==oldLength)row=length();
-  else row=juce::jlimit(length()+1,length()+(song().laneRepeats[(size_t)lane]+9)/10,length()+oldRow-oldLength);
+  else row=juce::jlimit(length()+1,length()+(song().laneRepeats[(size_t)lane]+4)/5,length()+oldRow-oldLength);
  }
  cell=oldCell;logicalCell=cell;
  processor.commitSongState();refresh(false);announce(positionText(true));
@@ -505,7 +509,7 @@ void TrackerSongPanel::vertical(int delta){
  if(lane==3||picker||delta==0)return;
  const int len=length();
  if(row<0)return; // Song length and MIDI Note stay in the header.
- const int lastSpeed=len+(song().laneRepeats[(size_t)lane]+9)/10;
+ const int lastSpeed=len+(song().laneRepeats[(size_t)lane]+4)/5;
  int dest=row;
  if(row<len)dest=juce::jlimit(0,len-1,row+delta);
  else dest=juce::jlimit(len,lastSpeed,row+delta);
@@ -519,7 +523,7 @@ void TrackerSongPanel::navigateArea(int direction){
  // must not refresh the ComboBox or repeat "Length" through NVDA.
  if(direction==0 || (lane<3 && row<0 && direction<0))return;
  clearSelection();
- if(lane==3){if(direction<0){lane=lastOperatorLane;row=juce::jlimit(length(),length()+(song().laneRepeats[(size_t)lane]+9)/10,rememberedRow);cell=0;refresh(true);}return;}
+ if(lane==3){if(direction<0){lane=lastOperatorLane;row=juce::jlimit(length(),length()+(song().laneRepeats[(size_t)lane]+4)/5,rememberedRow);cell=0;refresh(true);}return;}
  if(row<0){if(direction>0){row=lastStep[(size_t)lane];cell=0;logicalCell=0;}}
  else if(row<length()){
   if(direction<0){lastStep[(size_t)lane]=row;row=-1;cell=0;}
@@ -535,7 +539,8 @@ double TrackerSongPanel::valueNow()const{
  if(row<0)return cell==0?length():song().midiNote;
  if(row==length())return song().laneRepeats[(size_t)lane];
  if(speedRow()){
-  const int idx=(row-length()-1)*10+cell;
+  const int idx=(row-length()-1)*5+cell/2;
+  if(cell%2){const auto& trans=song().laneTransposes[(size_t)lane];return idx<(int)trans.size()?trans[(size_t)idx]:0;}
   const auto& speeds=song().laneSpeeds[(size_t)lane];return idx<(int)speeds.size()?speeds[(size_t)idx]:1;
  }
  const auto* t=song().findStep(lane,row);const int id=selectedParameter();
@@ -563,14 +568,14 @@ void TrackerSongPanel::currentValue(double value){
   const int n=juce::jlimit(1,1000,(int)std::round(value));
   if(n==s.laneRepeats[(size_t)lane])return;
   auto& speeds=s.laneSpeeds[(size_t)lane];
-  speeds.resize((size_t)n,speeds.empty()?1.:speeds.back());s.laneRepeats[(size_t)lane]=n;
+  speeds.resize((size_t)n,speeds.empty()?1.:speeds.back());s.laneTransposes[(size_t)lane].resize((size_t)n,0);s.laneRepeats[(size_t)lane]=n;
  }else if(speedRow()){
-  const int idx=(row-length()-1)*10+cell;
+  const int idx=(row-length()-1)*5+cell/2;
   auto& speeds=s.laneSpeeds[(size_t)lane];
   speeds.resize(size_t(s.laneRepeats[(size_t)lane]),1.);
   if(idx<0||idx>=(int)speeds.size())return;
-  newValue=std::clamp(std::round(value*4.)/4.,0.25,16.);
-  if(newValue==speeds[(size_t)idx])return;speeds[(size_t)idx]=newValue;
+  if(cell%2){auto& trans=s.laneTransposes[(size_t)lane];trans.resize(size_t(s.laneRepeats[(size_t)lane]),0);const int n=std::clamp(int(std::lround(value)),-96,96);if(n==trans[(size_t)idx])return;trans[(size_t)idx]=n;}
+  else{newValue=std::clamp(std::round(value*4.)/4.,0.25,16.);if(newValue==speeds[(size_t)idx])return;speeds[(size_t)idx]=newValue;}
  }else{
   const int id=selectedParameter();if(id<0||id==7||id==8||id==21)return;
   auto& entry=s.atStep(lane,row);
@@ -597,7 +602,7 @@ void TrackerSongPanel::currentValue(double value){
 }
 void TrackerSongPanel::adjustValue(int direction,bool large){
  double step=large?5.:1.;
- if(lane<3&&speedRow())step=large?1.25:0.25;
+ if(lane<3&&speedRow())step=cell%2?(large?5.:1.):(large?1.25:0.25);
  else if(realStep()){
   const int id=selectedParameter();if(id==7||id==8||id==21||id<0)return;
   if(id==24){const auto choices=processor.nativeFragmentChoices();auto it=std::find(choices.begin(),choices.end(),int(valueNow()));const int pos=it==choices.end()?0:int(it-choices.begin());const int target=juce::jlimit(0,int(choices.size())-1,pos+direction*(large?5:1)*jumpSizes[size_t(jumpIndex)]);currentValue(choices[size_t(target)]);return;}
@@ -610,7 +615,7 @@ void TrackerSongPanel::extreme(bool high){
  if(lane==3){currentValue(processor.trackerNativeMode&&cell==0?(high?256:1):(high?99:-1));return;}
  if(row<0){currentValue(cell==0?(high?4096:1):(high?127:-1));return;}
  if(row==length()){currentValue(high?1000:1);return;}
- if(speedRow()){currentValue(high?16:0.25);return;}
+ if(speedRow()){currentValue(cell%2?(high?96:-96):(high?16:0.25));return;}
  const int id=selectedParameter();if(id==24){const auto choices=processor.nativeFragmentChoices();currentValue(high?choices.back():choices.front());return;}if(id==5||id==6){currentValue(high?1024:0);return;}
  if(const auto* p=songParam(id))currentValue(high?p->max:p->min);
 }
@@ -668,7 +673,7 @@ void TrackerSongPanel::resetCurrentValue(){
  if(lane==3){currentValue(processor.trackerNativeMode&&cell==0?1.:-1.);return;}
  if(row<0){currentValue(cell==0?16.:-1.);return;}
  if(row==length()){currentValue(1.);return;}
- if(speedRow()){currentValue(1.);return;}
+ if(speedRow()){currentValue(cell%2?0.:1.);return;}
  const int id=selectedParameter();
  if(id<=0||id==7||id==8||id==21)return; // read-only cells
  const auto* step=song().findStep(lane,row);
@@ -824,7 +829,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
    const int oldLength=length(),oldRow=row;
    processor.switchTrackerNativeChip();clipboard={};otherSongClipboard.reset();clearSelection();
    if(oldRow>=0&&oldRow<oldLength)row=std::min(oldRow,length()-1);
-   else if(oldRow>=oldLength)row=length()+std::min(oldRow-oldLength,(song().laneRepeats[(size_t)lane]+9)/10);
+   else if(oldRow>=oldLength)row=length()+std::min(oldRow-oldLength,(song().laneRepeats[(size_t)lane]+4)/5);
    refresh(false);announce(positionText(true));
   }return true;
  }
@@ -1075,7 +1080,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   const int priorRow=row,priorCell=cell;
   if(row<0)return true; // Same as F1: header cells use Left/Right, not Home/End.
   else if(realStep()){row=first?0:length()-1;lastStep[(size_t)lane]=row;}
-  else if(row>=length()){row=first?length():length()+(song().laneRepeats[(size_t)lane]+9)/10;cell=0;}
+  else if(row>=length()){row=first?length():length()+(song().laneRepeats[(size_t)lane]+4)/5;cell=0;}
   if(row!=priorRow||cell!=priorCell)refresh(true);return true;
  }
  if(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||

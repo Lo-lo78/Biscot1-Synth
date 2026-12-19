@@ -67,6 +67,7 @@ struct TrackerPlayableSong {
  int songNumber=0;
  std::array<int,3> lengths{16,16,16}, repeats{1,1,1};
  std::array<std::vector<double>,3> laneSpeeds;
+ std::array<std::vector<int>,3> laneTransposes;
  std::array<std::vector<TrackerSongClip>,3> clips;
  std::array<std::map<int,TrackerSongRowFx>,3> fxRows;
  std::array<float,3> mixer{{1,1,1}};
@@ -79,7 +80,7 @@ inline TrackerPlayableSong compileTrackerSong(const TrackerSong& song,int songNu
  std::map<int,std::shared_ptr<const TrackerPlayablePattern>>* globalCache=nullptr){
  TrackerPlayableSong result;result.songNumber=songNumber;
  result.lengths=song.laneLengths;result.repeats=song.laneRepeats;
- result.laneSpeeds=song.laneSpeeds;result.filterOwner=song.filterOwner;
+ result.laneSpeeds=song.laneSpeeds;result.laneTransposes=song.laneTransposes;result.filterOwner=song.filterOwner;
  result.filterMask=song.filterMask;result.lfoOwners=song.lfoOwners;
  result.midiNote=song.midiNote;result.songEnd=song.songEnd;
  result.loopTarget=song.loopTarget;result.chainLoop=song.chainLoop;
@@ -160,6 +161,7 @@ inline std::shared_ptr<const TrackerPlayableSong> compileTrackerSongRowPreview(
  result->songNumber=song.songNumber;
  result->lengths={1,1,1};result->repeats={1,1,1};
  result->laneSpeeds[(size_t)lane]={song.laneSpeeds[(size_t)lane].empty()?1.:song.laneSpeeds[(size_t)lane][0]};
+ result->laneTransposes[(size_t)lane]={song.laneTransposes[(size_t)lane].empty()?0:song.laneTransposes[(size_t)lane][0]};
  result->mixer={0.f,0.f,0.f};result->mixer[(size_t)lane]=1.f; // audition even when this lane is muted in the full Song
  result->filterOwner=song.filterOwner;result->filterMask=song.filterMask;result->lfoOwners=song.lfoOwners;
  result->songEnd=-1;result->midiNote=-1;
@@ -264,6 +266,7 @@ public:
    if(l.gateRemaining>0){l.gateRemaining-=1.;if(l.gateRemaining<=0){l.gateRemaining=-1;e.release=true;}}
    if(l.remaining>0){l.remaining-=1.;continue;}
    const auto& clips=song.clips[(size_t)i];
+   const auto laneTranspose=[&](){const auto& values=song.laneTransposes[(size_t)i];return l.cycle<(int)values.size()?values[(size_t)l.cycle]:0;};
    const auto laneSpeed=[&](){const auto& speeds=song.laneSpeeds[(size_t)i];return l.cycle<(int)speeds.size()?std::clamp(speeds[(size_t)l.cycle],0.25,16.):1.;};
    if(l.playingClip){
     const auto& c=clips[(size_t)l.clipIndex];const auto& p=*c.pattern;
@@ -271,7 +274,7 @@ public:
     e.clip=&c;e.patternStep=step;e.songRow=l.row;
     e.clipStarted=(l.patternStep==0&&l.patternRepeat==0&&l.entryRepeat==0);
     const double repeatSpeed=l.patternRepeat<(int)p.repeatSpeeds.size()?p.repeatSpeeds[(size_t)l.patternRepeat]:1.;
-    e.transpose=c.transpose+(l.patternRepeat<(int)p.repeatTransposes.size()?p.repeatTransposes[(size_t)l.patternRepeat]:0);
+    e.transpose=laneTranspose()+c.transpose+(l.patternRepeat<(int)p.repeatTransposes.size()?p.repeatTransposes[(size_t)l.patternRepeat]:0);
     e.duration=gridSamples(sr,bpm,laneSpeed()*c.speed*repeatSpeed);
     l.remaining=e.duration-1.;l.stepDuration=e.duration;
     l.currentSongRow=l.row;l.currentPatternStep=step;l.audibleClipIndex=l.clipIndex;
@@ -303,7 +306,7 @@ public:
      const auto& p=*c.pattern;
      e.clip=&c;e.patternStep=c.patternStart;e.songRow=l.row;
      e.clipStarted=true;
-     e.transpose=c.transpose+(!p.repeatTransposes.empty()?p.repeatTransposes[0]:0);
+     e.transpose=laneTranspose()+c.transpose+(!p.repeatTransposes.empty()?p.repeatTransposes[0]:0);
      const double ps=!p.repeatSpeeds.empty()?p.repeatSpeeds[0]:1.;
      e.duration=gridSamples(sr,bpm,laneSpeed()*c.speed*ps);
      l.remaining=e.duration-1.;l.stepDuration=e.duration;

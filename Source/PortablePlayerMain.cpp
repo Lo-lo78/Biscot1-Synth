@@ -226,7 +226,7 @@ void openC64TrackerExport(){
   try{const auto stamp=safe->processor.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->processor.prepareNativeTrackerExport(profile),[safe,sidFormat,stamp](c64tracker::Program program,juce::String error){
    if(!safe)return;
    if(error.isNotEmpty()){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(error);return;}
-   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->processor.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";const juce::String engine=program.profile==c64tracker::ExportProfile::legacy?juce::String{}:program.nativeMathKernel?juce::String(", mathematical kernel"):program.nativePhraseKernel?juce::String(", shared phrases"):juce::String(", register streams, mathematical kernel unavailable");
+   try{auto data=std::make_shared<std::vector<uint8_t>>(sidFormat?program.sid():program.prg());safe->processor.rememberNativeTrackerExportReport(stamp,program);const juce::String ext=sidFormat?"sid":"prg";const juce::String engine=program.profile==c64tracker::ExportProfile::legacy?juce::String{}:program.nativeMathKernel?juce::String(", mathematical kernel"):program.nativeModulationKernel?juce::String(", shared modulation phases"):program.nativePhraseKernel?juce::String(", shared phrases"):juce::String(", register streams, mathematical kernel unavailable");
    auto name=juce::File::createLegalFileName(juce::String::fromUTF8(program.config.title.c_str()));if(name.isEmpty())name="Song";
    auto directory=biscotDataRoot();
    const auto previous=safe->processor.state.state.getProperty("c64TrackerExportDirectory").toString();if(previous.isNotEmpty()){juce::File saved(previous);if(saved.isDirectory())directory=saved;}
@@ -307,16 +307,16 @@ void openC64TrackerExport(){
   juce::Component::SafePointer<PlayerContent> safe(this);
   dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe,dialog,old,outputs](int result){if(!safe||result!=1)return;const int choice=dialog->getComboBoxComponent("device")->getSelectedItemIndex();if(!juce::isPositiveAndBelow(choice,outputs.size()))return;auto setup=old;setup.outputDeviceName=outputs[choice];setup.inputDeviceName=juce::String{};setup.useDefaultInputChannels=true;setup.useDefaultOutputChannels=true;setup.sampleRate=0.;setup.bufferSize=0;auto error=safe->devices.setAudioDeviceSetup(setup,true);if(error.isNotEmpty()){safe->devices.setAudioDeviceSetup(old,true);juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Audio Settings",error);}else safe->savePreferences();}),true);
  }
- juce::File pendingExternalSid;
+ juce::Array<juce::File> pendingExternalSids;
+ double externalSidQueuedAt=0;
  void serviceExternalSid(){
-  if(!pendingExternalSid.existsAsFile()||panel.bulkImportInProgress()||juce::Component::getCurrentlyModalComponent())return;
-  auto file=pendingExternalSid;pendingExternalSid=juce::File{};
+  if(pendingExternalSids.isEmpty()||panel.externalImportBlocked()||juce::Component::getCurrentlyModalComponent()||juce::Time::getMillisecondCounterHiRes()-externalSidQueuedAt<180.)return;
+  auto files=std::move(pendingExternalSids);pendingExternalSids.clear();
   if(fragmentPanel->isVisible()){fragmentPanel->rememberPortableFragmentFocus();fragmentPanel->setVisible(false);}
   if(trackerPanel->isVisible())trackerPanel->suspendForSong(false);
   if(songPanel->isVisible())songPanel->close();
   shortcutEditor.setVisible(false);
-  if(!processor.sidPlaylistRows().empty())processor.newSidPlaylist();
-  returnToPlayer();panel.importTrackerSid(file);
+  returnToPlayer();panel.importExplorerSids(std::move(files));
  }
  void timerCallback() override {
   if(panel.isVisible())panel.refresh();
@@ -332,7 +332,7 @@ void openC64TrackerExport(){
    }}
  }
 public:
- void openExternalSid(const juce::File& file){if(file.existsAsFile()&&file.hasFileExtension("sid")){pendingExternalSid=file;serviceExternalSid();}}
+ void openExternalSids(const juce::Array<juce::File>& files){for(const auto& file:files)if(file.existsAsFile()&&file.hasFileExtension("sid"))pendingExternalSids.add(file);externalSidQueuedAt=juce::Time::getMillisecondCounterHiRes();}
  void restoreWindowFocus(){
   if(juce::Component::getCurrentlyModalComponent())return;
   if(auto* focused=juce::Component::getCurrentlyFocusedComponent();focused&&isParentOf(focused)){if(auto* handler=focused->getAccessibilityHandler())handler->grabFocus();return;}
@@ -364,7 +364,7 @@ public:
   songPanel->onPattern=[this]{processor.state.state.setProperty("trackerLastMode",0,nullptr);trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();};
   songPanel->onNativeExport=[this]{openC64TrackerExport();};
   trackerPanel->onNewC64Project=songPanel->onNewC64Project=[this]{newC64TrackerProject();};
-  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.70\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Ctrl+Alt+Shift+I: New C64 project in Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.71\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Ctrl+Alt+Shift+I: New C64 project in Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
   trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
   trackerPanel->onPortableSaveAs=songPanel->onPortableSaveAs=[this]{projectDialog(true,true);};
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
@@ -402,32 +402,32 @@ public:
 };
 class PlayerWindow final : public juce::DocumentWindow {
 public:
- PlayerWindow(const juce::File& external):juce::DocumentWindow("Biscot1 Player",juce::Colours::darkgrey,juce::DocumentWindow::allButtons){setUsingNativeTitleBar(true);setResizable(true,true);setContentOwned(new PlayerContent([]{juce::JUCEApplication::getInstance()->quit();}),true);centreWithSize(1100,720);setVisible(true);if(auto* content=dynamic_cast<PlayerContent*>(getContentComponent())){if(external.existsAsFile())content->openExternalSid(external);else content->startFfmpegSetup();}}
+ PlayerWindow(const juce::Array<juce::File>& external):juce::DocumentWindow("Biscot1 Player",juce::Colours::darkgrey,juce::DocumentWindow::allButtons){setUsingNativeTitleBar(true);setResizable(true,true);setContentOwned(new PlayerContent([]{juce::JUCEApplication::getInstance()->quit();}),true);centreWithSize(1100,720);setVisible(true);if(auto* content=dynamic_cast<PlayerContent*>(getContentComponent())){if(!external.isEmpty())content->openExternalSids(external);else content->startFfmpegSetup();}}
  void activeWindowStatusChanged() override {if(!isActiveWindow())return;juce::MessageManager::callAsync([safe=juce::Component::SafePointer<PlayerWindow>(this)]{if(safe&&safe->isActiveWindow())if(auto* content=dynamic_cast<PlayerContent*>(safe->getContentComponent()))content->restoreWindowFocus();});}
- void openExternalSid(const juce::File& f){if(auto* content=dynamic_cast<PlayerContent*>(getContentComponent()))content->openExternalSid(f);}
+ void openExternalSids(const juce::Array<juce::File>& files){if(auto* content=dynamic_cast<PlayerContent*>(getContentComponent()))content->openExternalSids(files);}
  void closeButtonPressed() override {if(auto* content=dynamic_cast<PlayerContent*>(getContentComponent()))content->requestQuit();}
 };
 class PlayerApplication final : public juce::JUCEApplication {
  std::unique_ptr<PlayerWindow> window;
- static juce::File commandLineSid(const juce::String& commandLine){
+ static juce::Array<juce::File> commandLineSids(const juce::String& commandLine){
   // Windows shell associations quote the complete path; also accept an
   // unquoted complete path containing spaces.
   auto check=[](juce::String path){path=path.trim().unquoted();if(!juce::File::isAbsolutePath(path))return juce::File{};juce::File file(path);return file.existsAsFile()&&file.hasFileExtension("sid")?file:juce::File{};};
-  if(auto f=check(commandLine);f.existsAsFile())return f;
-  juce::StringArray args;args.addTokens(commandLine," ","\"");for(auto& a:args)if(auto f=check(a);f.existsAsFile())return f;
-  return {};
+  juce::Array<juce::File> files;if(auto f=check(commandLine);f.existsAsFile()){files.add(f);return files;}
+  juce::StringArray args;args.addTokens(commandLine," ","\"");for(auto& a:args)if(auto f=check(a);f.existsAsFile())files.add(f);
+  return files;
  }
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.70";}
+ const juce::String getApplicationVersion() override {return "0.99.10 TEST32.71";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String& commandLine) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}
-  window=std::make_unique<PlayerWindow>(commandLineSid(commandLine));
+  window=std::make_unique<PlayerWindow>(commandLineSids(commandLine));
  }
  void shutdown() override {window.reset();}
  void systemRequestedQuit() override {if(window)window->closeButtonPressed();else quit();}
- void anotherInstanceStarted(const juce::String& commandLine) override {if(window){window->toFront(true);window->openExternalSid(commandLineSid(commandLine));}}
+ void anotherInstanceStarted(const juce::String& commandLine) override {if(window){window->toFront(true);window->openExternalSids(commandLineSids(commandLine));}}
 };
 }
 START_JUCE_APPLICATION(biscot::PlayerApplication)

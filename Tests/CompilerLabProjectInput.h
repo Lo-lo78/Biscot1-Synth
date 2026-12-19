@@ -16,7 +16,7 @@ inline std::string decodeJuce(std::string_view s){const auto dot=s.find('.');req
 inline std::string decodeStandard(std::string_view s){constexpr std::string_view a="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";std::string out;unsigned bits=0,v=0,pad=0;for(char c:s){if(c=='\r'||c=='\n')continue;if(c=='='){++pad;continue;}require(!pad,"Invalid preset padding");auto k=a.find(c);require(k!=a.npos,"Invalid preset base64");v=(v<<6)|unsigned(k);bits+=6;if(bits>=8){bits-=8;out.push_back(char(v>>bits));v&=(1u<<bits)-1;}}require(pad<=2&&bits<6&&v==0,"Invalid preset base64 ending");return out;}
 class Reader {std::string d;size_t p=0;public:explicit Reader(std::string s):d(std::move(s)){}int readInt(){auto v=le32(d,p);p+=4;return std::bit_cast<int32_t>(v);}double readDouble(){require(d.size()-p>=8,"Truncated double");uint64_t v=0;for(unsigned i=0;i<8;++i)v|=uint64_t(uint8_t(d[p++]))<<(8*i);return std::bit_cast<double>(v);}std::string readString(){auto end=d.find('\0',p);require(end!=d.npos&&end-p<=1024,"Invalid bank string");auto s=d.substr(p,end-p);p=end+1;return s;}bool isExhausted()const{return p>=d.size();}size_t getPosition()const{return p;}size_t getDataSize()const{return d.size();}};
 inline constexpr int trackerMagic=0x42545031;
-inline constexpr int trackerSongAutomationMagic=0x42545333,trackerSongMagic=0x42545332,trackerSongLegacyMagic=0x42545331;
+inline constexpr int trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333,trackerSongMagic=0x42545332,trackerSongLegacyMagic=0x42545331;
 inline bool readTrackerBank(std::string_view text,TrackerPatternBank& result){
  Reader in(decodeJuce(text));
  if(in.readInt()!=trackerMagic)return false;
@@ -60,7 +60,7 @@ inline bool readSongBank(std::string_view text,TrackerSongBank& result){
  Reader in(decodeJuce(text));
  const auto available=[&](int64_t n){return n>=0 && in.getPosition()<=in.getDataSize() &&
     n<=(int64_t)(in.getDataSize()-in.getPosition());};
- if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;
+ if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool hasTranspose=magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
  TrackerSongBank fresh;fresh.songs.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=100||count<0||count>100)return false;
@@ -85,7 +85,7 @@ inline bool readSongBank(std::string_view text,TrackerSongBank& result){
   for(int lane=0;lane<3;++lane){
    if(!available(8))return false;
    const int len=in.readInt(),repeats=in.readInt();
-   if(len<1||len>4096||repeats<1||repeats>1000||!available((int64_t)repeats*8+4))return false;
+   if(len<1||len>4096||repeats<1||repeats>1000||!available((int64_t)repeats*(hasTranspose?12:8)+4))return false;
    song.laneLengths[(size_t)lane]=len;song.laneRepeats[(size_t)lane]=repeats;
    auto& speeds=song.laneSpeeds[(size_t)lane];speeds.clear();
    for(int i=0;i<repeats;++i){
@@ -93,16 +93,17 @@ inline bool readSongBank(std::string_view text,TrackerSongBank& result){
     if(!std::isfinite(speed)||speed<0.25||speed>16.)return false;
     speeds.push_back(speed);
    }
+   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt();if(n< -96||n>96)return false;}
    const int rows=in.readInt();if(rows<0||rows>4096)return false;
    auto& a=song.lanes[(size_t)lane];
    for(int r=0;r<rows;++r){
     if(!available(8))return false;
     const int step=in.readInt(),entries=in.readInt();
-    if(step<0||step>=4096||entries<1||entries>(magic==trackerSongAutomationMagic?int(maxSongStepCells):18)||a.count(step)||!available((int64_t)entries*12))return false;
+    if(step<0||step>=4096||entries<1||entries>(hasAutomation?int(maxSongStepCells):18)||a.count(step)||!available((int64_t)entries*12))return false;
     TrackerSongStep entry;
     for(int k=0;k<entries;++k){
      const int id=in.readInt();const double value=in.readDouble();
-     if(!std::isfinite(value)||(id>24&&magic!=trackerSongAutomationMagic)||!entry.insert(id))return false;
+     if(!std::isfinite(value)||(id>24&&!hasAutomation)||!entry.insert(id))return false;
      if(const auto* def=songParam(id)){
       if(value<def->min-1.0e-7||value>def->max+1.0e-7)return false;
      }

@@ -272,6 +272,7 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
 } // namespace native61
 } // namespace biscot::c64tracker
 #include "TrackerC64PhraseCompiler.h"
+#include "TrackerC64Modulation.h"
 namespace biscot::c64tracker {
 
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
@@ -337,7 +338,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  for(unsigned candidate=0;candidate<candidates;++candidate){
   const bool nibble=candidate==1||candidate>=4,rawOnly=candidate==2;
   const unsigned specialization=candidate>=4?20u:candidate>=2?24u:0u;
-  const unsigned first=buffered?17:30;const unsigned begin=first+(99-first)*candidate/candidates,end=first+(99-first)*(candidate+1)/candidates;
+  const unsigned first=buffered?17:30,last=buffered?99:85;const unsigned begin=first+(last-first)*candidate/candidates,end=first+(last-first)*(candidate+1)/candidates;
   DeepCompileOptions phase;
   phase.progress=[&](unsigned step){if(work)work->update(begin+(end-begin)*std::min(step,100u)/100);};
   if(work)work->update(begin);
@@ -359,6 +360,24 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  }
  if(!best)throw std::runtime_error(std::string(profile==ExportProfile::fast?"Fast":"Compact")+" export unavailable: "+error+". Select Legacy explicitly if needed.");
  if(bestBudget&&uint64_t(bestBudget->monitor.used)*100<=uint64_t(best->monitor.used)*85)best=std::move(bestBudget);
+ // TEST32.71: only accept an independently verified, smaller phase-table
+ // image. Retain the current Fast candidate outside the established budget.
+ if(!buffered){
+  try{
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(85+14*std::min(step,100u)/100);};
+   NativeResolvedInput encoded;auto gen=nativePhrase::discoverModulation(in,encoded,work?&phase:nullptr);
+   if(gen){
+    auto plan=nativePhrase::plan(encoded,work?&phase:nullptr,true,true,true);
+    auto p=nativePhrase::emit(in,plan,&*gen);
+    if(uint64_t(p.monitor.used)*100<=uint64_t(best->monitor.used)*90){
+     auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+     if(v.complete&&p.fits()&&v.peakCycles<=std::max(best->monitor.peakCycles,in.config.cyclesPerFrame()*12/100)&&v.meanCycles<=std::max(best->monitor.nominalMeanCycles,in.config.cyclesPerFrame()*.09)){
+      p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;best=std::move(p);
+     }
+    }
+   }
+  }catch(const std::logic_error&){}
+ }
  if(work)work->update(99);return std::move(*best);
 }
 } // namespace biscot::c64tracker

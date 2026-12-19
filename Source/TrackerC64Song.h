@@ -76,7 +76,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
  const bool dynamicTranspose=source&&continuousTranspose(*source,lane);
  if(source)t.automationRows=compileSongAutomation(*source,lane);
  const bool automated=std::any_of(t.automationRows.begin(),t.automationRows.end(),[](const auto& row){return !row.empty();});
- for(int cycle=0;cycle<song.repeats[k];++cycle){size_t ci=0;const double speed=cycle<int(song.laneSpeeds[k].size())?song.laneSpeeds[k][cycle]:1.;const double cycleStart=fixed?cycle*song.lengths[k]*grid:std::max(t.end,t.polyEnd);
+ for(int cycle=0;cycle<song.repeats[k];++cycle){size_t ci=0;const double speed=cycle<int(song.laneSpeeds[k].size())?song.laneSpeeds[k][cycle]:1.;const int laneTranspose=cycle<int(song.laneTransposes[k].size())?song.laneTransposes[k][cycle]:0;const double cycleStart=fixed?cycle*song.lengths[k]*grid:std::max(t.end,t.polyEnd);
   t.end=cycleStart;
   double automationAnchor=cycleStart;int anchorRow=0;
   const size_t firstAutomation=t.automation.size();
@@ -112,7 +112,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double fullDuration=(sourceEnd-sourceStart)/fragmentSpeed;
     const double duration=fragment.previewFrames>0?std::min(fullDuration,fragment.previewFrames):fullDuration;
     if(duration<1.)throw std::runtime_error("SID Fragment shorter than one video frame");
-    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96),&fragment,step,rates.pitch,sourceStart});position+=duration;}
+    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,laneTranspose+(dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96)),&fragment,step,rates.pitch,sourceStart});position+=duration;}
     if(!fixed)t.end=position;continue;
    }}
    if(ci>=clips.size()||clips[ci].songRow!=row){t.end+=grid/speed;continue;}
@@ -127,7 +127,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const int tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
     const double d=grid/(speed*c.speed*ps);
     if(d<1.)throw std::runtime_error("Pattern step faster than one video frame; reduce speed");
-    for(int step=0;step<c.playLength;++step){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,(dynamicTranspose?0:c.transpose)+tr});position+=d;}
+    for(int step=0;step<c.playLength;++step){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,laneTranspose+(dynamicTranspose?0:c.transpose)+tr});position+=d;}
    }
    if(!fixed){if(overlay){t.polyEnd=std::max(t.polyEnd,position);t.end+=grid/speed;}else t.end=position;}
   }

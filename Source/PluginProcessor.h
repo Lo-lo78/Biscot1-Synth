@@ -221,7 +221,7 @@ public:
  struct NativeTrackerCompiledReport {
   NativeTrackerExportStamp stamp; c64tracker::ExportProfile profile;
   size_t sidBytes,loadedBytes; unsigned bssBytes,zeroPageBytes,peak;
-  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel,phraseKernel;
+  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel,phraseKernel,modulationKernel;
  };
  std::optional<NativeTrackerCompiledReport> nativeTrackerLastCompiledReport;
  int nativeTrackerReportFragmentRevision=-1;
@@ -293,7 +293,7 @@ public:
  void rememberSidBrowseFolder(const juce::File&);
  struct SidImportResult {std::vector<juce::ValueTree> rows;std::vector<int> embeddedLengths;int lastAdded=-1,failed=0;juce::String lastError;};
  static SidImportResult prepareSidFiles(const juce::Array<juce::File>&,const std::function<bool(int,int)>& progress={});
- juce::String commitSidFiles(SidImportResult);
+ juce::String commitSidFiles(SidImportResult,bool appendAtEnd=false);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
  void signalDownloadComplete() noexcept {downloadNoticeRequested.store(true,std::memory_order_release);}
  std::atomic<bool> downloadNoticeRequested{false};
@@ -310,6 +310,7 @@ public:
  juce::String toggleSidEntryLock();
  juce::String toggleSidEntryLocks(std::vector<int>);
  void newSidPlaylist();
+ void ensureExplorerSidPlaylist();
  int sidPlaylistTabCount() const;
  int sidPlaylistTabIndex() const;
  juce::StringArray sidPlaylistTabNames() const;
