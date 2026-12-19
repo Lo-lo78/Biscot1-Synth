@@ -266,7 +266,7 @@ inline const std::array definitions {
     Definition {"patKeyPlay", "Tracker Pattern: Play / Stop", {K::spaceKey, 0}},
     Definition {"patKeyPause", "Tracker Pattern: Play / Pause", {K::spaceKey, ctrl}},
     Definition {"patKeyPosition", "Tracker Pattern: Announce position", {K::tabKey, 0}},
-    Definition {"patKeyGoSlot", "Tracker Pattern: Go to slot", {K::returnKey, alt}},
+    Definition {"patKeyGoSlot", "Tracker Pattern: Go to slot", {K::returnKey, ctrl}},
     Definition {"patKeyGoStep", "Tracker Pattern: Go to step", {'J', ctrl}},
     Definition {"patKeyRegionUp", "Tracker Pattern: Previous region", {K::upKey, ctrl}},
     Definition {"patKeyRegionDown", "Tracker Pattern: Next region", {K::downKey, ctrl}},
@@ -296,8 +296,9 @@ inline const std::array definitions {
     Definition {"patKeyValuePageDown", "Tracker Pattern: Decrease value (large)", {K::pageDownKey, alt}},
     Definition {"patKeyValueMax", "Tracker Pattern: Maximum value", {K::homeKey, alt}},
     Definition {"patKeyValueMin", "Tracker Pattern: Minimum value", {K::endKey, alt}},
-    Definition {"patKeyEnter", "Tracker Pattern: Open / insert parameter", {K::returnKey, 0}},
-    Definition {"patKeyInsertKeep", "Tracker Pattern: Insert parameter and stay in picker", {K::returnKey, ctrl}},
+    Definition {"patKeyEnter", "Tracker Pattern: Edit value / insert in picker", {K::returnKey, 0}},
+    Definition {"patKeyAddParameter", "Tracker: Add parameter", {K::returnKey, alt}},
+    Definition {"patKeyInsertKeep", "Tracker Pattern: Insert parameter and stay in picker", {K::returnKey, ctrl|shift}},
     Definition {"patKeyUp", "Tracker Pattern: Previous row / picker item", {K::upKey, 0}},
     Definition {"patKeyDown", "Tracker Pattern: Next row / picker item", {K::downKey, 0}},
     Definition {"patKeyLeft", "Tracker Pattern: Previous cell", {K::leftKey, 0}},
@@ -317,8 +318,8 @@ inline const std::array definitions {
     Definition {"patKeySameNext", "Tracker Pattern: Next step with same parameter", {K::downKey, ctrl|alt}},
     Definition {"patKeyNonemptyPrev", "Tracker Pattern: Previous nonempty step", {K::pageUpKey, ctrl}},
     Definition {"patKeyNonemptyNext", "Tracker Pattern: Next nonempty step", {K::pageDownKey, ctrl}},
-    Definition {"patKeyJumpLess", "Tracker Pattern: Decrease navigation step", {K::leftKey, alt}},
-    Definition {"patKeyJumpMore", "Tracker Pattern: Increase navigation step", {K::rightKey, alt}},
+    Definition {"patKeyJumpLess", "Tracker Pattern: Decrease value increment", {K::leftKey, alt}},
+    Definition {"patKeyJumpMore", "Tracker Pattern: Increase value increment", {K::rightKey, alt}},
     Definition {"patKeyNextSection", "Tracker Pattern: Next picker section", {K::tabKey, ctrl}},
     Definition {"patKeyPrevSection", "Tracker Pattern: Previous picker section", {K::tabKey, ctrl|shift}},
     Definition {"patKeyLength", "Tracker Pattern: Edit Length", {'L', 0}},
@@ -343,7 +344,7 @@ inline const std::array definitions {
     Definition {"songKeyPlay", "Tracker Song: Play / Stop", {K::spaceKey, 0}},
     Definition {"songKeyPause", "Tracker Song: Play / Pause", {K::spaceKey, ctrl}},
     Definition {"songKeyPosition", "Tracker Song: Announce position", {K::tabKey, 0}},
-    Definition {"songKeyGoSlot", "Tracker Song: Go to slot", {K::returnKey, alt}},
+    Definition {"songKeyGoSlot", "Tracker Song: Go to slot", {K::returnKey, ctrl}},
     Definition {"songKeyGoStep", "Tracker Song: Go to step", {'J', ctrl}},
     Definition {"songKeyRegionUp", "Tracker Song: Previous region", {K::upKey, ctrl}},
     Definition {"songKeyRegionDown", "Tracker Song: Next region", {K::downKey, ctrl}},
@@ -367,14 +368,17 @@ inline const std::array definitions {
     Definition {"songKeyReorderLeft", "Tracker Song: Move parameter left", {K::leftKey, ctrl}},
     Definition {"songKeyReorderRight", "Tracker Song: Move parameter right", {K::rightKey, ctrl}},
     Definition {"songKeyEdit", "Tracker Song: Edit value", {'E', alt}},
+    Definition {"songKeyJumpLess", "Tracker Song: Decrease value increment", {K::leftKey, alt}},
+    Definition {"songKeyJumpMore", "Tracker Song: Increase value increment", {K::rightKey, alt}},
     Definition {"songKeyValueUp", "Tracker Song: Increase value", {K::upKey, alt}},
     Definition {"songKeyValueDown", "Tracker Song: Decrease value", {K::downKey, alt}},
     Definition {"songKeyValuePageUp", "Tracker Song: Increase value (large)", {K::pageUpKey, alt}},
     Definition {"songKeyValuePageDown", "Tracker Song: Decrease value (large)", {K::pageDownKey, alt}},
     Definition {"songKeyValueMax", "Tracker Song: Maximum value", {K::homeKey, alt}},
     Definition {"songKeyValueMin", "Tracker Song: Minimum value", {K::endKey, alt}},
-    Definition {"songKeyEnter", "Tracker Song: Open / insert parameter", {K::returnKey, 0}},
-    Definition {"songKeyInsertKeep", "Tracker Song: Insert parameter and stay in picker", {K::returnKey, ctrl}},
+    Definition {"songKeyEnter", "Tracker Song: Edit value / insert in picker", {K::returnKey, 0}},
+    Definition {"songKeyAddParameter", "Tracker: Add parameter", {K::returnKey, alt}},
+    Definition {"songKeyInsertKeep", "Tracker Song: Insert parameter and stay in picker", {K::returnKey, ctrl|shift}},
     Definition {"songKeyUp", "Tracker Song: Previous row / picker item", {K::upKey, 0}},
     Definition {"songKeyDown", "Tracker Song: Next row / picker item", {K::downKey, 0}},
     Definition {"songKeyLeft", "Tracker Song: Previous cell", {K::leftKey, 0}},
@@ -610,6 +614,11 @@ public:
             if(chord==Chord{'C',alt}&&(commandScope(size_t(row))==synthScope||sidContext(commandScope(size_t(row)))))chord=disabledChord;
             // Keep DAW Undo/Redo reserved outside the tracker and migrate old tracker defaults.
             const auto scope=commandScope(size_t(row));
+            if(!xml->hasAttribute("trackerEnterKeys")&&(scope==patternScope||scope==songScope)){
+                const std::string_view id=definitions[size_t(row)].id;
+                if((id=="patKeyGoSlot"||id=="songKeyGoSlot")&&chord==Chord{K::returnKey,alt})chord={K::returnKey,ctrl};
+                if((id=="patKeyInsertKeep"||id=="songKeyInsertKeep")&&chord==Chord{K::returnKey,ctrl})chord={K::returnKey,ctrl|shift};
+            }
             if(!xml->hasAttribute("trackerContextUndo")&&(scope==patternScope||scope==songScope)){
                 const std::string_view commandId=definitions[size_t(row)].id;
                 if((commandId=="patKeyUndo"||commandId=="songKeyUndo")&&chord==Chord{'Z',ctrl|alt})chord={'Z',ctrl};
@@ -705,7 +714,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
-        xml.setAttribute("trackerContextUndo",1);
+        xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
         xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);

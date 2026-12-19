@@ -4840,7 +4840,7 @@ void BiscotProcessor::setNativeTrackerFixedGrid(bool fixed){
 }
 void BiscotProcessor::setNativeTrackerSongOrder(std::vector<c64tracker::SongOrderEntry> order,int loop){
  auto config=trackerNativeConfig;config.songOrder=std::move(order);config.songOrderLoop=loop;
- if(!config.songOrder.empty())(void)c64tracker::planArrangement(config,trackerNativeSongs[0],trackerEditSongs().activeSong);
+ if(!config.songOrder.empty()){for(const auto& e:config.songOrder)if(e.pattern>=0&&e.pattern<100)for(auto& bank:trackerNativeSongs)bank.at(e.pattern);(void)c64tracker::planArrangement(config,trackerNativeSongs[0],trackerEditSongs().activeSong);}
  else config.songOrderLoop=-1;
  stopNativeTracker();trackerNativeConfig=std::move(config);nativeTrackerAnchorSeconds=-1.;commitNativeTrackerState();
 }

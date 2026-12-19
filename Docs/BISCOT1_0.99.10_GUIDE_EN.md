@@ -723,3 +723,24 @@ Loop position is 1-based; 0 ends playback after the last Pattern.
 F2 fixed grid no longer exposes the old global Song End/Off/Repeat cells.
 Delete on Transpose restores the Table's original pitch; Speed is per voice.
 Pattern and repeat boundaries retain the clock and running voices.
+
+### C64 Tracker — TEST32.70: unified editor
+
+F1 is SID Table, F2 Pattern, F3 Song. Enter edits a value, Alt+Enter opens
+the F1/F2 parameter picker, Ctrl+Enter opens the Table/Pattern number.
+Inside the picker, Enter inserts and returns; Ctrl+Enter or Ctrl+Shift+Enter
+inserts and stays. Alt+Left/Right changes the value increment (1, 5, 10,
+15, 20), Alt+Up/Down changes the value. Ctrl+Left/Right reorders F1/F2
+parameters. Horizontal navigation speaks only parameter and value.
+
+F3 is a fixed-column grid. L edits Length (1–100); Ctrl+Up/Down switches
+between Length and steps. Each row has Pattern (0–99), Repeat (1–256),
+Transpose (semitones), Speed (0.25x upwards, at least one frame per step),
+Loop Target (-1 = Off, or any previous/current row), Loop Count (1 = one
+visit, 2 = two total visits, 0 = Infinite), Song End (0 = Off, 1 = On).
+Repeat is processed first, Song End overrides looping. Ctrl+Enter opens
+the selected Pattern in F2. Space plays the entire Song from F3;
+Alt+P toggles Pattern/Song Mode in the editors. Shift+Enter exports SID/PRG.
+Opening an associated SID from Windows Explorer uses a fresh playlist if
+the current playlist is not empty and starts playback. Existing playlists
+are preserved.

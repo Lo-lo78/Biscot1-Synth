@@ -165,7 +165,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.69"
+  +"\nDevelopment build: TEST32.70"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -295,6 +295,12 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   songPanel->setCursorRegion(trackerPanel->cursorRegion());
   proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);
   songPanel->open();
+ };
+ trackerPanel->onOpenOrder=[this]{
+  if(!songPanel||!proc.trackerNativeMode)return;
+  trackerPanel->suspendForSong(true);lastTrackerWasSong=true;
+  proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);
+  songPanel->openOrder();
  };
  trackerPanel->onClose=[this]{proc.setTrackerNativeMode(false);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -1468,7 +1474,9 @@ void BiscotEditor::initialFocus(){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible()){sidPanel->restoreAfterHostFocus();return;}
 #endif
- if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
+ if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()))return;
+ if(trackerPanel&&trackerPanel->isVisible()){trackerPanel->restoreNativeFocus();return;}
+ if(songPanel&&songPanel->isVisible()){songPanel->restoreNativeFocus();return;}
  if(initialFocusPending)return;
  initialFocusPending=true;
  // LB-303 pattern: do not hand off focus until the native UIA child exists.
@@ -2331,7 +2339,9 @@ void BiscotEditor::paint(juce::Graphics& g){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(sidPanel&&sidPanel->isVisible())return;
 #endif
- if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()) || (trackerPanel && trackerPanel->isVisible()) || (songPanel && songPanel->isVisible()))return;
+ if(shortcutEditor.isVisible() || aboutOpen || (libraryBrowser && libraryBrowser->isVisible()))return;
+ if(trackerPanel&&trackerPanel->isVisible()){trackerPanel->restoreNativeFocus();return;}
+ if(songPanel&&songPanel->isVisible()){songPanel->restoreNativeFocus();return;}
  if(samplerPage()&&(!samplerGridAvailable()||!samplerGridOpen))return;
  const auto& entries=groups[(size_t)group];
  const int columns=((int)entries.size()+rowsPerColumn-1)/rowsPerColumn;

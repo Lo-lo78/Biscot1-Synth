@@ -23,11 +23,12 @@ public:
  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
  bool keyPressed(const juce::KeyPress&) override;
  void open();
+ void openOrder();
  int cursorRegion() const;
  void setCursorRegion(int region);
  void restoreAfterPreset(bool clearHistory=true);
  unsigned lastHistoryEpoch=0;
- void restoreNativeFocus(){navigator.grabKeyboardFocus();}
+ void restoreNativeFocus(){auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
  void close(bool preserveSongTransport=false);
@@ -68,6 +69,19 @@ private:
  juce::Label title,help;
  // lane 0..2 => operators, lane 3 => Song global.
  int lane=0,row=-1,cell=0,logicalCell=0,rememberedRow=0,lastOperatorLane=0;
+ bool orderMode=false,orderLengthShortcut=false;
+ int orderSavedRow=0,orderSavedCell=0;
+ int orderRow=0,orderCell=0,orderLastRow=0,jumpIndex=0;
+ std::array<int,5> jumpSizes{1,5,10,15,20};
+ std::optional<c64tracker::SongOrderEntry> orderClipboard;
+ std::vector<std::vector<c64tracker::SongOrderEntry>> orderUndo,orderRedo;
+ void refreshOrder(bool speak);
+ juce::String orderText(bool step=true)const;
+ juce::String orderLabel(int col)const;
+ double orderValue()const;
+ void setOrderValue(double);
+ bool commitOrder(std::vector<c64tracker::SongOrderEntry>,bool record=true);
+ bool handleOrder(const juce::KeyPress&,bool);
  int pickerIndex=0;bool picker=false,refreshing=false;
  bool shortcutEdit=false;int shortcutRow=-1,shortcutCell=0,shortcutLane=0;
  int lastObservedPlayingSong=-1;
@@ -119,7 +133,7 @@ private:
  int selectedParameter()const;
  bool parameterAlreadyInStep(int id) const;
  void announce(const juce::String&);
- juce::String positionText(bool full=false)const;
+ juce::String positionText(bool full=false,bool includeStep=true)const;
  juce::String paramLabel(int id,double value)const;
  void refresh(bool speak=false);
  void readCursor();

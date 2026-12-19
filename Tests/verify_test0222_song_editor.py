@@ -23,7 +23,7 @@ assert 'bindings.matches("trackerPagePattern",shortcut)' in song
 assert 'bindings.matches("trackerPageSong",shortcut)' in song
 assert 'changeLane(code-\'1\')' in song
 assert 'openNumeric(EditPurpose::songNumber' in song
-assert 'if(realStep()){picker=true;' in song
+assert 'if(m.isAltDown()&&realStep()){picker=true;' in song
 assert 'processor.commitSongState();' in song
 assert 'processor.requestSongStart(' in song
 assert 'songpkg::exportSong(' in song

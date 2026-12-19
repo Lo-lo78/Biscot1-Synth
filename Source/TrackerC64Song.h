@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <tuple>
 #include "TrackerC64Program.h"
 #include "TrackerC64CompilerInput.h"
 #include <memory>
@@ -231,7 +232,7 @@ struct PolyOverlay {
 // A fixed-grid arrangement is resolved on one musical clock, including the
 // boundaries between repeated Patterns. The cached source blocks own all
 // pointers used by the merged lane events until the render is finished.
-struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigned repeat;};
+struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigned repeat;int transpose=0;unsigned speedQuarter=4;};
 struct FixedArrangement {std::vector<FixedOccurrence> order;int loop=-1;};
 struct FixedBlock {
  std::array<TrackerPlayableSong,2> songs;
@@ -305,19 +306,25 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
   return compiled;
  };
- std::map<int,FixedBlock> cache;
+ std::map<std::tuple<int,int,unsigned>,FixedBlock> cache;
  struct Occurrence {double at;int slot;const FixedBlock* block;};
  std::vector<Occurrence> occurrences;
  int loopOccurrence=-1;bool continuousLoop=arrangement&&arrangement->loop>=0;
  if(arrangement){
   for(size_t orderIndex=0;orderIndex<arrangement->order.size();++orderIndex){
    const auto& entry=arrangement->order[orderIndex];
-   auto [it,inserted]=cache.try_emplace(entry.slot);
+   auto [it,inserted]=cache.try_emplace(std::make_tuple(entry.slot,entry.transpose,entry.speedQuarter));
    auto& b=it->second;
    if(inserted){
-    for(unsigned c=0;c<chips;++c){b.songs[c]=createSong(c,entry.source[c]);for(unsigned op=0;op<3;++op)b.duration=std::max(b.duration,grid*b.songs[c].lengths[op]*b.songs[c].repeats[op]);}
+    const double speed=entry.speedQuarter/4., localGrid=grid/speed;
+    for(unsigned c=0;c<chips;++c){b.songs[c]=createSong(c,entry.source[c]);for(unsigned op=0;op<3;++op)b.duration=std::max(b.duration,localGrid*b.songs[c].lengths[op]*b.songs[c].repeats[op]);}
     if(b.duration>=maxSongFrames-1)throw std::runtime_error("Pattern exceeds C64 frame capacity");
-    for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op)b.lanes[c*3+op]=timeline(b.songs[c],op,grid,entry.source[c],fragments,cfg.bpm,b.duration,true);
+    for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op){
+     auto& lane=b.lanes[c*3+op];lane=timeline(b.songs[c],op,localGrid,entry.source[c],fragments,cfg.bpm*speed,b.duration,true);
+     for(auto& e:lane.events)e.transpose+=entry.transpose;
+     for(auto& e:lane.polyEvents)e.transpose+=entry.transpose;
+     for(auto& e:lane.fragments)e.transpose+=entry.transpose;
+    }
    }
    if(int(orderIndex)==arrangement->loop)loopOccurrence=int(occurrences.size());
    for(unsigned rep=0;rep<entry.repeat;++rep){
@@ -713,7 +720,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
 }
 // A single deterministic traversal is sufficient for a functional graph:
 // the first repeated Song is the loop target, not a second copy of its data.
-struct ArrangementPlan {std::vector<int> songs;std::vector<unsigned> repeats;int loopSection=-1;};
+struct ArrangementPlan {std::vector<int> songs;std::vector<unsigned> repeats;std::vector<int> transposes;std::vector<unsigned> speeds;int loopSection=-1;};
 inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
  if(start<0||start>=100)throw std::invalid_argument("Invalid starting Song");
  ArrangementPlan plan;std::array<int,100> visited{};visited.fill(-1);
@@ -722,7 +729,7 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
   if(visited[slot]>=0){plan.loopSection=visited[slot];break;}
   const auto* song=global.find(slot);if(!song)throw std::invalid_argument("Missing Next Song "+std::to_string(slot));
   visited[slot]=int(plan.songs.size());plan.songs.push_back(slot);plan.repeats.push_back(unsigned(std::clamp(song->songRepeat,1,256)));
-  slot=song->songEnd;
+  plan.transposes.push_back(0);plan.speeds.push_back(4);slot=song->songEnd;
  }
  return plan;
 }
@@ -731,8 +738,19 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
 inline ArrangementPlan planArrangement(const Config& cfg,const TrackerSongBank& global,int start){
  if(!cfg.fixedPatternGrid||cfg.songOrder.empty())return planArrangement(global,start);
  if(cfg.songOrder.size()>100||cfg.songOrderLoop< -1||cfg.songOrderLoop>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song order loop");
- ArrangementPlan plan;plan.loopSection=cfg.songOrderLoop;
- for(auto e:cfg.songOrder){if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");plan.songs.push_back(e.pattern);plan.repeats.push_back(e.repeat);}
+ ArrangementPlan plan;
+ std::vector<int> first(cfg.songOrder.size(),-1);std::vector<unsigned> passes(cfg.songOrder.size(),0);
+ for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per video frame");}
+ for(size_t row=0;row<cfg.songOrder.size();){
+  if(plan.songs.size()>=4096)throw std::invalid_argument("Song order loop exceeds 4096 entries");
+  const auto& e=cfg.songOrder[row];if(first[row]<0)first[row]=int(plan.songs.size());
+  plan.songs.push_back(e.pattern);plan.repeats.push_back(e.repeat);plan.transposes.push_back(e.transpose);plan.speeds.push_back(e.speedQuarter);
+  if(e.end)break;
+  if(e.loopTarget>=0){if(e.loopCount==0){plan.loopSection=first[size_t(e.loopTarget)];break;}
+   if(++passes[row]<e.loopCount){row=size_t(e.loopTarget);continue;}passes[row]=0;}
+  ++row;
+  if(row==cfg.songOrder.size()&&cfg.songOrderLoop>=0)plan.loopSection=first[size_t(cfg.songOrderLoop)];
+ }
  return plan;
 }
 inline Program compileArrangement(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,
@@ -742,14 +760,14 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  const auto plan=planArrangement(cfg,*songBanks[0],start);
  TrackerSong empty;empty.laneLengths={1,1,1};
  auto get=[&](unsigned chip,int slot)->const TrackerSong*{const auto* b=songBanks[chip];const auto* s=b?b->find(slot):nullptr;return s?s:&empty;};
- if(plan.songs.size()==1&&plan.loopSection<0&&plan.repeats.front()==1){
+ if(plan.songs.size()==1&&plan.loopSection<0&&plan.repeats.front()==1&&plan.transposes.front()==0&&plan.speeds.front()==4){
   // Preserve the established single-Song byte stream and audition timing.
   const int slot=plan.songs.front();auto a=*get(0,slot),b=*get(1,slot);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;a.songEnd=-1;a.songRepeat=1;
   return compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,slot);
  }
  if(cfg.fixedPatternGrid){
   FixedArrangement arrangement;arrangement.loop=plan.loopSection;
-  for(size_t i=0;i<plan.songs.size();++i){const int slot=plan.songs[i];arrangement.order.push_back({slot,{get(0,slot),get(1,slot)},plan.repeats[i]});}
+  for(size_t i=0;i<plan.songs.size();++i){const int slot=plan.songs[i];arrangement.order.push_back({slot,{get(0,slot),get(1,slot)},plan.repeats[i],plan.transposes[i],plan.speeds[i]});}
   return compileSong(cfg,banks,arrangement.order.front().source,fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,plan.songs.front(),&arrangement);
  }
  // Compile each distinct Song once. Preparation is outside musical time:

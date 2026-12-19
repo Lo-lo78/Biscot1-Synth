@@ -6,11 +6,11 @@ panel=(r/'Source/TrackerPatternPanel.cpp').read_text()
 header=(r/'Source/TrackerPatternPanel.h').read_text()
 cmake=(r/'CMakeLists.txt').read_text()
 workflow=(r/'.github/workflows/build-windows.yml').read_text()
-# Alt+Enter must be reached BEFORE the F2 insertion branch.
-assert panel.index('if(m.isAltDown() && !m.isCtrlDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey)') < panel.index('if(page==2){',panel.index('if(m.isAltDown() && !m.isCtrlDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey)'))
-assert 'openNumericEditor(NumericPurpose::patternNumber,"Go to Pattern 0 to 999"' in panel
-assert """if(!m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey){
-  if(row>=0 && row<currentPattern().length){""" in panel
+# Ctrl+Enter must be reached BEFORE the F2 insertion branch.
+assert panel.index('if(page==1 && m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey)') < panel.index('if(page==2){',panel.index('if(page==1 && m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey)'))
+assert 'openNumericEditor(NumericPurpose::patternNumber,processor.trackerNativeMode?"Table":"Pattern"' in panel
+assert """if(!m.isCtrlDown() && !m.isShiftDown() && code==juce::KeyPress::returnKey){
+  if(m.isAltDown()&&row>=0 && row<currentPattern().length){""" in panel
 assert 'void TrackerPatternPanel::openSelectedValueEditor()' in panel
 assert 'void openSelectedValueEditor();' in header
 assert 'value=pat.length;name="Length"' in panel
@@ -29,4 +29,4 @@ assert release_cmake in cmake
 assert release_test in (r/'Source/PluginEditor.cpp').read_text()
 assert 'TrackerManualNumericTest.exe' in workflow
 assert 'verify_test02195_enter_value.py' in workflow
-print('OK: Enter value, Alt+Enter Pattern, F2 insertion, numeric validation, version')
+print('OK: Enter value, Ctrl+Enter Table/Pattern, F2 insertion, numeric validation, version')

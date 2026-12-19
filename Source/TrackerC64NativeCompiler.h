@@ -307,12 +307,29 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  if(!buffered){
   try{
    DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(17+13*std::min(step,100u)/100);};
-   auto phrase=nativePhrase::plan(in,work?&phase:nullptr);auto p=nativePhrase::emit(in,phrase);
-   auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
-   if(v.complete&&p.fits()){
+   // Keep the TEST32.69 phrase as the reference. The adaptive byte
+   // allocation may win only with smaller RAM and no rise in measured
+   // peak/mean cycles; both images must replay the exact source trace.
+   auto candidate=[&](bool adaptive,bool extended)->std::optional<Program>{
+    auto phrase=nativePhrase::plan(in,work?&phase:nullptr,adaptive,extended);auto p=nativePhrase::emit(in,phrase);
+    auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+    if(!v.complete||!p.fits())return {};
     p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
-    if(p.monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&p.monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09)bestBudget=p;
-    best=std::move(p);
+    return p;
+   };
+   std::optional<Program> original,adaptive;
+   try{original=candidate(false,false);}catch(const std::invalid_argument&){}
+   try{adaptive=candidate(true,true);}catch(const std::invalid_argument&){}
+   auto eligible=[&](const std::optional<Program>& p){return p&&(!original||(p->monitor.used<original->monitor.used&&p->monitor.peakCycles<=original->monitor.peakCycles&&p->monitor.nominalMeanCycles<=original->monitor.nominalMeanCycles));};
+   if(eligible(adaptive))original=std::move(adaptive);
+   else if(adaptive&&original&&adaptive->monitor.used<original->monitor.used){
+    // Isolate the two optimizations if a different phrase boundary cost
+    // prevents the combined candidate from passing the CPU guard.
+    for(bool adaptiveWait:{true,false})try{auto alternate=candidate(adaptiveWait,!adaptiveWait);if(eligible(alternate))original=std::move(alternate);}catch(const std::invalid_argument&){}
+   }
+   if(original){
+    if(original->monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&original->monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09)bestBudget=*original;
+    best=std::move(*original);
    }
   }catch(const std::invalid_argument& e){error=e.what();}
  }

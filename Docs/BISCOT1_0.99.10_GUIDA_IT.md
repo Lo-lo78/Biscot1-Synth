@@ -722,3 +722,30 @@ Loop position è 1-based, 0 significa fine dopo l'ultimo Pattern.
 F2 fixed grid non contiene più i vecchi comandi globali Song End/Off/Repeat.
 Delete su Transpose torna alla nota della Table; Speed è per singolo operatore.
 I confini di Pattern e ripetizione mantengono il clock e le voci attive.
+
+### Tracker C64 — TEST32.70: editor unificato
+
+F1 è SID Table, F2 Pattern, F3 Song. Invio apre l'editazione del valore;
+Alt+Invio apre la griglia dei parametri F1/F2; Ctrl+Invio apre il campo
+Table/Pattern. Nella griglia dei parametri Invio inserisce e torna allo step;
+Ctrl+Invio oppure Ctrl+Shift+Invio inserisce e rimane nella griglia.
+Alt+Freccia destra/sinistra cambia l'incremento dei valori (1, 5, 10, 15, 20);
+Alt+Freccia su/giù modifica il valore. Ctrl+Freccia destra/sinistra continua
+a spostare i parametri F1/F2. Le frecce orizzontali leggono solo il parametro
+e il valore, le frecce verticali anche lo step.
+
+F3 non usa più la stringa 0x2, 1x3: è una griglia di step con parametri fissi.
+L apre Length (1–100); Ctrl+Su/Giù passa da Length agli step e viceversa.
+Ogni step contiene Pattern (0–99), Repeat (1–256), Transpose (semitoni),
+Speed (0.25x in su, limitato a uno step per frame), Loop Target (-1 = Off,
+oppure uno step precedente o corrente), Loop Count (1 = una visita, 2 = due
+visite complessive, 0 = Infinite), Song End (0 = Off, 1 = On, termina dopo
+le ripetizioni). Il loop si valuta dopo Repeat e Song End ha precedenza.
+Ctrl+Invio apre in F2 il Pattern indicato; F1/F2 tornano agli editor.
+Space in F3 riproduce tutta la Song, Alt+P negli editor alterna Pattern/Song
+Mode. Shift+Invio esporta SID/PRG. La griglia della Song è condivisa dai SID,
+ma le Table e i Pattern restano per chip. Il tempo della griglia F2
+non cambia per effetto della velocità di una singola Table.
+Nel Player portable l'apertura di un .sid associato da Esplora file
+crea una nuova playlist se quella corrente non è vuota, importa il file
+e avvia la riproduzione; le precedenti playlist non vengono cancellate.

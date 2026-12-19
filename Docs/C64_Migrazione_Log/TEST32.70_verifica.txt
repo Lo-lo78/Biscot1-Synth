@@ -1,0 +1,82 @@
+TEST32.70 - Offline MOS6510 / static verification
+Static source checks: 105/105 passed.
+
+F3 serialization, timing, transposition, loops, exact 6510 writes passed; 100 frame WAIT: 545 -> 543 bytes
+integer speed 1 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 655 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 111.774
+integer speed 1 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 679 bytes, frames 337, gate edges 70, shortest gate off 78, peak 1596, mean 118.142
+integer speed 2 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 665 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 116.208
+integer speed 2 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 682 bytes, frames 337, gate edges 70, shortest gate off 78, peak 1596, mean 116.78
+integer speed 3 drum starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 665 bytes, frames 337, gate edges 47, shortest gate off 141, peak 1596, mean 116.208
+integer speed 3 kick+hat starts 0 28 56 84 112 140 168 196 224 252 280 308
+SID 685 bytes, frames 337, gate edges 70, shortest gate off 141, peak 1596, mean 134.941
+fractional speed 1 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 739 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1596, mean 107.603
+fractional speed 1 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 776 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1596, mean 125.508
+fractional speed 2 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 748 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1571, mean 114.892
+fractional speed 2 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 762 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1571, mean 126.593
+fractional speed 3 drum starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 736 bytes, frames 295, gate edges 47, shortest gate off 78, peak 1571, mean 115.59
+fractional speed 3 kick+hat starts 0 25 49 74 98 123 147 172 196 221 245 269
+SID 773 bytes, frames 295, gate edges 70, shortest gate off 78, peak 1571, mean 133.861
+SID 632 bytes, frames 31, gate edges 3, shortest gate off 141, peak 1596, mean 165.065
+SID 617 bytes, frames 31, gate edges 1, shortest gate off 66, peak 1596, mean 143.71
+Transpose removal, Speed removal, independent lane clocks passed
+SID 628 bytes, frames 26, gate edges 7, shortest gate off 39486, peak 1808, mean 243.5
+Hard Restart loop and re-init passed
+SID 602 bytes, frames 120, gate edges 7, shortest gate off 354034, peak 1587, mean 81.2833
+SID 615 bytes, frames 4801, gate edges 199, shortest gate off 354034, peak 1596, mean 80.1652
+Copy order: 615 -> 615 bytes, 4 -> 200 occurrences
+Continuous arrangement suite passed
+Single PAL finite Fast: file 1582 loaded 1458 BSS 9 RAM 1467 mean 329.054 peak 597 changed cycles 2596 Legacy quick 1523
+Single PAL finite Compact: file 1278 loaded 1154 BSS 141 RAM 1295 mean 815.115 peak 1723 changed cycles 0 Legacy quick 1523
+Single PAL loop Fast: file 1222 loaded 1098 BSS 74 RAM 1172 mean 620.734 peak 1528 changed cycles 3692 Legacy quick 1527
+Single PAL loop Compact: file 1277 loaded 1153 BSS 142 RAM 1295 mean 817.351 peak 1728 changed cycles 0 Legacy quick 1527
+Single NTSC finite Fast: file 1582 loaded 1458 BSS 9 RAM 1467 mean 329.054 peak 597 changed cycles 2596 Legacy quick 1523
+Single NTSC finite Compact: file 1278 loaded 1154 BSS 141 RAM 1295 mean 815.115 peak 1723 changed cycles 0 Legacy quick 1523
+Single NTSC loop Fast: file 1222 loaded 1098 BSS 74 RAM 1172 mean 620.734 peak 1528 changed cycles 3692 Legacy quick 1527
+Single NTSC loop Compact: file 1277 loaded 1153 BSS 142 RAM 1295 mean 817.351 peak 1728 changed cycles 0 Legacy quick 1527
+Dual PAL finite Fast: file 1838 loaded 1714 BSS 9 RAM 1723 mean 466.942 peak 752 changed cycles 4976 Legacy quick 1630
+Dual PAL finite Compact: file 1659 loaded 1535 BSS 280 RAM 1815 mean 1324.91 peak 2617 changed cycles 0 Legacy quick 1630
+Dual PAL loop Fast: file 1835 loaded 1711 BSS 9 RAM 1720 mean 457.718 peak 748 changed cycles 7072 Legacy quick 1634
+Dual PAL loop Compact: file 1658 loaded 1534 BSS 281 RAM 1815 mean 1328.32 peak 2622 changed cycles 0 Legacy quick 1634
+Dual NTSC finite Fast: file 1838 loaded 1714 BSS 9 RAM 1723 mean 466.942 peak 752 changed cycles 4976 Legacy quick 1630
+Dual NTSC finite Compact: file 1659 loaded 1535 BSS 280 RAM 1815 mean 1324.91 peak 2617 changed cycles 0 Legacy quick 1630
+Dual NTSC loop Fast: file 1835 loaded 1711 BSS 9 RAM 1720 mean 457.718 peak 748 changed cycles 7072 Legacy quick 1634
+Dual NTSC loop Compact: file 1658 loaded 1534 BSS 281 RAM 1815 mean 1328.32 peak 2622 changed cycles 0 Legacy quick 1634
+Literal shapes / 126 writes Fast: file 5725 loaded 5601 BSS 9 RAM 5610 mean 725.387 peak 8422 changed cycles 2466 Legacy quick 6113
+Literal shapes / 126 writes Compact: file 5459 loaded 5335 BSS 548 RAM 5883 mean 2123.97 peak 17449 changed cycles 0 Legacy quick 6113
+256 repeats Fast: file 551 loaded 427 BSS 9 RAM 436 mean 246.194 peak 469 changed cycles 768 Legacy quick 539
+256 repeats Compact: file 617 loaded 493 BSS 278 RAM 771 mean 403.341 peak 639 changed cycles 0 Legacy quick 539
+Mixed template, shared suffix, dual SID, loop and trim passed
+Legacy timing: SID 1013 bytes, frames 436, writes 667, mean 106.505, peak 2204, BSS 9
+Fixed: SID 1877 bytes, frames 1571, writes 3153, mean 194.922, peak 1787, BSS 9
+Fixed F2 grid, retriggers, blank continuation, interruption, legacy timing and zero-page-free phrase execution passed
+Mixed template, shared suffix, dual SID, loop and trim passed
+Legacy timing: SID 3057 bytes, frames 2347, writes 8874, mean 295.16, peak 2117, BSS 9
+Fixed: SID 3533 bytes, frames 2076, writes 4484, mean 207.638, peak 1655, BSS 9
+Fixed F2 grid, retriggers, blank continuation, interruption, legacy timing and zero-page-free phrase execution passed
+
+Binary trace reconstruction (private file names omitted):
+Experiment 1.sid original 1561 frames 694 sections 4
+32.69 planner bytes 1561 peak 1792 mean 205.072
+both bytes 1546 peak 1817 mean 204.867
+WAIT only bytes 1559 peak 1792 mean 204.633
+phrases only bytes 1546 peak 1817 mean 204.867
+Experiment 2.sid original 1806 frames 10774 sections 8
+32.69 planner bytes 1806 peak 1787 mean 196.937
+both bytes 1744 peak 1787 mean 197.091
+WAIT only bytes 1804 peak 1787 mean 196.564
+phrases only bytes 1744 peak 1787 mean 197.091
+Experiment 3.sid original 1820 frames 10779 sections 8
+32.69 planner bytes 1820 peak 1571 mean 197.342
+both bytes 1758 peak 1571 mean 197.09
+WAIT only bytes 1818 peak 1571 mean 196.847
+phrases only bytes 1758 peak 1571 mean 197.09

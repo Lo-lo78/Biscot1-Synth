@@ -32,9 +32,9 @@ public:
  void announceLibraryResult(const juce::String&);
  void restoreAfterPreset(bool clearHistory=true);
  unsigned lastHistoryEpoch=0;
- void restoreNativeFocus(){navigator.grabKeyboardFocus();}
+ void restoreNativeFocus(){auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
  std::function<void()> onClose;
- std::function<void()> onOpenSong;
+ std::function<void()> onOpenSong,onOpenOrder;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout;
@@ -126,7 +126,8 @@ private:
  TrackerCell* selectedCell();
  void refresh(bool speakPosition=false);
  void announce(const juce::String&);
- juce::String positionText(bool includePattern=false) const;
+ juce::String positionText(bool includePattern=false,bool includeStep=true) const;
+ juce::String rawCellText(const TrackerCell&) const;
  juce::String cellText(const TrackerCell&) const;
  void refreshParameterList();
  void readCursor();

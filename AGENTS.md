@@ -246,3 +246,15 @@ read would touch undeclared RAM. Every emitted candidate must pass the
 independent ordered MOS6510 verifier, including poisoned re-init.
 No changes to musical resolution, tracker transport, Legacy or Compact.
 Keep private input projects and exports outside the source archive.
+
+## TEST32.70 checkpoint
+F3 is a real order grid, with per-occurrence semitone transpose and global
+Pattern speed, repeat, finite/backward/infinite loops and positive Song End.
+Keep F2's three-lane deterministic grid and don't clear voices at Pattern
+boundaries. Persist F3 order fields independently of the banks.
+Fast adaptive WAIT and longer exact phrases must retain the 32.69 candidate
+and win on RAM with non-increasing measured peak/mean cycles, and pass the
+ordered 6510 verifier. CMP already establishes carry on both WAIT paths
+(readBlock preserves it); retain fallback and zero-page-free contract.
+F1/F2 Enter edit, Alt+Enter picker, Ctrl+Enter slot; F3 Ctrl+Enter opens F2.
+Keep private inputs out of the source archive; test portable/NVDA on Windows.

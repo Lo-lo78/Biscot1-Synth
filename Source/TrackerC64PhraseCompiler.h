@@ -20,7 +20,7 @@ struct Plan {
  std::vector<Bytes> packets,blocks;
  std::vector<std::vector<Order>> orders;
  std::vector<Section> sections;
- unsigned loop=255;unsigned shortWaitBase=64;
+ unsigned loop=255;unsigned shortWaitBase=64;bool carryWait=false;
  bool mixedPackets()const{return std::any_of(packets.begin(),packets.end(),mixedPacket);}
  size_t orderBytes(bool compact)const {
   std::set<std::vector<Order>> unique(orders.begin(),orders.end());size_t n=0;
@@ -68,7 +68,7 @@ inline void trimPackets(Plan& p){
 // Look for exact repeated token sequences at arbitrary frame positions.
 // No new player instructions: variable blocks use the existing order counter.
 // Limits keep deep export bounded on huge non-repeating projects.
-inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Bytes>& streams,const DeepCompileOptions* work,unsigned progress){
+inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Bytes>& streams,const DeepCompileOptions* work,unsigned progress,bool extended=false){
  struct Position{unsigned section=0,at=0;};
  struct Candidate{std::vector<Position> hits;unsigned length=0,bytes=0;int64_t score=0;};
  std::map<Bytes,unsigned> tokenIds;std::vector<Bytes> tokens;
@@ -98,7 +98,9 @@ inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Byte
  // Polynomial rolling hashes speed up discovery, but all matches are
  // compared token-by-token before acceptance (no hash-based equality).
  constexpr uint64_t base=0x9e3779b185ebca87ull;
- for(unsigned len:{2u,3u,4u,5u,6u,7u,8u,9u,10u,12u,14u,16u,20u,24u,28u,32u,40u,48u,64u,96u,128u}){
+ std::vector<unsigned> lengths{2u,3u,4u,5u,6u,7u,8u,9u,10u,12u,14u,16u,20u,24u,28u,32u,40u,48u,64u,96u,128u};
+ if(extended){for(unsigned n:{160u,192u,256u,384u,512u,768u,1024u})if(n<=count/2)lengths.push_back(n);}
+ for(unsigned len:lengths){
 
   if(work)work->update(progress);
   std::map<uint64_t,std::vector<Position>> groups;
@@ -167,9 +169,9 @@ inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Byte
  return results;
 }
 
-inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr){
+inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr,bool adaptive=true,bool extended=true){
  if(in.frames.empty()||in.frames.size()>250000)throw std::invalid_argument("Phrase timeline size");
- Plan common;common.sections=in.sections;
+ Plan common;common.sections=in.sections;common.shortWaitBase=adaptive?1:64;common.carryWait=adaptive||extended;
  if(common.sections.empty()){common.sections.push_back({unsigned(in.frames.size()),1});if(in.config.loop)common.loop=0;}
  else if(in.loopSection>=0)common.loop=unsigned(in.loopSection);
  if(common.sections.size()>254||common.loop!=255&&common.loop>=common.sections.size())throw std::invalid_argument("Phrase section count");
@@ -186,7 +188,7 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
  for(const auto& f:in.frames){
   if(work&&(sequence.size()&4095u)==0)work->update(unsigned(10ull*sequence.size()/in.frames.size()));
   if(f.size()>126)throw std::invalid_argument("Phrase frame write limit");
-  if(f.size()>=common.shortWaitBase)common.shortWaitBase=f.size()<96?96:f.size()<112?112:127;
+  if(f.size()>=common.shortWaitBase)common.shortWaitBase=adaptive?unsigned(f.size())+1:(f.size()<96?96:f.size()<112?112:127);
   Bytes b{uint8_t(f.size())};
   for(auto w:f){if(w.reg>=25&&(!in.config.dual||w.reg<32||w.reg>=57))throw std::invalid_argument("Invalid phrase SID register");b.push_back(w.reg);b.push_back(w.value);}
   auto [it,inserted]=ids.emplace(b,unsigned(literals.size()));
@@ -320,7 +322,7 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
   }
   std::vector<Bytes> sectionStreams;unsigned prev=0;
   for(auto sec:common.sections){sectionStreams.push_back(tokenBlock(prev,sec.end));prev=sec.end;}
-  for(auto& p:variablePlans(common,sectionStreams,work,10+unsigned(35ull*tried/attempts))){
+  for(auto& p:variablePlans(common,sectionStreams,work,10+unsigned(35ull*tried/attempts),extended)){
    const auto cost=p.dataSize();if(cost<bestSize){bestSize=cost;best=std::move(p);}
   }
  }
@@ -384,9 +386,12 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p){
  a.mark("nextToken");a.op(0xad,"blockRepeat");a.branch(0xd0,"readToken");a.jump("nextOrder");
  a.mark("readToken");a.call("readBlock");a.emit({0xc9,128});a.branch(0xb0,"packet");a.emit({0xc9,127});a.branch(0xd0,"literalOrWait");a.jump("endBlock");
  a.mark("literalOrWait");
- if(p.shortWaitBase<127){a.emit({0xc9,p.shortWaitBase});a.branch(0x90,"longWaitOrLiteral");a.emit({0x38,0xe9,p.shortWaitBase});a.op(0x8d,"wait");a.emit({0x60});a.mark("longWaitOrLiteral");}
+ // CMP sets carry on the WAIT path. readBlock uses LDA/INC/branches,
+ // none changes carry, so the long WAIT path can reuse CMP #0 carry too.
+ // Keep the historical writer available for strict cycle-budget comparison.
+ if(p.shortWaitBase<127){a.emit({0xc9,p.shortWaitBase});a.branch(0x90,"longWaitOrLiteral");if(!p.carryWait)a.emit({0x38});a.emit({0xe9,p.shortWaitBase});a.op(0x8d,"wait");a.emit({0x60});a.mark("longWaitOrLiteral");}
  a.emit({0xc9,0});a.branch(0xd0,"literal");
- a.call("readBlock");a.emit({0x38,0xe9,1});a.op(0x8d,"wait");a.emit({0x60});
+ a.call("readBlock");if(!p.carryWait)a.emit({0x38});a.emit({0xe9,1});a.op(0x8d,"wait");a.emit({0x60});
  // Literal register/value pairs; no flattened write buffer.
  a.mark("literal");a.op(0x8d,"writesLeft");
  a.mark("literalLoop");a.call("readBlock");a.emit({0xaa});a.call("readBlock");a.emit({0x9d,0,0xd4});a.op(0xce,"writesLeft");loopBranch("literalLoop");a.emit({0x60});

@@ -11,7 +11,7 @@ assert 'if(std::abs(c->value-adjusted)<1.0e-12)return;' in panel
 edit=panel.split('void TrackerPatternPanel::changeValue(double v)',1)[1].split('void TrackerPatternPanel::adjustValue',1)[0]
 assert 'recordUndo();c->value=adjusted;' in edit
 pos=edit.index('recordUndo();c->value=adjusted;')
-assert pos < edit.index('finishEdit();',pos) < edit.index('auditionCurrentStep();',pos)
+assert pos < edit.index('processor.commitTrackerState();refresh(false);',pos) < edit.index('auditionCurrentStep();',pos)
 assert 'editedId==trackerPolyphonyId' in edit and 'visibleTrackerCell' in edit
 assert 'auditionCurrentStep();' in panel.split('void TrackerPatternPanel::changeValue(double v)',1)[1].split('void TrackerPatternPanel::adjustValue',1)[0]
 assert 'recordUndo();c->value=def->initial;finishEdit();' in panel

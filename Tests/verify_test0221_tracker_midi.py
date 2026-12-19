@@ -5,7 +5,7 @@ panel=(r/'Source/TrackerPatternPanel.cpp').read_text()
 processor=(r/'Source/PluginProcessor.cpp').read_text()
 header=(r/'Source/PluginProcessor.h').read_text()
 workflow=(r/'.github/workflows/build-windows.yml').read_text()
-assert 'positionText(true)' in panel and 'positionText(bool includePattern)' in panel
+assert 'positionText(true)' in panel and 'positionText(bool includePattern,bool includeStep)' in panel
 assert 'setTab(section)' in panel and 'refresh(true);auditionCurrentStep()' in panel
 assert 'Step Recording, ' in panel and 'Release Arpeggio, ' in panel
 assert 'trackerRecordStep' in panel and 'popTrackerRecordedMidi' in panel
