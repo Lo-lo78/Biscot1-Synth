@@ -193,6 +193,24 @@ public:
         nVmin(fmc.getNVmin()),
         fmc(fmc) {}
 
+    struct TrackerSeekState { int vx,vc;unsigned int coefficient;
+#ifdef SLOPE_FACTOR
+        double slope;
+#endif
+    };
+    TrackerSeekState saveTrackerSeekState() const noexcept {
+        return {vx,vc,nVddt_Vw_2
+#ifdef SLOPE_FACTOR
+            ,n
+#endif
+        };
+    }
+    void restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+        vx=s.vx;vc=s.vc;nVddt_Vw_2=s.coefficient;
+#ifdef SLOPE_FACTOR
+        n=s.slope;
+#endif
+    }
     void setVw(unsigned short Vw) { nVddt_Vw_2 = ((nVddt - Vw) * (nVddt - Vw)) >> 1; }
 
     int solve(int vi) const override;

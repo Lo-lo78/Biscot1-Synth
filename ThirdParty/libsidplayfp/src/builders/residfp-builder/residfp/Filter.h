@@ -141,6 +141,23 @@ protected:
     virtual int solveIntegrators() = 0;
 
 public:
+    // RAM-only exact Tracker checkpoint; table pointers reference immutable
+    // FilterModelConfig singleton tables, never another emulator instance.
+    struct SeekState {
+        int hpState,bpState,lpState,external;
+        unsigned int cutoff;
+        bool f1,f2,f3,fe,v3,h,b,l,en;
+        unsigned char volumeValue,route;
+        unsigned short *mix,*sum,*res,*amp;
+    };
+    SeekState saveTrackerSeekState() const noexcept {
+        return {Vhp,Vbp,Vlp,Ve,fc,filt1,filt2,filt3,filtE,voice3off,hp,bp,lp,enabled,vol,filt,currentMixer,currentSummer,currentResonance,currentVolume};
+    }
+    void restoreTrackerSeekState(const SeekState& s) noexcept {
+        Vhp=s.hpState;Vbp=s.bpState;Vlp=s.lpState;Ve=s.external;fc=s.cutoff;
+        filt1=s.f1;filt2=s.f2;filt3=s.f3;filtE=s.fe;voice3off=s.v3;hp=s.h;bp=s.b;lp=s.l;enabled=s.en;vol=s.volumeValue;filt=s.route;
+        currentMixer=s.mix;currentSummer=s.sum;currentResonance=s.res;currentVolume=s.amp;
+    }
     Filter(FilterModelConfig& fmc);
 
     virtual ~Filter() = default;

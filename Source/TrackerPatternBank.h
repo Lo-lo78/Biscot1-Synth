@@ -20,7 +20,11 @@ inline constexpr bool trackerPolyCell(int id) noexcept{return id>=3040&&id<=3046
 inline bool trackerStepPoly(const std::vector<TrackerCell>& cells) noexcept {for(const auto& c:cells)if(c.id==trackerPolyphonyId)return c.value>=.5;return false;}
 inline bool trackerCellVisible(int id,bool poly) noexcept {if(poly)return id!=1&&id!=2&&id!=7&&!(id>=2022&&id<=2026);return !trackerPolyNote(id)&&!trackerPolyGate(id);}
 inline std::vector<int> trackerVisibleIndices(const std::vector<TrackerCell>& cells,bool poly){std::vector<int> out;for(int i=0;i<int(cells.size());++i)if(trackerCellVisible(cells[size_t(i)].id,poly))out.push_back(i);return out;}
-struct TrackerStep { std::array<std::vector<TrackerCell>,3> tabs{}; };
+inline constexpr int trackerMaxStepFrames=256,trackerMaxFrameCells=16;
+struct TrackerStep {
+ std::array<std::vector<TrackerCell>,3> tabs{};
+ std::map<int,std::vector<TrackerCell>> frames; // sparse, native C64 only
+};
 struct TrackerPattern {
  std::string name;
  int length=16, midiNote=-1, repeat=1;

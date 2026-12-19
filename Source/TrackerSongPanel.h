@@ -38,7 +38,7 @@ public:
  std::function<void()> onAbout;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
- std::function<void()> onNewC64Project;
+ std::function<void()> onNewC64Project,onProjectProperties;
 #if defined(BISCOT_PORTABLE_PLAYER)
  std::function<void()> onPortableSaveAs;
 #endif

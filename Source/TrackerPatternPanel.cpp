@@ -1,3 +1,4 @@
+#include "TrackerC64TempoDialog.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerPatternPanel.h"
 #include "EditorKeyboardBoundary.h"
@@ -36,6 +37,7 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
  navigator.setName("Tracker Grid");navigator.setDescription({});navigator.setWantsKeyboardFocus(true);
  navigator.setEditableText(false);navigator.setExplicitFocusOrder(1);
  navigator.onChange=[this]{if(!refreshing && navigator.getSelectedId()>0){
+  if(frameEditor){const int next=navigator.getSelectedId()-1;if(framePicker)frameParam=next;else frameCell=next;announce(framePosition(false));return;}
   if(page==1){
    const int requested=navigator.getSelectedId()-1;
    // A synthetic notification for the selected item of a newly populated
@@ -77,20 +79,24 @@ void TrackerPatternPanel::open(){
   safe->navigator.grabKeyboardFocus();safe->announce(safe->positionText(true));}});
 }
 void TrackerPatternPanel::suspendForLibrary(){
+ if(frameEditor)closeFrameEditor();
  if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);setVisible(false);
 }
 void TrackerPatternPanel::announceLibraryResult(const juce::String& s){announce(s);}
 void TrackerPatternPanel::suspendForSong(bool preserveSongTransport){
+ if(frameEditor)closeFrameEditor();
  if(processor.trackerNativeMode&&!(preserveSongTransport&&processor.nativeTrackerSongMode))processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);
 }
 void TrackerPatternPanel::restoreAfterPreset(bool clearHistory){
+ frameEditor=framePicker=false;numeric.setVisible(false);navigator.setName("Tracker Grid");
  const auto epoch=processor.trackerHistoryEpoch.load();clearHistory|=epoch!=lastHistoryEpoch;lastHistoryEpoch=epoch;
  setStepRecording(false);if(clearHistory){patternExportFiles.clear();undo.clear();redo.clear();}clearSelection();parameterSearch.reset();
  clipboardMode=ClipboardMode::none;hasClipboard=false;stepClipboard.clear();fullPatternClipboard.reset();readCursor();refresh();
 }
 void TrackerPatternPanel::close(){
+ if(frameEditor)closeFrameEditor();
  if(processor.trackerNativeMode)processor.stopNativeTracker();
  stopTimer();setStepRecording(false);processor.requestTrackerStop();setVisible(false);if(onClose)onClose();
 }
@@ -191,13 +197,14 @@ juce::String TrackerPatternPanel::positionText(bool includePattern,bool includeS
  const auto& values=p.view(row,tab);
  const auto indices=visibleTrackerCells(p,row,tab);
  return prefix+(includeStep?((processor.trackerNativeMode&&tab==0?juce::String{}:juce::String(sectionNames[tab])+". ")+"step "+juce::String(row)+". "):juce::String{})+
-  (indices.empty()?juce::String("empty"):cellText(values[size_t(indices[size_t(juce::jlimit(0,int(indices.size())-1,cell))])]));
+  (indices.empty()?juce::String(p.steps.count(row)&&!p.steps.at(row).frames.empty()?"frame commands":"empty"):cellText(values[size_t(indices[size_t(juce::jlimit(0,int(indices.size())-1,cell))])]));
 }
 void TrackerPatternPanel::refresh(bool speakPosition){
+ if(frameEditor){refreshFrameEditor(speakPosition);return;}
  auto& pat=currentPattern();
  const int maxRow=pat.length+(pat.repeat+4)/5;
  row=juce::jlimit(-1,maxRow,row);
- help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | Alt+Enter: parameters | Enter: edit | Space: play Table | Esc: back":"F1 Pattern | Alt+Enter: parameters | Enter: edit value | Ctrl+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | Ctrl+Alt+Enter: frames | Alt+Enter: parameters | Enter: edit | Space: play Table | Esc: back":"F1 Pattern | Alt+Enter: parameters | Enter: edit value | Ctrl+Enter: Pattern | F2: Song | Space: play | Ctrl+Alt+Shift+I: New C64 project | Esc: back",juce::dontSendNotification);
  refreshing=true;navigator.clear(juce::dontSendNotification);
  if(page==2){
   refreshParameterList();
@@ -227,7 +234,7 @@ void TrackerPatternPanel::refresh(bool speakPosition){
   }else{
    const auto& a=pat.view(row,tab);
    const auto indices=visibleTrackerCells(pat,row,tab);
-   if(indices.empty())navigator.addItem("step "+juce::String(row)+". empty",1);
+   if(indices.empty())navigator.addItem("step "+juce::String(row)+(pat.steps.count(row)&&!pat.steps.at(row).frames.empty()?". frame commands":". empty"),1);
    else for(int i=0;i<(int)indices.size();++i)navigator.addItem((processor.trackerNativeMode?juce::String{}:"step "+juce::String(row)+". ")+cellText(a[size_t(indices[size_t(i)])]),i+1);
   }
   if(row>=0 && row<pat.length)
@@ -301,6 +308,7 @@ void TrackerPatternPanel::changeValue(double v){
    const double adjusted=processor.trackerNativeMode?c64tracker::clampValue(*d,v):juce::jlimit(d->min,d->max,v);
    // Exactly like Lua change_value(): no sound or undo entry at a value boundary.
    if(std::abs(c->value-adjusted)<1.0e-12)return;
+   if(c->id==trackerPolyphonyId&&adjusted>.5&&p.steps.count(row)&&!p.steps.at(row).frames.empty()){announce("Remove frame commands before enabling Polyphony");return;}
    const int editedId=c->id;const int raw=rawTrackerCell(p,row,tab,cell);
    recordUndo();c->value=adjusted;
    if(editedId==trackerPolyphonyId){cell=visibleTrackerCell(p,row,tab,raw);logicalCell=cell;lastLogicalCell[size_t(tab)]=cell;}
@@ -407,6 +415,7 @@ void TrackerPatternPanel::resetCurrentStep(){
  // Lua initializes the OP row with the same eight starting cells.
  pat.steps[row].tabs[(size_t)tab].clear();
  if(tab==0){
+  pat.steps[row].frames.clear();
   const TrackerPattern defaults;
   pat.steps[row].tabs[0]=processor.trackerNativeMode?c64tracker::defaultNativeStep():defaults.view(0,0);
  }
@@ -417,7 +426,7 @@ void TrackerPatternPanel::clearCurrentSection(){
  auto& pat=currentPattern();
  for(auto it=pat.steps.begin();it!=pat.steps.end();){
   it->second.tabs[(size_t)tab].clear();
-  if(it->second.tabs[0].empty() && it->second.tabs[1].empty() && it->second.tabs[2].empty())
+  if(it->second.tabs[0].empty() && it->second.tabs[1].empty() && it->second.tabs[2].empty() && it->second.frames.empty())
    it=pat.steps.erase(it);
   else ++it;
  }
@@ -499,7 +508,7 @@ void TrackerPatternPanel::jumpToNonemptyStep(int direction){
  for(int next=row+direction;next>=0&&next<p.length;next+=direction){
   const auto it=p.steps.find(next);
   if(it!=p.steps.end() && (!it->second.tabs[0].empty() || !it->second.tabs[1].empty()
-                           || !it->second.tabs[2].empty())){
+                           || !it->second.tabs[2].empty() || !it->second.frames.empty())){
    clearSelection();row=next;refresh(true);auditionCurrentStep();return;
   }
  }
@@ -588,8 +597,18 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
- const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,page==2);
+ const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,frameEditor?framePicker:page==2);
  if(!mapped)return true;const auto& k=*mapped;
+ if(processor.trackerNativeMode&&!editing){
+  const auto chord=shortcuts::fromKey(k);const auto mods=shortcuts::ctrl|shortcuts::alt|shortcuts::shift;
+  if(chord==shortcuts::Chord{'P',mods}){if(onProjectProperties)onProjectProperties();return true;}
+  if(chord==shortcuts::Chord{juce::KeyPress::upKey,mods}||chord==shortcuts::Chord{juce::KeyPress::downKey,mods}){
+   auto& c=processor.trackerNativeConfig;const auto n=c.adjacentStepFrames(chord.code==juce::KeyPress::upKey?1:-1);
+   if(n){processor.setNativeTrackerTempo(n);if(frameEditor)refreshFrameEditor(false);announce(c64TempoLabel(c,n));}return true;
+  }
+ }
+ if(frameEditor)return handleFrameEditor(k,editing);
+ if(processor.trackerNativeMode&&!editing&&shortcuts::fromKey(k)==shortcuts::Chord{juce::KeyPress::returnKey,shortcuts::ctrl|shortcuts::alt}){openFrameEditor();return true;}
  if(!editing&&shortcuts::isHostUndoKey(k)){
   const bool redoEdit=k.getModifiers().isShiftDown();const int n=undoSlot();
   auto& from=redoEdit?redo[n]:undo[n];auto& to=redoEdit?undo[n]:redo[n];
@@ -1038,6 +1057,7 @@ void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording)announce("Step Recording completed at step "+juce::String(recorded));
 }
 void TrackerPatternPanel::timerCallback(){
+ if(frameEditor)return;
  if(processor.trackerNativeMode){monitor.poll();if(processor.nativeTrackerSeekFailed.exchange(false))announce("C64 seek failed");}
  BiscotProcessor::TrackerRecordedMidiEvent event;
  int count=0;
@@ -1064,4 +1084,94 @@ void TrackerPatternPanel::setCursorRegion(int region){
  else row=currentPattern().length+1;
  cell=0;logicalCell=0;refresh(false);
 }
+
+int TrackerPatternPanel::framePlayableLength() const{
+ const auto& p=currentPattern();const double speed=p.repeatSpeeds.empty()?1.:p.repeatSpeeds[0];
+ return c64tracker::frameCountForStep(processor.trackerNativeConfig.stepFrames(),speed);
+}
+int TrackerPatternPanel::frameEditorLength() const{
+ const auto& p=currentPattern();const int playable=framePlayableLength();
+ const auto it=p.steps.find(row);return it==p.steps.end()||it->second.frames.empty()?playable:std::max(playable,it->second.frames.rbegin()->first+1);
+}
+const std::vector<TrackerCell>& TrackerPatternPanel::frameCells() const{
+ static const std::vector<TrackerCell> empty;
+ const auto& p=currentPattern();const auto st=p.steps.find(row);if(st==p.steps.end())return empty;
+ const auto it=st->second.frames.find(frameRow);return it==st->second.frames.end()?empty:it->second;
+}
+juce::String TrackerPatternPanel::frameCellText(const TrackerCell& c)const{
+ using namespace c64tracker;const auto* d=frameParameter(c.id);if(!d)return "Unknown";
+ juce::String value;
+ if(c.id==framePitchMode)value=c.value>.5?"Absolute":"Relative";
+ else if(c.id==frameWave){const char* waves[]={"Triangle","Saw","Pulse","Noise","Triangle Saw","Triangle Pulse","Saw Pulse","Triangle Saw Pulse","Off"};value=waves[std::clamp(int(c.value),0,8)];}
+ else if(c.id==frameGate||c.id==frameTest||c.id==frameSync||c.id==frameRing)value=c.value>.5?"On":"Off";
+ else value=juce::String(c.value,0);
+ return juce::String(d->name)+", "+value;
+}
+juce::String TrackerPatternPanel::framePosition(bool full)const{
+ using namespace c64tracker;
+ if(framePicker){const auto& d=frameParams[size_t(std::clamp(frameParam,0,int(frameParams.size())-1))];return juce::String(std::any_of(frameCells().begin(),frameCells().end(),[&](auto c){return c.id==d.id;})?"Set, ":"")+d.name;}
+ const auto& cells=frameCells();
+ return (full?"Frame "+juce::String(frameRow)+(frameRow>=framePlayableLength()?" outside step duration. ":". "):juce::String{})+(cells.empty()?juce::String("empty"):frameCellText(cells[size_t(std::clamp(frameCell,0,int(cells.size())-1))]));
+}
+void TrackerPatternPanel::openFrameEditor(){
+ if(page!=1||row<0||row>=currentPattern().length){announce("Select a Table step");return;}
+ if(trackerStepPoly(currentPattern().view(row,0))){announce("Frame Editor requires a monophonic step");return;}
+ processor.stopNativeTracker();setStepRecording(false);frameEditor=true;framePicker=false;frameFullStepPreview=false;frameRow=frameCell=frameParam=0;clearSelection();
+ navigator.setName("Frame Editor");refreshFrameEditor(false);navigator.grabKeyboardFocus();
+ announce("SID "+juce::String(int(processor.trackerNativeChip+1))+". Frame Editor. Table "+juce::String(processor.trackerEditPatterns().activePattern)+", step "+juce::String(row)+", "+juce::String(framePlayableLength())+" playable frames. "+framePosition());auditionFrame();
+}
+void TrackerPatternPanel::closeFrameEditor(){
+ processor.stopNativeTracker();frameEditor=framePicker=false;numeric.setVisible(false);navigator.setName("Tracker Grid");refresh(false);navigator.grabKeyboardFocus();announce(positionText(true));
+}
+void TrackerPatternPanel::refreshFrameEditor(bool speak){
+ using namespace c64tracker;
+ frameRow=std::clamp(frameRow,0,frameEditorLength()-1);
+ const auto& cells=frameCells();refreshing=true;navigator.clear(juce::dontSendNotification);
+ header.setText("Frame Editor - Table "+juce::String(processor.trackerEditPatterns().activePattern)+", step "+juce::String(row)+", frame "+juce::String(frameRow),juce::dontSendNotification);
+ help.setText("Up/Down: frame and micro audition | Left/Right: parameter | Enter: edit | Alt+Enter: add | Space: audition step | Esc: return",juce::dontSendNotification);
+ if(framePicker){for(int i=0;i<int(frameParams.size());++i){const auto& d=frameParams[size_t(i)];const bool exists=std::any_of(cells.begin(),cells.end(),[&](auto c){return c.id==d.id;});navigator.addItem(juce::String(exists?"Set, ":"")+d.name,i+1);}frameParam=std::clamp(frameParam,0,int(frameParams.size())-1);navigator.setSelectedId(frameParam+1,juce::dontSendNotification);}
+ else {for(int i=0;i<int(cells.size());++i)navigator.addItem(frameCellText(cells[size_t(i)]),i+1);if(cells.empty())navigator.addItem("Frame "+juce::String(frameRow)+", empty",1);frameCell=std::clamp(frameCell,0,std::max(0,int(cells.size())-1));navigator.setSelectedId(frameCell+1,juce::dontSendNotification);}
+ refreshing=false;if(speak)announce(framePosition());
+}
+void TrackerPatternPanel::auditionFrame(){
+ if(!frameEditor||framePicker)return;
+ if(frameRow>=framePlayableLength()){processor.stopNativeTrackerAudition();frameFullStepPreview=false;return;}
+ frameFullStepPreview=false;
+ const auto msg=processor.startNativeTracker(true,row,1,0,false,true,frameRow);
+ if(msg.isNotEmpty())announce(msg);
+}
+void TrackerPatternPanel::changeFrameValue(double value){
+ if(!std::isfinite(value)||frameCells().empty())return;
+ auto& cells=currentPattern().steps[row].frames[frameRow];if(frameCell<0||frameCell>=int(cells.size()))return;
+ auto& c=cells[size_t(frameCell)];const auto* def=c64tracker::frameParameter(c.id);if(!def)return;
+ const auto next=c64tracker::clampFrameValue(*def,value);if(c.value==next)return;
+ recordUndo();c.value=next;processor.commitTrackerState();refreshFrameEditor(false);announce(framePosition(false).fromFirstOccurrenceOf(", ",false,false));auditionFrame();
+}
+bool TrackerPatternPanel::handleFrameEditor(const juce::KeyPress& input,bool editing){
+ using namespace c64tracker;const auto m=input.getModifiers();const int k=input.getKeyCode();const bool ctrl=m.isCtrlDown(),alt=m.isAltDown(),shift=m.isShiftDown();
+ const auto letter=[&](char c){return trackerShortcutLetterMatches(k,int(input.getTextCharacter()),c,ctrl);};
+ if(editing){if(k==juce::KeyPress::escapeKey){numeric.setVisible(false);navigator.grabKeyboardFocus();return true;}
+  if(k==juce::KeyPress::returnKey){double v;if(!parseTrackerManualNumeric(numeric.getText().trim().toStdString(),v)){announceToActiveScreenReader(numeric,"Invalid number");return true;}numeric.setVisible(false);navigator.grabKeyboardFocus();changeFrameValue(v);return true;}return false;}
+ if(k==juce::KeyPress::escapeKey){if(framePicker){framePicker=false;refreshFrameEditor(true);}else closeFrameEditor();return true;}
+ if(k==juce::KeyPress::returnKey&&ctrl&&alt&&!shift){closeFrameEditor();return true;}
+ if(shortcuts::isHostUndoKey(input)){auto& from=shift?redo[undoSlot()]:undo[undoSlot()];auto& to=shift?undo[undoSlot()]:redo[undoSlot()];if(!from.empty()){if(to.size()>=128)to.erase(to.begin());to.push_back(currentPattern());currentPattern()=std::move(from.back());from.pop_back();processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(framePicker){
+  if(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey){int next=std::clamp(frameParam+((k==juce::KeyPress::upKey||k==juce::KeyPress::leftKey)?-1:1),0,int(frameParams.size())-1);if(next!=frameParam){frameParam=next;refreshFrameEditor(true);}return true;}
+  if(k==juce::KeyPress::returnKey&&!alt){const auto& d=frameParams[size_t(frameParam)];const auto& old=frameCells();auto it=std::find_if(old.begin(),old.end(),[&](auto c){return c.id==d.id;});if(it==old.end()){recordUndo();auto& cells=currentPattern().steps[row].frames[frameRow];cells.push_back({d.id,d.initial});frameCell=int(cells.size())-1;processor.commitTrackerState();}else frameCell=int(it-old.begin());framePicker=ctrl&&shift;refreshFrameEditor(true);if(!framePicker)auditionFrame();return true;}
+  return true;
+ }
+ if(k==juce::KeyPress::returnKey&&alt&&!ctrl){framePicker=true;refreshFrameEditor(true);return true;}
+ if(k==juce::KeyPress::returnKey&&!ctrl&&!alt){if(frameCells().empty()){announce("Empty frame. Press Alt Enter to add a parameter");return true;}const auto c=frameCells()[size_t(frameCell)];openNumericEditor(NumericPurpose::value,frameParameter(c.id)->name,juce::String(c.value,0));return true;}
+ if(k==juce::KeyPress::spaceKey&&!ctrl&&!alt){if(processor.nativeTrackerAuditionPlaying()&&frameFullStepPreview){processor.stopNativeTrackerAudition();frameFullStepPreview=false;return true;}frameFullStepPreview=true;const auto msg=processor.startNativeTracker(true,row,1,0,false,true);if(msg.isNotEmpty())announce(msg);return true;}
+ if(ctrl&&!alt&&(letter('c')||letter('v')||letter('x'))){if(letter('c')||letter('x')){frameClipboard=frameCells();announce("Frame copied");}if(letter('v')||letter('x')){recordUndo();auto& frames=currentPattern().steps[row].frames;if(letter('x')||frameClipboard.empty())frames.erase(frameRow);else frames[frameRow]=frameClipboard;processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(alt&&!ctrl&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){int next=std::clamp(jumpIndex+(k==juce::KeyPress::leftKey?-1:1),0,int(jumpSizes.size())-1);if(next!=jumpIndex){jumpIndex=next;announce("Increment "+juce::String(jumpSizes[size_t(jumpIndex)]));}return true;}
+ if(alt&&!ctrl&&(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::pageUpKey||k==juce::KeyPress::pageDownKey)){if(!frameCells().empty()){auto c=frameCells()[size_t(frameCell)];auto* d=frameParameter(c.id);changeFrameValue(c.value+d->step*jumpSizes[size_t(jumpIndex)]*((k==juce::KeyPress::upKey)?1:k==juce::KeyPress::downKey?-1:k==juce::KeyPress::pageUpKey?5:-5));}return true;}
+ if(ctrl&&!alt&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){const int next=frameCell+(k==juce::KeyPress::leftKey?-1:1);if(next>=0&&next<int(frameCells().size())){recordUndo();auto& cells=currentPattern().steps[row].frames[frameRow];std::swap(cells[size_t(frameCell)],cells[size_t(next)]);frameCell=next;processor.commitTrackerState();refreshFrameEditor(false);announce(framePosition(false));auditionFrame();}return true;}
+ if(!ctrl&&!alt&&(k==juce::KeyPress::deleteKey||k==juce::KeyPress::backspaceKey)){if(!frameCells().empty()){recordUndo();auto& frames=currentPattern().steps[row].frames;auto& cells=frames[frameRow];cells.erase(cells.begin()+frameCell);if(cells.empty())frames.erase(frameRow);processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(!ctrl&&!alt&&(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::pageUpKey||k==juce::KeyPress::pageDownKey)){int next=std::clamp(frameRow+(k==juce::KeyPress::upKey?-1:k==juce::KeyPress::downKey?1:k==juce::KeyPress::pageUpKey?-5:5),0,frameEditorLength()-1);if(next!=frameRow){frameRow=next;refreshFrameEditor(true);auditionFrame();}return true;}
+ if(!ctrl&&!alt&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){int next=std::clamp(frameCell+(k==juce::KeyPress::leftKey?-1:1),0,std::max(0,int(frameCells().size())-1));if(next!=frameCell){frameCell=next;refreshFrameEditor(false);announce(framePosition(false));}return true;}
+ if(k==juce::KeyPress::tabKey){announce(framePosition());return true;}
+ return true;
+}
+
 }

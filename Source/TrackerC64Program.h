@@ -76,6 +76,14 @@ struct Config {
    if(std::abs(bpmForFrames(n)-target)<std::abs(bpmForFrames(best)-target))best=n;
   return best;
  }
+ unsigned adjacentStepFrames(int direction)const noexcept{
+  unsigned chosen=0;double distance=1.e10;
+  for(unsigned n=minStepFrames();n<=maxStepFrames();++n){
+   const double delta=(bpmForFrames(n)-bpm)*direction;
+   if(delta>1.e-7&&delta<distance){chosen=n;distance=delta;}
+  }
+  return chosen;
+ }
  void setNativeStepFrames(unsigned frames)noexcept{
   nativeStepFrames=std::clamp(frames,minStepFrames(),maxStepFrames());
   bpm=bpmForFrames(nativeStepFrames);
@@ -239,6 +247,7 @@ struct Program {
   for(unsigned i=0;i<tag;++i){const auto r=image.at(at++),v=image.at(at++);out.push_back({r,v});}return out;
  }
  std::array<std::vector<double>,6> rowFrames,patternFrames; // host-only Song/Pattern cursor timestamps
+ std::vector<double> orderFrames; // first reachable occurrence of each F3 row, including HR pre-roll; -1 unreachable
  uint16_t init=0,play=0,data=0,tickAddress=0;
  unsigned loopFrame=0;
  bool arranged=false; // logical frame of the loop target, host only

@@ -1,11 +1,19 @@
-BISCOT1 SYNTH 0.99.10 TEST32.71
+BISCOT1 SYNTH 0.99.10 TEST32.73
 Sorgente completo VST3 e Player portable.
-F1 SID Table, F2 Pattern (Speed/Transpose per ripetizione), F3 Song.
-Invio modifica il valore; Alt+Invio aggiunge parametri; Ctrl+Invio seleziona
-Table/Pattern o apre in F2 il riferimento F3.
-Alt+P alterna Pattern/Song Mode; Space in F3 riproduce tutta la Song.
+F1 SID Table, F2 Pattern, F3 Song.
+Frame Editor: Su/Giu micro anteprima frame; Spazio anteprima intero step.
+F3: Su/Giu posiziona il transport; Spazio parte dallo step.
+Seek Song indicizzato in RAM con stato completo C64 e reSIDfp.
+Ctrl+Alt+Invio entra nello step F1: Frame Editor.
+Escape oppure Ctrl+Alt+Invio ritorna a F1.
+Alt+Invio aggiunge parametri, Invio modifica, frecce navigano.
+Ctrl+Alt+Shift+Su/Giu: BPM nativo successivo/precedente.
+Ctrl+Alt+Shift+P: Project Properties (nome, autore, clock, modello, BPM).
+Single/Dual SID bloccato nei progetti esistenti.
+Alt+P alterna Pattern/Song Mode; Space fa partire la riproduzione.
 Shift+Invio esporta SID/PRG.
-Fast: fasi PWM/cutoff condivise con eccezioni esatte, fallback 32.70.
-Explorer SID: unico tab dedicato, append e Play.
-Leggere RELEASE_NOTES_0.99.10_TEST32.71.md per misure e limiti.
+Priorita' nuovo trigger corretta; il Release non deve cancellare nuove note.
+Il TEST bit resta autentico, non resetta istantaneamente il Noise.
+Explorer SID: unico tab dedicato, append e Play (invariato).
+Leggere RELEASE_NOTES_0.99.10_TEST32.73.md per tasti, misure e limiti.
 Nessun benchmark privato incluso.

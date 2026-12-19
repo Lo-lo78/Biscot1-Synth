@@ -496,6 +496,6 @@ inline Program emit(const NativeResolvedInput& in,const Plan& p,const Generated*
  out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));
  out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;
  out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;out.nativeModulationKernel=bool(gen);
- out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;native61::finishDiagnostics(out,in);return out;
+ out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;out.orderFrames=in.orderFrames;native61::finishDiagnostics(out,in);return out;
 }
 } // namespace

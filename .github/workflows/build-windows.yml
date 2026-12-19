@@ -323,7 +323,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64NativePlaybackTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64NativePlaybackTest TrackerC64TransportTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -416,12 +416,16 @@ jobs:
         run: .\build\Release\TrackerC64FixedGridTest.exe
       - name: Verify continuous Song clock, drums, transpose and reuse
         run: .\build\Release\TrackerC64ContinuousSongTest.exe
+      - name: Verify native frame editor, retriggers and BPM shortcuts
+        run: .\build\Release\TrackerC64FrameEditorTest.exe
       - name: Test F3 order grid
         run: .\build\Release\TrackerC64OrderGridTest.exe
       - name: Verify shared modulation phases and F2 repeat transpose
         run: .\build\Release\TrackerC64ModulationTest.exe
       - name: Verify native PSID driver and reSIDfp playback
         run: .\build\Release\TrackerC64NativePlaybackTest.exe
+      - name: Verify C64 checkpoint transport and frame audition
+        run: .\build\Release\TrackerC64TransportTest.exe
       - name: Test synthetic SID fragment resynthesis
         run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test autonomous SID register capture

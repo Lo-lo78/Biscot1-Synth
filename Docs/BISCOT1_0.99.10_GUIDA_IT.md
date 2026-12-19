@@ -749,3 +749,18 @@ non cambia per effetto della velocità di una singola Table.
 Nel Player portable l'apertura di un .sid associato da Esplora file
 crea una nuova playlist se quella corrente non è vuota, importa il file
 e avvia la riproduzione; le precedenti playlist non vengono cancellate.
+
+## Tracker Commodore 64 — TEST32.72
+
+F1 SID Table; F2 Pattern; F3 Song. Ctrl+Alt+Invio su uno step F1 apre il Frame Editor. Su/Giù cambia il frame (partendo da zero); Sinistra/Destra il parametro; Alt+Invio apre la lista parametri; Invio modifica o inserisce. Ctrl+Shift+Invio inserisce e resta nella lista. Alt+Su/Giù modifica il valore, Alt+Sinistra/Destra l'incremento, Ctrl+Sinistra/Destra riordina. Ctrl+C/X/V copia/taglia/incolla il frame, Canc elimina il parametro, Ctrl+Z/Ctrl+Shift+Z annulla/ripristina. Spazio ascolta/ferma lo step; Escape torna indietro. Le curve si applicano a Pitch, Pulse Width e Cutoff mettendo Curve prima del parametro e un valore di destinazione in un frame successivo. Gate e TEST controllano i bit SID reali; TEST non garantisce un identico Noise in esecuzioni con diversa storia dell'oscillatore. Prima versione per step monofonici.
+
+Ctrl+Alt+Shift+Su/Giù cambia il BPM tra quelli interi in frame disponibili per PAL/NTSC (ferma il trasporto). Ctrl+Alt+Shift+P apre Project Properties; titolo, autore, released, clock, modello SID e BPM modificabili senza perdere la composizione. Single/Dual SID bloccato dopo la creazione. Il nome del file si cambia con Save As. Vedi le note TEST32.72 per i dettagli e i limiti.
+
+### TEST32.73 — Anteprima frame e posizione Song
+Nel Frame Editor (Ctrl+Alt+Invio su uno step F1), Su/Giù ascolta solo il frame
+selezionato, Spazio ascolta tutto lo step. In F3, Su/Giù porta il transport
+allo step scelto, Spazio parte dall'ancora selezionata e Ctrl+Spazio
+mette in pausa o riprende. Ctrl+Alt+Sinistra/Destra sposta per secondi,
+Ctrl+Alt+Spazio torna all'inizio. I checkpoint in RAM del computer mantengono
+lo stato del C64 e reSIDfp; la prima ricerca di una zona ancora non indicizzata
+può essere più lenta. L'export non include questi checkpoint.

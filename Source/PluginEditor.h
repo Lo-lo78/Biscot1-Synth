@@ -306,7 +306,7 @@ private:
  void openPresetBrowser(bool save);
  void openTracker(bool choose=true);
  void openSynthPatterns();
- void openC64TrackerSetup();
+ void openC64TrackerSetup(bool edit=false);
  void newC64TrackerProject();
  void openC64TrackerExport();
  void openC64ProjectDialog(bool save);

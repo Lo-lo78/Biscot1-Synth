@@ -23,6 +23,8 @@
 #ifndef FILTER6581_H
 #define FILTER6581_H
 
+#include <array>
+#include <algorithm>
 #include "Filter.h"
 #include "FilterModelConfig6581.h"
 #include "Integrator6581.h"
@@ -344,6 +346,16 @@ public:
         f0_dac(FilterModelConfig6581::getInstance()->getDAC(0.5))
     {}
 
+    struct TrackerSeekState { Filter::SeekState base;Integrator6581::TrackerSeekState hp,bp;std::array<unsigned short,2048> cutoff; };
+    TrackerSeekState saveTrackerSeekState() const noexcept {
+        TrackerSeekState s{Filter::saveTrackerSeekState(),hpIntegrator.saveTrackerSeekState(),bpIntegrator.saveTrackerSeekState(),{}};
+        std::copy_n(f0_dac,s.cutoff.size(),s.cutoff.begin());return s;
+    }
+    void restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+        Filter::restoreTrackerSeekState(s.base);hpIntegrator.restoreTrackerSeekState(s.hp);bpIntegrator.restoreTrackerSeekState(s.bp);
+        // f0_dac is owned exclusively by this Filter6581 (allocated with new[]).
+        std::copy(s.cutoff.begin(),s.cutoff.end(),const_cast<unsigned short*>(f0_dac));
+    }
     ~Filter6581() override;
 
     /**

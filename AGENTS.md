@@ -277,3 +277,20 @@ normal Open retains insertion after selection. Never overwrite saved
 playlists automatically. Run TrackerC64ModulationTest plus previous
 suites. Private project/SID samples are never part of source releases.
 Windows, NVDA and hardware validation remain required.
+
+TEST32.72: preserve TEST32.71 Fast/Legacy exporter paths, frame clock and shared phase compression. A new onset takes precedence over an old release or overlay; explicit legato with a held gate remains a tie. Hard Restart preparation must not erase a preceding onset or explicit hardware-frame command. F1 sparse native frame editing (BTP2 only if needed; BTP1 unchanged otherwise; text V2 only when used) is initially monophonic and operates at PAL/NTSC video-frame resolution. Keep existing row timeline and F2/F3 speed; retain, but do not execute, commands beyond shortened step duration. Use SID register values, genuine TEST bit, no fake noise reseeding. Ctrl+Alt+Enter enters/leaves Frame Editor; Ctrl+Alt+Shift+Up/Down changes adjacent integer-frame BPM, Ctrl+Alt+Shift+P reuses project setup without resetting banks or changing chip count. Both VST3 and portable share the panel and native compiler. Keep TrackerC64FrameEditorTest and real project trace/size/cycle comparisons. Do not claim physical noise identity, hardware testing or Windows/NVDA validation without actually performing them.
+
+## TEST32.73 checkpoint
+F1 Frame Editor cursor micro-auditions only its chosen video frame; Space
+still auditions the entire isolated Table step. Preserve preceding SID
+state and never fake Noise or Gate. F3 vertical row movement sets the
+first reachable absolute order occurrence including repetitions, speed,
+loops and preparation. An unreachable row must not start another row.
+Space starts/stops at the manual anchor; Ctrl+Space resumes actual
+position. Reuse the compiled Program and host-only C64SeekState checkpoints
+with complete reSIDfp state and pending audio burst; no PCM cache and no
+changes to the SID/PRG contents, C64 cycle budget or project format.
+Checkpoints are bounded and must remain valid after the scanner dies.
+Run TrackerC64TransportTest (exact audio, PAL/NTSC, both models, dual,
+loops, order positions and frame preview) plus prior tests. Do not claim
+Windows/NVDA or physical C64 tests unless performed.

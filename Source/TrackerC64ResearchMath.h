@@ -298,7 +298,7 @@ inline pitch02::SourceScore scoreModel(const NativeResolvedInput& in,const Arran
  return score;
 }
 inline Program reference(const NativeResolvedInput& in){
- Program p;p.config=in.config;p.config.loop=false;p.arranged=true;p.independentStreams=true;p.streamFrames=in.frames;p.previewReleaseSeconds=.02;p.rowFrames=in.rowFrames;p.patternFrames=in.patternFrames;
+ Program p;p.config=in.config;p.config.loop=false;p.arranged=true;p.independentStreams=true;p.streamFrames=in.frames;p.previewReleaseSeconds=.02;p.rowFrames=in.rowFrames;p.patternFrames=in.patternFrames;p.orderFrames=in.orderFrames;
  unsigned begin=0;for(auto sec:in.sections){for(unsigned rep=0;rep<sec.repeats;++rep)for(unsigned t=begin;t<sec.end;++t)p.recordSteps.push_back(t);begin=sec.end;}p.monitor.frameCycles.resize(p.recordSteps.size());return p;
 }
 inline Program build(const NativeResolvedInput& in,bool buffered){

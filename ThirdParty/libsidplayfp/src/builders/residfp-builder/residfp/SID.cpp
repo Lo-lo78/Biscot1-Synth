@@ -539,4 +539,21 @@ void SID::clockSilent(unsigned int cycles)
     }
 }
 
+bool SID::saveTrackerSeekState(TrackerSeekState& s) const noexcept {
+    const auto* linear=dynamic_cast<const ZeroOrderResampler*>(resampler.get());if(!linear)return false;
+    for(unsigned i=0;i<3;++i)s.voices[i]=voice[i];
+    s.oldFilter=filter6581->saveTrackerSeekState();s.newFilter=filter8580->saveTrackerSeekState();
+    s.external=externalFilter;s.resample=linear->saveTrackerSeekState();
+    s.scale=scaleFactor;s.ttl=busValueTtl;s.modelTtl=modelTTL;s.sync=nextVoiceSync;s.chipModel=model;s.combined=cws;s.bus=busValue;return true;
+}
+bool SID::restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+    auto* linear=dynamic_cast<ZeroOrderResampler*>(resampler.get());
+    if(!linear||s.chipModel!=model||s.combined!=cws||!linear->restoreTrackerSeekState(s.resample))return false;
+    for(unsigned i=0;i<3;++i){voice[i]=s.voices[i];voice[i].setWavDAC(oscDAC);voice[i].setEnvDAC(envDAC);}
+    for(unsigned i=0;i<3;++i)voice[i].setOtherVoices(voice[(i+2)%3],voice[(i+1)%3]);
+    filter6581->restoreTrackerSeekState(s.oldFilter);filter8580->restoreTrackerSeekState(s.newFilter);
+    externalFilter=s.external;scaleFactor=s.scale;busValueTtl=s.ttl;modelTTL=s.modelTtl;nextVoiceSync=s.sync;busValue=s.bus;
+    return true;
+}
+
 } // namespace reSIDfp

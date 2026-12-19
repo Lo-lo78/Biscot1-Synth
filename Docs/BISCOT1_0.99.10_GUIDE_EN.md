@@ -744,3 +744,19 @@ Alt+P toggles Pattern/Song Mode in the editors. Shift+Enter exports SID/PRG.
 Opening an associated SID from Windows Explorer uses a fresh playlist if
 the current playlist is not empty and starts playback. Existing playlists
 are preserved.
+
+## Commodore 64 Tracker — TEST32.72
+
+F1 SID Table; F2 Pattern; F3 Song. Ctrl+Alt+Enter on an F1 step enters Frame Editor. Up/Down selects frame, Left/Right parameter; Alt+Enter opens the picker; Enter inserts/edits. Ctrl+Shift+Enter inserts and keeps the picker open. Alt+Up/Down adjusts value, Alt+Left/Right increment, Ctrl+Left/Right reorders. Ctrl+C/X/V copies/cuts/pastes a frame, Delete removes a parameter, Ctrl+Z/Ctrl+Shift+Z undo/redo. Space auditions/stops the step; Escape returns. Curve before a Pitch, Pulse Width or Cutoff value interpolates towards a later target in the same step. TEST controls the actual SID bit, not an instant noise seed reset. First version supports monophonic Table rows.
+
+Ctrl+Alt+Shift+Up/Down moves between adjacent available native BPMs (stops playback). Ctrl+Alt+Shift+P opens Project Properties to edit title, author, released, clock, SID model(s) and BPM without resetting the composition. Chip count is locked after creation. Save As changes the filename. See TEST32.72 release notes for details and limitations.
+
+### TEST32.73 — Frame audition and Song position
+In the F1 Frame Editor (Ctrl+Alt+Enter), Up/Down auditions the selected
+hardware video frame, Space auditions the full isolated Table step.
+In F3, Up/Down positions the Song transport at the chosen order row,
+Space starts/stops at its anchor, Ctrl+Space pauses/resumes.
+Ctrl+Alt+Left/Right seeks by seconds, Ctrl+Alt+Space rewinds.
+Host-only C64 and full reSIDfp checkpoints make previously indexed
+locations faster to seek; the first seek to an unindexed area may
+take longer. Checkpoints are not exported with the SID/PRG.

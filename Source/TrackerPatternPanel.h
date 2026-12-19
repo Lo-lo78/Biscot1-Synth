@@ -5,6 +5,7 @@
 #include "PluginProcessor.h"
 #include "TrackerC64Monitor.h"
 #include "TrackerParameterCatalog.h"
+#include "TrackerC64FrameCells.h"
 #include "IncrementalParameterSearch.h"
 #include "ParameterSearchKey.h"
 #include "ScreenReaderAnnouncer.h"
@@ -32,7 +33,7 @@ public:
  void announceLibraryResult(const juce::String&);
  void restoreAfterPreset(bool clearHistory=true);
  unsigned lastHistoryEpoch=0;
- void restoreNativeFocus(){auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
+ void restoreNativeFocus(){if(frameEditor&&!numeric.isVisible())refreshFrameEditor(false);auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
  std::function<void()> onClose;
  std::function<void()> onOpenSong,onOpenOrder;
  const shortcuts::Settings* shortcutSettings=nullptr;
@@ -40,7 +41,7 @@ public:
  std::function<void()> onAbout;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
- std::function<void()> onNewC64Project;
+ std::function<void()> onNewC64Project,onProjectProperties;
 #if defined(BISCOT_PORTABLE_PLAYER)
  std::function<void()> onPortableSaveAs;
 #endif
@@ -75,6 +76,20 @@ private:
  bool shortcutEdit=false;int shortcutRow=-1,shortcutCell=0;
  std::array<int,3> lastParam{0,0,0};
  bool refreshing=false;
+ bool frameEditor=false,framePicker=false,frameFullStepPreview=false;
+ int frameRow=0,frameCell=0,frameParam=0;
+ std::vector<TrackerCell> frameClipboard;
+ int frameEditorLength() const;
+ int framePlayableLength() const;
+ const std::vector<TrackerCell>& frameCells() const;
+ juce::String framePosition(bool full=true) const;
+ juce::String frameCellText(const TrackerCell&) const;
+ void openFrameEditor();
+ void closeFrameEditor();
+ void refreshFrameEditor(bool speak);
+ void auditionFrame();
+ void changeFrameValue(double);
+ bool handleFrameEditor(const juce::KeyPress&,bool editing);
  bool stepRecording=false,recordSustainDown=false;
  int recordingNextStep=0,lastRealStep=0;
  int lastNativeAuditionRow=-1;unsigned lastNativeAuditionChip=99;

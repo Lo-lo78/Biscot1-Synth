@@ -296,6 +296,10 @@ inline const std::array definitions {
     Definition {"patKeyValuePageDown", "Tracker Pattern: Decrease value (large)", {K::pageDownKey, alt}},
     Definition {"patKeyValueMax", "Tracker Pattern: Maximum value", {K::homeKey, alt}},
     Definition {"patKeyValueMin", "Tracker Pattern: Minimum value", {K::endKey, alt}},
+    Definition {"patKeyTempoUp", "Tracker: Next native BPM", {K::upKey, ctrl|alt|shift}},
+    Definition {"patKeyTempoDown", "Tracker: Previous native BPM", {K::downKey, ctrl|alt|shift}},
+    Definition {"patKeyProjectProperties", "Tracker: Project properties", {'P', ctrl|alt|shift}},
+    Definition {"patKeyFrameEditor", "Tracker Table: Frame editor", {K::returnKey, ctrl|alt}},
     Definition {"patKeyEnter", "Tracker Pattern: Edit value / insert in picker", {K::returnKey, 0}},
     Definition {"patKeyAddParameter", "Tracker: Add parameter", {K::returnKey, alt}},
     Definition {"patKeyInsertKeep", "Tracker Pattern: Insert parameter and stay in picker", {K::returnKey, ctrl|shift}},
@@ -376,6 +380,9 @@ inline const std::array definitions {
     Definition {"songKeyValuePageDown", "Tracker Song: Decrease value (large)", {K::pageDownKey, alt}},
     Definition {"songKeyValueMax", "Tracker Song: Maximum value", {K::homeKey, alt}},
     Definition {"songKeyValueMin", "Tracker Song: Minimum value", {K::endKey, alt}},
+    Definition {"songKeyTempoUp", "Tracker: Next native BPM", {K::upKey, ctrl|alt|shift}},
+    Definition {"songKeyTempoDown", "Tracker: Previous native BPM", {K::downKey, ctrl|alt|shift}},
+    Definition {"songKeyProjectProperties", "Tracker: Project properties", {'P', ctrl|alt|shift}},
     Definition {"songKeyEnter", "Tracker Song: Edit value / insert in picker", {K::returnKey, 0}},
     Definition {"songKeyAddParameter", "Tracker: Add parameter", {K::returnKey, alt}},
     Definition {"songKeyInsertKeep", "Tracker Song: Insert parameter and stay in picker", {K::returnKey, ctrl|shift}},
@@ -664,6 +671,11 @@ public:
         if(!xml->hasAttribute("globalMonitorKeys"))for(const auto* id:{"sidCtlVolumeUp","sidCtlVolumeDown"}){
             const auto idx=size_t(indexOf(id));result.values[idx]=definitions[idx].original;
             for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx])result.values[i]=disabledChord;
+        }
+        for(const auto* id:{"patKeyFrameEditor","patKeyTempoUp","patKeyTempoDown","patKeyProjectProperties","songKeyTempoUp","songKeyTempoDown","songKeyProjectProperties"}){
+            const auto idx=size_t(indexOf(id));bool explicitKey=false;
+            for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
+            if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[idx]!=disabledChord&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
         }
         if(!sidExplicit)for(size_t i=0;i<result.values.size();++i)
             if(i!=sidIndex&&commandScope(i)==synthScope&&result.values[i]==result.values[sidIndex]){result.values[sidIndex]=disabledChord;break;}

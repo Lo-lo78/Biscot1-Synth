@@ -1,3 +1,4 @@
+#include "TrackerC64TempoDialog.h"
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerSongPanel.h"
 #include "EditorKeyboardBoundary.h"
@@ -149,7 +150,12 @@ void TrackerSongPanel::openOrder(){
  }else if(cfg.songOrderLoop>=0){
   auto entries=cfg.songOrder;entries.back().loopTarget=cfg.songOrderLoop;entries.back().loopCount=0;commitOrder(std::move(entries),false);
  }
- refreshOrder(false);if(!opening){navigator.grabKeyboardFocus();announce("Song. "+orderText());}
+ refreshOrder(false);
+ if(orderRow>=0&&processor.nativeTrackerOrderRow!=orderRow){
+  if(processor.nativeTrackerPlaying()){processor.nativeTrackerOrderRow=orderRow;processor.nativeTrackerAnchorSeconds=-1.;}
+  else {const auto msg=processor.followNativeTrackerOrderStep(orderRow);if(msg.isNotEmpty())announce(msg);}
+ }
+ if(!opening){navigator.grabKeyboardFocus();announce("Song. "+orderText());}
 }
 juce::String TrackerSongPanel::orderLabel(int col)const{
  static const char* labels[]{"Pattern","Repeat","Transpose","Speed","Loop Target","Loop Count","Song End"};
@@ -188,7 +194,7 @@ bool TrackerSongPanel::commitOrder(std::vector<c64tracker::SongOrderEntry> next,
  try{processor.setNativeTrackerSongOrder(std::move(next),-1);}
  catch(const std::exception& e){announce(juce::String(e.what()));return false;}
  if(record){if(orderUndo.size()>=128)orderUndo.erase(orderUndo.begin());orderUndo.push_back(std::move(before));orderRedo.clear();}
- refreshOrder(false);return true;
+ refreshOrder(false);processor.nativeTrackerOrderRow=orderRow>=0?orderRow:std::clamp(orderLastRow,0,std::max(0,int(processor.trackerNativeConfig.songOrder.size())-1));return true;
 }
 void TrackerSongPanel::setOrderValue(double value){
  if(!std::isfinite(value))return;auto next=processor.trackerNativeConfig.songOrder;
@@ -228,11 +234,11 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
  if(!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
  if(m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey){if(onNativeExport)onNativeExport();return true;}
  if(code==juce::KeyPress::spaceKey&&!m.isShiftDown()&&!m.isAltDown()){
-  if(!processor.nativeTrackerSongMode)processor.toggleNativeTrackerPlaybackMode();
+  if(!processor.nativeTrackerSongMode){processor.toggleNativeTrackerPlaybackMode();processor.nativeTrackerOrderRow=orderRow>=0?orderRow:std::clamp(orderLastRow,0,std::max(0,int(entries.size())-1));}
   auto message=processor.toggleNativeTracker(false,0,m.isCtrlDown(),0);if(message.isNotEmpty())announce(message);return true;
  }
  if(m.isCtrlDown()&&m.isAltDown()&&!m.isShiftDown()&&(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey||code==juce::KeyPress::spaceKey)){
-  if(!processor.nativeTrackerSongMode)processor.toggleNativeTrackerPlaybackMode();
+  if(!processor.nativeTrackerSongMode){processor.toggleNativeTrackerPlaybackMode();processor.nativeTrackerOrderRow=orderRow>=0?orderRow:std::clamp(orderLastRow,0,std::max(0,int(entries.size())-1));}
   auto msg=processor.seekNativeTracker(false,code==juce::KeyPress::spaceKey?0:(code==juce::KeyPress::leftKey?-1:1)*processor.nativeTrackerSeekSeconds.load(),code==juce::KeyPress::spaceKey);if(msg.isNotEmpty())announce(msg);return true;
  }
  if(m.isCtrlDown()&&!m.isAltDown()&&letter('s')){
@@ -259,7 +265,7 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
  }
  if(!m.isAltDown()&&m.isCtrlDown()&&(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey)){
   if(code==juce::KeyPress::upKey&&orderRow>=0){orderLastRow=orderRow;orderRow=-1;orderCell=0;refreshOrder(true);}
-  else if(code==juce::KeyPress::downKey&&orderRow<0&&!entries.empty()){orderRow=std::min(orderLastRow,int(entries.size())-1);refreshOrder(true);}return true;
+  else if(code==juce::KeyPress::downKey&&orderRow<0&&!entries.empty()){orderRow=std::min(orderLastRow,int(entries.size())-1);const auto msg=processor.followNativeTrackerOrderStep(orderRow);refreshOrder(true);if(msg.isNotEmpty())announce(msg);}return true;
  }
  if(m.isCtrlDown()||m.isAltDown())return true;
  if((code==juce::KeyPress::deleteKey||code==juce::KeyPress::backspaceKey)&&orderRow>=0){auto next=entries;next[size_t(orderRow)]={};if(commitOrder(std::move(next)))announce(orderText());return true;}
@@ -267,7 +273,7 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
  if(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||code==juce::KeyPress::pageUpKey||code==juce::KeyPress::pageDownKey||code==juce::KeyPress::homeKey||code==juce::KeyPress::endKey){
   if(orderRow<0||entries.empty())return true;const int n=int(entries.size());
   int next=code==juce::KeyPress::homeKey?0:code==juce::KeyPress::endKey?n-1:juce::jlimit(0,n-1,orderRow+(code==juce::KeyPress::upKey?-1:code==juce::KeyPress::downKey?1:code==juce::KeyPress::pageUpKey?-5:5));
-  if(next!=orderRow){orderRow=next;refreshOrder(true);}return true;
+  if(next!=orderRow){orderRow=next;const auto msg=processor.followNativeTrackerOrderStep(orderRow);refreshOrder(true);if(msg.isNotEmpty())announce(msg);}return true;
  }
  if(code==juce::KeyPress::tabKey)announce("Song. "+orderText());
  return true;
@@ -806,6 +812,14 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
  const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
  if(!mapped)return true;const auto& k=*mapped;
+ if(processor.trackerNativeMode&&!editing){
+  const auto chord=shortcuts::fromKey(k);const auto mods=shortcuts::ctrl|shortcuts::alt|shortcuts::shift;
+  if(chord==shortcuts::Chord{'P',mods}){if(onProjectProperties)onProjectProperties();return true;}
+  if(chord==shortcuts::Chord{juce::KeyPress::upKey,mods}||chord==shortcuts::Chord{juce::KeyPress::downKey,mods}){
+   auto& c=processor.trackerNativeConfig;const auto n=c.adjacentStepFrames(chord.code==juce::KeyPress::upKey?1:-1);
+   if(n){processor.setNativeTrackerTempo(n);announce(c64TempoLabel(c,n));}return true;
+  }
+ }
  if(orderMode)return handleOrder(k,editing);
  if(!editing&&shortcuts::isHostUndoKey(k)){picker=false;search.reset();undoRedo(k.getModifiers().isShiftDown());return true;}
  const auto m=k.getModifiers();const int code=k.getKeyCode();

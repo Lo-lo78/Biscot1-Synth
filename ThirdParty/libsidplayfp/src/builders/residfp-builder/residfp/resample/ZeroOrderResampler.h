@@ -56,6 +56,12 @@ public:
         sampleOffset(0),
         outputValue(0) {}
 
+    struct TrackerSeekState {int cached,cycles,offset,output;};
+    TrackerSeekState saveTrackerSeekState() const noexcept {return {cachedSample,cyclesPerSample,sampleOffset,outputValue};}
+    bool restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+        if(s.cycles!=cyclesPerSample)return false;
+        cachedSample=s.cached;sampleOffset=s.offset;outputValue=s.output;return true;
+    }
     bool input(int sample) override
     {
         bool ready = false;

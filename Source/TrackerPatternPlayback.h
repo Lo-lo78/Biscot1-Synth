@@ -44,6 +44,7 @@ struct TrackerPlayableRow {
  bool holdIntoNext=false;
  std::vector<TrackerAutomatedParameter> automation;
  std::vector<int> curveIndices;
+ TrackerStep nativeFrames;
 };
 struct TrackerPlayablePattern {
  int length=16, repeat=1;
@@ -65,6 +66,7 @@ inline TrackerPlayablePattern compileTrackerPattern(const TrackerPattern& patter
  auto automation=trackerCompileAllAutomation(pattern,flattened);
  for(int i=0;i<result.length;++i){
   auto& out=result.rows[(size_t)i];
+  if(auto found=pattern.steps.find(i);found!=pattern.steps.end())out.nativeFrames.frames=found->second.frames;
   out.automation=std::move(automation[(size_t)i]);
   for(int a=0;a<(int)out.automation.size();++a)
    if(out.automation[(size_t)a].active())out.curveIndices.push_back(a);

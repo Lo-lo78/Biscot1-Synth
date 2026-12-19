@@ -113,7 +113,9 @@ tempo=read('Source/TrackerC64TempoDialog.h')
 for src in (editor,app):
     assert 'addC64TempoSelector(*d,c,true)' in src
     assert 'addTextEditor("bpm"' not in src and 'getTextEditorContents("bpm")' not in src
-    assert 'config.setNativeStepFrames(unsigned(d->getComboBoxComponent("bpm")->getSelectedId()))' in src
+    assert 'const unsigned selectedFrames=unsigned(d->getComboBoxComponent("bpm")->getSelectedId());' in src
+    assert 'config.setNativeStepFrames(selectedFrames)' in src
+    assert 'applyNativeTrackerProjectProperties(std::move(config))' in src
     assert 'menu.addItem(10,"Project BPM")' in src and 'showC64TempoDialog(*safe' in src
 assert 'box.addItem(c64TempoLabel(c,n),int(n))' in tempo
 assert 'bpm->setEditableText(false)' in tempo and 'clock->onChange=' in tempo

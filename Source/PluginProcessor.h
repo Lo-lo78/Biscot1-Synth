@@ -165,6 +165,7 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void setNativeTrackerTempo(unsigned frames);
+ void applyNativeTrackerProjectProperties(c64tracker::Config config);
  void setNativeTrackerFixedGrid(bool fixed);
  void setNativeTrackerSongOrder(std::vector<c64tracker::SongOrderEntry> order,int loop);
  void restoreNativeTrackerState(const juce::ValueTree&);
@@ -182,12 +183,13 @@ public:
  NativeTrackerExportStamp nativeTrackerExportStamp()const noexcept;
  void rememberNativeTrackerExportReport(NativeTrackerExportStamp,const c64tracker::Program&);
  c64tracker::Program compileNativeTracker(bool pattern=false,int start=0,int limit=0,int lane=-1,NativeTrackerExportWork* deferred=nullptr,c64tracker::ExportProfile profile=c64tracker::ExportProfile::legacy,bool playArrangement=false);
- juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1,bool playArrangement=false);
+ juce::String startNativeTracker(bool pattern,int start=0,int limit=0,int lane=-1,bool playArrangement=false,bool forceAudition=false,int previewFrame=-1);
  void stopNativeTracker() noexcept;
  void stopNativeTrackerAudition() noexcept;
  void haltNativeTrackerPlayback() noexcept;
  juce::String toggleNativeTracker(bool pattern,int start=0,bool pauseOnly=false,int lane=0);
- juce::String seekNativeTracker(bool pattern,double seconds,bool rewind=false,int step=-1,int lane=0,bool startPlayback=false);
+ juce::String seekNativeTracker(bool pattern,double seconds,bool rewind=false,int step=-1,int lane=0,bool startPlayback=false,int orderStep=-1);
+ juce::String followNativeTrackerOrderStep(int step);
  void followNativeTrackerStep(bool pattern,int step,int lane=0);
  std::vector<int> nativeFragmentChoices() const;
  juce::String nativeFragmentLabel(int id) const;
@@ -195,18 +197,27 @@ public:
  bool nativeTrackerSongMode=false; // Alt+P, runtime only; default local work
  juce::String toggleNativeTrackerPlaybackMode();
  bool nativeTrackerSongPlayback=false; // F3 transport must never become an F2 seek anchor
+ int nativeTrackerOrderRow=0;
  int nativeTrackerCursorRow=-1,nativeTrackerCursorLane=0;bool nativeTrackerCursorPattern=true;
  unsigned nativeTrackerCursorChip=0;int nativeTrackerCursorSlot=-1;
  std::atomic<bool> nativeTrackerPausedByUser{false};
  double nativeTrackerAnchorSeconds=-1.; // explicit scrub anchor; negative = grid row
+ bool nativeTrackerAnchorNeedsOrigin=false; // cold F3 scrub before first PSID Play
  std::atomic<bool> nativeTrackerRunRequested{false};
  std::atomic<bool> nativeTrackerSeekFailed{false};
  bool nativeTrackerPlaying() const noexcept;
+ bool nativeTrackerAuditionPlaying() const noexcept;
  juce::String nativeTrackerMonitor(unsigned field,bool refresh=false);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  std::atomic<std::shared_ptr<c64tracker::Session>> nativeTrackerSession{},nativeTrackerTransport{};
  std::mutex nativeTrackerSeekMutex;
- std::jthread nativeTrackerSeekWorker;
+ std::jthread nativeTrackerSeekWorker,nativeTrackerIndexWorker;
+ std::shared_ptr<const c64tracker::Program> nativeTrackerSeekProgram;
+ std::shared_ptr<c64tracker::SeekIndex> nativeTrackerIndex;
+ bool nativeTrackerSeekProgramPattern=false;
+ double nativeTrackerSeekProgramRate=0.;
+ int nativeTrackerSeekFragmentRevision=-1;
+ void startNativeTrackerIndex(std::shared_ptr<const c64tracker::Program>,double rate,bool pattern);
  std::atomic<bool> nativeTrackerSeeking{false};
  std::atomic<uint64_t> nativeTrackerSeekTarget{0};
  std::vector<std::shared_ptr<c64tracker::Session>> nativeTrackerParked; // exact whole-session seek anchors

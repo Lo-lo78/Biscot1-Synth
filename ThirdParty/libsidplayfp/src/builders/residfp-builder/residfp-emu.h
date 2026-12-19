@@ -24,6 +24,7 @@
 #define RESIDFP_EMU_H
 
 #include <stdint.h>
+#include <array>
 
 #include "residfp/SID.h"
 #include "sidplayfp/SidConfig.h"
@@ -51,6 +52,13 @@ public:
     ~ReSIDfp() override;
 
     bool getStatus() const { return m_status; }
+    struct TrackerSeekState {reSIDfp::SID::TrackerSeekState chip;event_clock_t access=0;std::array<uint8_t,32> last{};};
+    bool saveTrackerSeekState(TrackerSeekState& s) const noexcept {
+        if(m_bufferpos!=0)return false;s.access=m_accessClk;sidemu::getStatus(s.last.data());return m_sid.saveTrackerSeekState(s.chip);
+    }
+    bool restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+        if(!m_sid.restoreTrackerSeekState(s.chip))return false;m_accessClk=s.access;m_bufferpos=0;restoreSeekRegisters(s.last.data());return true;
+    }
 
     uint8_t read(uint_least8_t addr) override;
     void write(uint_least8_t addr, uint8_t data) override;

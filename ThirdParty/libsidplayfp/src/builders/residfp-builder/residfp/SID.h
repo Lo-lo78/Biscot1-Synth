@@ -30,6 +30,10 @@
 #include "ExternalFilter.h"
 #include "Potentiometer.h"
 #include "Voice.h"
+#include "Filter6581.h"
+#include "Filter8580.h"
+#include "resample/ZeroOrderResampler.h"
+#include <array>
 
 #include "sidcxx11.h"
 
@@ -140,6 +144,19 @@ private:
     void voiceSync(bool sync);
 
 public:
+    // Tracker-only full reSIDfp state for the DECIMATE / INTERPOLATE path.
+    // Not a file format; compatible model, clock and sample rate required.
+    struct TrackerSeekState {
+        std::array<Voice,3> voices;
+        Filter6581::TrackerSeekState oldFilter;
+        Filter8580::TrackerSeekState newFilter;
+        ExternalFilter external;
+        ZeroOrderResampler::TrackerSeekState resample;
+        int scale,ttl,modelTtl;unsigned int sync;ChipModel chipModel;CombinedWaveforms combined;unsigned char bus;
+    };
+    bool saveTrackerSeekState(TrackerSeekState&) const noexcept;
+    bool restoreTrackerSeekState(const TrackerSeekState&) noexcept;
+
     SID();
     ~SID();
 

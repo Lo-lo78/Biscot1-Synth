@@ -92,6 +92,9 @@ public:
         nVgt = fmc.biscotNormalizedVoltage(Vgt);
     }
 
+    struct TrackerSeekState { int vx,vc;unsigned short gate,dac; };
+    TrackerSeekState saveTrackerSeekState() const noexcept {return {vx,vc,nVgt,n_dac};}
+    void restoreTrackerSeekState(const TrackerSeekState& s) noexcept {vx=s.vx;vc=s.vc;nVgt=s.gate;n_dac=s.dac;}
     void biscotSetCoefficients(unsigned short gate, unsigned short dac) noexcept { nVgt=gate; n_dac=dac; }
 
     int solve(int vi) const override;

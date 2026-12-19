@@ -76,6 +76,7 @@ struct NativeResolvedInput {
  std::vector<NativeMathTick> mathTicks;
  std::vector<NativeSourceSpan> sourceSpans;
  std::array<std::vector<double>,6> rowFrames,patternFrames;
+ std::vector<double> orderFrames;
  bool compiledTail=false;
 
  size_t playCalls()const {
@@ -97,7 +98,7 @@ struct NativeResolvedInput {
 inline Program compileResolvedLegacy(const NativeResolvedInput& in,const DeepCompileOptions* deep=nullptr){
  auto p=compile(in.config,in.frames,in.sections,in.loopSection,deep,deep&&deep->verify?&in.music:nullptr);
  if(in.compiledTail)p.previewReleaseSeconds=.02;
- p.rowFrames=in.rowFrames;p.patternFrames=in.patternFrames;
+ p.rowFrames=in.rowFrames;p.patternFrames=in.patternFrames;p.orderFrames=in.orderFrames;
  return p;
 }
 } // namespace biscot::c64tracker

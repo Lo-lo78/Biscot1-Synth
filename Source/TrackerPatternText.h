@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "TrackerC64FrameCells.h"
 // Portable, human-readable standalone Pattern export. Deliberately separate
 // from the full .biscot preset/REAPER VST3 state serializer.
 // Compatible with the legacy Lua field layout (pattern=, step TAB, cell TAB,
@@ -63,7 +64,8 @@ inline bool pairFields(std::string_view line,std::string_view prefix,int& index,
 inline std::string serializeTrackerPattern(const TrackerPattern& p,int slot){
  std::ostringstream out;out.imbue(std::locale::classic());
  out<<std::setprecision(17);
- out<<"BISCOT1_TRACKER_PATTERN_V1\n";
+ bool hasFrames=false;for(auto& [st,data]:p.steps)hasFrames|=!data.frames.empty();
+ out<<(hasFrames?"BISCOT1_TRACKER_PATTERN_V2\n":"BISCOT1_TRACKER_PATTERN_V1\n");
  out<<"pattern="<<slot<<'\n';
  out<<"name_hex="<<detail::hexBytes(p.name)<<'\n';
  out<<"length="<<p.length<<'\n';
@@ -81,6 +83,7 @@ inline std::string serializeTrackerPattern(const TrackerPattern& p,int slot){
    out<<"step\t"<<step<<'\t'<<tab+1<<'\n';
    for(const auto& c:cells)out<<"cell\t"<<c.id<<'\t'<<c.value<<'\n';
   }
+  for(const auto& [f,cells]:data.frames)if(!cells.empty()){out<<"frame\t"<<step<<'\t'<<f<<'\n';for(auto c:cells)out<<"fcell\t"<<c.id<<'\t'<<c.value<<'\n';}
  }
  return out.str();
 }
@@ -92,11 +95,12 @@ inline bool deserializeTrackerPattern(const std::string& text,int& slot,TrackerP
  std::string line;
  if(!std::getline(in,line))return false;
  if(!line.empty()&&line.back()=='\r')line.pop_back();
- if(line!="BISCOT1_TRACKER_PATTERN_V1" && line!="BISCOT1_NATIVE_PATTERN_V1")return false;
+ const bool hasFrames=line=="BISCOT1_TRACKER_PATTERN_V2";
+ if(!hasFrames&&line!="BISCOT1_TRACKER_PATTERN_V1" && line!="BISCOT1_NATIVE_PATTERN_V1")return false;
  TrackerPattern candidate(false);
  std::map<int,double> speeds;std::map<int,int> transposes;
  bool hasSlot=false,hasLength=false,hasRepeat=false,hasMidi=false,hasRelease=false;
- int proposedSlot=-1,step=-1,tab=-1,rows=0;
+ int proposedSlot=-1,step=-1,tab=-1,rows=0,frame=-1;
  while(std::getline(in,line)){
   if(!line.empty()&&line.back()=='\r')line.pop_back();
   if(line.empty())continue;
@@ -131,7 +135,15 @@ inline bool deserializeTrackerPattern(const std::string& text,int& slot,TrackerP
    int target=0;std::string_view value;
    if(!detail::pairFields(v,"step\t",target,value)||!detail::integer(value,tab)||
       target<0||target>=1024||tab<1||tab>3)return false;
-   step=target;--tab;if(++rows>3072)return false;
+   step=target;frame=-1;--tab;if(++rows>3072)return false;
+  }else if(v.starts_with("frame\t")){
+   int target=0;std::string_view value;
+   if(!hasFrames||!detail::pairFields(v,"frame\t",target,value)||!detail::integer(value,frame)||target<0||target>=1024||frame<0||frame>=trackerMaxStepFrames)return false;
+   step=target;tab=-1;if(!candidate.steps[step].frames.try_emplace(frame).second)return false;
+  }else if(v.starts_with("fcell\t")){
+   int id=0;std::string_view value;double number=0;
+   if(!hasFrames||step<0||frame<0||!detail::pairFields(v,"fcell\t",id,value)||!detail::real(value,number)||!c64tracker::validFrameCell({id,number}))return false;
+   auto& cells=candidate.steps[step].frames[frame];if(cells.size()>=trackerMaxFrameCells||std::any_of(cells.begin(),cells.end(),[&](auto c){return c.id==id;}))return false;cells.push_back({id,number});
   }else if(v.starts_with("cell\t")){
    int id=0;std::string_view value;double number=0;
    if(step<0||tab<0||!detail::pairFields(v,"cell\t",id,value)||
@@ -143,6 +155,7 @@ inline bool deserializeTrackerPattern(const std::string& text,int& slot,TrackerP
   }else return false;
  }
  if(!hasSlot||!hasLength||!hasRepeat||!hasMidi||!hasRelease)return false;
+ for(const auto& [st,item]:candidate.steps)for(const auto& [f,cells]:item.frames)if(cells.empty())return false;
  candidate.repeatSpeeds.assign((size_t)candidate.repeat,1.);
  candidate.repeatTransposes.assign((size_t)candidate.repeat,0);
  for(const auto& [index,value]:speeds){if(index>candidate.repeat)return false;candidate.repeatSpeeds[(size_t)(index-1)]=value;}

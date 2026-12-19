@@ -302,6 +302,11 @@ public:
         setFilterCurve(0.5);
     }
 
+    struct TrackerSeekState { Filter::SeekState base;Integrator8580::TrackerSeekState hp,bp;double curve; };
+    TrackerSeekState saveTrackerSeekState() const noexcept {return {Filter::saveTrackerSeekState(),hpIntegrator.saveTrackerSeekState(),bpIntegrator.saveTrackerSeekState(),cp};}
+    void restoreTrackerSeekState(const TrackerSeekState& s) noexcept {
+        Filter::restoreTrackerSeekState(s.base);hpIntegrator.restoreTrackerSeekState(s.hp);bpIntegrator.restoreTrackerSeekState(s.bp);cp=s.curve;
+    }
     ~Filter8580() override;
 
     /**
