@@ -165,7 +165,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.73"
+  +"\nDevelopment build: TEST32.74"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -274,7 +274,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  };
  songPanel->onPattern=[this]{
   lastTrackerWasSong=false;proc.state.state.setProperty(juce::Identifier("trackerLastMode"),0,nullptr);
-  showSynthWidgets(false);if(trackerPanel){trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
+  showSynthWidgets(false);if(trackerPanel){if(!proc.trackerNativeMode||!proc.trackerNativeConfig.fixedPatternGrid)trackerPanel->setCursorRegion(songPanel->cursorRegion());trackerPanel->open();}};
  songPanel->onNativeExport=[this]{openC64TrackerExport();};
  trackerPanel->onNewC64Project=songPanel->onNewC64Project=[this]{newC64TrackerProject();};
   trackerPanel->onProjectProperties=songPanel->onProjectProperties=[this]{openC64TrackerSetup(true);};
@@ -293,7 +293,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   if(!songPanel||!proc.trackerNativeMode)return;
   trackerPanel->suspendForSong(true);
   lastTrackerWasSong=true;
-  songPanel->setCursorRegion(trackerPanel->cursorRegion());
+  if(!proc.trackerNativeMode||!proc.trackerNativeConfig.fixedPatternGrid)songPanel->setCursorRegion(trackerPanel->cursorRegion());
   proc.state.state.setProperty(juce::Identifier("trackerLastMode"),1,nullptr);
   songPanel->open();
  };
@@ -2148,7 +2148,7 @@ void BiscotEditor::openC64TrackerSetup(bool edit){
  auto* chips=d->getComboBoxComponent("chips");auto* model2=d->getComboBoxComponent("model2");
  chips->setEnabled(!edit);model2->setEnabled(c.dual);
  chips->onChange=[chips,model2]{model2->setEnabled(chips->getSelectedItemIndex()==1);};
- d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");addC64TempoSelector(*d,c,true);
+ d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");addC64TempoSelector(*d,c,true);addC64EngineSpeedSelector(*d,c);
  d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
  d->interceptEscapeFromChildren();
  d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d,edit,c](int result){if(!safe)return;if(edit&&result!=1){if(safe->songPanel->isVisible())safe->songPanel->restoreNativeFocus();else safe->trackerPanel->restoreNativeFocus();return;}if(result!=1){
@@ -2157,7 +2157,7 @@ void BiscotEditor::openC64TrackerSetup(bool edit){
 #endif
  safe->focus(Control::grid,true);return;}
   auto config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
-  config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
+  config.engineSpeed=unsigned(juce::jlimit(1,4,d->getComboBoxComponent("engineSpeed")->getSelectedId()));config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
   config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();const unsigned selectedFrames=unsigned(d->getComboBoxComponent("bpm")->getSelectedId());
   if(!edit||c.ntsc!=config.ntsc||selectedFrames!=c.nearestStepFrames(c.bpm)||c.nativeStepFrames)config.setNativeStepFrames(selectedFrames);
   if(edit){safe->proc.applyNativeTrackerProjectProperties(std::move(config));if(safe->songPanel->isVisible())safe->songPanel->restoreNativeFocus();else safe->trackerPanel->restoreNativeFocus();if(safe->songPanel->isVisible())safe->songPanel->announceLibraryResult("Project properties updated");else safe->trackerPanel->announceLibraryResult("Project properties updated");return;}

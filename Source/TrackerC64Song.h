@@ -121,7 +121,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     if(fixed)truncate(position);else if(cycle==0)t.rowFrames.back()=position;
     const double fullDuration=(sourceEnd-sourceStart)/fragmentSpeed;
     const double duration=fragment.previewFrames>0?std::min(fullDuration,fragment.previewFrames):fullDuration;
-    if(duration<1.)throw std::runtime_error("SID Fragment shorter than one video frame");
+    if(duration<1.)throw std::runtime_error("SID Fragment shorter than one engine frame");
     for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,laneTranspose+(dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96)),&fragment,step,rates.pitch,sourceStart});position+=duration;}
     if(!fixed)t.end=position;continue;
    }}
@@ -136,7 +136,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
    for(int entry=0;entry<c.repeat;++entry)for(int repeat=0;repeat<p.repeat;++repeat){
     const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const int tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
     const double d=grid/(speed*c.speed*ps);
-    if(d<1.)throw std::runtime_error("Pattern step faster than one video frame; reduce speed");
+    if(d<1.)throw std::runtime_error("Pattern step faster than one engine frame; reduce speed");
     for(int step=0;step<c.playLength;++step){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,laneTranspose+(dynamicTranspose?0:c.transpose)+tr});position+=d;}
    }
    if(!fixed){if(overlay){t.polyEnd=std::max(t.polyEnd,position);t.end+=grid/speed;}else t.end=position;}
@@ -568,7 +568,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     const auto hr=[&](unsigned id,unsigned fallback,unsigned max){return x[id]<0?fallback:quantize(x[id],max);};
     const bool hasHR=std::any_of(x.begin()+371,x.begin()+376,[](double value){return value>=0;});
     const unsigned mode=v.frameGateExplicit?0u:hr(370,hasHR?2u:0u,5);
-    const unsigned lead=std::max(1u,hr(371,2,4));
+    const unsigned lead=std::max(1u,hr(371,2,4))*cfg.engineMultiplier();
     if((retrigger[op]&&audible)||explicitFrame[op])onsets[c*3+op].push_back(tick);
     if(const auto* e=activeFragment[op]){const auto& raw=*fragmentRegs[op];const unsigned src=e->voice->sourceOperator*7;
      for(unsigned k=0;k<7;++k)regs[o+k]=raw[src+k];
@@ -778,7 +778,7 @@ inline ArrangementPlan planArrangement(const Config& cfg,const TrackerSongBank& 
  if(cfg.songOrder.size()>100||cfg.songOrderLoop< -1||cfg.songOrderLoop>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song order loop");
  ArrangementPlan plan;
  std::vector<int> first(cfg.songOrder.size(),-1);std::vector<unsigned> passes(cfg.songOrder.size(),0);
- for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per video frame");}
+ for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per engine frame");}
  for(size_t row=0;row<cfg.songOrder.size();){
   if(plan.songs.size()>=4096)throw std::invalid_argument("Song order loop exceeds 4096 entries");
   const auto& e=cfg.songOrder[row];if(first[row]<0)first[row]=int(plan.songs.size());

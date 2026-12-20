@@ -760,3 +760,9 @@ Ctrl+Alt+Left/Right seeks by seconds, Ctrl+Alt+Space rewinds.
 Host-only C64 and full reSIDfp checkpoints make previously indexed
 locations faster to seek; the first seek to an unindexed area may
 take longer. Checkpoints are not exported with the SID/PRG.
+
+### TEST32.74 — Global Engine Speed
+
+In F3, Ctrl+Up opens the Length header; Right selects Engine Speed. Enter to type 1, 2, 3 or 4, or Alt+Up/Down to change it. Ctrl+Down returns to the Song row. The same setting appears in New Project and Project Properties (Ctrl+Alt+Shift+P).
+
+At unchanged BPM, 2x/3x/4x double/triple/quadruple the editable ticks in F1 (Ctrl+Alt+Enter). Local Table, Pattern and Song Speed remain independent musical speed controls. Engine Speed is shared by the entire project including SID/PRG export (CIA Timer A at 2–4x). Extra tick updates can require more RAM and CPU. At 1x the VBI driver remains unchanged. Entering F1/F2 selects Pattern Mode; entering F3 selects Song Mode. Alt+P still toggles manually. F1 and F2 retain independent cursor positions.

@@ -65,7 +65,9 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
   const NativeImageView& code;
   NativeVerification& result;
   const unsigned ownedEnd;
-  const unsigned frameCycles;
+  const unsigned frameCycles,budget,latch;
+  const bool cia;
+  unsigned ciaWrites=0;bool ciaRead=false;
   const bool loop,dual;
   const uint64_t loopFrame;
   uint64_t activeTotal=0;
@@ -79,8 +81,8 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
   std::array<uint64_t,6> testOn{};
   std::array<unsigned,6> testFrame{};
   const Frame empty;
-  Bus(const std::vector<const Frame*>& e,const Frame& i,const NativeImageView& c,NativeVerification& r,unsigned end,unsigned cycles,bool l,bool d,uint64_t lf)
-   :expected(e),init(i),code(c),result(r),ownedEnd(end),frameCycles(cycles),loop(l),dual(d),loopFrame(lf){}
+  Bus(const std::vector<const Frame*>& e,const Frame& i,const NativeImageView& c,NativeVerification& r,unsigned end,const Config& cfg,bool l,bool d,uint64_t lf)
+   :expected(e),init(i),code(c),result(r),ownedEnd(end),frameCycles(cfg.cyclesPerFrame()),budget(cfg.playCycleBudget()),latch(cfg.ciaTimerLatch()),cia(cfg.engineMultiplier()>1),loop(l),dual(d),loopFrame(lf){}
   void fail(const char* reason,unsigned a=0){if(valid){valid=false;result.error=reason;result.firstBadAddress=a;}}
   const Frame& frame()const {if(index<expected.size())return *expected[index];if(loop)return *expected[loopFrame+(index-expected.size())%(expected.size()-loopFrame)];return empty;}
   bool sid(unsigned a)const{return (a>=0xd400&&a<=0xd418)||(dual&&a>=0xd420&&a<=0xd438);}
@@ -91,6 +93,7 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
   uint8_t cpuRead(uint_least16_t a)override{
    if(a==(initializing?code.init:code.play))entered=true;
    if(entered){
+    if(cia&&initializing&&a==0xdc0d&&ciaWrites==3&&!ciaRead){ciaRead=true;return 0;}
     if(a<0x100){++result.zeroPageReads;fail("Zero Page read",a);}
     else if(!owned(a)&&!(a>=0x100&&a<0x200)&&!(a>=0x400&&a<0x41a)&&!sid(a))fail("Read outside declared memory",a);
    }
@@ -99,19 +102,25 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
   void cpuWrite(uint_least16_t a,uint8_t v)override{
    const auto now=scheduler.getTime(libsidplayfp::EVENT_CLOCK_PHI2);
    if(a==0x0200){
-    if(active||(!entered&&initializing)|| (initializing&&position!=init.size())){fail("Invalid Init or Play marker",a);return;}
+    if(active||(!entered&&initializing)|| (initializing&&(position!=init.size()||(cia&&(ciaWrites!=4||!ciaRead))))){fail("Invalid Init or Play marker",a);return;}
     if(restarting){ram[0x0418]=0x0a;restarting=false;}
     active=true;initializing=false;entered=false;position=0;start=now;poisonHost();return;
    }
    if(a==0x0201){
     if(!active||!entered||position!=frame().size()){fail("Missing or incomplete Play writes",a);return;}
     const auto elapsed=now-start;const auto cycles=elapsed>=12?unsigned(elapsed-12):0u;
-    if(cycles>=frameCycles){fail("Play exceeds nominal video-frame budget",a);return;}
+    if(cycles>=budget){fail("Play exceeds nominal engine-tick budget",a);return;}
     if(index<expected.size()){activeTotal+=cycles;result.activeFrameCycles.push_back(cycles);}
     result.peakCycles=std::max(result.peakCycles,cycles);++index;result.playCalls=index;
     active=false;entered=false;return;
    }
    if(entered){
+    if(cia&&initializing&&a>=0xdc00&&a<=0xdc0f){
+     const unsigned addresses[]={0xdc0e,0xdc04,0xdc05,0xdc0e};
+     const unsigned values[]={0,latch&255,latch>>8,0x11};
+     if(ciaWrites>=4||addresses[ciaWrites]!=a||values[ciaWrites]!=v||(ciaWrites==3&&!ciaRead)){fail("Invalid CIA timer initialization",a);return;}
+     ++ciaWrites;return;
+    }
     if(a<0x100){++result.zeroPageWrites;fail("Zero Page write",a);}
     else if(!owned(a)&&!(a>=0x100&&a<0x200)&&!sid(a))fail("Write outside declared memory",a);
    }
@@ -143,7 +152,7 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
    }
    ++position;
   }
- } bus(expected,init,code,out,ownedEnd,source.config.cyclesPerFrame(),loop,source.config.dual,loopFrame);
+ } bus(expected,init,code,out,ownedEnd,source.config,loop,source.config.dual,loopFrame);
  std::copy(code.image.begin(),code.image.end(),bus.ram.begin()+code.load);
  for(unsigned a=loadedEnd;a<ownedEnd;++a)bus.ram[a]=uint8_t(0x5b+(a-loadedEnd)*31);
  bus.poisonHost();
@@ -159,7 +168,7 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
  // host ZP again, then verify the beginning without mixing its measurements
  // into the first full traversal's CPU statistics.
  auto full=std::move(out);out=NativeVerification{};
- bus.ram[0x0418]=0x05;bus.restarting=true;bus.initializing=true;bus.entered=false;
+ bus.ram[0x0418]=0x05;bus.restarting=true;bus.initializing=true;bus.entered=false;bus.ciaWrites=0;bus.ciaRead=false;
  bus.index=bus.position=0;bus.activeTotal=0;bus.gate.fill(false);bus.test.fill(false);bus.haveOff.fill(false);
  for(unsigned a=loadedEnd;a<ownedEnd;++a)bus.ram[a]=uint8_t(0x9d+(a-loadedEnd)*13);
  bus.poisonHost();

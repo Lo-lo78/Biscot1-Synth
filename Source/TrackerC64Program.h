@@ -60,14 +60,24 @@ struct Config {
  double bpm=120.;
  std::string title,author,released;
  double clock()const noexcept{return ntsc?1022727.:985248.;}
- unsigned cyclesPerFrame()const noexcept{return ntsc?17095u:19656u;}
+ // Engine ticks are independent of the musical/raster grid. At 1x retain
+ // the original VBI player and byte-identical raster bootstrap.
+ unsigned engineSpeed=1;
+ unsigned engineMultiplier()const noexcept{return std::clamp(engineSpeed,1u,4u);}
+ unsigned videoCyclesPerFrame()const noexcept{return ntsc?17095u:19656u;}
+ double videoFrameRate()const noexcept{return clock()/videoCyclesPerFrame();}
+ unsigned cyclesPerFrame()const noexcept{return (videoCyclesPerFrame()+engineMultiplier()/2)/engineMultiplier();}
+ unsigned ciaTimerLatch()const noexcept{return cyclesPerFrame()-1;}
+ // Leave room for IRQ dispatch and typical VIC-II badline DMA. Nominal
+ // cycles do not prove worst-case physical hardware with active sprites.
+ unsigned playCycleBudget()const noexcept{return cyclesPerFrame()-(engineMultiplier()>1?cyclesPerFrame()/10+128u:0u);}
  double frameRate()const noexcept{return clock()/cyclesPerFrame();}
  // Native Tempo: one tracker row (a sixteenth note) occupies a whole
  // number of raster frames. Zero retains the old arbitrary-BPM projects.
  unsigned nativeStepFrames=0;
- double bpmForFrames(unsigned frames)const noexcept{return frames?15.*frameRate()/frames:0.;}
- unsigned minStepFrames()const noexcept{return unsigned(std::ceil(15.*frameRate()/400.));}
- unsigned maxStepFrames()const noexcept{return unsigned(std::floor(15.*frameRate()/20.));}
+ double bpmForFrames(unsigned frames)const noexcept{return frames?15.*videoFrameRate()/frames:0.;}
+ unsigned minStepFrames()const noexcept{return unsigned(std::ceil(15.*videoFrameRate()/400.));}
+ unsigned maxStepFrames()const noexcept{return unsigned(std::floor(15.*videoFrameRate()/20.));}
  bool validStepFrames(unsigned frames)const noexcept{return frames>=minStepFrames()&&frames<=maxStepFrames();}
  unsigned nearestStepFrames(double target)const noexcept{
   if(!std::isfinite(target))target=120.;
@@ -93,8 +103,16 @@ struct Config {
   bpm=std::isfinite(savedBpm)?std::clamp(savedBpm,20.,400.):120.;
   if(savedFrames>0&&validStepFrames(unsigned(savedFrames)))setNativeStepFrames(unsigned(savedFrames));
  }
- double stepFrames()const noexcept{return validStepFrames(nativeStepFrames)?double(nativeStepFrames):15.*frameRate()/bpm;}
+ double stepFrames()const noexcept{return validStepFrames(nativeStepFrames)?double(nativeStepFrames)*engineMultiplier():15.*frameRate()/bpm;}
 };
+// Set CIA1 timer A only after the actual player Init has completed. PSID
+// driver enables the interrupt, PRG polls ICR with interrupts disabled.
+// $DC0D is read (not written): preserve the host interrupt mask.
+template<class Emit> inline void emitCiaTimer(const Config& cfg,Emit emit){
+ const unsigned latch=cfg.ciaTimerLatch();
+ emit({0xa9,0,0x8d,0x0e,0xdc,0xa9,latch&255,0x8d,0x04,0xdc,
+       0xa9,latch>>8,0x8d,0x05,0xdc,0xad,0x0d,0xdc,0xa9,0x11,0x8d,0x0e,0xdc});
+}
 // Nominal full-scale hardware Release durations at 1 MHz.
 inline constexpr std::array<double,16> releaseTimes{.006,.024,.048,.072,.114,.168,.204,.240,.300,.750,1.5,2.4,3.,9.,15.,24.};
 struct Write {uint8_t reg=0,value=0;}; // chip two registers are 32..56 ($d420..$d438)
@@ -258,7 +276,7 @@ struct Program {
  uint64_t changedWriteTiming=0;
  bool nativeMathKernel=false,nativePhraseKernel=false,nativeModulationKernel=false;
  double previewReleaseSeconds=.02; // host-only; does not change the SID image
- bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.cyclesPerFrame();}
+ bool fits()const noexcept{return monitor.used<=monitor.total && monitor.peakCycles<config.playCycleBudget();}
  std::vector<uint8_t> prg()const {
   if(!fits())throw std::runtime_error("C64 RAM or CPU budget exceeded");
   std::vector<uint8_t> out{uint8_t(loadAddress&255),uint8_t(loadAddress>>8)};
@@ -269,7 +287,7 @@ struct Program {
   if(!fits())throw std::runtime_error("C64 RAM or CPU budget exceeded");
   std::vector<uint8_t> out(0x7c,0);out[0]='P';out[1]='S';out[2]='I';out[3]='D';
   auto be=[&](size_t i,unsigned v){out[i]=uint8_t(v>>8);out[i+1]=uint8_t(v);};
-  be(4,config.dual?3:2);be(6,0x7c);be(8,loadAddress);be(10,init);be(12,play);be(14,1);be(16,1);
+  be(4,config.dual?3:2);be(6,0x7c);be(8,loadAddress);be(10,init);be(12,play);be(14,1);be(16,1);if(config.engineMultiplier()>1)out[21]=1; // CIA1 Timer A
   auto field=[&](size_t i,const std::string& s){for(size_t n=0;n<std::min<size_t>(32,s.size());++n){const auto c=static_cast<unsigned char>(s[n]);out[i+n]=(c>=32&&c<=126)?c:'?';}};
   field(22,config.title);field(54,config.author);field(86,config.released);
   unsigned flags=(config.ntsc?2u:1u)<<2;flags|=(config.model8580?2u:1u)<<4;
@@ -576,10 +594,13 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  emit({0x78,0xa9,0x35,0x85,0x01,0xa9,0});emit({0x20});auto initPatch=a.size();word(0);
  abs(0xad,0xd011);emit({0x29,0xef});abs(0x8d,0xd011);
- auto wait=pc();abs(0xad,0xd011);branch(0x30,wait);abs(0xad,0xd012);branch(0xd0,wait);
+ auto wait=pc();
+ if(cfg.engineMultiplier()>1){abs(0xad,0xdc0d);emit({0x29,1});branch(0xf0,wait);}
+ else {abs(0xad,0xd011);branch(0x30,wait);abs(0xad,0xd012);branch(0xd0,wait);}
  emit({0x20});auto playPatch=a.size();word(0);
- auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);abs(0x4c,wait);
+ if(cfg.engineMultiplier()==1){auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);}abs(0x4c,wait);
  p.init=uint16_t(pc());patchWord(initPatch,p.init);
+ if(cfg.engineMultiplier()>1){emit({0x20});auto core=a.size();word(0);emitCiaTimer(cfg,emit);emit({0x60});patchWord(core,pc());}
  emit({0xa9,0,0xa2,24});auto clear=pc();abs(0x9d,0xd400);if(cfg.dual)abs(0x9d,0xd420);emit({0xca});branch(0x10,clear);
  std::vector<size_t> scratchFix,doneFix,stageCalls;size_t initPrefetch=0,playPrefetch=0;
  if(buffered){emit({0xa9,0});variable(0x8d,tickLo);variable(0x8d,tickHi);}
@@ -1057,7 +1078,7 @@ inline Program compile(const Config& cfg,const std::vector<Frame>& frames,const 
   return candidate.image.size()+minSaving<best.image.size();
  };
  if(cfg.optimize){for(bool full:{false,true})for(bool ramps:{false,true}){auto candidate=compileVariant(cfg,frames,sections,loopSection,true,ramps,false,full);
-  if(cfg.bufferedWrites?prefer(candidate,0):(candidate.monitor.peakCycles<cfg.cyclesPerFrame()&&candidate.image.size()<best.image.size()))best=std::move(candidate);}}
+  if(cfg.bufferedWrites?prefer(candidate,0):(candidate.monitor.peakCycles<cfg.playCycleBudget()&&candidate.image.size()<best.image.size()))best=std::move(candidate);}}
  if(deep)deep->update(27);
  if(cfg.optimize&&frames.size()>=64&&frames.size()<=maxSongFrames){
   size_t writes=0;for(const auto& frame:frames)writes+=frame.size();

@@ -165,6 +165,8 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void setNativeTrackerTempo(unsigned frames);
+ void setNativeTrackerEngineSpeed(unsigned speed);
+ void setNativeTrackerPlaybackMode(bool song);
  void applyNativeTrackerProjectProperties(c64tracker::Config config);
  void setNativeTrackerFixedGrid(bool fixed);
  void setNativeTrackerSongOrder(std::vector<c64tracker::SongOrderEntry> order,int loop);

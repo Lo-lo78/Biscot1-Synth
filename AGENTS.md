@@ -294,3 +294,20 @@ Checkpoints are bounded and must remain valid after the scanner dies.
 Run TrackerC64TransportTest (exact audio, PAL/NTSC, both models, dual,
 loops, order positions and frame preview) plus prior tests. Do not claim
 Windows/NVDA or physical C64 tests unless performed.
+
+## TEST32.74 checkpoint
+Project-wide Engine Speed is saved as c64TrackerEngineSpeed (default 1),
+not multiplied into BPM or local repeat speed. Config::videoFrameRate and
+nativeStepFrames define the musical grid; frameRate and cyclesPerFrame
+define actual engine ticks. PAL 1x VBI export byte-for-byte unchanged;
+higher speeds use CIA1 Timer A in PSID Init after core Init, and CIA
+underflow polling in standalone PRG. Native verifier accepts only the
+specific timer setup during Init/re-init and retains ordered SID, RAM,
+BSS and ZP proof. Reserve 10% of nominal tick plus 128 cycles at >1x.
+Do not claim physical hardware validation. F1 sparse frames retain tick
+indices; no rescaling of explicit events, 1024 frame bound. Hard Restart
+lead preserves video-frame time. F1/F2 cursor positions remain separate
+on page switches in fixed C64 grid. F1/F2 enter Pattern Mode, F3 Song
+Mode; Alt+P manual mode remains respected. No audio cache or automatic
+downgrade of engine speed. TrackerC64MultispeedTest must run in CI along
+with earlier native tests and 1x source SID byte regression.

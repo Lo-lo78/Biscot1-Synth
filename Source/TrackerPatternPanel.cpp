@@ -72,6 +72,7 @@ void TrackerPatternPanel::resized(){
 }
 void TrackerPatternPanel::announce(const juce::String& s){announceToActiveScreenReader(navigator,s);}
 void TrackerPatternPanel::open(){
+ if(processor.trackerNativeMode)processor.setNativeTrackerPlaybackMode(false);
  monitor.setVisible(processor.trackerNativeMode);resized();
  startTimerHz(40);parameterSearch.reset();clearSelection();refresh();setVisible(true);toFront(false);
  juce::Component::SafePointer<TrackerPatternPanel> safe(this);

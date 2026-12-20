@@ -133,9 +133,15 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
  // Play never read/write $00/$01 and reserve only declared ordinary RAM.
  a.emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  a.emit({0x78,0xd8,0xa9,0x35,0x85,0x01,0xa9,0});a.call("init");
- a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");
- a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");
- a.mark("init");a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0x00,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
+ if(in.config.engineMultiplier()>1){
+  a.emit({0xad,0x11,0xd0,0x29,0xef,0x8d,0x11,0xd0});
+  a.mark("ciaWait");a.emit({0xad,0x0d,0xdc,0x29,1});a.branch(0xf0,"ciaWait");a.call("play");a.jump("ciaWait");
+ }else{
+  a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");
+  a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");
+ }
+ a.mark("init");
+ if(in.config.engineMultiplier()>1){a.call("initCore");emitCiaTimer(in.config,[&](std::initializer_list<unsigned> v){a.emit(v);});a.emit({0x60});a.mark("initCore");}a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0x00,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
  // All BSS state that is read is initialized explicitly. The queue is
  // completely written before use; skipped/unused bytes are never read.
  for(auto name:{"section","remainingLo","remainingHi","finished","tickLo","tickHi","queueCount","queueReady"})a.op(0x8d,name);
@@ -280,7 +286,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  const bool buffered=profile==ExportProfile::compact;
  // Prefer actual mathematical generation when the resolved musical model is
  // supported. Reject it unless the independent emulator proves every write.
- if(!in.mathTicks.empty()){
+ if(in.config.engineMultiplier()==1&&!in.mathTicks.empty()){
   if(work)work->update(17);
   std::optional<Program> math;
   try{math=research62::build(in,buffered);}

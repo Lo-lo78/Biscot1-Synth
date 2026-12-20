@@ -323,7 +323,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64NativePlaybackTest TrackerC64TransportTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64NativePlaybackTest TrackerC64TransportTest TrackerC64MultispeedTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -426,6 +426,8 @@ jobs:
         run: .\build\Release\TrackerC64NativePlaybackTest.exe
       - name: Verify C64 checkpoint transport and frame audition
         run: .\build\Release\TrackerC64TransportTest.exe
+      - name: Verify native CIA multispeed PSID and standalone PRG
+        run: .\build\Release\TrackerC64MultispeedTest.exe
       - name: Test synthetic SID fragment resynthesis
         run: .\build\Release\SidFragmentTest.exe Experiments/SidPlayer/TestTone.sid
       - name: Test autonomous SID register capture

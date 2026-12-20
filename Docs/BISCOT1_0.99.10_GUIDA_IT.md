@@ -764,3 +764,9 @@ mette in pausa o riprende. Ctrl+Alt+Sinistra/Destra sposta per secondi,
 Ctrl+Alt+Spazio torna all'inizio. I checkpoint in RAM del computer mantengono
 lo stato del C64 e reSIDfp; la prima ricerca di una zona ancora non indicizzata
 può essere più lenta. L'export non include questi checkpoint.
+
+### TEST32.74 — Engine Speed globale
+
+In F3, Ctrl+Su porta a Length; Destra seleziona Engine Speed. Invio per scrivere 1, 2, 3 o 4; Alt+Su/Giù varia il valore. Ctrl+Giù torna alla riga Song. Engine Speed è anche in Nuovo progetto e Project Properties (Ctrl+Alt+Shift+P).
+
+A BPM invariato, 2x/3x/4x raddoppiano/triplicano/quadruplicano i tick editabili in F1 (Ctrl+Alt+Invio), non la velocità della composizione. Il Speed locale della Table, del Pattern e della Song conserva il suo significato. Il valore vale per tutto il progetto compreso l'export SID/PRG (CIA Timer A a 2–4x); più tick possono occupare più RAM e CPU. A 1x il driver resta VBI. F1/F2 selezionano Pattern Mode all'ingresso, F3 Song Mode; Alt+P può cambiarlo manualmente. F1 e F2 conservano ciascuno l'ultima posizione del cursore.

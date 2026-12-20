@@ -5,13 +5,18 @@
 
 namespace biscot {
 inline juce::String c64TempoLabel(const c64tracker::Config& c,unsigned frames){
- return juce::String(c.bpmForFrames(frames),2)+" BPM, "+juce::String(int(frames))+" frames per step";
+ return juce::String(c.bpmForFrames(frames),2)+" BPM, "+juce::String(int(frames))+" video frames per step";
 }
 inline void fillC64TempoChoices(juce::ComboBox& box,const c64tracker::Config& c,double target){
  box.clear(juce::dontSendNotification);
  for(unsigned n=c.maxStepFrames();n>=c.minStepFrames();--n)
   box.addItem(c64TempoLabel(c,n),int(n));
  box.setSelectedId(int(c.nearestStepFrames(target)),juce::dontSendNotification);
+}
+inline void addC64EngineSpeedSelector(KeyboardAlertWindow& dialog,const c64tracker::Config& config){
+ dialog.addComboBox("engineSpeed",{"1x","2x","3x","4x"},"Engine Speed");
+ auto* speed=dialog.getComboBoxComponent("engineSpeed");
+ speed->setEditableText(false);speed->setSelectedId(int(config.engineMultiplier()),juce::dontSendNotification);
 }
 inline void addC64TempoSelector(KeyboardAlertWindow& dialog,const c64tracker::Config& config,bool followClock){
  dialog.addComboBox("bpm",{"BPM"},"BPM");
