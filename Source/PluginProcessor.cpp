@@ -5176,7 +5176,7 @@ BiscotProcessor::NativeTrackerExportStamp BiscotProcessor::nativeTrackerExportSt
 void BiscotProcessor::rememberNativeTrackerExportReport(NativeTrackerExportStamp stamp,const c64tracker::Program& p){
  if(stamp==nativeTrackerExportStamp())nativeTrackerLastCompiledReport=NativeTrackerCompiledReport{
   stamp,p.profile,p.sidFileSize(),p.image.size(),p.bssBytes,p.zeroPageBytes,p.monitor.nominalPeakCycles,
-  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming,p.nativeMathKernel,p.nativePhraseKernel,p.nativeModulationKernel};
+  p.monitor.nominalMeanCycles,double(p.config.cyclesPerFrame()),!p.monitor.nominalFrameCycles.empty(),p.changedWriteTiming,p.nativeMathKernel,p.nativePhraseKernel,p.nativeModulationKernel,p.nativeLaneKernel};
 }
 juce::String BiscotProcessor::startNativeTracker(bool pattern,int start,int limit,int lane,bool playArrangement,bool forceAudition,int previewFrame){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -5458,7 +5458,7 @@ juce::String BiscotProcessor::nativeTrackerMonitor(unsigned field,bool refresh){
   if(field==5){
    if(!exact&&!report)return "SID file size unavailable. "+nativeTrackerReportError;
    const auto bytes=exact?exact->sidBytes:report->sidFileSize();
-   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", "+(exact->profile==c64tracker::ExportProfile::legacy?juce::String{}:exact->mathKernel?juce::String("mathematical kernel, "):exact->modulationKernel?juce::String("shared modulation phases, "):exact->phraseKernel?juce::String("shared phrases, "):juce::String("register streams, mathematical kernel unavailable, ")):juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
+   return juce::String(exact?"SID file size, compiled, ":"SID file size, Legacy estimate, ")+(exact?juce::String(c64tracker::exportProfileName(exact->profile))+", "+(exact->profile==c64tracker::ExportProfile::legacy?juce::String{}:exact->mathKernel?juce::String("mathematical kernel, "):exact->laneKernel?juce::String("native modulation and independent streams, "):exact->modulationKernel?juce::String("shared modulation phases, "):exact->phraseKernel?juce::String("shared phrases, "):juce::String("register streams, mathematical kernel unavailable, ")):juce::String{})+juce::String(double(bytes)/1024.,2)+" KB, "+juce::String(static_cast<unsigned>(bytes))+" bytes"+(!exact&&!report->fits()?juce::String(". Preview compile exceeds RAM or CPU budget"):juce::String{});
   }
   if(!exact)return "Compile an export for current project to measure "+juce::String(field==6?"loaded RAM":field==7?"BSS":field==8?"Zero Page":field==9?"mean CPU":field==10?"peak CPU":"write timing");
   const auto profileName=juce::String(c64tracker::exportProfileName(exact->profile))+", ";

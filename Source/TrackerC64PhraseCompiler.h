@@ -26,7 +26,10 @@ struct Plan {
  std::vector<Bytes> packets,blocks;
  std::vector<std::vector<Order>> orders;
  std::vector<Section> sections;
- unsigned loop=255;unsigned shortWaitBase=64;bool carryWait=false;bool generated=false;
+ unsigned loop=255;unsigned shortWaitBase=64;bool carryWait=false;bool generated=false;unsigned denseThreshold=0;bool extendedTokens=false;
+ unsigned packetLimit()const{return extendedTokens?128+127-shortWaitBase:128;}
+ int packetId(unsigned op)const{return op>=128?int(op-128):extendedTokens&&op>=shortWaitBase&&op<127?int(128+op-shortWaitBase):-1;}
+ uint8_t packetToken(unsigned id)const{return uint8_t(id<128?128+id:shortWaitBase+id-128);}
  bool mixedPackets()const{return std::any_of(packets.begin(),packets.end(),mixedPacket);}
  size_t orderBytes(bool compact)const {
   std::set<std::vector<Order>> unique(orders.begin(),orders.end());size_t n=0;
@@ -47,22 +50,22 @@ inline void trimPackets(Plan& p){
   for(size_t at=0;at<block.size();){const size_t begin=at;const auto op=block[at++];
    if(op==127){token(begin,at,-1);break;}
    if(op==0)++at;
+   else if(p.packetId(op)>=0)at+=packetArgs(p.packets.at(p.packetId(op)));
    else if(op>=p.shortWaitBase&&op<127){}
-   else if(op<128)at+=2*op;
-   else{const auto& packet=p.packets.at(op-128);at+=packetArgs(packet);}
+   else at+=2*op;
    if(at>block.size())throw std::logic_error("Phrase token bounds");
-   token(begin,at,op>=128?int(op-128):-1);
+   token(begin,at,p.packetId(op));
   }
  };
  for(auto& b:p.blocks)walk(b,[&](size_t,size_t,int id){if(id>=0)++used[size_t(id)];});
  std::vector<int> mapping(p.packets.size(),-1);std::vector<Bytes> packets;
  for(size_t i=0;i<p.packets.size();++i){const auto& x=p.packets[i];const unsigned count=x[0]&127;
   const unsigned saving=2*count-packetArgs(x);
-  if(uint64_t(used[i])*saving>(x.size())+2){mapping[i]=int(packets.size());packets.push_back(x);}
+  if((p.denseThreshold&&used[i]&&!(x[0]&128)&&count>=p.denseThreshold)||uint64_t(used[i])*saving>(x.size())+2){mapping[i]=int(packets.size());packets.push_back(x);}
  }
  for(auto& b:p.blocks){Bytes out;walk(b,[&](size_t begin,size_t end,int id){
    if(id<0){out.insert(out.end(),b.begin()+begin,b.begin()+end);return;}
-   if(mapping[size_t(id)]>=0){out.push_back(uint8_t(128+mapping[size_t(id)]));out.insert(out.end(),b.begin()+begin+1,b.begin()+end);return;}
+   if(mapping[size_t(id)]>=0){out.push_back(p.packetToken(mapping[size_t(id)]));out.insert(out.end(),b.begin()+begin+1,b.begin()+end);return;}
    const auto& x=p.packets[size_t(id)];
    if(!(x[0]&128)){out.insert(out.end(),x.begin(),x.end());return;}
    const unsigned count=x[0]&127;out.push_back(uint8_t(count));
@@ -87,9 +90,9 @@ inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Byte
    const auto begin=at;const auto op=stream[at++];
    if(op==127)break;
    if(op==0)++at;
+   else if(common.packetId(op)>=0)at+=packetArgs(common.packets.at(common.packetId(op)));
    else if(op>=common.shortWaitBase&&op<127){}
-   else if(op<128)at+=2*op;
-   else at+=packetArgs(common.packets.at(op-128));
+   else at+=2*op;
    if(at>stream.size())throw std::logic_error("Variable phrase token bounds");
    Bytes b(stream.begin()+begin,stream.begin()+at);auto [it,fresh]=tokenIds.emplace(b,unsigned(tokens.size()));
    if(fresh)tokens.push_back(std::move(b));
@@ -175,9 +178,9 @@ inline std::vector<Plan> variablePlans(const Plan& common,const std::vector<Byte
  return results;
 }
 
-inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr,bool adaptive=true,bool extended=true,bool generated=false){
+inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr,bool adaptive=true,bool extended=true,bool generated=false,unsigned denseThreshold=0,unsigned reservedFullPackets=0,bool extendedTokens=false){
  if(in.frames.empty()||in.frames.size()>250000)throw std::invalid_argument("Phrase timeline size");
- Plan common;common.generated=generated;common.sections=in.sections;common.shortWaitBase=adaptive?1:64;common.carryWait=adaptive||extended;
+ Plan common;common.generated=generated;common.extendedTokens=extendedTokens;common.denseThreshold=denseThreshold;common.sections=in.sections;common.shortWaitBase=adaptive?1:64;common.carryWait=adaptive||extended;
  if(common.sections.empty()){common.sections.push_back({unsigned(in.frames.size()),1});if(in.config.loop)common.loop=0;}
  else if(in.loopSection>=0)common.loop=unsigned(in.loopSection);
  if(common.sections.size()>254||common.loop!=255&&common.loop>=common.sections.size())throw std::invalid_argument("Phrase section count");
@@ -202,10 +205,10 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
   ++counts[it->second];sequence.push_back(it->second);
  }
  auto benefit=[&](unsigned i){return int64_t(counts[i]-1)*int64_t(literals[i].size()-1)-3;};
- std::vector<unsigned> rank;for(unsigned i=0;i<literals.size();++i)if(benefit(i)>0)rank.push_back(i);
- std::sort(rank.begin(),rank.end(),[&](unsigned a,unsigned b){return benefit(a)!=benefit(b)?benefit(a)>benefit(b):a<b;});
- // Full-packet and shape-only dictionaries compete for the same 128
- // opcodes. Shapes share the register order while retaining every value as
+ std::vector<unsigned> rank;for(unsigned i=0;i<literals.size();++i)if(benefit(i)>0||(denseThreshold&&literals[i][0]>=denseThreshold))rank.push_back(i);
+ std::sort(rank.begin(),rank.end(),[&](unsigned a,unsigned b){if(denseThreshold){bool da=literals[a][0]>=denseThreshold,db=literals[b][0]>=denseThreshold;if(da!=db)return da;if(da&&literals[a][0]!=literals[b][0])return literals[a][0]>literals[b][0];}return benefit(a)!=benefit(b)?benefit(a)>benefit(b):a<b;});
+ // Full-packet and shape-only dictionaries compete for the same
+ // opcodes (128 in the historical format; extended when short WAITs are disabled). Shapes share the register order while retaining every value as
  // an immediate operand; they help moving pitch/PWM/filter sequences.
  std::vector<Bytes> shapes(literals.size());for(unsigned i=0;i<literals.size();++i){
   auto& shape=shapes[i];if(!literals[i][0])continue;
@@ -220,8 +223,8 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
  Plan best;size_t bestSize=std::numeric_limits<size_t>::max();
  unsigned tried=0;
  const std::vector<unsigned> templateModes=in.frames.size()<=50000?std::vector<unsigned>{0,1,2}:std::vector<unsigned>{0,1};
- const unsigned attempts=unsigned(15*sizes.size()*templateModes.size());
- for(unsigned templateMode:templateModes)for(unsigned fullLimit:{0u,32u,64u,96u,128u}){
+ const unsigned attempts=unsigned((reservedFullPackets?3:15)*sizes.size()*templateModes.size());
+ for(unsigned templateMode:templateModes)for(unsigned fullLimit:{0u,4u,8u,16u,32u,64u,96u,128u}){if(reservedFullPackets&&fullLimit!=reservedFullPackets)continue;if(!reservedFullPackets&&fullLimit!=0&&fullLimit<32)continue;
   common.packets.clear();
   std::vector<int> packet(literals.size(),-1),shapeToken(literals.size(),-1);
   for(unsigned i:rank){if(common.packets.size()==fullLimit)break;packet[i]=int(common.packets.size());common.packets.push_back(literals[i]);}
@@ -276,7 +279,7 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
   std::sort(shapeRank.begin(),shapeRank.end(),[](const auto& a,const auto& b){return a.score!=b.score?a.score>b.score:a.descriptor<b.descriptor;});
   std::vector<Bytes> arguments(literals.size());
   for(const auto& item:shapeRank){
-   if(common.packets.size()==128)break;
+   if(common.packets.size()==common.packetLimit())break;
    const int id=int(common.packets.size());common.packets.push_back(item.descriptor);
    for(auto i:item.members){
     if(!(item.descriptor[0]&128)){packet[i]=id;continue;}
@@ -289,9 +292,9 @@ inline Plan plan(const NativeResolvedInput& in,const DeepCompileOptions* work=nu
    Bytes bytes;
    while(from<to){
     unsigned id=sequence[from++];
-    if(literals[id][0]==0){unsigned n=1;while(from<to&&n<255&&sequence[from]==id){++from;++n;}if(n<=127-common.shortWaitBase)bytes.push_back(uint8_t(common.shortWaitBase-1+n));else bytes.insert(bytes.end(),{0,uint8_t(n)});}
-    else if(packet[id]>=0)bytes.push_back(uint8_t(128+packet[id]));
-    else if(shapeToken[id]>=0){bytes.push_back(uint8_t(128+shapeToken[id]));bytes.insert(bytes.end(),arguments[id].begin(),arguments[id].end());}
+    if(literals[id][0]==0){unsigned n=1;while(from<to&&n<255&&sequence[from]==id){++from;++n;}if(!common.extendedTokens&&n<=127-common.shortWaitBase)bytes.push_back(uint8_t(common.shortWaitBase-1+n));else bytes.insert(bytes.end(),{0,uint8_t(n)});}
+    else if(packet[id]>=0)bytes.push_back(common.packetToken(packet[id]));
+    else if(shapeToken[id]>=0){bytes.push_back(common.packetToken(shapeToken[id]));bytes.insert(bytes.end(),arguments[id].begin(),arguments[id].end());}
     else bytes.insert(bytes.end(),literals[id].begin(),literals[id].end());
    }
    bytes.push_back(127);return bytes;
@@ -365,6 +368,7 @@ inline PackedRecords packRecords(const std::vector<Bytes>& records){
  return result;
 }
 inline Program emit(const NativeResolvedInput& in,const Plan& p,const Generated* gen=nullptr){
+ if(p.extendedTokens)throw std::invalid_argument("Extended tokens require the independent-stream backend");
  native61::Assembler a;const bool compact=p.compactOrders(),mixed=p.mixedPackets();
  const unsigned sources=gen?unsigned(gen->tables.front().size()):0;
  if(p.generated!=bool(gen)||gen&&gen->periods.size()!=p.sections.size())throw std::invalid_argument("Invalid phase plan");

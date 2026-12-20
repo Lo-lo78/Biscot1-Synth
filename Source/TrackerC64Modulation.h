@@ -3,7 +3,7 @@
 // Offline discovery: shared exact phase tables, with literal exceptions.
 // Nothing is inferred about the meaning of Gate/TEST/ADSR writes.
 namespace biscot::c64tracker::nativePhrase {
-inline std::optional<Generated> discoverModulation(const NativeResolvedInput& in,NativeResolvedInput& encoded,const DeepCompileOptions* work=nullptr){
+inline std::optional<Generated> discoverModulation(const NativeResolvedInput& in,NativeResolvedInput& encoded,const DeepCompileOptions* work=nullptr,unsigned maxPeriod=256){
  if(in.frames.size()<64||in.frames.size()>50000)return {};
  auto sections=in.sections;if(sections.empty())sections.push_back({unsigned(in.frames.size()),1});
  if(sections.size()>254)return {};
@@ -28,7 +28,7 @@ inline std::optional<Generated> discoverModulation(const NativeResolvedInput& in
   Choice best;best.table.resize(regs.size());best.matches.resize(regs.size());int64_t bestScore=0;
   // Bounded voting for each phase. A write that disagrees stays literal.
   // Never synthesize a write in a previously empty frame.
-  for(unsigned period=1;period<=std::min(256u,length/2);++period){
+  for(unsigned period=1;period<=std::min(std::min(maxPeriod,1024u),length/2);++period){
    if(work&&(period&15u)==0)work->update(0);
    Choice c{period,std::vector<Bytes>(regs.size()),std::vector<unsigned>(regs.size())};
    int64_t score=0;std::set<Bytes> shared;

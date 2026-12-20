@@ -1,4 +1,4 @@
-BISCOT1 SYNTH 0.99.10 TEST32.74
+BISCOT1 SYNTH 0.99.10 TEST32.75
 Sorgente completo VST3 e Player portable.
 F1 SID Table, F2 Pattern, F3 Song.
 Frame Editor: Su/Giu micro anteprima frame; Spazio anteprima intero step.
@@ -18,5 +18,8 @@ Shift+Invio esporta SID/PRG.
 Priorita' nuovo trigger corretta; il Release non deve cancellare nuove note.
 Il TEST bit resta autentico, non resetta istantaneamente il Noise.
 Explorer SID: unico tab dedicato, append e Play (invariato).
-Leggere RELEASE_NOTES_0.99.10_TEST32.74.md per tasti, misure e limiti.
+TEST32.75: export Fast aggiuntivo, modulazione nativa e flussi indipendenti.
+Selezione automatica, limite 24% picco e 12% medio per questo candidato.
+Riferimento 2x: da 18535 a 11992 byte SID; 20,39% picco, 9,51% medio.
+Leggere RELEASE_NOTES_0.99.10_TEST32.75.md per misure e limiti.
 Nessun benchmark privato incluso.

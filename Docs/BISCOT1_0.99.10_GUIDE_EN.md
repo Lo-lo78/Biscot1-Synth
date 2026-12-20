@@ -766,3 +766,16 @@ take longer. Checkpoints are not exported with the SID/PRG.
 In F3, Ctrl+Up opens the Length header; Right selects Engine Speed. Enter to type 1, 2, 3 or 4, or Alt+Up/Down to change it. Ctrl+Down returns to the Song row. The same setting appears in New Project and Project Properties (Ctrl+Alt+Shift+P).
 
 At unchanged BPM, 2x/3x/4x double/triple/quadruple the editable ticks in F1 (Ctrl+Alt+Enter). Local Table, Pattern and Song Speed remain independent musical speed controls. Engine Speed is shared by the entire project including SID/PRG export (CIA Timer A at 2–4x). Extra tick updates can require more RAM and CPU. At 1x the VBI driver remains unchanged. Entering F1/F2 selects Pattern Mode; entering F3 selects Song Mode. Alt+P still toggles manually. F1 and F2 retain independent cursor positions.
+
+### TEST32.75 — Fast export with native modulation
+
+There are no new shortcuts or parameters. Export SID or PRG with Fast
+as before, from either VST3 or the portable player. For larger single-SID
+multispeed projects the compiler compares the existing representations
+against a new independent-stream backend with exact triangular PWM,
+packed filter phases and native 6510 packets. The new representation
+wins only after ordered MOS6510 verification, at least 10% RAM savings,
+at most 24% nominal tick peak and 12% mean. The report announces
+"native modulation and independent streams" if selected. Otherwise the
+previous backend is retained. Engine Speed, BPM, F1/F2/F3 and saved
+project semantics do not change.

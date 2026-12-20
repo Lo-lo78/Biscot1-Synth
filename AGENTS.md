@@ -311,3 +311,27 @@ on page switches in fixed C64 grid. F1/F2 enter Pattern Mode, F3 Song
 Mode; Alt+P manual mode remains respected. No audio cache or automatic
 downgrade of engine speed. TrackerC64MultispeedTest must run in CI along
 with earlier native tests and 1x source SID byte regression.
+
+## TEST32.75 checkpoint
+Keep the TEST32.74 clock, musical resolver, project format, preview and
+Fast/Compact/Legacy representations. The additional Fast backend is
+eligible for single SID multispeed, existing RAM >=4096 bytes, 64–50000
+stored ticks, and only with independently verified ordered writes,
+zero-page-free execution, >=10% RAM saving, <=24% nominal tick peak and
+<=12% mean. It emits two chronological streams (voice prefix, filter/tail)
+without moving a single write across another; descending/interleaved
+writes are kept in the final stream. Full-range dictionary tokens and
+native dense packets coexist with exact Q8 triangle and cutoff phase
+generators. Preserve literal exceptions and never infer or remove a
+Gate/TEST/ADSR write. Reset both stream continuations and generators on
+the actual stored section boundary/repetition; advance phase over WAIT.
+Do not apply extended tokens to the older phrase emitter. The default
+planner must remain byte-identical to TEST32.74. The balanced profile
+uses native threshold 14, not the smaller, higher-peak lab variant.
+Run TrackerC64LaneCompilerTest including PAL/NTSC, actual CIA playback
+and standalone PRG, finite and loop/repetition, poisoned reinit, and
+small-program fallback. Reference private 2x project: 11992 SID bytes,
+11870 PRG bytes, 50 BSS, 934.754 mean / 2004 peak cycles, 33675 ordered
+writes, 5223 calls including terminal verification. No private projects
+or experimental exports in the source ZIP. Never equate frame-ordered
+trace equivalence with exact within-tick write cycles or physical sound.

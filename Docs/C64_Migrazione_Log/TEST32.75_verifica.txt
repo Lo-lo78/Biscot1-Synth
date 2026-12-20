@@ -1,0 +1,38 @@
+TEST32.75 — verifica offline GCC C++20, core C64/reSIDfp completo.
+Riferimento privato 2x, profilo Fast, stessa risoluzione e stesso resolver.
+32.74 SID 18535 B, BSS 9, mean 468.967, peak 1787.
+32.75 SID 11992 B, PRG 11870 B, BSS 50, mean 934.754, peak 2004.
+PAL 2x, 9828 cycles/tick: mean 9.51%, peak 20.39%.
+5221 tick attivi, 5223 Play calls di verifica incluse due terminali.
+33675 scritture SID ordinate, ZP reads/writes 0/0, verifica completa.
+Tre riferimenti 1x: 1877, 3057, 7027 byte, SID byte-identical.
+107/107 controlli statici.
+TrackerC64ContinuousSongTest: 0
+TrackerC64CycleTest: 0
+TrackerC64CompilerInputTest: 0
+TrackerC64FragmentControlsTest: 0
+TrackerC64FixedGridTest: 0
+TrackerC64FrameEditorTest: 0
+TrackerC64ModulationTest: 0
+TrackerC64LaneCompilerTest: 0
+TrackerC64MultispeedTest: 0
+TrackerC64NativeCompilerTest: 0
+TrackerC64NativePlaybackTest: 0
+TrackerC64NativeVerifyTest: 0
+TrackerC64OrderGridTest: 0
+TrackerC64TempoTest: 0
+TrackerC64TransportTest: 0
+TrackerC64ProgramTest: 0
+
+Verifica audio/clock e PRG tramite modello C64; non hardware fisico e non GUI Windows.
+
+Test LaneCompiler finale (inclusa selezione):
+Selection 2x: 3885 bytes, peak 1474 cycles
+PAL 2x loop, SID 3885, 6531 calls, 26502 writes, peak 1474 cycles
+PAL 3x finite, SID 3899, 3734 calls, 15144 writes, peak 1484 cycles
+Selection 4x: 6017 bytes, peak 1170 cycles
+PAL 4x loop, SID 3885, 6531 calls, 26502 writes, peak 1474 cycles
+NTSC 2x loop, SID 3885, 6531 calls, 26502 writes, peak 1474 cycles
+NTSC 3x finite, SID 3899, 3734 calls, 15144 writes, peak 1484 cycles
+NTSC 4x loop, SID 3885, 6531 calls, 26502 writes, peak 1474 cycles
+Native modulation, ordered streams and fallback passed

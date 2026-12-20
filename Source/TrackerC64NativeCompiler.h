@@ -279,6 +279,7 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
 } // namespace biscot::c64tracker
 #include "TrackerC64PhraseCompiler.h"
 #include "TrackerC64Modulation.h"
+#include "TrackerC64LaneCompiler.h"
 namespace biscot::c64tracker {
 
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
@@ -370,7 +371,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  // image. Retain the current Fast candidate outside the established budget.
  if(!buffered){
   try{
-   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(85+14*std::min(step,100u)/100);};
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(85+7*std::min(step,100u)/100);};
    NativeResolvedInput encoded;auto gen=nativePhrase::discoverModulation(in,encoded,work?&phase:nullptr);
    if(gen){
     auto plan=nativePhrase::plan(encoded,work?&phase:nullptr,true,true,true);
@@ -383,6 +384,32 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
     }
    }
   }catch(const std::logic_error&){}
+ }
+ // TEST32.75: a conservative optional Fast backend for larger single-SID
+ // multispeed exports. Keep every earlier candidate intact. Exact modular
+ // PWM generation, compact cutoff phases and independent voice/tail streams
+ // may win only with material RAM savings and measured CPU headroom.
+ if(!buffered&&!in.config.dual&&in.config.engineMultiplier()>1&&
+    best->monitor.used>=4096&&in.frames.size()>=64&&in.frames.size()<=50000){
+  try{
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(92+7*std::min(step,100u)/100);};
+   NativeResolvedInput encoded;
+   auto gen=nativePhrase::discoverModulation(in,encoded,work?&phase:nullptr,1024);
+   if(gen){
+    auto plan=nativeLane::make(encoded,0,2,{},14,3,work?&phase:nullptr);
+    auto p=nativeLane::emit(in,plan,*gen,0,14,true,true,true);
+    if(uint64_t(p.monitor.used)*100<=uint64_t(best->monitor.used)*90){
+     auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+     // Peak is per engine tick, not per video frame. Includes section
+     // transitions, loop and terminal calls. No approximation is accepted.
+     if(v.complete&&v.zeroPageReads==0&&v.zeroPageWrites==0&&
+        v.peakCycles<=in.config.cyclesPerFrame()*24/100&&v.meanCycles<=in.config.cyclesPerFrame()*.12){
+      p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
+      if(p.fits())best=std::move(p);
+     }
+    }
+   }
+  }catch(const std::logic_error&){} // ineligible encoding; retain verified Fast
  }
  if(work)work->update(99);return std::move(*best);
 }

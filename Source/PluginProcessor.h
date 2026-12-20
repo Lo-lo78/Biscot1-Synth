@@ -234,7 +234,7 @@ public:
  struct NativeTrackerCompiledReport {
   NativeTrackerExportStamp stamp; c64tracker::ExportProfile profile;
   size_t sidBytes,loadedBytes; unsigned bssBytes,zeroPageBytes,peak;
-  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel,phraseKernel,modulationKernel;
+  double mean,cyclesPerFrame; bool measured; uint64_t changedTiming; bool mathKernel,phraseKernel,modulationKernel,laneKernel;
  };
  std::optional<NativeTrackerCompiledReport> nativeTrackerLastCompiledReport;
  int nativeTrackerReportFragmentRevision=-1;
