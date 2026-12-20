@@ -62,15 +62,20 @@ struct Config {
  double clock()const noexcept{return ntsc?1022727.:985248.;}
  // Engine ticks are independent of the musical/raster grid. At 1x retain
  // the original VBI player and byte-identical raster bootstrap.
+ enum class ProjectMode { legacy=0, gameRaster=1, musicCia=2 };
+ ProjectMode projectMode=ProjectMode::legacy;
  unsigned engineSpeed=1;
- unsigned engineMultiplier()const noexcept{return std::clamp(engineSpeed,1u,4u);}
+ unsigned engineMultiplier()const noexcept{return projectMode==ProjectMode::gameRaster?1u:std::clamp(engineSpeed,1u,4u);}
+ bool usesCia()const noexcept{return projectMode==ProjectMode::musicCia||(projectMode==ProjectMode::legacy&&engineMultiplier()>1);}
+ ProjectMode effectiveProjectMode()const noexcept{return usesCia()?ProjectMode::musicCia:ProjectMode::gameRaster;}
+ void configureProjectMode(ProjectMode mode,unsigned speed)noexcept{projectMode=mode;engineSpeed=mode==ProjectMode::gameRaster?1u:std::clamp(speed,1u,4u);}
  unsigned videoCyclesPerFrame()const noexcept{return ntsc?17095u:19656u;}
  double videoFrameRate()const noexcept{return clock()/videoCyclesPerFrame();}
  unsigned cyclesPerFrame()const noexcept{return (videoCyclesPerFrame()+engineMultiplier()/2)/engineMultiplier();}
  unsigned ciaTimerLatch()const noexcept{return cyclesPerFrame()-1;}
  // Leave room for IRQ dispatch and typical VIC-II badline DMA. Nominal
  // cycles do not prove worst-case physical hardware with active sprites.
- unsigned playCycleBudget()const noexcept{return cyclesPerFrame()-(engineMultiplier()>1?cyclesPerFrame()/10+128u:0u);}
+ unsigned playCycleBudget()const noexcept{return cyclesPerFrame()-(usesCia()?cyclesPerFrame()/10+128u:0u);}
  double frameRate()const noexcept{return clock()/cyclesPerFrame();}
  // Native Tempo: one tracker row (a sixteenth note) occupies a whole
  // number of raster frames. Zero retains the old arbitrary-BPM projects.
@@ -287,7 +292,7 @@ struct Program {
   if(!fits())throw std::runtime_error("C64 RAM or CPU budget exceeded");
   std::vector<uint8_t> out(0x7c,0);out[0]='P';out[1]='S';out[2]='I';out[3]='D';
   auto be=[&](size_t i,unsigned v){out[i]=uint8_t(v>>8);out[i+1]=uint8_t(v);};
-  be(4,config.dual?3:2);be(6,0x7c);be(8,loadAddress);be(10,init);be(12,play);be(14,1);be(16,1);if(config.engineMultiplier()>1)out[21]=1; // CIA1 Timer A
+  be(4,config.dual?3:2);be(6,0x7c);be(8,loadAddress);be(10,init);be(12,play);be(14,1);be(16,1);if(config.usesCia())out[21]=1; // CIA1 Timer A
   auto field=[&](size_t i,const std::string& s){for(size_t n=0;n<std::min<size_t>(32,s.size());++n){const auto c=static_cast<unsigned char>(s[n]);out[i+n]=(c>=32&&c<=126)?c:'?';}};
   field(22,config.title);field(54,config.author);field(86,config.released);
   unsigned flags=(config.ntsc?2u:1u)<<2;flags|=(config.model8580?2u:1u)<<4;
@@ -593,14 +598,16 @@ inline Program compileVariant(const Config& cfg,const std::vector<Frame>& frames
  auto variable=[&](unsigned op,Var v){emit({op});fix[v].push_back(a.size());word(0);};
  emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  emit({0x78,0xa9,0x35,0x85,0x01,0xa9,0});emit({0x20});auto initPatch=a.size();word(0);
- abs(0xad,0xd011);emit({0x29,0xef});abs(0x8d,0xd011);
+ if(cfg.projectMode!=Config::ProjectMode::gameRaster){abs(0xad,0xd011);emit({0x29,0xef});abs(0x8d,0xd011);}
+ if(cfg.projectMode==Config::ProjectMode::musicCia){emit({0xa9,0});abs(0x8d,0xd015);abs(0x8d,0xd01a);abs(0x8d,0xd020);abs(0x8d,0xd021);}
  auto wait=pc();
- if(cfg.engineMultiplier()>1){abs(0xad,0xdc0d);emit({0x29,1});branch(0xf0,wait);}
+ if(cfg.usesCia()){abs(0xad,0xdc0d);emit({0x29,1});branch(0xf0,wait);}
+ else if(cfg.projectMode==Config::ProjectMode::gameRaster){abs(0xad,0xd011);branch(0x10,wait);auto wrap=pc();abs(0xad,0xd011);branch(0x30,wrap);}
  else {abs(0xad,0xd011);branch(0x30,wait);abs(0xad,0xd012);branch(0xd0,wait);}
  emit({0x20});auto playPatch=a.size();word(0);
- if(cfg.engineMultiplier()==1){auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);}abs(0x4c,wait);
+ if(!cfg.usesCia()&&cfg.projectMode!=Config::ProjectMode::gameRaster){auto leave=pc();abs(0xad,0xd012);branch(0xf0,leave);}abs(0x4c,wait);
  p.init=uint16_t(pc());patchWord(initPatch,p.init);
- if(cfg.engineMultiplier()>1){emit({0x20});auto core=a.size();word(0);emitCiaTimer(cfg,emit);emit({0x60});patchWord(core,pc());}
+ if(cfg.usesCia()){emit({0x20});auto core=a.size();word(0);emitCiaTimer(cfg,emit);emit({0x60});patchWord(core,pc());}
  emit({0xa9,0,0xa2,24});auto clear=pc();abs(0x9d,0xd400);if(cfg.dual)abs(0x9d,0xd420);emit({0xca});branch(0x10,clear);
  std::vector<size_t> scratchFix,doneFix,stageCalls;size_t initPrefetch=0,playPrefetch=0;
  if(buffered){emit({0xa9,0});variable(0x8d,tickLo);variable(0x8d,tickHi);}

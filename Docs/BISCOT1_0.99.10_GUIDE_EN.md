@@ -779,3 +779,9 @@ at most 24% nominal tick peak and 12% mean. The report announces
 "native modulation and independent streams" if selected. Otherwise the
 previous backend is retained. Engine Speed, BPM, F1/F2/F3 and saved
 project semantics do not change.
+
+### TEST32.76 — project modes and menus (supersedes TEST32.74 Engine Speed editing)
+
+New C64 Project: Game - Raster (fixed 1x) or Music - CIA (1x, 2x, 3x, 4x). Choose before composing; Engine Speed in F3 is read-only. Music PRG blanks the screen; PSID does not touch VIC-II. BPM remains unchanged. Fast compares exact operator representations and keeps the verified best candidate.
+
+Player and Tracker: Alt+Shift+F opens File, Alt+Shift+M opens all menu headings unless custom bindings occupy them. Labels show the current shortcuts; Tracker workspace controls remain. Player Tab moves between list and open grid. Ctrl+Tab and Ctrl+Shift+Tab wrap and announce number/name. Ctrl+Alt+L locks/unlocks; Ctrl+Alt+S saves Multi Playlist, Ctrl+Alt+Shift+S saves as a new set. Explorer SID is the single cumulative temporary list, remembered between sessions until closed. Portable Project > MIDI note input selects a device or Off. In F1 MIDI Note On enters notes; Step Recording advances normally. No MIDI input to the audio player or F2/F3.

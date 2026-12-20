@@ -513,7 +513,7 @@ print('OK TEST31.8: focus-safe Enter, separate slice scrub, synchronous position
 assert 'persistSidPlaylist' not in p and 'toggleSidPlaylistAutosave' not in p
 assert 'sidCtlAutosave' not in shortcuts and 'sidCtlAutosave' not in s
 assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctrl}}' in shortcuts
-new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('juce::String BiscotProcessor::saveSidPlaylist',1)[0]
+new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('void BiscotProcessor::ensureExplorerSidPlaylist',1)[0]
 assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
 assert 'if(dest.existsAsFile())safe->dialogResult=' in s
 assert 'numberedMatch("sidCtlPlaylistName")' in s and 'report(tabTitle());' in s
@@ -646,7 +646,7 @@ assert 'rows.insert(rows.begin()+2,{sliceStartGridIndex,sliceEndGridIndex});' in
 assert 'boundaryRow(index())||index()==compareGridIndex' in s
 assert 'i==compareGridIndex||boundaryRow(i)?i:sidChipParameter(i,c)' in s
 order=s.split('std::vector<juce::Component*> focusOrder()',1)[1].split('void moveFocus(',1)[0]
-assert '&grid' not in order and '&value' not in order and '&edit' not in order
+assert '&grid' in order and '&value' not in order and '&edit' not in order and '&playlist' in order
 assert 'if(source==&value)enterEdit()' in s
 assert 'source==&edit)value.grabKeyboardFocus()' in s
 print('OK TEST32.27: F1 numeric boundaries and isolated list/grid Tab')
@@ -656,7 +656,7 @@ assert 'if(message=="Slice saved")' in s and 'report(formatted(i,after))' in s
 assert 'if(source==&value)adjust(code==K::pageUpKey?1:-1,40);else if(source==&grid)' in s
 assert 'if(playlistNames.isEmpty()){if(source!=&playlist)playlist.grabKeyboardFocus();return;}' in s
 assert 'openMenu.addItem("Open Multi Playlist",4)' in s and 'saveMenu.addItem("Save Multi Playlist As",2)' in s
-assert '&hostClose' not in order and '&playlist,&info,&globalVolume,&openMenu,&saveMenu' in order
+assert '&hostClose' not in order and '&playlist' in order and '&info' not in order and '&globalVolume' not in order and '&openMenu' not in order
 assert 'if(source==&edit){if(commitEdit(true))grid.grabKeyboardFocus();return true;}if(source==&value)' in s
 print('OK TEST32.28: local boundaries, value paging, empty grid guard, compact commands and editor cycle')
 

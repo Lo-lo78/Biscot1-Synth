@@ -88,7 +88,7 @@ assert workflow.index('name: Build portable workspace observer smoke test') < wo
 print('OK portable observer overload and early Windows smoke-test wiring')
 
 # TEST32.49: both players enter the same native tracker; independent project storage.
-assert 'items.push_back(&lengthButton);items.push_back(&trackerButton)' in panel
+assert 'if(id==10003){if(onOpenTracker)onOpenTracker();return;}' in panel
 assert 'add(lengthButton,"HVSC");add(trackerButton,"Tracker")' in panel
 assert 'panel.onOpenTracker=[this]{openTracker();}' in app
 assert 'sidPanel->onOpenTracker=[this]{openTracker();}' in read('Source/PluginEditor.cpp')

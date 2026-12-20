@@ -83,7 +83,8 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistSetOpen", "SID Player: Open Multi Playlist", {'O', ctrl|alt}},
     Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {'S', ctrl}},
     Definition {"sidCtlPlaylistSaveAs", "SID Player: Save Playlist As", {'S', ctrl|shift}},
-    Definition {"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {'S', ctrl|alt|shift}},
+    Definition {"sidCtlPlaylistSetSaveCurrent", "SID Player: Save Multi Playlist", {'S', ctrl|alt}},
+    Definition {"sidCtlPlaylistSetSave", "SID Player: Save Multi Playlist As", {'S', ctrl|alt|shift}},
     Definition {"sidCtlPauseRow", "SID Player: Edit intro / tail", {'P', ctrl}},
     Definition {"sidCtlPlayerFx", "SID Player: Open playlist VST3 FX", {'F', alt}},
     Definition {"sidCtlToggle", "SID Player: Focus parameter grid", {'L', alt}},
@@ -141,7 +142,7 @@ inline const std::array definitions {
     Definition {"sidCtlSliceInfo", "SID Player: Announce complete slice information", {'I', ctrl | alt}},
     Definition {"sidCtlCaptureNearestPrev", "SID Player: Previous song with slices", {K::upKey, ctrl | alt}},
     Definition {"sidCtlCaptureNearestNext", "SID Player: Next song with slices", {K::downKey, ctrl | alt}},
-    Definition {"sidCtlLock", "SID Player: Lock or unlock selected SIDs", {'S', ctrl | alt}},
+    Definition {"sidCtlLock", "SID Player: Lock or unlock selected SIDs", {'L', ctrl | alt}},
     Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {'N', ctrl}},
     Definition {"sidCtlPlaylistNext", "SID Player: Next playlist", {K::tabKey, ctrl}},
     Definition {"sidCtlPlaylistPrevious", "SID Player: Previous playlist", {K::tabKey, ctrl | shift}},
@@ -561,9 +562,9 @@ public:
             .getChildFile ("Lo-lo78").getChildFile ("Biscot1 Synth").getChildFile ("shortcuts.xml");
 #endif
     }
-    static Settings load (const juce::File& location = file())
+    static Settings load (const juce::File& location = file(),bool* valid=nullptr)
     {
-        Settings result;
+        if(valid)*valid=false;Settings result;
         auto xml = juce::XmlDocument::parse (location);
         if (xml == nullptr || ! xml->hasTagName ("SHORTCUTS")) return result;
         for (auto* child = xml->getFirstChildElement(); child != nullptr; child = child->getNextElement())
@@ -636,6 +637,14 @@ public:
             result.values[static_cast<size_t> (row)] = chord;
         }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
+        if(!xml->hasAttribute("sidMultiSaveKeys")){
+            auto lock=size_t(indexOf("sidCtlLock")), save=size_t(indexOf("sidCtlPlaylistSetSaveCurrent"));
+            if(result.values[lock]==Chord{'S',ctrl|alt}){
+                bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=lock&&scopesOverlap(commandScope(i),commandScope(lock))&&result.values[i]==Chord{'L',ctrl|alt})busy=true;
+                if(!busy)result.values[lock]=Chord{'L',ctrl|alt};
+            }
+            for(size_t i=0;i<result.values.size();++i)if(i!=save&&scopesOverlap(commandScope(i),commandScope(save))&&result.values[i]==result.values[save])result.values[save]=disabledChord;
+        }
         if(!xml->hasAttribute("sidTrackKeys")){
             const auto idx=static_cast<size_t>(indexOf("sidCtlList"));
             bool busy=false;for(size_t i=0;i<result.values.size();++i)if(i!=idx&&playerScope(i)&&result.values[i]==Chord{'G',ctrl})busy=true;
@@ -721,7 +730,7 @@ public:
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
                 if (scopesOverlap(commandScope(i),commandScope(j)) && result.values[i] == result.values[j] && result.values[i] != disabledChord) return Settings {};
-        return result;
+        if(valid)*valid=true;return result;
     }
     bool save (const juce::File& destination = file()) const
     {
@@ -736,7 +745,7 @@ public:
         xml.setAttribute("sidSeekKeys",1);
         xml.setAttribute("sidScrubStepKeys",1);
         xml.setAttribute("samplerPageKeys",1);
-        xml.setAttribute("sidTrackKeys",1);
+        xml.setAttribute("sidTrackKeys",1);xml.setAttribute("sidMultiSaveKeys",1);
         xml.setAttribute("sidSliceKeys",1);
         xml.setAttribute("sidFxKeys",1);
         xml.setAttribute("sidFxDeleteKey",1);

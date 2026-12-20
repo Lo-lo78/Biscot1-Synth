@@ -783,3 +783,9 @@ picco nominale <=24% e media <=12% del tick. Il report dice
 "native modulation and independent streams" quando viene selezionata.
 In caso contrario resta il motore precedente. Non cambia la risoluzione,
 il BPM, la velocità di F1/F2/F3 o le composizioni già salvate.
+
+### TEST32.76 — modalità progetto e menu (sostituisce le indicazioni Engine Speed della 74)
+
+Nuovo progetto: Game - Raster (1x fisso) oppure Music - CIA (1x, 2x, 3x, 4x). Scegli la risoluzione prima di comporre: in F3 Engine Speed è ora di sola lettura. Il PRG Music parte a schermo nero, il SID non tocca il VIC-II. I BPM non cambiano. Il compilatore confronta rappresentazioni esatte degli operatori e mantiene quella verificata più conveniente.
+
+Player e Tracker: Alt+Shift+F apre File, Alt+Shift+M apre tutte le intestazioni (se il tasto non è occupato da una personalizzazione). Le voci mostrano le scorciatoie correnti; nel Tracker restano tutti i controlli. Tab nel Player passa da lista a griglia quando la griglia è aperta. Ctrl+Tab e Ctrl+Shift+Tab sono ciclici, annunciano numero e nome. Ctrl+Alt+L blocca/sblocca; Ctrl+Alt+S salva la Multi Playlist corrente, Ctrl+Alt+Shift+S salva con un nuovo nome. Explorer SID accumula i file nella stessa tab temporanea e la memorizza tra sessioni; chiudendola viene eliminata. In portable, menu Project > MIDI note input: scegli il dispositivo, o Off. In F1 inserisce le note da tastiera MIDI; Step Recording funziona come prima. Nessun input MIDI al player audio o alle pagine F2/F3.

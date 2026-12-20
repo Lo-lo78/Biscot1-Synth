@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "ShortcutPreferences.h"
+#include "CommandMenus.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "TrackerC64Monitor.h"
@@ -26,6 +27,7 @@ public:
  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
  bool keyPressed(const juce::KeyPress&) override;
  void open();
+ void acceptPortableMidiNote(int note);
  int cursorRegion() const;
  void setCursorRegion(int region);
  void suspendForSong(bool preserveSongTransport=false);
@@ -38,7 +40,9 @@ public:
  std::function<void()> onOpenSong,onOpenOrder;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
- std::function<void()> onAbout;
+ std::function<void()> onAbout,onShortcutEdit,onMenuExport,onMidiDevice;
+ CommandMenus menus;bool menuDispatch=false;
+ std::function<void(bool)> onShortcutFile;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
  std::function<void()> onNewC64Project,onProjectProperties;

@@ -145,6 +145,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  sidPanel=std::make_unique<SidPlayerPanel>(proc);addChildComponent(*sidPanel);
  sidPanel->shortcutSettings=&shortcutSettings;
  sidPanel->onClose=[this]{closeSidPlayer();};
+ sidPanel->onShortcutEdit=[this]{openShortcutEditor();};sidPanel->onMenuAbout=[this]{openAbout();};sidPanel->onShortcutFile=[this](bool save){shortcutFile(save);};
  sidPanel->onOpenTracker=[this]{openTracker();};
  sidPanel->onHostClose=[this]{requestHostClose();};
  sidPanel->onOpenSampler=[this](int target){openSamplerFromSidPlayer(target);};
@@ -165,7 +166,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.75"
+  +"\nDevelopment build: TEST32.76"
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
@@ -269,6 +270,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  };
  songPanel->onAbout=[this]{openAbout();};
  trackerPanel->onAbout=[this]{openAbout();};
+ trackerPanel->onShortcutEdit=songPanel->onShortcutEdit=[this]{openShortcutEditor();};
+ trackerPanel->onShortcutFile=songPanel->onShortcutFile=[this](bool save){shortcutFile(save);};
+ trackerPanel->onMenuExport=[this]{if(proc.trackerNativeMode&&trackerPanel->onOpenSong){trackerPanel->onOpenSong();openC64TrackerExport();}};
  songPanel->onLibraryBrowser=[this]{
   songPanel->suspendForLibrary();libraryBrowser->open(TrackerLibraryBrowser::Mode::songs);
  };
@@ -1772,14 +1776,30 @@ bool BiscotEditor::ShortcutsButton::keyPressed(const juce::KeyPress& k){
  if((chord.mods==0&&chord.code==juce::KeyPress::escapeKey)||owner.shortcutSettings.assigned(chord)>=0||owner.shortcutSettings.original(chord)>=0)return owner.handleKey(k,Control::grid);
  return juce::TextButton::keyPressed(k);
 }
+void BiscotEditor::shortcutFile(bool save){
+ juce::Component::SafePointer<BiscotEditor> safe(this);
+ shortcutFileDialog(*this,shortcutSettings,save,[safe](const shortcuts::Settings& next){if(!safe||!next.save())return false;safe->shortcutSettings=next;safe->updateShortcutHints();return true;});
+}
 void BiscotEditor::openShortcutEditor(){
  if(shortcutEditor.isVisible() || aboutOpen || resetConfirming || (presetBrowser && presetBrowser->active()))return;
  shortcutSettings=shortcuts::Settings::load();updateShortcutHints();
- showSynthWidgets(false);shortcutEditor.open(shortcutSettings);
+ shortcutReturnWorkspace=0;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(sidPanel&&sidPanel->isVisible()){shortcutReturnWorkspace=1;sidPanel->rememberHostLocation();sidPanel->setVisible(false);}
+#endif
+ if(trackerPanel&&trackerPanel->isVisible()){shortcutReturnWorkspace=2;trackerPanel->setVisible(false);}
+ if(songPanel&&songPanel->isVisible()){shortcutReturnWorkspace=3;songPanel->setVisible(false);}
+ showSynthWidgets(false);shortcutEditor.open(shortcutSettings);shortcutEditor.toFront(true);
 }
 void BiscotEditor::closeShortcutEditor(){
- shortcutEditor.setVisible(false);showSynthWidgets(true);updateShortcutHints();
- editShortcuts.grabKeyboardFocus();
+ shortcutEditor.setVisible(false);updateShortcutHints();
+ const auto workspace=shortcutReturnWorkspace;shortcutReturnWorkspace=0;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ if(workspace==1&&sidPanel){sidPanel->setVisible(true);sidPanel->restoreMenuFocus();return;}
+#endif
+ if(workspace==2&&trackerPanel){trackerPanel->setVisible(true);trackerPanel->restoreNativeFocus();return;}
+ if(workspace==3&&songPanel){songPanel->setVisible(true);songPanel->restoreNativeFocus();return;}
+ showSynthWidgets(true);editShortcuts.grabKeyboardFocus();
 }
 bool BiscotEditor::handleFragmentChipKey(const juce::KeyPress& k,Control c){
 #if defined(BISCOT_NATIVE_SID_PLAYER)
@@ -2148,7 +2168,7 @@ void BiscotEditor::openC64TrackerSetup(bool edit){
  auto* chips=d->getComboBoxComponent("chips");auto* model2=d->getComboBoxComponent("model2");
  chips->setEnabled(!edit);model2->setEnabled(c.dual);
  chips->onChange=[chips,model2]{model2->setEnabled(chips->getSelectedItemIndex()==1);};
- d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");addC64TempoSelector(*d,c,true);addC64EngineSpeedSelector(*d,c);
+ d->addTextEditor("title",juce::String::fromUTF8(c.title.c_str()),"Title");d->addTextEditor("author",juce::String::fromUTF8(c.author.c_str()),"Author");d->addTextEditor("released",juce::String::fromUTF8(c.released.c_str()),"Released");addC64TempoSelector(*d,c,true);addC64EngineSpeedSelector(*d,c,edit);
  d->addButton("OK",1,juce::KeyPress(juce::KeyPress::returnKey));d->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey));
  d->interceptEscapeFromChildren();
  d->enterModalState(true,juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<BiscotEditor>(this),d,edit,c](int result){if(!safe)return;if(edit&&result!=1){if(safe->songPanel->isVisible())safe->songPanel->restoreNativeFocus();else safe->trackerPanel->restoreNativeFocus();return;}if(result!=1){
@@ -2157,14 +2177,14 @@ void BiscotEditor::openC64TrackerSetup(bool edit){
 #endif
  safe->focus(Control::grid,true);return;}
   auto config=safe->proc.trackerNativeConfig;auto selected=[&](const char* id){return d->getComboBoxComponent(id)->getSelectedItemIndex()==1;};
-  config.engineSpeed=unsigned(juce::jlimit(1,4,d->getComboBoxComponent("engineSpeed")->getSelectedId()));config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
+  if(!edit)config.configureProjectMode(selected("projectMode")?c64tracker::Config::ProjectMode::musicCia:c64tracker::Config::ProjectMode::gameRaster,unsigned(juce::jlimit(1,4,d->getComboBoxComponent("engineSpeed")->getSelectedId())));config.dual=selected("chips");config.ntsc=selected("clock");config.model8580=selected("model1");config.second8580=selected("model2");
   config.title=d->getTextEditorContents("title").toStdString();config.author=d->getTextEditorContents("author").toStdString();config.released=d->getTextEditorContents("released").toStdString();const unsigned selectedFrames=unsigned(d->getComboBoxComponent("bpm")->getSelectedId());
   if(!edit||c.ntsc!=config.ntsc||selectedFrames!=c.nearestStepFrames(c.bpm)||c.nativeStepFrames)config.setNativeStepFrames(selectedFrames);
   if(edit){safe->proc.applyNativeTrackerProjectProperties(std::move(config));if(safe->songPanel->isVisible())safe->songPanel->restoreNativeFocus();else safe->trackerPanel->restoreNativeFocus();if(safe->songPanel->isVisible())safe->songPanel->announceLibraryResult("Project properties updated");else safe->trackerPanel->announceLibraryResult("Project properties updated");return;}
   config.fixedPatternGrid=true;safe->proc.trackerNativeConfig=std::move(config);
   safe->proc.setTrackerNativeMode(true);safe->proc.commitNativeTrackerState();safe->proc.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->proc.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);safe->proc.state.state.setProperty("trackerLastMode",0,nullptr);safe->proc.state.state.setProperty("c64TrackerLastChip",0,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
  }),true);
- juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d),edit]{if(safe&&safe->isCurrentlyModal()){if(edit){if(auto* title=safe->getTextEditor("title"))title->grabKeyboardFocus();}else if(auto* combo=safe->getComboBoxComponent("chips"))combo->grabKeyboardFocus();}});
+ juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d),edit]{if(safe&&safe->isCurrentlyModal()){if(edit){if(auto* title=safe->getTextEditor("title"))title->grabKeyboardFocus();}else if(auto* combo=safe->getComboBoxComponent("projectMode"))combo->grabKeyboardFocus();}});
 }
 void BiscotEditor::openC64ProjectDialog(bool save){
  if(!proc.trackerNativeMode||c64TrackerChooser)return;

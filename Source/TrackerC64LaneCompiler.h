@@ -11,15 +11,16 @@ struct Multi {
  std::vector<std::vector<Bytes>> blocks;
  unsigned base=1;std::set<unsigned> forceNative;
 };
-inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr){
+inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr,bool operatorGroups=false){
  if(encoded.config.dual)throw std::invalid_argument("Single SID lane compiler");
  auto group=[](unsigned r){if(r>=64)r-=64;return std::min(r/7,3u);};
+ if(operatorGroups){bool filter=false,tail=false;for(const auto& f:encoded.frames){unsigned last=0;for(auto w:f){const auto g=group(w.reg);filter|=g==3;tail|=g<last;last=std::max(last,g);}}groups=tail?5:filter?4:3;}
  Multi m;std::vector<NativeResolvedInput> inputs(groups,encoded);
  for(auto& x:inputs)for(auto& f:x.frames)f.clear();
  for(unsigned t=0;t<encoded.frames.size();++t){
   auto& f=encoded.frames[t];unsigned last=0;
   if((dense&&f.size()>=dense)||hot.count(t)){inputs[0].frames[t]=f;continue;}
-  for(auto w:f){unsigned g=group(w.reg);if(groups==2)g=g<cut?0:1;else if(groups==3)g=g==0?0:1;else if(groups==4)g=g<=1?0:g-1;
+  for(auto w:f){unsigned g=group(w.reg);if(!operatorGroups){if(groups==2)g=g<cut?0:1;else if(groups==3)g=g==0?0:1;else if(groups==4)g=g<=1?0:g-1;}
    if(g<last)g=groups-1;
    last=g;inputs[g].frames[t].push_back(w);
   }
@@ -80,15 +81,16 @@ inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated
  }
  const auto& secs=m.lane[0].sections;const unsigned loop=m.lane[0].loop;
  for(unsigned l=0;l<lanes;++l)if(m.lane[l].sections.size()!=sections)throw std::invalid_argument("lane section mismatch");
- auto w=[&](const std::string& tag){a.emit({0xe0,64});a.branch(0x90,tag);a.emit({0x8a,0x29,63,0xaa});a.op(0xbd,"genByReg");a.mark(tag);a.emit({0x9d,0,0xd4});};
+ auto w=[&](const std::string& tag){if(sources){a.emit({0xe0,64});a.branch(0x90,tag);a.emit({0x8a,0x29,63,0xaa});a.op(0xbd,"genByReg");a.mark(tag);}a.emit({0x9d,0,0xd4});};
  auto branchBack=[&](const std::string& t){if(((a.pc()+2)>>8)==(a.labels.at(t)>>8))a.branch(0xd0,t);else{a.emit({0xf0,3});a.jump(t);}};
  auto resetPages=[&](){if(wide)a.call("restoreGenPages");};
  // PRG stub, PSID Init, timing and register clear matching the main compiler.
  a.emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  a.emit({0x78,0xd8,0xa9,0x35,0x85,0x01,0xa9,0});a.call("init");
- if(in.config.engineMultiplier()>1){a.emit({0xad,0x11,0xd0,0x29,0xef,0x8d,0x11,0xd0});a.mark("ciaWait");a.emit({0xad,0x0d,0xdc,0x29,1});a.branch(0xf0,"ciaWait");a.call("play");a.jump("ciaWait");}
- else{a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");}
- a.mark("init");if(in.config.engineMultiplier()>1){a.call("initCore");emitCiaTimer(in.config,[&](std::initializer_list<unsigned> v){a.emit(v);});a.emit({0x60});a.mark("initCore");}
+ if(in.config.usesCia()){a.emit({0xad,0x11,0xd0,0x29,0xef,0x8d,0x11,0xd0});
+  if(in.config.projectMode==Config::ProjectMode::musicCia)a.emit({0xa9,0,0x8d,0x15,0xd0,0x8d,0x1a,0xd0,0x8d,0x20,0xd0,0x8d,0x21,0xd0});a.mark("ciaWait");a.emit({0xad,0x0d,0xdc,0x29,1});a.branch(0xf0,"ciaWait");a.call("play");a.jump("ciaWait");}
+ else{if(in.config.projectMode==Config::ProjectMode::gameRaster){a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x10,"rasterWait");a.mark("rasterWrap");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWrap");a.call("play");a.jump("rasterWait");}else{a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");}}
+ a.mark("init");if(in.config.usesCia()){a.call("initCore");emitCiaTimer(in.config,[&](std::initializer_list<unsigned> v){a.emit(v);});a.emit({0x60});a.mark("initCore");}
  a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0,0xd4,0xca});a.branch(0x10,"clearSid");
  for(auto n:{"section","tickLo","tickHi"})a.op(0x8d,n);a.call("newSection");a.emit({0x28,0x60});
  for(unsigned i=0;i<pad;++i)a.emit({0xea});
@@ -96,16 +98,16 @@ inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated
  if(loop==255){a.op(0xad,"section");a.emit({0xc9,sections});a.branch(0xd0,"active");a.emit({0x28,0x60});a.mark("active");}
  a.op(0xad,"remainingLo");a.op(0x0d,"remainingHi");a.branch(0xd0,"haveSection");a.call("advanceSection");
  if(loop==255){a.op(0xad,"section");a.emit({0xc9,sections});a.branch(0xd0,"haveSection");a.emit({0x28,0x60});}
- a.mark("haveSection");a.call("prepareGenerated");
+ a.mark("haveSection");if(sources)a.call("prepareGenerated");
  for(unsigned l=0;l<lanes;++l){a.emit({0xa2,l});a.call("laneTick");}
  if(triangleSource>=0)a.call("advanceTriangle");a.op(0xad,"remainingLo");a.branch(0xd0,"decRemain");a.op(0xce,"remainingHi");a.mark("decRemain");a.op(0xce,"remainingLo");
- a.op(0xee,"phase");if(wide){a.branch(0xd0,"phaseNoCarry");a.op(0xee,"phaseHi");for(unsigned i=0;i<sources;++i)if(int(i)!=triangleSource&&int(i)!=nibbleSource&&int(i)!=deltaSource)a.op(0xee,"genRead"+std::to_string(i),2);a.mark("phaseNoCarry");}
+ if(sources){a.op(0xee,"phase");if(wide){a.branch(0xd0,"phaseNoCarry");a.op(0xee,"phaseHi");for(unsigned i=0;i<sources;++i)if(int(i)!=triangleSource&&int(i)!=nibbleSource&&int(i)!=deltaSource)a.op(0xee,"genRead"+std::to_string(i),2);a.mark("phaseNoCarry");}
  a.op(0xad,"phase");a.mark("phaseLimit");a.emit({0xc9,0});a.branch(0xd0,deltaSource>=0?"phaseAdvanceDelta":"phaseDone");if(wide){a.op(0xad,"phaseHi");a.mark("phaseLimitHi");a.emit({0xc9,0});a.branch(0xd0,deltaSource>=0?"phaseAdvanceDelta":"phaseDone");}
- a.emit({0xa9,0});a.op(0x8d,"phase");if(wide)a.op(0x8d,"phaseHi");resetPages();if(deltaSource>=0){a.call("resetDelta");a.jump("phaseDone");a.mark("phaseAdvanceDelta");a.call("advanceDelta");}a.mark("phaseDone");
+ a.emit({0xa9,0});a.op(0x8d,"phase");if(wide)a.op(0x8d,"phaseHi");resetPages();if(deltaSource>=0){a.call("resetDelta");a.jump("phaseDone");a.mark("phaseAdvanceDelta");a.call("advanceDelta");}a.mark("phaseDone");}
  a.op(0xee,"tickLo");a.branch(0xd0,"playDone");a.op(0xee,"tickHi");a.mark("playDone");a.emit({0x28,0x60});
  a.mark("advanceSection");a.op(0xce,"sectionRepeat");a.branch(0xf0,"nextSection");a.jump("resetSection");
  a.mark("nextSection");a.op(0xee,"section");a.op(0xad,"section");a.emit({0xc9,sections});a.branch(0xd0,"newSection");if(loop==255)a.emit({0x60});else{a.emit({0xa9,loop});a.op(0x8d,"section");}
- a.mark("newSection");a.op(0xae,"section");a.op(0xbd,"sectionRepeats");a.op(0x8d,"sectionRepeat");a.op(0xbd,"phaseLengths");a.op(0x8d,"phaseLimit",1);if(wide){a.op(0xbd,"phaseLengthsHi");a.op(0x8d,"phaseLimitHi",1);}
+ a.mark("newSection");a.op(0xae,"section");a.op(0xbd,"sectionRepeats");a.op(0x8d,"sectionRepeat");if(sources){a.op(0xbd,"phaseLengths");a.op(0x8d,"phaseLimit",1);if(wide){a.op(0xbd,"phaseLengthsHi");a.op(0x8d,"phaseLimitHi",1);}}
  for(unsigned i=0;i<sources;++i){if(int(i)==triangleSource||int(i)==deltaSource)continue;auto n=std::to_string(i);a.op(0xbd,"genLo"+n);a.op(0x8d,"genRead"+n,1);a.op(0xbd,"genHi"+n);a.op(0x8d,"genRead"+n,2);if(wide)a.op(0x8d,"genBase"+n,1);}
  a.mark("resetSection");a.op(0xae,"section");a.op(0xbd,"durationLo");a.op(0x8d,"remainingLo");a.op(0xbd,"durationHi");a.op(0x8d,"remainingHi");
  for(unsigned l=0;l<lanes;++l){auto n=std::to_string(l);a.op(0xbd,"orderLo"+n);a.op(0x8d,"laneOrderLo",l);a.op(0xbd,"orderHi"+n);a.op(0x8d,"laneOrderHi",l);}
@@ -183,8 +185,31 @@ inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated
  if(deltaSource>=0)for(auto n:{"deltaValue","deltaByte","deltaCount"})a.mark(n,state++);
  if(triangleSource>=0)for(auto n:{"triValueLo","triValueHi","triIncLo","triIncHi","triCount","triHalf","triDown"})a.mark(n,state++);
  for(auto n:{"laneOrderLo","laneOrderHi","laneBlockLo","laneBlockHi","laneReadLo","laneReadHi","laneRepeat","laneWait"}){a.mark(n,state);state+=lanes;}
- unsigned lo=unsigned(std::find_if(gen.source.begin(),gen.source.end(),[](int id){return id>=0;})-gen.source.begin());unsigned hi=unsigned(gen.source.rend()-std::find_if(gen.source.rbegin(),gen.source.rend(),[](int id){return id>=0;}));a.mark("genByReg",state-lo);state+=hi-lo;
+ if(sources){unsigned lo=unsigned(std::find_if(gen.source.begin(),gen.source.end(),[](int id){return id>=0;})-gen.source.begin());unsigned hi=unsigned(gen.source.rend()-std::find_if(gen.source.rbegin(),gen.source.rend(),[](int id){return id>=0;}));a.mark("genByReg",state-lo);state+=hi-lo;}
  if(state>0x9c00)throw std::invalid_argument("lane RAM");
- a.resolve();Program out;out.config=in.config;out.config.loop=loop!=255;out.config.bufferedWrites=false;out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;out.nativeModulationKernel=true;out.nativeLaneKernel=true;out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;out.orderFrames=in.orderFrames;native61::finishDiagnostics(out,in);return out;
+ a.resolve();Program out;out.config=in.config;out.config.loop=loop!=255;out.config.bufferedWrites=false;out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;out.nativeModulationKernel=sources!=0;out.nativeLaneKernel=true;out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;out.orderFrames=in.orderFrames;native61::finishDiagnostics(out,in);return out;
+}
+
+inline Program emitOperatorStreams(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr){
+ auto plan=make(in,0,5,{},14,3,work,true);
+ Generated plain;plain.source.fill(-1);plain.periods.assign(plan.lane.front().sections.size(),1);plain.tables.resize(plain.periods.size());
+ return emit(in,plan,plain,0,14,false,false,false);
+}
+inline std::optional<Program> emitOperatorPhases(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr){
+ if(in.config.dual||in.sections.size()<2||in.sections.size()>64)return {};
+ Generated gen;gen.source.fill(-1);unsigned begin=0;
+ for(auto sec:in.sections){const auto n=sec.end-begin;if(n<32||n>1024)return {};gen.periods.push_back(n);begin=sec.end;}
+ if(begin!=in.frames.size())return {};gen.tables.resize(in.sections.size());unsigned shared=0;
+ for(unsigned reg=0;reg<21;++reg){
+  if(reg%7==4)continue; // Gate / TEST remain literal.
+  std::vector<Bytes> rows;std::set<Bytes> unique;unsigned writes=0;bool valid=true;begin=0;
+  for(auto sec:in.sections){Bytes data;unsigned count=0;for(unsigned t=begin;t<sec.end;++t){unsigned matches=0;uint8_t value=0;for(auto w:in.frames[t])if(w.reg==reg){++matches;value=w.value;}if(matches>1){valid=false;break;}count+=matches;data.push_back(value);}
+   if(!valid||count*4<3*(sec.end-begin)){valid=false;break;}writes+=count;unique.insert(data);rows.push_back(std::move(data));begin=sec.end;}
+  if(!valid)continue;size_t bytes=0;for(auto& x:unique)bytes+=x.size();if(bytes+2*rows.size()+32>=size_t(writes)*2)continue;
+  if(unique.size()<rows.size())++shared;gen.source[reg]=int(gen.tables.front().size());for(unsigned j=0;j<rows.size();++j)gen.tables[j].push_back(std::move(rows[j]));
+ }
+ if(shared<2||gen.tables.front().size()<3)return {};
+ auto encoded=in;for(auto& f:encoded.frames)for(auto& w:f)if(w.reg<gen.source.size()&&gen.source[w.reg]>=0){w.reg+=64;w.value=0;++gen.replacements;}
+ auto plan=make(encoded,0,5,{},0,3,work,true);return emit(in,plan,gen,0,6,false,false,false);
 }
 }

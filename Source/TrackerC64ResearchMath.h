@@ -202,7 +202,7 @@ inline Program makeProgram(Program p,const osc04::Plan& kp,const vib04::Plan& vp
  std::vector<unsigned> queueFixes;auto queueOp=[&](unsigned op){a.raw({op});queueFixes.push_back(unsigned(a.b.size()));a.raw({0,0});};
  a.raw({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  a.raw({0x78,0xd8,0xa9,0x35,0x85,0x01,0xa9,0});call("init");
- a.label("rasterWait");a.raw({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.raw({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");call("play");a.label("rasterLeave");a.raw({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");jmp("rasterWait");
+ if(p.config.projectMode==Config::ProjectMode::gameRaster){a.label("rasterWait");a.raw({0xad,0x11,0xd0});a.branch(0x10,"rasterWait");a.label("rasterWrap");a.raw({0xad,0x11,0xd0});a.branch(0x30,"rasterWrap");call("play");jmp("rasterWait");}else{a.label("rasterWait");a.raw({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.raw({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");call("play");a.label("rasterLeave");a.raw({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");jmp("rasterWait");}
  a.label("init");a.e({0x08,0xd8});imm(0);a.raw({0xa2});a.label("bssCount");a.raw({0});a.label("clearState");a.raw({0x9d});a.label("bssAddress");a.raw({0,0,0xca});a.branch(0x10,"clearState");a.e({0xa2,24});a.label("clear");a.abs(0x9d,0xd400);a.e({0xca});a.branch(0x10,"clear");imm(0);sta(tickZ);sta(tickZ+1);call("reset");if(buffered)call("decode");a.e({0x28,0x60});
  a.label("play");
  if(buffered){

@@ -104,7 +104,7 @@ assert 'c64SavedProjectFile.existsAsFile()' in reset
 assert 'juce::MessageManager::callAsync([safe,&processor,reset,report,subject]' in reset
 assert 'if(file==juce::File{}){report("Initialize cancelled");return;}' in reset
 assert 'target.getFileName()' in reset
-assert 'bestBudget' in native and 'in.config.cyclesPerFrame()*12/100' in native
+assert 'bestBudget' in native and 'in.config.cyclesPerFrame()*preferredPeak/100' in native
 print('OK: recovery cannot become the first named project save; verified native candidate budget selection')
 
 # TEST32.65: both project setup dialogs use the shared integer-frame selector,

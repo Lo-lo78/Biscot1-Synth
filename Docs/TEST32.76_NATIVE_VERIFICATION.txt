@@ -1,0 +1,26 @@
+Operator sparse raw 2198 bytes, 2256 writes
+Selected 1353 bytes, peak 15.0895%
+Operator dense raw 4392 bytes, 15216 writes
+Shared phases 4032 bytes, 15216 writes
+Selected 3659 bytes, peak 14.011%
+Private reference 12006 bytes, mean 9.5114%, peak 20.4009%, writes 33675
+PAL 1x Fast: 50 ticks/s, 660 bytes, peak 1676 cycles (8.52666%)
+PAL 1x Compact: 51 ticks/s, 1056 bytes, peak 3505 cycles (17.8317%)
+PAL 2x Fast: 100 ticks/s, 660 bytes, peak 1676 cycles (17.0533%)
+PAL 2x Compact: 101 ticks/s, 1056 bytes, peak 3505 cycles (35.6634%)
+PAL 3x Fast: 150 ticks/s, 660 bytes, peak 1676 cycles (25.58%)
+PAL 3x Compact: 151 ticks/s, 1056 bytes, peak 3505 cycles (53.4951%)
+PAL 4x Fast: 200 ticks/s, 660 bytes, peak 1676 cycles (34.1066%)
+PAL 4x Compact: 201 ticks/s, 1072 bytes, peak 3541 cycles (72.0594%)
+NTSC 1x Fast: 60 ticks/s, 660 bytes, peak 1676 cycles (9.80404%)
+NTSC 1x Compact: 60 ticks/s, 1056 bytes, peak 3505 cycles (20.5031%)
+NTSC 2x Fast: 120 ticks/s, 660 bytes, peak 1676 cycles (19.6069%)
+NTSC 2x Compact: 119 ticks/s, 1056 bytes, peak 3505 cycles (41.0037%)
+NTSC 3x Fast: 179 ticks/s, 660 bytes, peak 1676 cycles (29.4138%)
+NTSC 3x Compact: 180 ticks/s, 1056 bytes, peak 3505 cycles (61.5128%)
+NTSC 4x Fast: 239 ticks/s, 660 bytes, peak 1676 cycles (39.2139%)
+NTSC 4x Compact: 239 ticks/s, 1072 bytes, peak 3541 cycles (82.8498%)
+PAL game raster verified
+NTSC game raster verified
+PAL dual SID 4x verified
+NTSC dual SID 4x verified

@@ -13,10 +13,11 @@ inline void fillC64TempoChoices(juce::ComboBox& box,const c64tracker::Config& c,
   box.addItem(c64TempoLabel(c,n),int(n));
  box.setSelectedId(int(c.nearestStepFrames(target)),juce::dontSendNotification);
 }
-inline void addC64EngineSpeedSelector(KeyboardAlertWindow& dialog,const c64tracker::Config& config){
+inline void addC64EngineSpeedSelector(KeyboardAlertWindow& dialog,const c64tracker::Config& config,bool edit){
+ dialog.addComboBox("projectMode",{"Game - Raster","Music - CIA"},"Project Mode");auto* mode=dialog.getComboBoxComponent("projectMode");mode->setSelectedId(edit?(config.usesCia()?2:1):2,juce::dontSendNotification);mode->setEnabled(!edit);
  dialog.addComboBox("engineSpeed",{"1x","2x","3x","4x"},"Engine Speed");
  auto* speed=dialog.getComboBoxComponent("engineSpeed");
- speed->setEditableText(false);speed->setSelectedId(int(config.engineMultiplier()),juce::dontSendNotification);
+ speed->setEditableText(false);speed->setSelectedId(int(config.engineMultiplier()),juce::dontSendNotification);speed->setEnabled(!edit&&mode->getSelectedId()==2);mode->onChange=[mode,speed,edit]{if(mode->getSelectedId()==1)speed->setSelectedId(1,juce::dontSendNotification);speed->setEnabled(!edit&&mode->getSelectedId()==2);};
 }
 inline void addC64TempoSelector(KeyboardAlertWindow& dialog,const c64tracker::Config& config,bool followClock){
  dialog.addComboBox("bpm",{"BPM"},"BPM");

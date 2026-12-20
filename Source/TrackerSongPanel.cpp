@@ -26,6 +26,33 @@ juce::String midiLabel(int n){
 }
 }
 TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p),monitor(p){
+ menus.names={"File","Edit","Pattern / Song","Playback","Project","View","Help"};
+ menus.entries=[this](int group){
+  CommandMenus::Items out;const auto& keys=shortcutSettings?*shortcutSettings:defaultShortcuts;
+  for(size_t i=0;i<shortcuts::definitions.size();++i){const auto& d=shortcuts::definitions[i];if(d.original==shortcuts::disabledChord||!shortcuts::scopesOverlap(shortcuts::commandScope(i),shortcuts::songScope))continue;
+#if defined(BISCOT_PORTABLE_PLAYER)
+   if(std::string_view(d.id)=="songKeyMidi")continue;
+#endif
+   if(trackerMenuCategory(d.id,juce::String(d.name))==group)out.push_back(CommandMenus::command(int(i),keys));}
+  if(group==0){out.push_back({10001,"Edit Shortcuts",{}});out.push_back({10005,"Save Shortcuts",{}});out.push_back({10006,"Load Shortcuts",{}});if(onMenuExport)out.push_back({10002,"Export SID / PRG",{}});}
+  if(group==4&&processor.trackerNativeMode)out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});
+#if defined(BISCOT_PORTABLE_PLAYER)
+  if(group==4&&onMidiDevice)out.push_back({10004,"MIDI note input",{}});
+#endif
+  return out;
+ };
+ menus.invoke=[this](int id){
+  if(!isShowing()||juce::Component::getCurrentlyModalComponent())return;restoreNativeFocus();
+  if(id==10001){if(onShortcutEdit)onShortcutEdit();return;}
+  if(id==10005||id==10006){if(onShortcutFile)onShortcutFile(id==10005);return;}
+  if(id==10002){if(onMenuExport)onMenuExport();return;}
+  if(id==10003){if(onNewC64Project)onNewC64Project();return;}
+  if(id==10004){if(onMidiDevice)onMidiDevice();return;}
+  if(id<=0||size_t(id)>shortcuts::definitions.size())return;
+  menuDispatch=true;handle(shortcuts::toKey(shortcuts::definitions[size_t(id-1)].original),false);menuDispatch=false;
+ };
+ addAndMakeVisible(menus);
+
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  title.setText("Biscot1 Tracker - F2 Song",juce::dontSendNotification);
@@ -53,7 +80,7 @@ std::unique_ptr<juce::AccessibilityHandler> TrackerSongPanel::createAccessibilit
 }
 void TrackerSongPanel::paint(juce::Graphics& g){g.fillAll(bg);g.setColour(fg);g.drawRect(getLocalBounds(),1);}
 void TrackerSongPanel::resized(){
- auto b=getLocalBounds().reduced(22);
+ auto b=getLocalBounds().reduced(22);menus.setBounds(b.removeFromTop(26));
  title.setBounds(b.removeFromTop(35));if(processor.trackerNativeMode)monitor.setBounds(b.removeFromTop(30));help.setBounds(b.removeFromBottom(34));
  b.removeFromTop(10);navigator.setBounds(b.removeFromTop(34));b.removeFromTop(12);
  numeric.setBounds(b.removeFromTop(34));
@@ -172,7 +199,7 @@ double TrackerSongPanel::orderValue()const{
 }
 juce::String TrackerSongPanel::orderText(bool step)const{
  auto value=orderValue();juce::String v=number(value);
- if(orderRow<0&&orderCell==1)v+="x";
+ if(orderRow<0&&orderCell==1)v+=processor.trackerNativeConfig.usesCia()?"x, Music - CIA, read only":"x, Game - Raster, read only";
  if(orderRow>=0){
   if(orderCell==3)v+="x";
   if(orderCell==4&&value<0)v="Off";
@@ -203,7 +230,7 @@ bool TrackerSongPanel::commitOrder(std::vector<c64tracker::SongOrderEntry> next,
 void TrackerSongPanel::setOrderValue(double value){
  if(!std::isfinite(value))return;auto next=processor.trackerNativeConfig.songOrder;
  const int v=int(std::round(std::clamp(value,-10000.,10000.)));
- if(orderRow<0&&orderCell==1){const auto previous=processor.trackerNativeConfig.engineMultiplier();const unsigned speed=unsigned(juce::jlimit(1,4,v));if(speed!=previous){processor.setNativeTrackerEngineSpeed(speed);refreshOrder(false);announce(orderText(false));}return;}
+ if(orderRow<0&&orderCell==1){announce("Engine Speed is fixed for this project");return;}
  if(orderRow<0){const int n=juce::jlimit(1,100,v);next.resize(size_t(n));}
  else if(size_t(orderRow)<next.size()){
   auto& e=next[size_t(orderRow)];
@@ -263,7 +290,7 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
   else{orderClipboard=e;if(letter('x')){e={};commitOrder(std::move(next));}announce("Song step copied");}return true;
  }
  if(!m.isCtrlDown()&&!m.isAltDown()&&letter('l')){orderLengthShortcut=true;orderSavedRow=orderRow;orderSavedCell=orderCell;orderLastRow=std::max(0,orderRow);orderRow=-1;orderCell=0;refreshOrder(false);openNumeric(EditPurpose::value,"Length",number(orderValue()));return true;}
- if((!m.isCtrlDown()&&!m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)||(m.isAltDown()&&letter('e'))){openNumeric(EditPurpose::value,orderLabel(orderCell),number(orderValue()));return true;}
+ if((!m.isCtrlDown()&&!m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)||(m.isAltDown()&&letter('e'))){if(orderRow<0&&orderCell==1){announce(orderText(false));return true;}openNumeric(EditPurpose::value,orderLabel(orderCell),number(orderValue()));return true;}
  if(m.isAltDown()&&!m.isCtrlDown()){
   if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){int next=juce::jlimit(0,int(jumpSizes.size())-1,jumpIndex+(code==juce::KeyPress::leftKey?-1:1));if(next!=jumpIndex){jumpIndex=next;announce("Increment "+juce::String(jumpSizes[size_t(jumpIndex)]));}return true;}
   const double increment=orderRow>=0&&orderCell==3?.25:1.;
@@ -302,7 +329,13 @@ const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()con
 int TrackerSongPanel::visibleCount()const{
  if(picker)return (int)pickerParameters().size();
  if(lane==3)return processor.trackerNativeMode?2:1;
- if(row<0)return 2;
+ if(row<0){
+#if defined(BISCOT_PORTABLE_PLAYER)
+  return 1; // No MIDI-to-Pattern trigger assignment in the portable player.
+#else
+  return 2;
+#endif
+ }
  const int len=length();
  if(row==len)return 1;
  if(row>len){
@@ -439,8 +472,10 @@ void TrackerSongPanel::refresh(bool speak){
   navigator.setSelectedId(cell+1,juce::dontSendNotification);
  }else if(row<0){
   navigator.addItem("Length, "+juce::String(length()),1);
+#if !defined(BISCOT_PORTABLE_PLAYER)
   navigator.addItem("MIDI Note, "+midiLabel(song().midiNote),2);
-  cell=juce::jlimit(0,1,cell);navigator.setSelectedId(cell+1,juce::dontSendNotification);
+#endif
+  cell=juce::jlimit(0,visibleCount()-1,cell);navigator.setSelectedId(cell+1,juce::dontSendNotification);
  }else if(row==length()){
   navigator.addItem("Repeat, "+juce::String(song().laneRepeats[(size_t)lane]),1);
   cell=0;navigator.setSelectedId(1,juce::dontSendNotification);
@@ -817,7 +852,8 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
- const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
+ if(!editing&&!menuDispatch){const auto hot=menuHotkey(shortcuts::fromKey(inputKey),configured,shortcuts::songScope);if(hot){menus.open(hot==1);return true;}}
+ const auto mapped=(editing||menuDispatch)?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
  if(!mapped)return true;const auto& k=*mapped;
  if(processor.trackerNativeMode&&!editing){
   const auto chord=shortcuts::fromKey(k);const auto mods=shortcuts::ctrl|shortcuts::alt|shortcuts::shift;
@@ -992,6 +1028,9 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(!picker && !m.isCtrlDown() && !m.isAltDown() && !m.isShiftDown() && lane<3){
   char command=0;
   for(char c:{'l','m','p','r','d','s'})if(letter(c)){command=c;break;}
+#if defined(BISCOT_PORTABLE_PLAYER)
+  if(command=='m')return true;
+#endif
   if(command){
    shortcutLane=lane;shortcutRow=row;shortcutCell=cell;shortcutEdit=true;
    if(command=='l'||command=='m'){row=-1;cell=command=='l'?0:1;}

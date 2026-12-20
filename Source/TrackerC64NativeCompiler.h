@@ -133,15 +133,16 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
  // Play never read/write $00/$01 and reserve only declared ordinary RAM.
  a.emit({0x0b,0x08,10,0,0x9e,'2','0','6','1',0,0,0});
  a.emit({0x78,0xd8,0xa9,0x35,0x85,0x01,0xa9,0});a.call("init");
- if(in.config.engineMultiplier()>1){
+ if(in.config.usesCia()){
   a.emit({0xad,0x11,0xd0,0x29,0xef,0x8d,0x11,0xd0});
+  if(in.config.projectMode==Config::ProjectMode::musicCia)a.emit({0xa9,0,0x8d,0x15,0xd0,0x8d,0x1a,0xd0,0x8d,0x20,0xd0,0x8d,0x21,0xd0});
   a.mark("ciaWait");a.emit({0xad,0x0d,0xdc,0x29,1});a.branch(0xf0,"ciaWait");a.call("play");a.jump("ciaWait");
  }else{
-  a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");
-  a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");
+  if(in.config.projectMode==Config::ProjectMode::gameRaster){a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x10,"rasterWait");a.mark("rasterWrap");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWrap");a.call("play");a.jump("rasterWait");}else{a.mark("rasterWait");a.emit({0xad,0x11,0xd0});a.branch(0x30,"rasterWait");a.emit({0xad,0x12,0xd0});a.branch(0xd0,"rasterWait");a.call("play");
+  a.mark("rasterLeave");a.emit({0xad,0x12,0xd0});a.branch(0xf0,"rasterLeave");a.jump("rasterWait");}
  }
  a.mark("init");
- if(in.config.engineMultiplier()>1){a.call("initCore");emitCiaTimer(in.config,[&](std::initializer_list<unsigned> v){a.emit(v);});a.emit({0x60});a.mark("initCore");}a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0x00,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
+ if(in.config.usesCia()){a.call("initCore");emitCiaTimer(in.config,[&](std::initializer_list<unsigned> v){a.emit(v);});a.emit({0x60});a.mark("initCore");}a.emit({0x08,0xd8,0xa9,0,0xa2,24});a.mark("clearSid");a.emit({0x9d,0x00,0xd4});if(in.config.dual)a.emit({0x9d,0x20,0xd4});a.emit({0xca});a.branch(0x10,"clearSid");
  // All BSS state that is read is initialized explicitly. The queue is
  // completely written before use; skipped/unused bytes are never read.
  for(auto name:{"section","remainingLo","remainingHi","finished","tickLo","tickHi","queueCount","queueReady"})a.op(0x8d,name);
@@ -285,9 +286,12 @@ namespace biscot::c64tracker {
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
  if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
  const bool buffered=profile==ExportProfile::compact;
+ const bool music=in.config.projectMode==Config::ProjectMode::musicCia,game=in.config.projectMode==Config::ProjectMode::gameRaster;
+ const unsigned preferredPeak=music?40:game?10:12;
+ const double preferredMean=music?.25:game?.05:.09;
  // Prefer actual mathematical generation when the resolved musical model is
  // supported. Reject it unless the independent emulator proves every write.
- if(in.config.engineMultiplier()==1&&!in.mathTicks.empty()){
+ if(!in.config.usesCia()&&!in.mathTicks.empty()){
   if(work)work->update(17);
   std::optional<Program> math;
   try{math=research62::build(in,buffered);}
@@ -336,7 +340,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
     for(bool adaptiveWait:{true,false})try{auto alternate=candidate(adaptiveWait,!adaptiveWait);if(eligible(alternate))original=std::move(alternate);}catch(const std::invalid_argument&){}
    }
    if(original){
-    if(original->monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&original->monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09)bestBudget=*original;
+    if(original->monitor.peakCycles<=in.config.cyclesPerFrame()*preferredPeak/100&&original->monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*preferredMean)bestBudget=*original;
     best=std::move(*original);
    }
   }catch(const std::invalid_argument& e){error=e.what();}
@@ -360,7 +364,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
    p.monitor.frameCycles=p.monitor.nominalFrameCycles;
    p.changedWriteTiming=v.changedBufferedTiming;
-   if(!buffered&&p.fits()&&p.monitor.peakCycles<=in.config.cyclesPerFrame()*12/100&&p.monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*.09&&
+   if(!buffered&&p.fits()&&p.monitor.peakCycles<=in.config.cyclesPerFrame()*preferredPeak/100&&p.monitor.nominalMeanCycles<=in.config.cyclesPerFrame()*preferredMean&&
       (!bestBudget||std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(bestBudget->monitor.used,bestBudget->monitor.peakCycles)))bestBudget=p;
    if(!best||(buffered?std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(best->monitor.used,best->monitor.peakCycles):std::tie(p.monitor.peakCycles,p.monitor.nominalMeanCycles,p.monitor.used)<std::tie(best->monitor.peakCycles,best->monitor.nominalMeanCycles,best->monitor.used)))best=std::move(p);
   }catch(const std::invalid_argument& e){error=e.what();}
@@ -378,7 +382,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
     auto p=nativePhrase::emit(in,plan,&*gen);
     if(uint64_t(p.monitor.used)*100<=uint64_t(best->monitor.used)*90){
      auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
-     if(v.complete&&p.fits()&&v.peakCycles<=std::max(best->monitor.peakCycles,in.config.cyclesPerFrame()*12/100)&&v.meanCycles<=std::max(best->monitor.nominalMeanCycles,in.config.cyclesPerFrame()*.09)){
+     if(v.complete&&p.fits()&&v.peakCycles<=std::max(best->monitor.peakCycles,in.config.cyclesPerFrame()*preferredPeak/100)&&v.meanCycles<=std::max(best->monitor.nominalMeanCycles,in.config.cyclesPerFrame()*preferredMean)){
       p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;best=std::move(p);
      }
     }
@@ -389,7 +393,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
  // multispeed exports. Keep every earlier candidate intact. Exact modular
  // PWM generation, compact cutoff phases and independent voice/tail streams
  // may win only with material RAM savings and measured CPU headroom.
- if(!buffered&&!in.config.dual&&in.config.engineMultiplier()>1&&
+ if(!buffered&&!in.config.dual&&in.config.usesCia()&&
     best->monitor.used>=4096&&in.frames.size()>=64&&in.frames.size()<=50000){
   try{
    DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(92+7*std::min(step,100u)/100);};
@@ -403,13 +407,28 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
      // Peak is per engine tick, not per video frame. Includes section
      // transitions, loop and terminal calls. No approximation is accepted.
      if(v.complete&&v.zeroPageReads==0&&v.zeroPageWrites==0&&
-        v.peakCycles<=in.config.cyclesPerFrame()*24/100&&v.meanCycles<=in.config.cyclesPerFrame()*.12){
+        v.peakCycles<=in.config.cyclesPerFrame()*(music?40:24)/100&&v.meanCycles<=in.config.cyclesPerFrame()*(music?.25:.12)){
       p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
       if(p.fits())best=std::move(p);
      }
     }
    }
   }catch(const std::logic_error&){} // ineligible encoding; retain verified Fast
+ }
+ if(!buffered&&!in.config.dual&&(music||game)&&best->monitor.used>=1024&&in.frames.size()>=64&&in.frames.size()<=50000){
+  try{
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(96+3*std::min(step,100u)/100);};
+   auto consider=[&](Program p){
+    if(p.monitor.used>=best->monitor.used)return;
+    auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+    if(v.complete&&v.zeroPageReads==0&&v.zeroPageWrites==0&&v.peakCycles<=in.config.cyclesPerFrame()*preferredPeak/100&&v.meanCycles<=in.config.cyclesPerFrame()*preferredMean){
+     p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
+     if(p.fits()&&(!game||v.peakCycles<=best->monitor.peakCycles))best=std::move(p);
+    }
+   };
+   try{consider(nativeLane::emitOperatorStreams(in,work?&phase:nullptr));}catch(const std::logic_error&){}
+   if(music)if(auto p=nativeLane::emitOperatorPhases(in,work?&phase:nullptr))consider(std::move(*p));
+  }catch(const std::logic_error&){}
  }
  if(work)work->update(99);return std::move(*best);
 }

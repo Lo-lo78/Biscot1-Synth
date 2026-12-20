@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "ShortcutPreferences.h"
+#include "CommandMenus.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "TrackerC64Monitor.h"
@@ -35,7 +36,9 @@ public:
  std::function<void()> onPattern, onExit,onNativeExport;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
- std::function<void()> onAbout;
+ std::function<void()> onAbout,onShortcutEdit,onMenuExport,onMidiDevice;
+ CommandMenus menus;bool menuDispatch=false;
+ std::function<void(bool)> onShortcutFile;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
  std::function<void()> onNewC64Project,onProjectProperties;

@@ -335,3 +335,6 @@ small-program fallback. Reference private 2x project: 11992 SID bytes,
 writes, 5223 calls including terminal verification. No private projects
 or experimental exports in the source ZIP. Never equate frame-ordered
 trace equivalence with exact within-tick write cycles or physical sound.
+
+## TEST32.76
+See Docs/TEST32.76_PASSAGGIO_AGENTE.md. Project Mode and engine multiplier fixed at creation; Game Raster 1x, Music CIA 1–4x with black-screen standalone PRG only. Shared immutable stream orders and exact phase rows, independent mutable playback state. Preserve Gate/TEST order, verified SID writes, zero-page safety, exact musical BPM. New candidate must reduce RAM and pass CPU verification; retain previous backend otherwise. Portable note entry is F1 only; no MIDI playback routing. Menus show current configured shortcuts. Do not claim Windows/NVDA validation without actually running it.

@@ -1023,6 +1023,7 @@ void BiscotProcessor::ensureExplorerSidPlaylist(){
   auto tree=sidPlaylistTabTree(i);
   if(tree.isValid()&&bool(tree.getProperty("explorerOpenPlaylist",false))){
    if(i!=sidPlaylistTabIndex())switchSidPlaylistTab(i);
+   auto active=sidPlaylistTree();active.removeProperty("libraryFile",nullptr);active.removeProperty("libraryPath",nullptr);active.setProperty("bundleTitle","Explorer SID",nullptr);
    return;
   }
  }
@@ -1063,7 +1064,7 @@ juce::String BiscotProcessor::saveSidPlaylist(const juce::File& target){
  if(dest.getParentDirectory().createDirectory().failed())return "Cannot create playlist folder";
  auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr);copy.setProperty("libraryPath",dest.getFullPathName(),nullptr);
  auto xml=copy.createXml();if(xml&&xml->toString().getNumBytesAsUTF8()>64*1024*1024)return "Playlist too large";if(!xml||!dest.replaceWithText(xml->toString())){sidPlaylistSaveFailed.store(true);return "Cannot save playlist";}
- tree.removeProperty("autosave",nullptr);tree.setProperty("libraryFile",dest.getFileName(),nullptr);tree.setProperty("libraryPath",dest.getFullPathName(),nullptr);sidPlaylistRevision.fetch_add(1);sidPlaylistSaveFailed.store(false);rememberSavedSidPlaylist();return {};
+ tree.removeProperty("autosave",nullptr);if(!currentExplorerPlaylist()){tree.setProperty("libraryFile",dest.getFileName(),nullptr);tree.setProperty("libraryPath",dest.getFullPathName(),nullptr);}sidPlaylistRevision.fetch_add(1);sidPlaylistSaveFailed.store(false);rememberSavedSidPlaylist();return {};
 }
 static bool validSidPlaylistLinks(const juce::ValueTree& tree){
  if(!tree.hasType("SIDPlaylist"))return false;
@@ -1111,15 +1112,20 @@ bool BiscotProcessor::moveSidPlaylistSong(int direction){
  if(loaded==row)sidLoadedRow.store(next);else if(loaded==next)sidLoadedRow.store(row);
  sidPlaylistRevision.fetch_add(1);return true;
 }
-juce::String BiscotProcessor::saveSidPlaylistSet(const juce::File& target){
+juce::File BiscotProcessor::currentSidPlaylistSetFile() const{
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
+ auto path=state.state.getChildWithName("SIDPlaylistTabs").getProperty("setPath").toString();
+ return juce::File::isAbsolutePath(path)?juce::File(path):juce::File();
+}
+juce::String BiscotProcessor::saveSidPlaylistSet(const juce::File& target,bool overwrite){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();
- const auto dest=target.withFileExtension(".biscot-sidmultiplaylist");if(dest.exists())return "Name already exists. Choose another name";
+ const auto dest=target.withFileExtension(".biscot-sidmultiplaylist");if(dest.exists()&&(!overwrite||dest!=currentSidPlaylistSetFile()))return "Name already exists. Choose another name";
  juce::ValueTree set("SIDPlaylistSet");set.setProperty("version",1,nullptr);set.setProperty("active",sidPlaylistTabIndex(),nullptr);
  for(int i=0;i<sidPlaylistTabCount();++i){auto tree=sidPlaylistTabTree(i);auto copy=tree.isValid()?tree.createCopy():juce::ValueTree("SIDPlaylist");migrateSidSongFx(copy);detachSidPlaylistSetFile(copy);set.addChild(copy,-1,nullptr);}
  if(dest.getParentDirectory().createDirectory().failed())return "Cannot create playlist sets folder";
  auto xml=set.createXml();if(!xml)return "Cannot create playlist set";auto text=xml->toString();if(text.getNumBytesAsUTF8()>64*1024*1024)return "Playlist set too large";
  // Never change individual playlist filenames or saved baselines here.
- return dest.replaceWithText(text)?juce::String():juce::String("Cannot save playlist set");
+ if(!dest.replaceWithText(text))return "Cannot save playlist set";sidTabsTree().setProperty("setPath",dest.getFullPathName(),nullptr);return {};
 }
 #if defined(BISCOT_PORTABLE_PLAYER)
 void BiscotProcessor::flushPortableWorkspaceChanges(bool explicitBoundary){
@@ -1135,6 +1141,7 @@ void BiscotProcessor::flushPortableWorkspaceChanges(bool explicitBoundary){
 juce::ValueTree BiscotProcessor::snapshotSidWorkspace(bool forSession){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();
  juce::ValueTree workspace("SIDWorkspace");workspace.setProperty("version",1,nullptr);workspace.setProperty("active",sidPlaylistTabIndex(),nullptr);
+ const auto setFile=currentSidPlaylistSetFile();if(setFile.isAChildOf(sidPlaylistSetFolder()))workspace.setProperty("setPath",setFile.getRelativePathFrom(sidPlaylistSetFolder()),nullptr);
  for(int i=0;i<sidPlaylistTabCount();++i){auto tree=sidPlaylistTabTree(i);auto copy=tree.isValid()?tree.createCopy():juce::ValueTree("SIDPlaylist");
   const auto stored=copy.getProperty("libraryPath").toString();if(juce::File::isAbsolutePath(stored)){const juce::File path(stored);if(path.isAChildOf(sidPlaylistFolder())){
    if(forSession){const auto comparison=sidPlaylistComparison(tree);bool clean=false;bool known=false;
@@ -1158,7 +1165,7 @@ juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspa
  if(!workspace.hasType("SIDWorkspace")||int(workspace.getProperty("version",0))!=1||count<1||active<0||active>=count)return "Invalid player session";
  for(int i=0;i<count;++i)if(!validSidPlaylistLinks(workspace.getChild(i)))return "Invalid SID link in player session";
  closeNativeSid();auto oldTabs=state.state.getChildWithName("SIDPlaylistTabs");if(oldTabs.isValid())state.state.removeChild(oldTabs,nullptr);sidSavedPlaylists.clear();
- auto tabs=sidTabsTree();tabs.setProperty("active",active,nullptr);juce::ValueTree next;
+ auto tabs=sidTabsTree();tabs.setProperty("active",active,nullptr);const auto relativeSet=workspace.getProperty("setPath").toString();if(relativeSet.isNotEmpty()&&!juce::File::isAbsolutePath(relativeSet)){auto f=sidPlaylistSetFolder().getChildFile(relativeSet);if(f.isAChildOf(sidPlaylistSetFolder()))tabs.setProperty("setPath",f.getFullPathName(),nullptr);}juce::ValueTree next;
  for(int i=0;i<count;++i){auto tree=workspace.getChild(i).createCopy();migrateSidSongFx(tree);tree.removeProperty("autosave",nullptr);
   const bool clean=bool(tree.getProperty("sessionDiskClean",false));tree.removeProperty("sessionDiskClean",nullptr);
   const auto relative=tree.getProperty("libraryPath").toString();tree.removeProperty("libraryPath",nullptr);
@@ -1172,6 +1179,7 @@ juce::String BiscotProcessor::restoreSidWorkspace(const juce::ValueTree& workspa
    }}
    tree.setProperty("libraryPath",resolved.getFullPathName(),nullptr);
   }}
+  if(bool(tree.getProperty("explorerOpenPlaylist",false))){tree.removeProperty("libraryPath",nullptr);tree.removeProperty("libraryFile",nullptr);tree.setProperty("bundleTitle","Explorer SID",nullptr);}
   if(i==active)next=tree;else tabs.addChild(tree,-1,nullptr);
  }
  state.state.addChild(next,-1,nullptr);state.state.setProperty("sidLengthMode",std::clamp(int(next.getProperty("lengthMode",0)),0,2),nullptr);
@@ -1189,6 +1197,7 @@ juce::String BiscotProcessor::openSidPlaylistSet(const juce::File& path){
  // Validate every member before changing the current workspace.
  for(int i=0;i<count;++i)if(!validSidPlaylistLinks(set.getChild(i)))return "Invalid SID link in playlist set";
  parkSidPlaylist();auto tabs=sidTabsTree();const int offset=tabs.getNumChildren();
+ tabs.removeProperty("setPath",nullptr);if(offset==0)tabs.setProperty("setPath",path.getFullPathName(),nullptr);
  juce::ValueTree next;
  for(int i=0;i<count;++i){auto tree=set.getChild(i).createCopy();migrateSidSongFx(tree);detachSidPlaylistSetFile(tree);
   for(int j=0;j<tree.getNumChildren();++j){auto markers=tree.getChild(j).getChildWithName("SIDRegions");for(int k=0;k<markers.getNumChildren();++k)markers.getChild(k).setProperty("saved",false,nullptr);}
@@ -4868,18 +4877,13 @@ void BiscotProcessor::setNativeTrackerTempo(unsigned frames){
  nativeTrackerAnchorSeconds=-1.;
  commitNativeTrackerState();
 }
-void BiscotProcessor::setNativeTrackerEngineSpeed(unsigned speed){
- speed=std::clamp(speed,1u,4u);
- if(trackerNativeConfig.engineMultiplier()==speed)return;
- stopNativeTracker();trackerNativeConfig.engineSpeed=speed;
- nativeTrackerAnchorSeconds=-1.;commitNativeTrackerState();
-}
+
 void BiscotProcessor::applyNativeTrackerProjectProperties(c64tracker::Config config){
  stopNativeTracker();
  // Only edit properties, never the number of banks or arrangement.
  auto& old=trackerNativeConfig;
  old.title=std::move(config.title);old.author=std::move(config.author);old.released=std::move(config.released);
- old.engineSpeed=config.engineMultiplier();old.ntsc=config.ntsc;old.model8580=config.model8580;old.second8580=config.second8580;
+ old.ntsc=config.ntsc;old.model8580=config.model8580;old.second8580=config.second8580;
  old.restoreTempo(config.bpm,int(config.nativeStepFrames));nativeTrackerAnchorSeconds=-1.;
  commitNativeTrackerState();
 }
@@ -4912,7 +4916,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  const auto& c=trackerNativeConfig;
  tree.setProperty("c64TrackerDual",c.dual,nullptr);tree.setProperty("c64TrackerNTSC",c.ntsc,nullptr);
  tree.setProperty("c64Tracker8580",c.model8580,nullptr);tree.setProperty("c64TrackerSecond8580",c.second8580,nullptr);
- tree.setProperty("c64TrackerBPM",c.bpm,nullptr);tree.setProperty("c64TrackerFramesPerStep",int(c.nativeStepFrames),nullptr);tree.setProperty("c64TrackerEngineSpeed",int(c.engineMultiplier()),nullptr);tree.setProperty("c64TrackerFixedGrid",c.fixedPatternGrid,nullptr);tree.setProperty("c64TrackerSongOrder",juce::String::fromUTF8(c64tracker::songOrderText(c.songOrder).c_str()),nullptr);tree.setProperty("c64TrackerSongOrderLoop",c.songOrderLoop,nullptr);tree.setProperty("c64TrackerTitle",juce::String::fromUTF8(c.title.c_str()),nullptr);
+ tree.setProperty("c64TrackerBPM",c.bpm,nullptr);tree.setProperty("c64TrackerFramesPerStep",int(c.nativeStepFrames),nullptr);tree.setProperty("c64TrackerEngineSpeed",int(c.engineMultiplier()),nullptr);tree.setProperty("c64TrackerProjectMode",int(c.effectiveProjectMode()),nullptr);tree.setProperty("c64TrackerFixedGrid",c.fixedPatternGrid,nullptr);tree.setProperty("c64TrackerSongOrder",juce::String::fromUTF8(c64tracker::songOrderText(c.songOrder).c_str()),nullptr);tree.setProperty("c64TrackerSongOrderLoop",c.songOrderLoop,nullptr);tree.setProperty("c64TrackerTitle",juce::String::fromUTF8(c.title.c_str()),nullptr);
  tree.setProperty("c64TrackerAuthor",juce::String::fromUTF8(c.author.c_str()),nullptr);tree.setProperty("c64TrackerReleased",juce::String::fromUTF8(c.released.c_str()),nullptr);
  nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
@@ -4935,6 +4939,7 @@ void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
  auto& c=trackerNativeConfig;c.dual=bool(tree.getProperty("c64TrackerDual",false));c.ntsc=bool(tree.getProperty("c64TrackerNTSC",false));
  c.model8580=bool(tree.getProperty("c64Tracker8580",true));c.second8580=bool(tree.getProperty("c64TrackerSecond8580",true));
  c.engineSpeed=unsigned(juce::jlimit(1,4,int(tree.getProperty("c64TrackerEngineSpeed",1))));
+ const int mode=int(tree.getProperty("c64TrackerProjectMode",c.engineSpeed>1?2:1));c.configureProjectMode(mode==2?c64tracker::Config::ProjectMode::musicCia:c64tracker::Config::ProjectMode::gameRaster,c.engineSpeed);
  c.restoreTempo(double(tree.getProperty("c64TrackerBPM",120.)),int(tree.getProperty("c64TrackerFramesPerStep",0)));
  if(!tree.hasProperty("c64TrackerBPM"))c.setNativeStepFrames(c.nearestStepFrames(120.));
  c.fixedPatternGrid=bool(tree.getProperty("c64TrackerFixedGrid",true));
@@ -4978,7 +4983,7 @@ juce::String BiscotProcessor::c64ProjectSignature() const {
  for(auto bank:trackerNativePatterns){bank.activePattern=0;writeTrackerBank(bank,out);}
  for(auto bank:trackerNativeSongs){bank.activeSong=0;writeSongBank(bank,out);}
  const auto& c=trackerNativeConfig;
- out.writeBool(c.dual);out.writeBool(c.ntsc);out.writeBool(c.model8580);out.writeBool(c.second8580);out.writeDouble(c.bpm);out.writeInt(int(c.nativeStepFrames));out.writeInt(int(c.engineMultiplier()));out.writeBool(c.fixedPatternGrid);out.writeString(juce::String::fromUTF8(c64tracker::songOrderText(c.songOrder).c_str()));out.writeInt(c.songOrderLoop);
+ out.writeBool(c.dual);out.writeBool(c.ntsc);out.writeBool(c.model8580);out.writeBool(c.second8580);out.writeDouble(c.bpm);out.writeInt(int(c.nativeStepFrames));out.writeInt(int(c.engineMultiplier()));out.writeInt(int(c.effectiveProjectMode()));out.writeBool(c.fixedPatternGrid);out.writeString(juce::String::fromUTF8(c64tracker::songOrderText(c.songOrder).c_str()));out.writeInt(c.songOrderLoop);
  out.writeString(juce::String::fromUTF8(c.title.c_str()));out.writeString(juce::String::fromUTF8(c.author.c_str()));out.writeString(juce::String::fromUTF8(c.released.c_str()));
  out.writeInt(fragmentRevision.load());
  return out.getMemoryBlock().toBase64Encoding();
@@ -5150,7 +5155,7 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
  // Keep the buffered audition at 1x and whenever it fits. If the
  // tighter multispeed budget requires a faster writer, verify the same
  // resolved timeline rather than lowering the engine speed or skipping ticks.
- if(cfg.engineMultiplier()>1&&!preview.fits()){
+ if(cfg.usesCia()&&!preview.fits()){
   c64tracker::NativeResolvedInput input;
   if(arrangement)input=c64tracker::resolveNativeArrangement(cfg,banks,{&trackerNativeSongs[0],&trackerNativeSongs[1]},arrangementStart,&imported);
   else {auto metadata=c64tracker::compileSong(cfg,banks,{&local[0],&local[1]},&imported,nullptr,true,nullptr,nullptr,nullptr,nullptr,&input);

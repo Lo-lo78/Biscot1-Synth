@@ -158,6 +158,8 @@ private:
  } editShortcuts{*this};
  shortcuts::Settings shortcutSettings=shortcuts::Settings::load();
  shortcuts::EditorPanel shortcutEditor;
+ int shortcutReturnWorkspace=0;
+ void shortcutFile(bool save);
  static constexpr size_t mainGroupCount=
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   14;

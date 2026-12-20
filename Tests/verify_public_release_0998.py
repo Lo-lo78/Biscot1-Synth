@@ -20,7 +20,7 @@ assert len(base_ids)==len(set(base_ids))==213, base_ids
 base_main=[i for i in base_ids if not i.startswith(("trackerPage","pat","song"))]
 tracker_ids=[i for i in base_ids if i.startswith(("trackerPage","pat","song"))]
 assert len(base_main)==42 and len(tracker_ids)==171
-assert len(ids)==len(set(ids))==385 and ids[:44]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[44:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
+assert len(ids)==len(set(ids))==386 and ids[:44]==base_main+['fragmentPage','sidPlayer'] and all(i.startswith('sidCtl') for i in ids[44:-len(tracker_ids)]) and ids[-len(tracker_ids):]==tracker_ids, ids
 assert "Definition {\"sidPlayer\", \"Open SID player\", {'P', alt}}" in prefs
 assert "Definition {\"sidCtlPlayerFx\", \"SID Player: Open playlist VST3 FX\", {'F', alt}}" in prefs
 assert "Definition {\"sidCtlPlaylistNew\", \"SID Player: New Playlist\", {'N', ctrl}}" in prefs

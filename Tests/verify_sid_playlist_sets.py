@@ -13,7 +13,7 @@ assert 'sidRoot().getChildFile("MultiPlaylists")' in h
 assert 'listMatches("sidCtlSliceCopy")' in ui and 'listMatches("sidCtlSlicePaste")' in ui and 'proc.copySidSelection()' in ui and 'proc.pasteSidPlaylistSong()' in ui
 assert 'proc.copySidSlice(true)' in ui and 'proc.pasteSidSlice()' in ui
 assert '*.biscot-sidmultiplaylist;*.biscot-sidset' in ui and 'matches("sidCtlPlaylistSetSave")' in ui
-assert '"sidCtlPlaylistSetSave", "SID Player: Save all playlists as set", {\'S\', ctrl|alt|shift}' in keys
+assert '"sidCtlPlaylistSetSave", "SID Player: Save Multi Playlist As", {\'S\', ctrl|alt|shift}' in keys
 assert '"sidCtlAutosave"' not in keys
 print('OK: contextual song clipboard, independent set snapshots, validation and tab order')
 

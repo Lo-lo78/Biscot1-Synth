@@ -82,7 +82,7 @@ inline NativeVerification verifyZeroPageFreeImage(const NativeResolvedInput& sou
   std::array<unsigned,6> testFrame{};
   const Frame empty;
   Bus(const std::vector<const Frame*>& e,const Frame& i,const NativeImageView& c,NativeVerification& r,unsigned end,const Config& cfg,bool l,bool d,uint64_t lf)
-   :expected(e),init(i),code(c),result(r),ownedEnd(end),frameCycles(cfg.cyclesPerFrame()),budget(cfg.playCycleBudget()),latch(cfg.ciaTimerLatch()),cia(cfg.engineMultiplier()>1),loop(l),dual(d),loopFrame(lf){}
+   :expected(e),init(i),code(c),result(r),ownedEnd(end),frameCycles(cfg.cyclesPerFrame()),budget(cfg.playCycleBudget()),latch(cfg.ciaTimerLatch()),cia(cfg.usesCia()),loop(l),dual(d),loopFrame(lf){}
   void fail(const char* reason,unsigned a=0){if(valid){valid=false;result.error=reason;result.firstBadAddress=a;}}
   const Frame& frame()const {if(index<expected.size())return *expected[index];if(loop)return *expected[loopFrame+(index-expected.size())%(expected.size()-loopFrame)];return empty;}
   bool sid(unsigned a)const{return (a>=0xd400&&a<=0xd418)||(dual&&a>=0xd420&&a<=0xd438);}

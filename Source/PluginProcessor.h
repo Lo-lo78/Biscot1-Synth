@@ -165,7 +165,6 @@ public:
  void switchTrackerNativeChip();
  void commitNativeTrackerState();
  void setNativeTrackerTempo(unsigned frames);
- void setNativeTrackerEngineSpeed(unsigned speed);
  void setNativeTrackerPlaybackMode(bool song);
  void applyNativeTrackerProjectProperties(c64tracker::Config config);
  void setNativeTrackerFixedGrid(bool fixed);
@@ -338,7 +337,9 @@ public:
  bool sidIsCapturedItem()const noexcept{return sidCapturedSeconds.load()>0.;}
  std::int64_t sidPlaybackEndFrames(double rate)const noexcept{const int ms=sidPlaybackEndMs();const double seconds=sidCapturedSeconds.load();if(seconds>0.&&(ms<0||ms==int(std::llround(seconds*1000.))))return std::max<std::int64_t>(1,std::llround(seconds*rate));return sidLengthFrames(ms,rate);}
  juce::String saveSidPlaylist(const juce::File&);
- juce::String saveSidPlaylistSet(const juce::File&);
+ juce::String saveSidPlaylistSet(const juce::File&,bool overwrite=false);
+ juce::File currentSidPlaylistSetFile() const;
+ bool currentExplorerPlaylist() const {const auto tree=sidPlaylistTree();return tree.isValid()&&bool(tree.getProperty("explorerOpenPlaylist",false));}
  juce::String openSidPlaylistSet(const juce::File&);
 #if defined(BISCOT_PORTABLE_PLAYER)
  void flushPortableWorkspaceChanges(bool explicitBoundary);

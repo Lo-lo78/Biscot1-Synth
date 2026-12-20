@@ -29,6 +29,30 @@ juce::String noteName(int n){
 }
 }
 TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),numeric(*this),processor(p),monitor(p){
+ menus.names={"File","Edit","Table","Playback","Project","View","Help"};
+ menus.entries=[this](int group){
+  CommandMenus::Items out;const auto& keys=shortcutSettings?*shortcutSettings:defaultShortcuts;
+  for(size_t i=0;i<shortcuts::definitions.size();++i){const auto& d=shortcuts::definitions[i];if(d.original==shortcuts::disabledChord||!shortcuts::scopesOverlap(shortcuts::commandScope(i),shortcuts::patternScope))continue;
+   if(trackerMenuCategory(d.id,juce::String(d.name))==group)out.push_back(CommandMenus::command(int(i),keys));}
+  if(group==0){out.push_back({10001,"Edit Shortcuts",{}});out.push_back({10005,"Save Shortcuts",{}});out.push_back({10006,"Load Shortcuts",{}});if(onMenuExport)out.push_back({10002,"Export SID / PRG",{}});}
+  if(group==4&&processor.trackerNativeMode)out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});
+#if defined(BISCOT_PORTABLE_PLAYER)
+  if(group==4&&onMidiDevice)out.push_back({10004,"MIDI note input",{}});
+#endif
+  return out;
+ };
+ menus.invoke=[this](int id){
+  if(!isShowing()||juce::Component::getCurrentlyModalComponent())return;restoreNativeFocus();
+  if(id==10001){if(onShortcutEdit)onShortcutEdit();return;}
+  if(id==10005||id==10006){if(onShortcutFile)onShortcutFile(id==10005);return;}
+  if(id==10002){if(onMenuExport)onMenuExport();return;}
+  if(id==10003){if(onNewC64Project)onNewC64Project();return;}
+  if(id==10004){if(onMidiDevice)onMidiDevice();return;}
+  if(id<=0||size_t(id)>shortcuts::definitions.size())return;
+  menuDispatch=true;handle(shortcuts::toKey(shortcuts::definitions[size_t(id-1)].original),false);menuDispatch=false;
+ };
+ addAndMakeVisible(menus);
+
  setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
  setWantsKeyboardFocus(true);
  header.setText("Biscot1 Tracker - F1 Patterns",juce::dontSendNotification);
@@ -61,7 +85,7 @@ std::unique_ptr<juce::AccessibilityHandler> TrackerPatternPanel::createAccessibi
 }
 void TrackerPatternPanel::paint(juce::Graphics& g){g.fillAll(bg);g.setColour(fg);g.drawRect(getLocalBounds(),1);}
 void TrackerPatternPanel::resized(){
- auto bounds=getLocalBounds().reduced(22);
+ auto bounds=getLocalBounds().reduced(22);menus.setBounds(bounds.removeFromTop(26));
  header.setBounds(bounds.removeFromTop(35));
  help.setBounds(bounds.removeFromBottom(32));
  bounds.removeFromTop(10);
@@ -598,7 +622,8 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
- const auto mapped=editing?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,frameEditor?framePicker:page==2);
+ if(!editing&&!menuDispatch){const auto hot=menuHotkey(shortcuts::fromKey(inputKey),configured,shortcuts::patternScope);if(hot){menus.open(hot==1);return true;}}
+ const auto mapped=(editing||menuDispatch)?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::patternScope,frameEditor?framePicker:page==2);
  if(!mapped)return true;const auto& k=*mapped;
  if(processor.trackerNativeMode&&!editing){
   const auto chord=shortcuts::fromKey(k);const auto mods=shortcuts::ctrl|shortcuts::alt|shortcuts::shift;
@@ -1037,6 +1062,13 @@ void TrackerPatternPanel::setStepRecording(bool enable){
  stepRecording=enable;recordSustainDown=false;
  processor.trackerStepRecording.store(enable,std::memory_order_release);
  if(enable){processor.requestTrackerStop();if(processor.trackerNativeMode)processor.stopNativeTracker();}
+}
+void TrackerPatternPanel::acceptPortableMidiNote(int note){
+ if(!isShowing()||!navigator.hasKeyboardFocus(true)||page!=1||frameEditor||numeric.isVisible()||juce::Component::getCurrentlyModalComponent())return;
+ if(row<0||row>=currentPattern().length)return;
+ if(stepRecording){recordMidiStep(note,false);return;}
+ auto& pat=currentPattern();if(trackerStepPoly(pat.view(row,0)))return;
+ recordUndo();if(trackerRecordStep(pat,row,note,false)){tab=0;cell=0;auto& cs=pat.cells(row,0);for(size_t i=0;i<cs.size();++i)if(cs[i].id==1){cell=int(i);break;}logicalCell=cell;lastLogicalCell[0]=cell;finishEdit();}
 }
 void TrackerPatternPanel::recordMidiStep(int midiNote,bool pause){
  if(!stepRecording || page!=1 || row<0 || row>=currentPattern().length)return;

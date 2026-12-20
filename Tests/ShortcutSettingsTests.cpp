@@ -34,12 +34,12 @@ static int testShortcutSettings()
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check (definitions.size() == 386);
+    check (definitions.size() == 387);
     check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
     check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
 #else
-    check (definitions.size() == 385);
+    check (definitions.size() == 386);
 #endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
@@ -270,6 +270,9 @@ static int testShortcutSettings()
         const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-rewind-migration",".xml");
         check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);check(migrated.get("sidCtlRewind")==Chord{K::spaceKey,ctrl|alt});check(migrated.get("sidCtlPlaylistSetOpen")==Chord{'O',ctrl|alt});f.deleteFile();
     }
+    check(settings.get("sidCtlLock")==Chord{'L',ctrl|alt});
+    check(settings.get("sidCtlPlaylistSetSaveCurrent")==Chord{'S',ctrl|alt});
+    for(int scope:{sidGridScope,sidListScope,sidPlayerAreaScope})check(settings.assigned({'S',ctrl|alt},scope)==indexOf("sidCtlPlaylistSetSaveCurrent"));
     check(settings.get("sidCtlPlaylistSetSave")==Chord{'S',ctrl|alt|shift});
     check(settings.assigned({'S',ctrl|alt|shift},sidGridScope)==indexOf("sidCtlPlaylistSetSave"));
     check(settings.assigned({'S',ctrl|alt|shift},sidListScope)==indexOf("sidCtlPlaylistSetSave"));

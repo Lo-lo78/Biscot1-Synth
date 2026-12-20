@@ -25,8 +25,8 @@ public:
  }
 };
 // Compute positions independently of the active tree, which is not stored
-// inside the inactive-tab container. No wrap at either edge.
-inline int sidPlaylistAdjacentTab(int active,int count,int direction){const int next=active+direction;return next>=0&&next<count?next:-1;}
+// inside the inactive-tab container. Wrap in both directions.
+inline int sidPlaylistAdjacentTab(int active,int count,int direction){return count>1?(active+(direction<0?-1:1)+count)%count:-1;}
 inline int sidPlaylistInactiveIndex(int active,int index){return index-(index>active?1:0);}
 inline int sidPlaylistParkIndex(int old,int target){return old-(target<old?1:0);}
 inline int sidPlaylistAfterClose(int old,int target){return std::max(0,target-(target>old?1:0));}
