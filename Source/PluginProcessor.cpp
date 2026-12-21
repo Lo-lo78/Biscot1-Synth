@@ -2273,6 +2273,7 @@ void BiscotProcessor::noteOn(int i,int note,int channel,bool wasHeld,bool pedalP
  const float portamento=opSharedParam(46,i);
  // In ARP mode, adding a held key must not retune the oscillator immediately.
  if(!arpOn || !soundingAlready){
+  v.trackerFine=0.;
   if(v.note<0 || portamento<=0)v.noteSmooth=note;
   v.note=note;
  }
@@ -2858,11 +2859,12 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
   if(v.note>=0){const float port=opSharedParam(46,i);
    const double smoothing=port<=0?1.:livePortamentoMemo[size_t(i)].get({port,sampleRateHz},[&]{return 1.-std::exp(-1./(sampleRateHz*port));});
    const double noteBefore=v.noteSmooth;
-   v.noteSmooth+=(v.note-v.noteSmooth)*smoothing;
+   const double targetNote=v.note+v.trackerFine;
+   v.noteSmooth+=(targetNote-v.noteSmooth)*smoothing;
    // SID Seq uses its own latched root instead of noteSmooth; in all other
    // modes the oscillator's pitch includes both portamento and arpPitch.
    if(panPitchSyncActive[(size_t)i] && !(integer(param(76+i))==1 && sidSeq[(size_t)i].latch.count>0))
-    panPitchMotion[(size_t)i].add(noteBefore,v.note,v.noteSmooth);
+    panPitchMotion[(size_t)i].add(noteBefore,targetNote,v.noteSmooth);
   }
   float arpBase=(float)v.noteSmooth;
   if(integer(param(76+i))==1 && sidSeq[(size_t)i].latch.count>0){
@@ -2871,6 +2873,7 @@ bool BiscotProcessor::renderOne(float& left,float& right,std::array<float,12>& s
    if(integer(param(3))==1 && !heldNotes.chord.empty())
     arpBase=(float)heldNotes.chord.top();
    else arpBase=(float)sidSeq[(size_t)i].releaseRoot;
+   arpBase+=float(v.trackerFine);
   }
   const float chromaticPitch=arpBase+param(25+i)+param(28+i)/100.f+v.bend*param(91+i)
     +mod[(size_t)i]*param(52+i)+pitchMod[(size_t)i]+v.arpPitch
@@ -3153,6 +3156,7 @@ void BiscotProcessor::trackerSyncPolyPreview() noexcept {
    else{if(old>=0)onMidi(juce::MidiMessage::noteOff(op+1,old));if(desired>=0)onMidi(juce::MidiMessage::noteOn(op+1,desired,static_cast<uint8_t>(100)));}
    old=desired;
   }
+  if(st.gate)voices[size_t(op)].trackerFine=st.fineTranspose;
   st.advance();
  }
  trackerPolyPreviewMask.store(mask,std::memory_order_relaxed);
@@ -3164,7 +3168,7 @@ void BiscotProcessor::trackerPreviewValue(const TrackerPlayableRow& row,int inde
   const int mapped=soundTrackerOperatorParameter(index,op);if(mapped>=0)trackerSetOverride(mapped,value);
  }
 }
-void BiscotProcessor::trackerApplyStep(const TrackerPlayableRow& row,int transpose,double samples){
+void BiscotProcessor::trackerApplyStep(const TrackerPlayableRow& row,double transpose,double samples){
  // Lua stores ordered commands: OP, then Filter, then LFO. These dynamic
  // overrides are private to the audio thread, never written into APVTS.
  for(const auto& a:row.automation){
@@ -3188,16 +3192,17 @@ void BiscotProcessor::trackerApplyStep(const TrackerPlayableRow& row,int transpo
  if(row.pause){trackerReleaseMono();return;}
  if(row.note>=0){
   trackerReleaseMono();
-  const int note=juce::jlimit(0,127,row.note+transpose);
+  const double pitch=std::clamp(row.note+transpose,0.,127.);const int note=int(std::lround(pitch));
   onMidi(juce::MidiMessage::noteOn(1,note,static_cast<uint8_t>(100)));
   trackerTransport.activeNote=note;trackerTransport.lastNote=note;
   // The JSFX adds Sub Notes to the SAME operator arp pool without reattacking
   // the envelope (arp mode is required in this step).
   for(int sub:row.subNotes){
-   const int n=juce::jlimit(0,127,sub+transpose);
+   const int n=int(std::lround(std::clamp(sub+transpose,0.,127.)));
    onMidi(juce::MidiMessage::noteOn(1,n,static_cast<uint8_t>(100)));
    trackerTransport.activeSubNotes[(size_t)trackerTransport.activeSubCount++]=n;
   }
+  voices[0].trackerFine=pitch-note;
  }
  // A blank step must not rearm the preceding note's gate. The original
  // JSFX only schedules a gate for Note, or an explicitly written Gate cell.
@@ -3284,7 +3289,7 @@ void BiscotProcessor::trackerReleaseArpTick() noexcept {
  if(trackerReleaseLastNote>=0){
   // Pitch-only legato: keep the VCA in Release. Never send Note On.
   auto& v=voices[0];
-  v.note=juce::jlimit(0,127,trackerReleaseLastNote+trackerReleaseTranspose);v.noteSmooth=v.note;
+  const double pitch=std::clamp(trackerReleaseLastNote+trackerReleaseTranspose,0.,127.);v.note=int(std::lround(pitch));v.trackerFine=pitch-v.note;v.noteSmooth=pitch;
  }
 }
 void BiscotProcessor::trackerRunCurveEvents(const TrackerPlayableRow& row) noexcept {
@@ -3479,7 +3484,7 @@ void BiscotProcessor::songApplyStep(int lane,const TrackerSongLaneTick& e) noexc
  }
  if(row.pause){songReleaseLane(lane);return;}
  if(row.note>=0){
-  const int note=juce::jlimit(0,127,row.note+e.transpose);
+  const double pitch=std::clamp(row.note+e.transpose,0.,127.);const int note=int(std::lround(pitch));
   if(clip.legato && songActiveNotes[(size_t)lane]==note){
    // Identical-pitch legato must not push a duplicate hidden MIDI hold.
    for(int i=songActiveSubCount[(size_t)lane]-1;i>=0;--i)
@@ -3497,10 +3502,11 @@ void BiscotProcessor::songApplyStep(int lane,const TrackerSongLaneTick& e) noexc
   }
   for(int sub:row.subNotes){
    if(songActiveSubCount[(size_t)lane]>=15)break;
-   const int n=juce::jlimit(0,127,sub+e.transpose);
+   const int n=int(std::lround(std::clamp(sub+e.transpose,0.,127.)));
    onMidi(juce::MidiMessage::noteOn(lane+1,n,static_cast<uint8_t>(100)));
    songActiveSubs[(size_t)lane][(size_t)songActiveSubCount[(size_t)lane]++]=n;
   }
+  voices[size_t(lane)].trackerFine=pitch-note;
  }
  if(songActiveNotes[(size_t)lane]>=0&&(row.note>=0||row.gateExplicit)){
   auto& state=songTransport.lanes[(size_t)lane];
@@ -3534,7 +3540,7 @@ void BiscotProcessor::enterColdIdle() noexcept {
  for(auto& stage:outputStages)stage.reset();
  for(int i=0;i<3;++i){
   auto& v=voices[(size_t)i];
-  v.note=-1;v.noteSmooth=-1;v.phase=v.oldPhase=0.;
+  v.note=-1;v.noteSmooth=-1;v.trackerFine=0.;v.phase=v.oldPhase=0.;
   v.noiseClock=0.;v.cleanNoiseClock=0.;v.noise=0.f;v.cleanNoiseValue=0.f;v.sidNoiseValue=0.f;v.oscPrev=0.f;v.arpPitch=0.f;
   v.arpPhase=0.;v.arpStep=0;v.gate=false;v.pedalLatched=false;
   v.amp={};v.mod={};v.quantizedArp.reset();
@@ -3621,7 +3627,7 @@ void BiscotProcessor::setSoundTrackerLanePitch(int op,bool immediate) noexcept{
  if(lane.keys.pedal&&!opPedalEnabled(op)&&lane.keys.sustain(false)==SoundTrackerKeys::Action::stop){if(!lane.direct)stopSoundTrackerPhrase(op);return;}
  if(lane.direct)return;
  if(lane.keys.root<0)return;
- const float shift=float(soundTrackerTranspose(lane.keys.root,integer(soundTrackerControl(soundTrackerRoot,op)),integer(soundTrackerControl(soundTrackerTransposeId,op))));
+ const float shift=float(soundTrackerTranspose(lane.keys.root,integer(soundTrackerControl(soundTrackerRoot,op)),soundTrackerControl(soundTrackerTransposeId,op)));
  lane.pitchTarget=shift;if(immediate)soundTrackerPitchSmooth[size_t(op)]=shift;
  updateSoundTrackerFilterKey();
 }
@@ -3734,6 +3740,7 @@ void BiscotProcessor::syncSoundTrackerPoly() noexcept {
     v.vel=float(lane.velocity)/127.f;v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;
     noteOn(op,st.note,op+1,legato,false);triggerFilterAndLfos(st.note,!legato,op+1);
    }
+   v.trackerFine=st.fineTranspose;
   }else if(v.gate){v.gate=false;v.pedalLatched=false;v.amp.noteOff(opSharedParam(43,op),sampleRateHz);v.mod.noteOff(param(73+op),sampleRateHz);}
  }
  if(rebuild||mask)updateSoundTrackerFilterKey();
@@ -3777,15 +3784,15 @@ void BiscotProcessor::tickSoundTrackerLane(int op,double hostBpm){
   if(row.pause)releaseSoundTrackerNotes(op);
   else if(row.note>=0||(!pattern.hasNotes&&event.startStep==0)){
    releaseSoundTrackerNotes(op);
-   const int base=std::clamp((row.note>=0?row.note:integer(soundTrackerControl(soundTrackerRoot,op)))+lane.clock.transpose(pattern),0,127);
+   const double pitch=std::clamp((row.note>=0?row.note:integer(soundTrackerControl(soundTrackerRoot,op)))+lane.clock.transpose(pattern),0.,127.);const int base=int(std::lround(pitch));
    t.activeNote=t.lastNote=base;
-   for(int sub:row.subNotes)if(t.activeSubCount<15)t.activeSubNotes[size_t(t.activeSubCount++)]=std::clamp(sub+lane.clock.transpose(pattern),0,127);
+   for(int sub:row.subNotes)if(t.activeSubCount<15)t.activeSubNotes[size_t(t.activeSubCount++)]=int(std::lround(std::clamp(sub+lane.clock.transpose(pattern),0.,127.)));
    withSoundTrackerContext([&](BiscotProcessor& e){
     e.soundTrackerInternalMode=2;
     e.onMidi(juce::MidiMessage::noteOn(op+1,base,static_cast<uint8_t>(lane.velocity)));
     const bool bypass=e.soundPolyBypass;e.soundPolyBypass=true;const bool arpOn=integer(e.param(76+op))>0;e.soundPolyBypass=bypass;
     if(arpOn)for(int n=0;n<t.activeSubCount;++n){lane.subNotes[size_t(n)]=true;e.onMidi(juce::MidiMessage::noteOn(op+1,t.activeSubNotes[size_t(n)],static_cast<uint8_t>(lane.velocity)));}
-    e.soundTrackerInternalMode=0;e.updateSoundTrackerFilterKey();
+    e.soundTrackerInternalMode=0;e.voices[size_t(op)].trackerFine=pitch-base;e.updateSoundTrackerFilterKey();
    });
   }
   if(t.activeNote>=0&&(row.note>=0||row.gateExplicit))t.gateFor(t.stepLength*row.gate,row.holdIntoNext);
@@ -4548,7 +4555,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
     const int step=event.startStep;
     trackerAudibleStep.store(step,std::memory_order_relaxed);
     const int repeat=trackerTransport.repeatIndex;
-    const int transpose=repeat<(int)playback->repeatTransposes.size()?
+    const double transpose=repeat<(int)playback->repeatTransposes.size()?
       playback->repeatTransposes[(size_t)repeat]:0;
     trackerApplyStep(playback->rows[(size_t)step],transpose,
                      trackerTransport.stepSamples(*playback,sampleRateHz,tempoBpm));
@@ -4627,16 +4634,18 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
 namespace {
 const juce::Identifier trackerStateKey{"trackerPatternsV1"};
 const juce::Identifier trackerSongStateKey{"trackerSongsV1"};
-constexpr int trackerFrameMagic=0x42545032,trackerMagic=0x42545031; // BTP1
+constexpr int trackerFineMagic=0x42545033,trackerFrameMagic=0x42545032,trackerMagic=0x42545031; // BTP1
 void writeTrackerBank(const TrackerPatternBank& b,juce::MemoryOutputStream& o){
  bool hasFrames=false;for(const auto& [slot,p]:b.patterns)for(const auto& [st,row]:p.steps)if(!row.frames.empty())hasFrames=true;
- o.writeInt(hasFrames?trackerFrameMagic:trackerMagic);o.writeInt(b.activePattern);o.writeInt((int)b.patterns.size());
+ const bool fine=std::any_of(b.patterns.begin(),b.patterns.end(),[](const auto& entry){const auto& t=entry.second.repeatTransposes;return std::any_of(t.begin(),t.end(),[](double x){return x!=std::round(x);});});
+ if(fine)hasFrames=true; // BTP3 uses the BTP2 frame layout; transpose ints are cents.
+ o.writeInt(fine?trackerFineMagic:hasFrames?trackerFrameMagic:trackerMagic);o.writeInt(b.activePattern);o.writeInt((int)b.patterns.size());
  for(const auto& [slot,p]:b.patterns){
   o.writeInt(slot);o.writeString(juce::String::fromUTF8(p.name.c_str()));
   o.writeInt(p.length);o.writeInt(p.midiNote);o.writeInt(p.repeat);o.writeInt(p.releaseArp?1:0);
   for(int i=0;i<p.repeat;++i){
    o.writeDouble(i<(int)p.repeatSpeeds.size()?p.repeatSpeeds[(size_t)i]:1.0);
-   o.writeInt(i<(int)p.repeatTransposes.size()?p.repeatTransposes[(size_t)i]:0);
+   o.writeInt(int(std::lround((i<(int)p.repeatTransposes.size()?p.repeatTransposes[(size_t)i]:0)*(fine?100.:1.))));
   }
   int nonempty=0;for(const auto& [st,row]:p.steps){
    if(st<0||st>=TrackerPatternBank::maxSteps)continue;
@@ -4661,7 +4670,7 @@ bool readTrackerBank(const juce::String& text,TrackerPatternBank& result){
  juce::MemoryInputStream in(binary,false);
  const auto available=[&](int64_t n){return n>=0&&in.getPosition()<=in.getDataSize()&&n<=int64_t(in.getDataSize()-in.getPosition());};
  if(!available(12))return false;
- const int magic=in.readInt();if(magic!=trackerMagic&&magic!=trackerFrameMagic)return false;const bool hasFrames=magic==trackerFrameMagic;
+ const int magic=in.readInt();if(magic!=trackerMagic&&magic!=trackerFrameMagic&&magic!=trackerFineMagic)return false;const bool fine=magic==trackerFineMagic;const bool hasFrames=fine||magic==trackerFrameMagic;
  TrackerPatternBank fresh;fresh.patterns.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=1000||count<0||count>1000)return false;
@@ -4675,7 +4684,7 @@ bool readTrackerBank(const juce::String& text,TrackerPatternBank& result){
   pat.repeatSpeeds.clear();pat.repeatTransposes.clear();
   if(!available(int64_t(repeats)*12+4))return false;
   for(int y=0;y<repeats;++y){
-   const double speed=in.readDouble();const int transpose=in.readInt();
+   const double speed=in.readDouble();const double transpose=in.readInt()/(fine?100.:1.);
    if(!std::isfinite(speed)||speed<0.25||speed>16||transpose< -96||transpose>96)return false;
    pat.repeatSpeeds.push_back(speed);pat.repeatTransposes.push_back(transpose);
   }
@@ -4711,12 +4720,13 @@ bool readTrackerBank(const juce::String& text,TrackerPatternBank& result){
 // Song serialization is independent of Pattern V1. Old .biscot files remain
 // readable; missing trackerSongsV1 means an empty Song bank. No audio thread IO.
 namespace {
-constexpr int trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333, trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS4 / BTS3 / BTS2 / BTS1
+constexpr int trackerSongFineMagic=0x42545335,trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333, trackerSongMagic=0x42545332, trackerSongLegacyMagic=0x42545331; // BTS4 / BTS3 / BTS2 / BTS1
 void writeSongBank(const TrackerSongBank& b,juce::MemoryOutputStream& out){
  bool hasAutomation=false;for(const auto& [slot,song]:b.songs)for(const auto& lane:song.lanes)for(const auto& [row,step]:lane)if(std::any_of(step.order.begin(),step.order.end(),[](int id){return c64tracker::songCell(id)!=nullptr;}))hasAutomation=true;
- const bool hasTranspose=std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){for(const auto& lane:entry.second.laneTransposes)if(std::any_of(lane.begin(),lane.end(),[](int n){return n!=0;}))return true;return false;});
+ const bool hasTranspose=std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){for(const auto& lane:entry.second.laneTransposes)if(std::any_of(lane.begin(),lane.end(),[](double n){return n!=0;}))return true;return false;});
  const bool hasRepeat=hasTranspose||hasAutomation||std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){return entry.second.songRepeat!=1;});
- out.writeInt(hasTranspose?trackerSongTransposeMagic:hasAutomation?trackerSongAutomationMagic:hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
+ const bool fine=std::any_of(b.songs.begin(),b.songs.end(),[](const auto& entry){for(const auto& lane:entry.second.laneTransposes)if(std::any_of(lane.begin(),lane.end(),[](double x){return x!=std::round(x);}))return true;return false;});
+ out.writeInt(fine?trackerSongFineMagic:hasTranspose?trackerSongTransposeMagic:hasAutomation?trackerSongAutomationMagic:hasRepeat?trackerSongMagic:trackerSongLegacyMagic);out.writeInt(b.activeSong);out.writeInt((int)b.songs.size());
  for(const auto& [slot,s]:b.songs){
   out.writeInt(slot);out.writeString(juce::String::fromUTF8(s.name.c_str()));
   out.writeInt(s.midiNote);out.writeInt(s.songEnd);out.writeInt(s.loopTarget);out.writeInt(s.chainLoop?1:0);
@@ -4729,7 +4739,7 @@ void writeSongBank(const TrackerSongBank& b,juce::MemoryOutputStream& out){
    const int repeats=s.laneRepeats[(size_t)lane];out.writeInt(repeats);
    for(int i=0;i<repeats;++i)
     out.writeDouble(i<(int)s.laneSpeeds[(size_t)lane].size()?s.laneSpeeds[(size_t)lane][(size_t)i]:1.0);
-   if(hasTranspose)for(int i=0;i<repeats;++i)out.writeInt(i<(int)s.laneTransposes[(size_t)lane].size()?s.laneTransposes[(size_t)lane][(size_t)i]:0);
+   if(hasTranspose)for(int i=0;i<repeats;++i)out.writeInt(int(std::lround((i<(int)s.laneTransposes[(size_t)lane].size()?s.laneTransposes[(size_t)lane][(size_t)i]:0)*(fine?100.:1.))));
    const auto& a=s.lanes[(size_t)lane];
    int count=0;for(const auto& [step,entry]:a)if(step>=0&&step<4096&&!entry.empty())++count;
    out.writeInt(count);
@@ -4751,7 +4761,7 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
  juce::MemoryInputStream in(binary,false);
  const auto available=[&](int64_t n){return n>=0 && in.getPosition()<=in.getDataSize() &&
     n<=(int64_t)(in.getDataSize()-in.getPosition());};
- if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool hasTranspose=magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
+ if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongFineMagic&&magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool fine=magic==trackerSongFineMagic;const bool hasTranspose=fine||magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
  TrackerSongBank fresh;fresh.songs.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=100||count<0||count>100)return false;
@@ -4784,7 +4794,7 @@ bool readSongBank(const juce::String& text,TrackerSongBank& result){
     if(!std::isfinite(speed)||speed<0.25||speed>16.)return false;
     speeds.push_back(speed);
    }
-   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt();if(n< -96||n>96)return false;}
+   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt()/(fine?100.:1.);if(n< -96||n>96)return false;}
    const int rows=in.readInt();if(rows<0||rows>4096)return false;
    auto& a=song.lanes[(size_t)lane];
    for(int r=0;r<rows;++r){
@@ -4973,6 +4983,9 @@ void BiscotProcessor::resetC64TrackerProject(){
  restoreTrackerFragments({});
 #endif
  commitNativeTrackerState();
+ // A newly created project opens in the Steps region, not Length.
+ tree.setProperty("c64TrackerPatternRow",0,nullptr);
+ for(const auto* key:{"trackerSongLane","trackerSongLastOperator","trackerSongRow","trackerSongCell","trackerSongLogicalCell","trackerSongLastStep0","trackerSongLastStep1","trackerSongLastStep2"})tree.setProperty(key,0,nullptr);
  tree.setProperty("c64TrackerProjectOpen",false,nullptr);
  tree.setProperty("c64TrackerLastMode",false,nullptr);
  tree.setProperty("c64TrackerLastChip",0,nullptr);

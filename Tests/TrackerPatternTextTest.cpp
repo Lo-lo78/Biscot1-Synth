@@ -6,7 +6,7 @@ int main(){
  TrackerPattern original(false);
  original.name="SID 6581 - Bass ";original.name += "\xc3\xa8";
  original.length=1024;original.midiNote=42;original.repeat=3;original.releaseArp=true;
- original.repeatSpeeds={1.25,0.5,16};original.repeatTransposes={0,-12,7};
+ original.repeatSpeeds={1.25,0.5,16};original.repeatTransposes={0,-12.01,7.23};
  original.cells(0,0)={{1,60},{2,0.92},{2004,2},{3020,-17.5},{3021,1}};
  original.cells(0,1)={{1108,-200.125},{4,100},{8,1024}};
  original.cells(42,2)={{1123,1.125},{1150,0.002}};

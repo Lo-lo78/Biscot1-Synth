@@ -16,11 +16,11 @@ inline uint32_t le32(std::string_view x,size_t at){require(at<=x.size()&&x.size(
 inline std::string decodeJuce(std::string_view s){const auto dot=s.find('.');require(dot!=s.npos&&dot>0&&dot<10,"Invalid JUCE MemoryBlock length");size_t n=0;for(char c:s.substr(0,dot)){require(c>='0'&&c<='9',"Invalid JUCE length");n=n*10+unsigned(c-'0');}require(n<=64*1024*1024,"Bank too large");s.remove_prefix(dot+1);require(s.size()==(n*8+5)/6,"Invalid JUCE payload size");constexpr std::string_view alphabet=".ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+";std::string out;out.reserve(n);unsigned bits=0,v=0;for(char c:s){auto k=alphabet.find(c);require(k!=alphabet.npos,"Invalid JUCE base64 digit");v|=unsigned(k)<<bits;bits+=6;if(bits>=8){out.push_back(char(v&255));v>>=8;bits-=8;}}require(out.size()==n&&v==0,"Invalid JUCE padding");return out;}
 inline std::string decodeStandard(std::string_view s){constexpr std::string_view a="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";std::string out;unsigned bits=0,v=0,pad=0;for(char c:s){if(c=='\r'||c=='\n')continue;if(c=='='){++pad;continue;}require(!pad,"Invalid preset padding");auto k=a.find(c);require(k!=a.npos,"Invalid preset base64");v=(v<<6)|unsigned(k);bits+=6;if(bits>=8){bits-=8;out.push_back(char(v>>bits));v&=(1u<<bits)-1;}}require(pad<=2&&bits<6&&v==0,"Invalid preset base64 ending");return out;}
 class Reader {std::string d;size_t p=0;public:explicit Reader(std::string s):d(std::move(s)){}int readInt(){auto v=le32(d,p);p+=4;return std::bit_cast<int32_t>(v);}double readDouble(){require(d.size()-p>=8,"Truncated double");uint64_t v=0;for(unsigned i=0;i<8;++i)v|=uint64_t(uint8_t(d[p++]))<<(8*i);return std::bit_cast<double>(v);}std::string readString(){auto end=d.find('\0',p);require(end!=d.npos&&end-p<=1024,"Invalid bank string");auto s=d.substr(p,end-p);p=end+1;return s;}bool isExhausted()const{return p>=d.size();}size_t getPosition()const{return p;}size_t getDataSize()const{return d.size();}};
-inline constexpr int trackerFrameMagic=0x42545032,trackerMagic=0x42545031;
-inline constexpr int trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333,trackerSongMagic=0x42545332,trackerSongLegacyMagic=0x42545331;
+inline constexpr int trackerFineMagic=0x42545033,trackerFrameMagic=0x42545032,trackerMagic=0x42545031;
+inline constexpr int trackerSongFineMagic=0x42545335,trackerSongTransposeMagic=0x42545334, trackerSongAutomationMagic=0x42545333,trackerSongMagic=0x42545332,trackerSongLegacyMagic=0x42545331;
 inline bool readTrackerBank(std::string_view text,TrackerPatternBank& result){
  Reader in(decodeJuce(text));
- const int magic=in.readInt();if(magic!=trackerMagic&&magic!=trackerFrameMagic)return false;const bool hasFrames=magic==trackerFrameMagic;
+ const int magic=in.readInt();if(magic!=trackerMagic&&magic!=trackerFrameMagic&&magic!=trackerFineMagic)return false;const bool fine=magic==trackerFineMagic;const bool hasFrames=fine||magic==trackerFrameMagic;
  TrackerPatternBank fresh;fresh.patterns.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=1000||count<0||count>1000)return false;
@@ -32,7 +32,7 @@ inline bool readTrackerBank(std::string_view text,TrackerPatternBank& result){
   TrackerPattern pat(false);pat.name=name;pat.length=length;pat.midiNote=midi;pat.repeat=repeats;pat.releaseArp=release!=0;
   pat.repeatSpeeds.clear();pat.repeatTransposes.clear();
   for(int y=0;y<repeats;++y){
-   const double speed=in.readDouble();const int transpose=in.readInt();
+   const double speed=in.readDouble();const double transpose=in.readInt()/(fine?100.:1.);
    if(!std::isfinite(speed)||speed<0.25||speed>16||transpose< -96||transpose>96)return false;
    pat.repeatSpeeds.push_back(speed);pat.repeatTransposes.push_back(transpose);
   }
@@ -69,7 +69,7 @@ inline bool readSongBank(std::string_view text,TrackerSongBank& result){
  Reader in(decodeJuce(text));
  const auto available=[&](int64_t n){return n>=0 && in.getPosition()<=in.getDataSize() &&
     n<=(int64_t)(in.getDataSize()-in.getPosition());};
- if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool hasTranspose=magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
+ if(!available(12))return false;const int magic=in.readInt();if(magic!=trackerSongFineMagic&&magic!=trackerSongTransposeMagic&&magic!=trackerSongAutomationMagic&&magic!=trackerSongMagic&&magic!=trackerSongLegacyMagic)return false;const bool hasSongRepeat=magic!=trackerSongLegacyMagic;const bool fine=magic==trackerSongFineMagic;const bool hasTranspose=fine||magic==trackerSongTransposeMagic;const bool hasAutomation=hasTranspose||magic==trackerSongAutomationMagic;
  TrackerSongBank fresh;fresh.songs.clear();
  const int current=in.readInt(),count=in.readInt();
  if(current<0||current>=100||count<0||count>100)return false;
@@ -102,7 +102,7 @@ inline bool readSongBank(std::string_view text,TrackerSongBank& result){
     if(!std::isfinite(speed)||speed<0.25||speed>16.)return false;
     speeds.push_back(speed);
    }
-   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt();if(n< -96||n>96)return false;}
+   auto& trans=song.laneTransposes[(size_t)lane];trans.assign(size_t(repeats),0);if(hasTranspose)for(auto& n:trans){n=in.readInt()/(fine?100.:1.);if(n< -96||n>96)return false;}
    const int rows=in.readInt();if(rows<0||rows>4096)return false;
    auto& a=song.lanes[(size_t)lane];
    for(int r=0;r<rows;++r){

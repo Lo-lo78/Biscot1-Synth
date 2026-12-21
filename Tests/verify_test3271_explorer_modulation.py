@@ -16,6 +16,7 @@ assert 'processor.newSidPlaylist' not in service
 assert 'proc.ensureExplorerSidPlaylist();finishTabChange();startSidImport(std::move(files),false,true)' in ui
 assert 'laneTransposes' in f2 and '2*(i-start)+2' in f2
 assert 'trackerSongTransposeMagic' in p
-assert 'out.writeInt(i<(int)s.laneTransposes' in p
+assert 's.laneTransposes[(size_t)lane][(size_t)i]:0)*(fine?100.:1.)' in p
+assert 'trackerSongFineMagic' in p
 assert 'if(hasTranspose)for(auto& n:trans)' in p
 print("Explorer queue/one tab, append, session-only marker, F2 transpose persistence wiring passed")

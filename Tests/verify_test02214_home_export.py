@@ -11,8 +11,8 @@ workflow=(root/'.github/workflows/build-windows.yml').read_text()
 assert release_cmake in cmake
 assert 'trackerF1AreaEdge(row,cell,pat.length,pat.repeat,' in ui
 assert 'm.isCtrlDown() && !m.isAltDown() && !m.isShiftDown()' in ui
-assert 'trackerF1HomeTarget(row,pat.length,lastRealStep)' in ui
-assert 'trackerF1EndTarget(row,pat.length,pat.repeat,lastRealStep)' in ui
+assert "setCursorRegion(code-'1')" in ui
+assert 'lastRealStep=row' in ui
 assert 'trackerF1AreaEdge(' in header and 'return {length,0,true}' in header
 assert 'return {length+1+idx/5, (idx%5)*2+1, true}' in header
 assert 'if(row==length && repeats>0)return length+1' not in header

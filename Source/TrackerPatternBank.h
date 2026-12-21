@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <string>
 #include <utility>
@@ -10,6 +11,9 @@
 namespace biscot {
 // Pure-data, JUCE-free port of the Lua tracker Pattern/step/cell memory.
 // Step cells stay ordered within OP, Filter and LFO; no allocation in processBlock.
+// Transpose values are semitones, with cent precision in the editor.
+inline constexpr double trackerTransposeStep=0.01;
+inline double trackerQuantizeTranspose(double value) noexcept {return std::round(std::clamp(value,-96.,96.)*100.)/100.;}
 struct TrackerCell { int id=0; double value=0; };
 inline constexpr int trackerPolyphonyId=3040;
 inline constexpr int trackerPolyNoteId(int op) noexcept{return 3041+2*op;}
@@ -30,7 +34,7 @@ struct TrackerPattern {
  int length=16, midiNote=-1, repeat=1;
  bool releaseArp=false;
  std::vector<double> repeatSpeeds{1.0};
- std::vector<int> repeatTransposes{0};
+ std::vector<double> repeatTransposes{0};
  std::map<int,TrackerStep> steps;
  TrackerPattern(bool init=true){
   if(init) for(int s=0;s<16;++s){

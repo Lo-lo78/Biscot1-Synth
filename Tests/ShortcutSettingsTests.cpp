@@ -29,17 +29,25 @@ static int testShortcutSettings()
     check(settings.get("patKeyTempoUp")==Chord{K::upKey,ctrl|alt|shift});
     check(settings.get("songKeyTempoDown")==Chord{K::downKey,ctrl|alt|shift});
     check(settings.get("songKeyProjectProperties")==Chord{'P',ctrl|alt|shift});
+    check(settings.get("patKeyRegionUp")==Chord{'1',ctrl});
+    check(settings.get("patKeyRegionDown")==Chord{'2',ctrl});
+    check(settings.get("patKeyRegionRepeat")==Chord{'3',ctrl});
+    check(settings.get("songKeyRegionRepeat")==Chord{'3',ctrl});
+    check(settings.get("patKeySlotPrev")==Chord{K::upKey,ctrl});
+    check(settings.get("songKeySlotNext")==Chord{K::downKey,ctrl});
+    check(settings.get("patKeyNonemptyPrev")==Chord{K::upKey,ctrl|alt});
+    check(settings.get("songKeyNonemptyNext")==Chord{K::downKey,ctrl|alt});
     const auto theme = indexOf ("theme");
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check (definitions.size() == 387);
+    check (definitions.size() == 391);
     check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
     check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
 #else
-    check (definitions.size() == 386);
+    check (definitions.size() == 390);
 #endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
@@ -210,7 +218,7 @@ static int testShortcutSettings()
     check (settings.assigned ({'B',alt},true)==indexOf("sidCtlOpen"));
     check (settings.assigned ({'B',alt})==indexOf("browser"));
 #else
-    check (definitions.size() == 213);
+    check (definitions.size() == 217);
     check (indexOf ("sidPlayer") < 0);
     check (settings.assigned ({'P', alt}) < 0);
 #endif
@@ -221,9 +229,9 @@ static int testShortcutSettings()
     // Retired commands remain hidden; all active tracker actions have rows.
     // TEST32.76 added one visible SID Player action: Save Multi Playlist.
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check(counts[0]==44&&counts[1]==171&&counts[2]==164);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==164);
 #else
-    check(counts[0]==44&&counts[1]==171&&counts[2]==163);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==163);
 #endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
@@ -311,7 +319,7 @@ static int testShortcutSettings()
     check(settings.assigned({K::F10Key,0},sidGridScope)==indexOf("sidCtlPage1"));
     check(settings.assigned({K::F10Key,0},sidPlayerAreaScope)==indexOf("sidCtlPage1"));
 #else
-    check(counts[0]==42&&counts[1]==171&&counts[2]==0);
+    check(counts[0]==42&&counts[1]==175&&counts[2]==0);
 #endif
     check(settings.get("synthPageGlobal")==Chord{K::F1Key,0});
     check(settings.get("synthPageLfoCross")==Chord{K::F12Key,0});

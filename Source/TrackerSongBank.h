@@ -69,7 +69,7 @@ struct TrackerSong {
  bool chainLoop=false;
  std::array<int,3> laneRepeats{1,1,1};
  std::array<std::vector<double>,3> laneSpeeds{{{1.0},{1.0},{1.0}}};
- std::array<std::vector<int>,3> laneTransposes{{{0},{0},{0}}};
+ std::array<std::vector<double>,3> laneTransposes{{{0},{0},{0}}};
  int filterOwner=1,filterMask=7;
  std::array<int,3> lfoOwners{1,1,1};
  std::array<int,3> mixerVolumes{100,100,100};

@@ -10,9 +10,9 @@ assert editor.count('if(dualPanControl(d.index))') >= 2
 # Derive the current development build from the portable entry point rather
 # than pinning this unrelated DSP regression test to an old build number.
 portable = (root / "Source/PortablePlayerMain.cpp").read_text(encoding="utf-8")
-match = re.search(r'getApplicationVersion\(\)\s+override\s*\{\s*return "[0-9.]+ (TEST[0-9.]+)";', portable)
-assert match, "Missing portable development build ID"
-assert f'Development build: {match.group(1)}"' in editor, "VST3 and portable build IDs differ"
+from release_version_guard import release_version
+assert f'getApplicationVersion() override {{return "{release_version}";}}' in portable
+assert f'constexpr auto biscotVersion="{release_version}"' in editor
 assert 'dualPanControl(d.index)?dualPanSteps[size_t(dualPanStepIndex)]' in editor
 assert 'nextDualPanStep(dualPanStepIndex,direction)' in editor
 assert 'dualPanStepIndex=n;announce(grid,"Step "+juce::String(int(dualPanSteps[size_t(n)])))' in editor

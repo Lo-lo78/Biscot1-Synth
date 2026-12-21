@@ -76,8 +76,8 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.10";
-constexpr auto biscotReleaseDate="3 December 2026";
+constexpr auto biscotVersion="0.99.84";
+constexpr auto biscotReleaseDate="21 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
 constexpr auto biscotLicense="GNU Affero General Public License v3 or later (AGPL-3.0-or-later)";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.10",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.84",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -166,13 +166,13 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  resetNo.onClick=[this]{finishFactoryReset(false);};
  addAndMakeVisible(resetYes);addAndMakeVisible(resetNo);
  const auto aboutText=juce::String("Biscot1 Synth\nVersion: ")+biscotVersion
-  +"\nDevelopment build: TEST32.76.2"
+  +"\nC64 Tracker release: F1 SID Table, F2 Pattern, F3 Song. Music CIA 1x–4x or Game Raster 1x. Alt+Shift+M: menus; Escape restores the current control."
   +"\nSID Fragments: 2–512 even subslice divisions, prepared ordered MIDI voices, BPM Detection Manual/Auto/Beats, and independent Digi/Fragment grid focus memory."
   +"\nTonal Key Follow: Chromatic or Fixed, independent of Noise Key Follow; also available in Tracker. SID Fragments: F9 capture-wide arpeggiator, F12 per-chip Cross LFO routes."
   +"\nRelease date: "+biscotReleaseDate
-  +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single SID Pattern/Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
+  +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single/Dual SID Table, Pattern and Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
-  +"\nC64 Tracker: F2 Song End contains Song Repeat (1–256) and Next Song (Off or 0–99). Native linked Songs and loops export as one subsong; Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project (Save / Don't save / Cancel)."
+  +"\nC64 Tracker: F3 Song orders F2 Patterns, with per-operator transpose, repeats, speed, loops, cutoff offset and master volume (0–15). Ctrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2). Ctrl+Up/Down changes Table or Pattern; Ctrl+Alt+Up/Down skips empty steps. Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project."
   +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H toggles SID 1/2 directly in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
@@ -1598,7 +1598,9 @@ void BiscotEditor::closeAbout(){
  for(auto* c:{static_cast<juce::Component*>(&aboutInfo),static_cast<juce::Component*>(&aboutProject),
               static_cast<juce::Component*>(&aboutContact),static_cast<juce::Component*>(&aboutClose)})
   c->setVisible(false);
- if(auto* target=aboutReturnFocus.getComponent())target->grabKeyboardFocus();
+ if(trackerPanel&&trackerPanel->isVisible())trackerPanel->restoreNativeFocus();
+ else if(songPanel&&songPanel->isVisible())songPanel->restoreNativeFocus();
+ else if(auto* target=aboutReturnFocus.getComponent())target->grabKeyboardFocus();
  else focus(Control::grid,true);
  repaint();
 }

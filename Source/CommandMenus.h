@@ -12,6 +12,7 @@ public:
  juce::StringArray names;
  std::function<Items(int)> entries;
  std::function<void(int)> invoke;
+ std::function<void()> dismissed;
  CommandMenus():bar(this){addAndMakeVisible(bar);bar.setWantsKeyboardFocus(false);setWantsKeyboardFocus(false);}
  ~CommandMenus() override {bar.setModel(nullptr);}
  void resized() override {bar.setBounds(getLocalBounds());}
@@ -20,7 +21,7 @@ public:
   if(fileOnly)popup=getMenuForIndex(0,{});
   else for(int i=0;i<names.size();++i)popup.addSubMenu(names[i],getMenuForIndex(i,names[i]));
   juce::Component::SafePointer<CommandMenus> safe(this);
-  popup.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bar),[safe](int id){if(safe&&id>0)safe->menuItemSelected(id,0);});
+  popup.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bar),[safe](int id){if(!safe)return;if(id>0)safe->menuItemSelected(id,0);else juce::Timer::callAfterDelay(80,[safe]{if(safe&&safe->dismissed)safe->dismissed();});});
  }
  static Item command(int row,const shortcuts::Settings& settings){
   auto name=juce::String(shortcuts::definitions[size_t(row)].name);const auto colon=name.indexOfChar(':');if(colon>=0)name=name.substring(colon+1).trim();
@@ -51,7 +52,6 @@ inline void shortcutFileDialog(juce::Component& owner,const shortcuts::Settings&
 }
 inline int menuHotkey(shortcuts::Chord chord,const shortcuts::Settings& settings,int scope){
  if(settings.assigned(chord,scope)>=0)return 0;
- if(chord==shortcuts::Chord{'F',shortcuts::alt|shortcuts::shift})return 1;
  if(chord==shortcuts::Chord{'M',shortcuts::alt|shortcuts::shift})return 2;
  return 0;
 }

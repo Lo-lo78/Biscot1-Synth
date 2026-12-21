@@ -82,11 +82,11 @@ struct SoundTrackerClock {
   const bool boundary=transport.stepRemaining<=0.;
   return tick(p,rate,boundary?tempo():120.,boundary&&loop());
  }
- int transpose(const TrackerPlayablePattern& p)const noexcept{
+ double transpose(const TrackerPlayablePattern& p)const noexcept{
   return soundingRepeat>=0&&soundingRepeat<(int)p.repeatTransposes.size()?p.repeatTransposes[size_t(soundingRepeat)]:0;
  }
 };
-inline int soundTrackerTranspose(int note,int root,int offset) noexcept{return note-root+offset;}
+inline double soundTrackerTranspose(int note,int root,double offset) noexcept{return note-root+offset;}
 // The editor stores generic OP columns as Op1 IDs. Match Song lane
 // addressing, including the later Sustain Pedal column and OP LFO depths.
 inline constexpr int soundTrackerOperatorParameter(int id,int op) noexcept {

@@ -29,7 +29,7 @@ inline bool atomicWrite(const juce::File& target,const juce::String& text){
 }
 inline std::string encode(const TrackerSong& s,int original,const std::map<int,juce::String>& paths){
  std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
- bool hasTranspose=false;for(auto& lane:s.laneTransposes)for(int n:lane)hasTranspose|=n!=0;
+ bool hasTranspose=false;for(auto& lane:s.laneTransposes)for(double n:lane)hasTranspose|=n!=0;
  o<<(hasTranspose?"BISCOT1_SONG_PACKAGE_V3\n":s.songRepeat==1?"BISCOT1_SONG_PACKAGE_V1\n":"BISCOT1_SONG_PACKAGE_V2\n")<<original<<'\n'<<detail::hexBytes(s.name)<<'\n';
  o<<s.midiNote<<' '<<s.songEnd<<' '<<s.loopTarget<<' '<<(s.chainLoop?1:0)<<' '<<s.filterOwner<<' '<<s.filterMask<<' ';
  for(int n:s.lfoOwners)o<<n<<' ';for(int n:s.mixerVolumes)o<<n<<' ';
@@ -82,7 +82,7 @@ inline bool decode(const std::string& text,TrackerSong& song,int& original,std::
   int len=0,reps=0;if(!(in>>len>>reps)||len<1||len>4096||reps<1||reps>1000)return false;
   song.laneLengths[l]=len;song.laneRepeats[l]=reps;song.laneSpeeds[l].clear();
   for(int r=0;r<reps;++r){double speed=0;if(!(in>>speed)||!std::isfinite(speed)||speed<0.25||speed>16)return false;song.laneSpeeds[l].push_back(speed);}
-  song.laneTransposes[l].assign(reps,0);if(hasTranspose)for(auto& n:song.laneTransposes[l])if(!(in>>n)||n< -96||n>96)return false;
+  song.laneTransposes[l].assign(reps,0);if(hasTranspose)for(auto& n:song.laneTransposes[l])if(!(in>>n)||!std::isfinite(n)||n< -96||n>96)return false;
   int rows=0;if(!(in>>rows)||rows<0||rows>4096)return false;
   for(int r=0;r<rows;++r){
    int row=-1,n=0;if(!(in>>row>>n)||row<0||row>=4096||n<1||n>18||song.lanes[l].count(row))return false;

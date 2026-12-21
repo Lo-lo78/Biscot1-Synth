@@ -29,7 +29,7 @@ public:
  void setCursorRegion(int region);
  void restoreAfterPreset(bool clearHistory=true);
  unsigned lastHistoryEpoch=0;
- void restoreNativeFocus(){auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
+ void restoreNativeFocus(){auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();if(target.hasKeyboardFocus(false)&&!numeric.isVisible())announce(orderMode?orderText():positionText(true));}}
  void suspendForLibrary();
  void announceLibraryResult(const juce::String&);
  void close(bool preserveSongTransport=false);
@@ -38,6 +38,7 @@ public:
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout,onShortcutEdit,onMenuExport,onMidiDevice;
  CommandMenus menus;bool menuDispatch=false;
+ std::function<void(const juce::String&)> onWorkspaceTitle;
  std::function<void(bool)> onShortcutFile;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
@@ -71,12 +72,13 @@ private:
  TrackerC64Monitor monitor;
  juce::Label title,help;
  // lane 0..2 => operators, lane 3 => Song global.
- int lane=0,row=-1,cell=0,logicalCell=0,rememberedRow=0,lastOperatorLane=0;
- bool orderMode=false,orderLengthShortcut=false;
+ int lane=0,row=0,cell=0,logicalCell=0,rememberedRow=0,lastOperatorLane=0;
+ bool orderMode=false,orderLengthShortcut=false,orderJump=false;
+ int orderSelection=-1;
  int orderSavedRow=0,orderSavedCell=0;
  int orderRow=0,orderCell=0,orderLastRow=0,jumpIndex=0;
  std::array<int,5> jumpSizes{1,5,10,15,20};
- std::optional<c64tracker::SongOrderEntry> orderClipboard;
+ std::vector<c64tracker::SongOrderEntry> orderClipboard;
  std::vector<std::vector<c64tracker::SongOrderEntry>> orderUndo,orderRedo;
  void refreshOrder(bool speak);
  juce::String orderText(bool step=true)const;

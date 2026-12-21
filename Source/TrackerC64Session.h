@@ -114,15 +114,15 @@ public:
   peakObserved.store(s.peak);tailSamples=s.tail;ditherPhase=s.dither;finished.store(s.finished);monitorFinished.store(s.monitorFinished);failed.store(false);paused.store(false);return true;
  }
  uint64_t originSample() const noexcept {return frameOrigin;}
- // Prepare a one-video-frame micro audition without resetting the SID at
+ // Prepare a one-engine-frame micro audition without resetting the SID at
  // that frame. Replay its preceding frames first, then expose the hardware
- // state for exactly one raster period. Observation is in small C64 bursts.
+ // state for at most one engine tick. Observation is in small C64 bursts.
  bool prepareFrameAudition(unsigned target) {
   if(!micro||target>=program.monitor.frameCycles.size())return false;
   frameAuditionPreparing=true;
   const uint64_t guard=uint64_t((target+8.)*rate/program.config.frameRate())+uint64_t(rate);
   while(currentFrame.load()==unsigned(-1)||currentFrame.load()<target){
-   if(samplePosition.load()>guard||!render(nullptr,nullptr,16))return false;
+   if(samplePosition.load()>guard||!render(nullptr,nullptr,1))return false;
   }
   // Drop only queued audio from before/around the completed Play call.
   // Never generate a new gate or seed a noise oscillator to fake a preview.
@@ -159,7 +159,7 @@ public:
     if(micro||monitor)++tailSamples;
    }
    if(cursor==available){int count=0;cursor=available=0;
-    for(int tries=0;tries<8&&count==0;++tries){const unsigned batch=std::max(1u,std::min(unsigned(std::ceil((frameAuditionPreparing||frameAuditionRemaining>=0?16.:64.)*clock/rate)),program.config.cyclesPerFrame()/2));count=player.play(batch);if(count<0){failed.store(true);return false;}}
+    for(int tries=0;tries<8&&count==0;++tries){const unsigned batch=std::max(1u,std::min(unsigned(std::ceil((frameAuditionPreparing||frameAuditionRemaining>=0?1.:64.)*clock/rate)),program.config.cyclesPerFrame()/2));count=player.play(batch);if(count<0){failed.store(true);return false;}}
     observe(samplePosition.load(std::memory_order_relaxed)+uint64_t(i));
     if(frameAuditionRemaining>=0&&currentFrame.load()!=frameAuditionTarget){frameAuditionRemaining=0;if(l)l[i]=0;if(r)r[i]=0;continue;}
     if(count<=0||count>int(pending.size())){failed.store(true);return false;}

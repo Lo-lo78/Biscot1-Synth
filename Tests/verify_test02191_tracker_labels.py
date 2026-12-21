@@ -8,7 +8,7 @@ labels=(root/'Source/TrackerCellPresentation.h').read_text()
 workflow=(root/'.github/workflows/build-windows.yml').read_text()
 assert 'logicalCell' in header and 'lastLogicalCell' in header
 assert 'cell=trackerVisibleCell(logicalCell,navigator.getNumItems())' in ui
-assert 'trackerF1HomeTarget(row,pat.length,lastRealStep)' in ui and 'lastRealStep=row' in ui
+assert "setCursorRegion(code-'1')" in ui and 'lastRealStep=row' in ui
 assert 'return juce::String(trackerCellLabel(c).c_str());' in ui
 assert 'tracker->synthIndex' in labels and 'synth.choices' in labels
 assert 'trackerCellValue(cell.id,cell.value)' in labels

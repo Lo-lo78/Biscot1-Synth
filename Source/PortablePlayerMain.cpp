@@ -48,6 +48,18 @@ public:
   }
  }
 };
+class PortableAboutWindow final : public KeyboardAlertWindow {
+ juce::TextEditor info;
+public:
+ explicit PortableAboutWindow(juce::Component* parent):KeyboardAlertWindow("About Biscot1 Player","",juce::MessageBoxIconType::NoIcon,parent){
+  info.setName("About Biscot1 Player");info.setTitle("About Biscot1 Player");info.setMultiLine(true,true);info.setReadOnly(true);info.setCaretVisible(true);info.setScrollbarsShown(true);info.setTabKeyUsedAsCharacter(false);info.setReturnKeyStartsNewLine(false);info.setPopupMenuEnabled(false);info.setWantsKeyboardFocus(true);info.setExplicitFocusOrder(1);info.setSize(560,320);
+  info.setText("Biscot1 Player\nVersion: 0.99.84\nSID Player, Commodore 64 Tracker and SID Fragments.\nAlt+Shift+M: menus. Escape returns to the current control.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export.\nSong: operator transpose, cutoff offset and 16-level master volume with curves.\nMIDI: choose device in File or Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
+  info.onEscapeKey=[this]{exitModalState(0);};addCustomComponent(&info);addButton("Close",0,juce::KeyPress(juce::KeyPress::escapeKey));
+  for(int i=0;i<getNumChildComponents();++i)if(auto* b=dynamic_cast<juce::TextButton*>(getChildComponent(i)))b->setExplicitFocusOrder(2);
+ }
+ ~PortableAboutWindow() override{removeCustomComponent(0);}
+ void focusText(){info.setCaretPosition(0);info.grabKeyboardFocus();if(auto* handler=info.getAccessibilityHandler())handler->grabFocus();}
+};
 class PlayerContent final : public juce::Component, private juce::Timer, private juce::MidiInputCallback {
  BiscotProcessor processor;
  SharedWasapiManager devices;
@@ -76,7 +88,7 @@ class PlayerContent final : public juce::Component, private juce::Timer, private
  }
  static juce::File c64DialogLocation(const juce::String& key,const juce::File& fallback){const auto text=portableSettings().getChildFile(key+".txt").loadFileAsString().trim();if(juce::File::isAbsolutePath(text)){juce::File f(text);if(f.exists())return f;}return fallback;}
  static void rememberC64Dialog(const juce::String& key,const juce::File& file){if(portableSettings().createDirectory().wasOk())portableSettings().getChildFile(key+".txt").replaceWithText(file.getFullPathName());}
- void updateWorkspaceTitle(const juce::String& title){if(auto* window=findParentComponentOfClass<juce::DocumentWindow>())window->setName(title);}
+ void updateWorkspaceTitle(const juce::String& title){if(auto* window=findParentComponentOfClass<juce::DocumentWindow>())if(window->getName()!=title)window->setName(title);}
  void updateTrackerTitle(){updateWorkspaceTitle(processor.trackerNativeConfig.dual?"Biscot1 Player - Tracker Dual SID":"Biscot1 Player - Tracker SID");}
  void returnToPlayer(){updateWorkspaceTitle("Biscot1 Player");const auto chip=processor.trackerNativeChip;processor.setTrackerNativeMode(false);processor.trackerNativeChip=chip;trackerPanel->setVisible(false);songPanel->setVisible(false);panel.activateAfterWorkspace();}
  void openFragments(bool captured=false,int source=-1){
@@ -105,7 +117,7 @@ class PlayerContent final : public juce::Component, private juce::Timer, private
  }
  void restoreProjectFocus(){
   if(fragmentPanel->isVisible())fragmentPanel->restorePortableFragmentFocus();
-  else if(songPanel->isVisible())songPanel->restoreNativeFocus();else trackerPanel->restoreNativeFocus();
+  else if(songPanel->isVisible())songPanel->restoreNativeFocus();else if(trackerPanel->isVisible())trackerPanel->restoreNativeFocus();else panel.restoreMenuFocus();
  }
  void projectDialog(bool save,bool saveAs=false){
   if(c64TrackerChooser)return;
@@ -396,6 +408,7 @@ public:
   panel.onHistoryCheckpoint=[this]{checkpointHistory(true);};panel.onHistoryUndo=[this](bool redo){undoRedo(redo);};
   trackerPanel=std::make_unique<TrackerPatternPanel>(processor);songPanel=std::make_unique<TrackerSongPanel>(processor);
   addChildComponent(*trackerPanel);addChildComponent(*songPanel);
+  trackerPanel->onWorkspaceTitle=songPanel->onWorkspaceTitle=[this](const juce::String& title){updateWorkspaceTitle(title);};
   fragmentPanel=std::make_unique<BiscotEditor>(processor);addChildComponent(*fragmentPanel);
   fragmentPanel->onPortableFragmentClose=[this]{closeFragments();};
   fragmentPanel->onPortableFragmentSave=[this]{projectDialog(true);};
@@ -411,7 +424,7 @@ public:
   songPanel->onNativeExport=[this]{openC64TrackerExport();};
   trackerPanel->onNewC64Project=songPanel->onNewC64Project=[this]{newC64TrackerProject();};
   trackerPanel->onProjectProperties=songPanel->onProjectProperties=[this]{openC64TrackerSetup(true);};
-  auto about=[this]{juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::NoIcon,"Biscot1 Player","0.99.10 TEST32.76.2\nCommodore 64 Tracker, SID Player and SID Fragments. Alt+Shift+Q: Tracker. Ctrl+Alt+Shift+I: New C64 project in Tracker. Alt+S: SID Fragments.","OK",this);};trackerPanel->onAbout=about;songPanel->onAbout=about;
+  auto about=[this]{auto* dialog=new PortableAboutWindow(this);juce::Component::SafePointer<PlayerContent> safe(this);dialog->enterModalState(true,juce::ModalCallbackFunction::create([safe](int){if(safe)safe->restoreProjectFocus();}),true);dialog->focusText();};trackerPanel->onAbout=about;songPanel->onAbout=about;
   trackerPanel->onPresetBrowser=[this](bool save){projectDialog(save);};songPanel->onPresetBrowser=[this](bool save){projectDialog(save);};
   trackerPanel->onPortableSaveAs=songPanel->onPortableSaveAs=[this]{projectDialog(true,true);};
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
@@ -421,7 +434,7 @@ public:
   panel.shortcutSettings=&shortcutsState;panel.onHostClose=[this]{requestQuit();};panel.onAudioSettings=[this]{audioSettings();};
   panel.onShortcutEdit=trackerPanel->onShortcutEdit=songPanel->onShortcutEdit=[this]{openWorkspaceShortcuts();};
   panel.onShortcutFile=trackerPanel->onShortcutFile=songPanel->onShortcutFile=[this](bool save){workspaceShortcutFile(save);};
-  panel.onMenuAbout=about;trackerPanel->onMidiDevice=[this]{chooseNoteDevice();};
+  panel.onMenuAbout=about;panel.onMidiDevice=trackerPanel->onMidiDevice=songPanel->onMidiDevice=[this]{chooseNoteDevice();};
   trackerPanel->onMenuExport=[this]{if(trackerPanel->onOpenSong){trackerPanel->onOpenSong();openC64TrackerExport();}};
   setNoteDevice(portableSettings().getChildFile("TrackerMidi.txt").loadFileAsString().trim());
   shortcutEditor.onSave=[this](const shortcuts::Settings& next){if(!next.save())return false;shortcutsState=next;panel.updateShortcutHints();return true;};
@@ -470,7 +483,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  }
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.10 TEST32.76.2";}
+ const juce::String getApplicationVersion() override {return "0.99.84";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String& commandLine) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

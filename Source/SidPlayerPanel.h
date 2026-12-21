@@ -555,7 +555,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    auto* peer=safe->getPeer();auto* returnFocus=safe->lastFocus.getComponent();
    if(!returnFocus||!returnFocus->isShowing()||!returnFocus->isEnabled())returnFocus=&safe->playlist;
    
-   if(!peer||(!peer->isFocused()&&!safe->hasKeyboardFocus(true))){
+   if(!peer||(!peer->isFocused()&&!safe->hasKeyboardFocus(true)&&!safe->forceMenuReturnSpeech)){
     if(attempt<12)safe->restoreFocus(attempt+1);else if(!safe->hostRestorePending)safe->returningFromDialog=false;return;
    }
    auto* now=safe->canonicalFocus(juce::Component::getCurrentlyFocusedComponent());
@@ -563,14 +563,15 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    const bool needsFocus=!returnFocus->hasKeyboardFocus(true);
    if(needsFocus){if(returnFocus!=&safe->playlist&&!safe->conciseDialogResult)juce::AccessibilityHandler::clearCurrentlyFocusedHandler();if(returnFocus==&safe->playlist)safe->updateCurrentRowAccessibility(true);returnFocus->grabKeyboardFocus();}
    if(!returnFocus->hasKeyboardFocus(true)){if(attempt<12)safe->restoreFocus(attempt+1);else if(!safe->hostRestorePending)safe->returningFromDialog=false;return;}
-   if((needsFocus&&!safe->conciseDialogResult)||returnFocus==&safe->playlist)if(auto* handler=returnFocus->getAccessibilityHandler();handler&&handler->getNativeImplementation())handler->grabFocus();
+   if(safe->forceMenuReturnSpeech||(needsFocus&&!safe->conciseDialogResult)||returnFocus==&safe->playlist)if(auto* handler=returnFocus->getAccessibilityHandler();handler&&handler->getNativeImplementation())handler->grabFocus();
    safe->rememberFocus(returnFocus);safe->returningFromDialog=false;safe->hostRestorePending=false;safe->hostFocusKnown=true;
    safe->lastAreaFocus=returnFocus;
    const auto label=returnFocus==&safe->grid?safe->labelFor(safe->selected):returnFocus==&safe->playlist?safe->playlist.getTitle():returnFocus->getName();
    const bool hasResult=safe->dialogResult.isNotEmpty();
    // One combined message after native focus settles. A result must include
    // the actual row, not just "Playlist opened" or a count of tracks.
-   const auto message=safe->conciseDialogResult?safe->dialogResult:hasResult?safe->dialogResult+". "+(returnFocus==&safe->playlist?safe->currentRowTitle():label):juce::String();
+   const auto message=safe->conciseDialogResult?safe->dialogResult:hasResult?safe->dialogResult+". "+(returnFocus==&safe->playlist?safe->currentRowTitle():label):safe->forceMenuReturnSpeech?(returnFocus==&safe->playlist?safe->currentRowTitle():label):juce::String();
+   safe->forceMenuReturnSpeech=false;
    safe->conciseDialogResult=false;
    safe->dialogResult.clear();
    if(message.isNotEmpty()){
@@ -986,6 +987,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
  void enterEdit(){edit.setText(editTextFor(index(),gridValue(index())),false);edit.grabKeyboardFocus();edit.selectAll();}
  CommandMenus menus;
+ bool forceMenuReturnSpeech=false;
  int menuCommand=-1;
  bool infoShown=false;
  void initMenus(){
@@ -1000,10 +1002,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
    if(group==1){out.push_back({10005,"Length: Database",{}});out.push_back({10006,"Length: Manual",{}});out.push_back({10007,"Length: Infinite",{}});}
    if(group==6){out.push_back({10003,"Open Tracker",{}});out.push_back({10004,"About",{}});}
 #if defined(BISCOT_PORTABLE_PLAYER)
-   if(group==0){out.push_back({10008,"Audio Settings",{}});out.push_back({10009,"VST3 Folder",{}});}
+   if(group==0){out.push_back({10008,"Audio Settings",{}});out.push_back({10009,"VST3 Folder",{}});out.push_back({10012,"MIDI input device (Tracker)",{}});}
 #endif
    return out;
   };
+  menus.dismissed=[this]{if(isShowing()){returningFromDialog=true;forceMenuReturnSpeech=true;restoreFocus();}};
   menus.invoke=[this](int id){
    if(!isShowing()||chooser||durationDialog||exportNameDialog||fxOpen())return;
    auto* source=canonicalFocus(juce::Component::getCurrentlyFocusedComponent());
@@ -1018,6 +1021,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
 #if defined(BISCOT_PORTABLE_PLAYER)
    if(id==10008){if(onAudioSettings)onAudioSettings();return;}
    if(id==10009){choosePortableVstFolder();return;}
+   if(id==10012){if(onMidiDevice)onMidiDevice();return;}
 #endif
    if(id<=0||size_t(id)>shortcuts::definitions.size())return;
    const int row=id-1, scope=shortcuts::commandScope(size_t(row));
@@ -1318,7 +1322,7 @@ public:
  std::function<void()> onShortcutEdit,onMenuAbout;
  std::function<void(bool)> onShortcutFile;
 #if defined(BISCOT_PORTABLE_PLAYER)
- std::function<void()> onAudioSettings,onHistoryCheckpoint;
+ std::function<void()> onAudioSettings,onHistoryCheckpoint,onMidiDevice;
  std::function<void(bool)> onHistoryUndo;
  void refreshAfterHistory(){if(fxOpen())closePlayerFx();closeGrid();syncSongs();}
 #endif
@@ -1713,7 +1717,7 @@ public:
   // Freeze the location before Windows moves focus while closing the host window.
   hostClosing=true;hostRestorePending=true;returningFromDialog=true;if(fxPanel)fxPanel->suspendUiTracking();
  }
- void restoreMenuFocus(){returningFromDialog=true;hostRestorePending=true;hostFocusKnown=false;restoreFocus();}
+ void restoreMenuFocus(){forceMenuReturnSpeech=true;returningFromDialog=true;hostRestorePending=true;hostFocusKnown=false;restoreFocus();}
  void restoreAfterHostFocus(){
   if(hostClosing||chooser||durationDialog||exportNameDialog)return;
   if(!hostRestorePending&&hostFocusKnown)return;

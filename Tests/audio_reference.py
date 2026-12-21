@@ -162,6 +162,15 @@ def restore_live_automation_dsp(dsp: str) -> str:
         assert dsp.count(new)==1, 'Unreviewed glide change: '+label
         dsp=dsp.replace(new,old,1)
 
+    # Fractional Tracker transpose: undo only its additive pitch target and
+    # the SID Seq latched root correction. Non-Tracker voices carry zero.
+    restore_exact('   const double targetNote=v.note+v.trackerFine;\n'
+                  '   v.noteSmooth+=(targetNote-v.noteSmooth)*smoothing;',
+                  '   v.noteSmooth+=(v.note-v.noteSmooth)*smoothing;', 'Tracker fractional glide target')
+    restore_exact('panPitchMotion[(size_t)i].add(noteBefore,targetNote,v.noteSmooth);',
+                  'panPitchMotion[(size_t)i].add(noteBefore,v.note,v.noteSmooth);', 'Tracker fractional pan trajectory')
+    restore_exact('   arpBase+=float(v.trackerFine);\n', '', 'Tracker fractional arp root')
+
     # TEST26/27: precisely remove new opt-in event pan, retaining old pitch/pan guard.
     restore_exact('   v.eventPan.begin(nextEventPanDirection);nextEventPanDirection=-nextEventPanDirection;\n', '', 'global event pan')
     restore_exact('  }\n }\n\n // Advance all three SID phase accumulators together.', '  }\n }\n // Advance all three SID phase accumulators together.', 'event pan spacing')

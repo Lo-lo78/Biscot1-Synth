@@ -8,7 +8,8 @@ c=(root/'CMakeLists.txt').read_text()
 w=(root/'.github/workflows/build-windows.yml').read_text()
 assert 'panPitchMotion[(size_t)i].add(arpBefore,target,v.arpPitch);' in p
 assert 'panPitchMotion[(size_t)i].add(arpBefore,destination,v.arpPitch);' in p
-assert 'panPitchMotion[(size_t)i].add(noteBefore,v.note,v.noteSmooth);' in p
+assert 'const double targetNote=v.note+v.trackerFine;' in p
+assert 'panPitchMotion[(size_t)i].add(noteBefore,targetNote,v.noteSmooth);' in p
 assert 'panPitchCoefficient[(size_t)i]=panPitchMotion[(size_t)i].coefficient();' in p
 assert 'v.pingPongPan.tick(param(259+i),panPitchCoefficient[(size_t)i])' in p
 assert 'if(noteGlides)v.pingPongPan.advance();' in p

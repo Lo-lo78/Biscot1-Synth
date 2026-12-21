@@ -693,7 +693,7 @@ private:
  bool dualTrackerMidi(const juce::MidiBuffer&) const noexcept;
  struct Voice {
   int note=-1,channel=1;bool gate=false;
-  double phase=0,oldPhase=0,noteSmooth=-1,arpPhase=0;
+  double phase=0,oldPhase=0,noteSmooth=-1,arpPhase=0,trackerFine=0;
   float vel=1.f,bend=0.f,drift=0.f,oscPrev=0.f,arpPitch=0.f;
   uint32_t noiseSeed=0x12345678u;
   uint64_t cleanNoiseSeed=1234567, sidNoiseSeed=5930003;
@@ -767,7 +767,7 @@ private:
  int trackerMidiTriggerNote=-1;
  bool trackerReleaseArpActive=false;
  double trackerReleaseSamplesRemaining=0,trackerReleaseStepRemain=0,trackerReleaseStepSamples=0;
- int trackerReleaseStep=0,trackerReleaseLastNote=-1,trackerReleaseTranspose=0;
+ int trackerReleaseStep=0,trackerReleaseLastNote=-1;double trackerReleaseTranspose=0;
  void trackerReleaseArpTick() noexcept;
  bool handleTrackerExternalMidi(const juce::MidiMessage&) noexcept;
  std::shared_ptr<const TrackerPlayablePattern> trackerPlaybackSnapshot; // pinned while audio transport is active
@@ -844,7 +844,7 @@ private:
  std::atomic<bool> trackerOverridesEnabled{false};
  void trackerSetOverride(int index,float value) noexcept;
  void trackerClearOverrides() noexcept;
- void trackerApplyStep(const TrackerPlayableRow& row,int transpose,double stepSamples);
+ void trackerApplyStep(const TrackerPlayableRow& row,double transpose,double stepSamples);
  void trackerRunCurveEvents(const TrackerPlayableRow& row) noexcept;
  std::array<int,128> trackerCurveNextSegments{};
  void trackerReleaseNote() noexcept;

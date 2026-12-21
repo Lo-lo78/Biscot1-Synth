@@ -35,13 +35,14 @@ public:
  void announceLibraryResult(const juce::String&);
  void restoreAfterPreset(bool clearHistory=true);
  unsigned lastHistoryEpoch=0;
- void restoreNativeFocus(){if(frameEditor&&!numeric.isVisible())refreshFrameEditor(false);auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();}}
+ void restoreNativeFocus(){if(frameEditor&&!numeric.isVisible())refreshFrameEditor(false);auto& target=numeric.isVisible()?static_cast<juce::Component&>(numeric):static_cast<juce::Component&>(navigator);if(target.isShowing()&&!juce::Component::getCurrentlyModalComponent()){target.grabKeyboardFocus();if(target.hasKeyboardFocus(false))if(auto* handler=target.getAccessibilityHandler())handler->grabFocus();if(target.hasKeyboardFocus(false)&&!numeric.isVisible())announce(frameEditor?framePosition():positionText(true));}}
  std::function<void()> onClose;
  std::function<void()> onOpenSong,onOpenOrder;
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout,onShortcutEdit,onMenuExport,onMidiDevice;
  CommandMenus menus;bool menuDispatch=false;
+ std::function<void(const juce::String&)> onWorkspaceTitle;
  std::function<void(bool)> onShortcutFile;
  std::function<void(int)> onOpenFragment;
  std::function<void(bool)> onPresetBrowser;
@@ -71,7 +72,7 @@ private:
  BiscotProcessor& processor;
  TrackerC64Monitor monitor;
  juce::Label header,help;
- int page=1,tab=0,row=-1,cell=0,logicalCell=0,parameterIndex=0,paramHeight=8;
+ int page=1,tab=0,row=0,cell=0,logicalCell=0,parameterIndex=0,paramHeight=8;
  std::array<int,3> lastLogicalCell{0,0,0};
  enum class NumericPurpose { value, patternNumber, stepNumber, savePatternName };
  NumericPurpose numericPurpose=NumericPurpose::value;

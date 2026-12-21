@@ -98,7 +98,7 @@ inline bool deserializeTrackerPattern(const std::string& text,int& slot,TrackerP
  const bool hasFrames=line=="BISCOT1_TRACKER_PATTERN_V2";
  if(!hasFrames&&line!="BISCOT1_TRACKER_PATTERN_V1" && line!="BISCOT1_NATIVE_PATTERN_V1")return false;
  TrackerPattern candidate(false);
- std::map<int,double> speeds;std::map<int,int> transposes;
+ std::map<int,double> speeds;std::map<int,double> transposes;
  bool hasSlot=false,hasLength=false,hasRepeat=false,hasMidi=false,hasRelease=false;
  int proposedSlot=-1,step=-1,tab=-1,rows=0,frame=-1;
  while(std::getline(in,line)){
@@ -128,8 +128,8 @@ inline bool deserializeTrackerPattern(const std::string& text,int& slot,TrackerP
    if(!detail::pairFields(v,"speed\t",index,value)||!detail::real(value,speed)||
       index<1||index>1000||speed<0.25||speed>16||!speeds.emplace(index,speed).second)return false;
   }else if(v.starts_with("transpose\t")){
-   int index=0,transpose=0;std::string_view value;
-   if(!detail::pairFields(v,"transpose\t",index,value)||!detail::integer(value,transpose)||
+   int index=0;double transpose=0;std::string_view value;
+   if(!detail::pairFields(v,"transpose\t",index,value)||!detail::real(value,transpose)||
       index<1||index>1000||transpose< -96||transpose>96||!transposes.emplace(index,transpose).second)return false;
   }else if(v.starts_with("step\t")){
    int target=0;std::string_view value;

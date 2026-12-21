@@ -17,14 +17,14 @@ struct TrackerPolyVoice {int note=-1; float gate=.92f; bool gateExplicit=false;
 // A full gate survives the exact next step boundary. Missing Note AND Gate
 // is transparent; an explicit zero Gate owns the operator but closes it.
 struct TrackerPolyGateState {
- bool claimed=false,gate=false;int note=-1;double remaining=0.;unsigned generation=0;
- void begin(const TrackerPolyVoice* cell,int transpose,double duration,int fallback=-1) noexcept {
+ bool claimed=false,gate=false;int note=-1;double fineTranspose=0.;double remaining=0.;unsigned generation=0;
+ void begin(const TrackerPolyVoice* cell,double transpose,double duration,int fallback=-1) noexcept {
   const bool held=claimed&&gate&&remaining>=-1e-8;
   const int old=note;
-  if(!cell||!cell->claims()){claimed=false;gate=false;note=-1;remaining=0.;return;}
+  if(!cell||!cell->claims()){claimed=false;gate=false;note=-1;fineTranspose=0.;remaining=0.;return;}
   claimed=true;
-  if(cell->note>=0)note=std::clamp(cell->note+transpose,0,127);
-  else if(!held)note=fallback;
+  if(cell->note>=0){const double pitch=std::clamp(cell->note+transpose,0.,127.);note=int(std::lround(pitch));fineTranspose=pitch-note;}
+  else if(!held){note=fallback;fineTranspose=0.;}
   gate=note>=0&&cell->gate>0;
   remaining=gate?std::max(1.,cell->gate>=1.f?std::ceil(duration):std::floor(duration*cell->gate)):0.;
   if(gate&&(!held||old!=note))++generation;
@@ -50,7 +50,7 @@ struct TrackerPlayablePattern {
  int length=16, repeat=1;
  bool releaseArp=false,hasNotes=false;
  std::vector<double> repeatSpeeds;
- std::vector<int> repeatTransposes;
+ std::vector<double> repeatTransposes;
  std::vector<TrackerPlayableRow> rows;
 };
 inline TrackerPlayablePattern compileTrackerPattern(const TrackerPattern& pattern) {

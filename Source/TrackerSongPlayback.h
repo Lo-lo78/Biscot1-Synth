@@ -12,7 +12,7 @@ namespace biscot {
 // Compiled on the message thread; audio thread touches only this immutable graph.
 struct TrackerSongClip {
  int songRow=0, patternId=-1, patternStart=0, playLength=0;
- int repeat=1, transpose=0, startOffset=0;
+ int repeat=1,startOffset=0;double transpose=0;
  double speed=1.; bool legato=false;
  int filterOwner=0, filterMask=-1;
  int resourceFlags=0; // Filter=1, shared LFO 1/2/3 = 2/4/8
@@ -67,7 +67,7 @@ struct TrackerPlayableSong {
  int songNumber=0;
  std::array<int,3> lengths{16,16,16}, repeats{1,1,1};
  std::array<std::vector<double>,3> laneSpeeds;
- std::array<std::vector<int>,3> laneTransposes;
+ std::array<std::vector<double>,3> laneTransposes;
  std::array<std::vector<TrackerSongClip>,3> clips;
  std::array<std::map<int,TrackerSongRowFx>,3> fxRows;
  std::array<float,3> mixer{{1,1,1}};
@@ -112,7 +112,7 @@ inline TrackerPlayableSong compileTrackerSong(const TrackerSong& song,int songNu
    clip.patternStart=std::clamp((int)std::lround(step.values[5]),0,compiled->length-1);
    clip.playLength=std::clamp((int)std::lround(step.values[6]),1,compiled->length-clip.patternStart);
    clip.repeat=std::clamp((int)std::lround(step.values[4]),1,16);
-   clip.transpose=std::clamp((int)std::lround(step.values[3]),-96,96);
+   clip.transpose=std::clamp(step.values[3],-96.,96.);
    clip.speed=std::clamp(step.values[2],0.25,16.);
    clip.startOffset=std::clamp((int)std::lround(step.values[22]),0,31);
    clip.legato=step.values[9]>=0.5;
@@ -186,7 +186,7 @@ inline std::shared_ptr<const TrackerPlayableSong> compileTrackerSongRowPreview(
  if(clip.pattern->repeat!=1){
   auto once=std::make_shared<TrackerPlayablePattern>(*clip.pattern);
   const double firstSpeed=once->repeatSpeeds.empty()?1.:once->repeatSpeeds[0];
-  const int firstTranspose=once->repeatTransposes.empty()?0:once->repeatTransposes[0];
+  const double firstTranspose=once->repeatTransposes.empty()?0:once->repeatTransposes[0];
   once->repeat=1;once->repeatSpeeds.assign(1,firstSpeed);
   once->repeatTransposes.assign(1,firstTranspose);
   clip.pattern=once;
@@ -223,7 +223,7 @@ inline TrackerSongMidiMap compileTrackerSongMidiMap(const TrackerSongBank& songs
 }
 struct TrackerSongLaneTick {
  const TrackerSongClip* clip=nullptr;
- int patternStep=-1, songRow=-1, transpose=0;
+ int patternStep=-1,songRow=-1;double transpose=0;
  double duration=0.;
  const TrackerSongRowFx* rowFx=nullptr;
  bool release=false, finished=false, rowStarted=false, clipStarted=false;

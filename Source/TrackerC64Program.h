@@ -27,24 +27,37 @@ inline constexpr unsigned ramTotal=endAddress-loadAddress;
 inline constexpr unsigned maxSongFrames=65534;
 inline constexpr unsigned maxArrangementFrames=4000000; // host cursor/monitor safety limit, not C64 RAM
 struct Section {unsigned end=0,repeats=1;};
-struct SongOrderEntry {int pattern=0;unsigned repeat=1;int transpose=0;unsigned speedQuarter=4;int loopTarget=-1;unsigned loopCount=1;bool end=false;bool operator==(const SongOrderEntry&)const=default;};
+struct SongOrderEntry {int pattern=0;unsigned repeat=1;double transpose=0;unsigned speedQuarter=4;int loopTarget=-1;unsigned loopCount=1;bool end=false;std::array<double,3> opTranspose{};int cutoffOffset=0,masterVolume=15,curve=0;
+ bool hasMix()const noexcept{return opTranspose!=std::array<double,3>{}||cutoffOffset!=0||masterVolume!=15||curve!=0;}
+ bool operator==(const SongOrderEntry&)const=default;};
 // User-facing order list uses the existing zero-based F2 slot numbers.
 // Empty list retains the older Next Song graph. No silent coercion.
+inline std::string songOrderPitchText(double v){
+ char buffer[64];auto result=std::to_chars(buffer,buffer+sizeof(buffer),v);return result.ec==std::errc{}?std::string(buffer,result.ptr):std::string("0");
+}
 inline std::string songOrderText(const std::vector<SongOrderEntry>& order){
- std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end)s+=":"+std::to_string(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));}return s;
+ std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end||e.hasMix())s+=":"+songOrderPitchText(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));if(e.hasMix()){for(double v:e.opTranspose)s+=":"+songOrderPitchText(v);for(int v:{e.cutoffOffset,e.masterVolume,e.curve})s+=":"+std::to_string(v);}}return s;
 }
 inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& out){
  std::vector<SongOrderEntry> next;
  auto trim=[&]{while(!text.empty()&&std::isspace(static_cast<unsigned char>(text.front())))text.remove_prefix(1);};
  auto number=[&](unsigned& value){trim();if(text.empty())return false;auto r=std::from_chars(text.data(),text.data()+text.size(),value);if(r.ec!=std::errc{})return false;text.remove_prefix(size_t(r.ptr-text.data()));trim();return true;};
+ auto field=[&](auto& value){if(text.empty()||text.front()!=':')return false;text.remove_prefix(1);trim();auto r=std::from_chars(text.data(),text.data()+text.size(),value);if(r.ec!=std::errc{})return false;text.remove_prefix(size_t(r.ptr-text.data()));trim();return true;};
  trim();while(!text.empty()){
   unsigned pattern=0,repeat=1;if(!number(pattern)||pattern>=100)return false;
   if(!text.empty()&&(text.front()=='x'||text.front()=='X'||text.front()=='*')){text.remove_prefix(1);if(!number(repeat)||repeat<1||repeat>256)return false;}
   SongOrderEntry entry{int(pattern),repeat};
   if(!text.empty()&&text.front()==':'){
-   int fields[5]{};for(auto& v:fields){if(text.empty()||text.front()!=':')return false;text.remove_prefix(1);trim();auto r=std::from_chars(text.data(),text.data()+text.size(),v);if(r.ec!=std::errc{})return false;text.remove_prefix(size_t(r.ptr-text.data()));trim();}
-   if(fields[0]<-96||fields[0]>96||fields[1]<1||fields[1]>64||fields[2]<-1||fields[2]>int(next.size())||fields[3]<0||fields[3]>256||fields[4]<0||fields[4]>1)return false;
-   entry.transpose=fields[0];entry.speedQuarter=unsigned(fields[1]);entry.loopTarget=fields[2];entry.loopCount=unsigned(fields[3]);entry.end=fields[4]!=0;
+   if(!field(entry.transpose)||!std::isfinite(entry.transpose)||entry.transpose<-96||entry.transpose>96)return false;
+   int fields[4]{};for(auto& v:fields)if(!field(v))return false;
+   if(fields[0]<1||fields[0]>64||fields[1]<-1||fields[1]>int(next.size())||fields[2]<0||fields[2]>256||fields[3]<0||fields[3]>1)return false;
+   entry.speedQuarter=unsigned(fields[0]);entry.loopTarget=fields[1];entry.loopCount=unsigned(fields[2]);entry.end=fields[3]!=0;
+   if(!text.empty()&&text.front()==':'){
+    for(auto& v:entry.opTranspose)if(!field(v)||!std::isfinite(v)||v<-96||v>96)return false;
+    int mix[3]{};for(auto& v:mix)if(!field(v))return false;
+    if(mix[0]<-2047||mix[0]>2047||mix[1]<0||mix[1]>15||mix[2]<-100||mix[2]>100)return false;
+    entry.cutoffOffset=mix[0];entry.masterVolume=mix[1];entry.curve=mix[2];
+   }
   }
   if(next.size()>=100)return false;next.push_back(entry);
   if(text.empty())break;if(text.front()!=',')return false;text.remove_prefix(1);trim();if(text.empty())return false;

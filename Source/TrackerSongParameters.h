@@ -15,7 +15,7 @@ inline constexpr std::array<TrackerSongParameter,18> songParameters{{
  {23,"Preview Steps",1,1024,1},
  {22,"Start Offset",0,31,1},
  {2,"Speed",0.25,16,0.25},
- {3,"Transpose",-96,96,1},
+ {3,"Transpose",-96,96,0.01},
  {4,"Repeat",1,16,1},
  {9,"Legato",0,1,1},
  {10,"Filter Owner",1,3,1},
@@ -53,6 +53,7 @@ inline double songClampValue(int id,double value){
  if(id==c64tracker::fragmentBpm&&std::isfinite(value)&&value>0&&value<20)return 20.;
  if(const auto* p=c64tracker::songCell(id))return c64tracker::clampValue(*p,value);
  if(!std::isfinite(value))return songDefaultValue(id);
+ if(id==3)return std::round(std::clamp(value,-96.,96.)*100.)/100.;
  if(id==5)return std::clamp(std::round(value),0.,1023.);
  if(id==6)return std::clamp(std::round(value),1.,1024.);
  if(const auto* p=songParam(id)){

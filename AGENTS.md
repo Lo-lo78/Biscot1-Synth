@@ -349,3 +349,21 @@ TEST32.76.2: preserve strict visible-row counts (44 Synth, 171 Tracker,
 When adding/removing command IDs, update both real runtime assertions and
 run verify_shortcut_catalog_counts.py before full Windows builds. Both actual
 JUCE shortcut tests now run before the long build. No DSP/compiler changes.
+
+## 0.99.84 release candidate (from TEST32.76.2)
+Preserve the validated native timing, data stream compilers, clock and export
+verification. F3 mixer mixes at musical resolve time (same source for preview
+and exports); per-operator transpose is static per order entry; signed cutoff
+sum and 0..15 master scale may interpolate across order entries and their
+repeats, before SID register quantization. Default values are neutral. Keep
+TEST32.76.2 project-order parsing compatible; legacy global transpose remains
+readable. Explicit frame Gate overrides must not be preempted by preparation
+for the next step. A hardware Gate Off releases the envelope, not instant mute.
+Ctrl+1/2/3 are regions (F3 1/2 only), Ctrl+Up/Down slot, Ctrl+Alt+Up/Down
+nonempty steps. Menu dismissal must restore keyboard and accessibility focus
+and announce actual position. Alt+Shift+M is the single default all-menu entry;
+Portable MIDI input is selectable and reserved for F1 note entry. Preserve
+custom shortcuts. The Portable About dialog is read-only and navigable.
+Run ordered-write, multispeed and transport regressions. Real Windows/NVDA
+focus and MIDI-device selection are still to be checked after user compilation.
+See Docs/BISCOT1_0.99.84_GUIDA_IT.md and GUIDE_EN counterpart.

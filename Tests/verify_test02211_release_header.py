@@ -17,7 +17,7 @@ assert 'noteOff(ch,note);' in note_off and 'rebuildArpPools();return;' in note_o
 pedal=processor.split('if(m.getControllerNumber()==64){',1)[1].split('if(m.getControllerNumber()==123)',1)[0]
 assert 'std::copy_n(arpPools' not in pedal
 assert 'trackerMoveWithinF1Region(row,delta,pat.length,pat.repeat)' in ui
-assert 'trackerF1HomeTarget(row,pat.length,lastRealStep)' in ui
+assert "setCursorRegion(code-'1')" in ui
 assert 'trackerHeaderShortcut(command,m.isShiftDown()' in ui
 assert "{'l','m','s','r','p','d','t'}" in ui
 assert 'SidArpReleaseLatchTest.exe' in workflow and 'TrackerHeaderNavigationTest.exe' in workflow

@@ -269,10 +269,11 @@ inline const std::array definitions {
     Definition {"patKeyPosition", "Tracker Pattern: Announce position", {K::tabKey, 0}},
     Definition {"patKeyGoSlot", "Tracker Pattern: Go to slot", {K::returnKey, ctrl}},
     Definition {"patKeyGoStep", "Tracker Pattern: Go to step", {'J', ctrl}},
-    Definition {"patKeyRegionUp", "Tracker Pattern: Previous region", {K::upKey, ctrl}},
-    Definition {"patKeyRegionDown", "Tracker Pattern: Next region", {K::downKey, ctrl}},
-    Definition {"patKeySlotPrev", "Tracker Pattern: Previous slot", {K::upKey, ctrl|shift}},
-    Definition {"patKeySlotNext", "Tracker Pattern: Next slot", {K::downKey, ctrl|shift}},
+    Definition {"patKeyRegionUp", "Tracker Table: Length / MIDI region", {'1', ctrl}},
+    Definition {"patKeyRegionDown", "Tracker Table: Steps region", {'2', ctrl}},
+    Definition {"patKeyRegionRepeat", "Tracker Table: Repeat / Speed region", {'3', ctrl}},
+    Definition {"patKeySlotPrev", "Tracker Table: Previous slot", {K::upKey, ctrl}},
+    Definition {"patKeySlotNext", "Tracker Table: Next slot", {K::downKey, ctrl}},
     Definition {"patKeyUndo", "Tracker Pattern: Undo tracker edit", {'Z', ctrl}},
     Definition {"patKeyRedo", "Tracker Pattern: Redo tracker edit", {'Z', ctrl|shift}},
     Definition {"patKeyCopy", "Tracker Pattern: Copy selection / parameter", {'C', ctrl}},
@@ -319,10 +320,10 @@ inline const std::array definitions {
     Definition {"patKeySection3", "Tracker Pattern: Section 3", {'3', 0}},
     Definition {"patKeyCopyPattern", "Tracker Pattern: Copy entire Pattern across slots", {'C', ctrl|shift}},
     Definition {"patKeyPastePattern", "Tracker Pattern: Paste entire Pattern", {'V', ctrl|shift}},
-    Definition {"patKeySamePrev", "Tracker Pattern: Previous step with same parameter", {K::upKey, ctrl|alt}},
-    Definition {"patKeySameNext", "Tracker Pattern: Next step with same parameter", {K::downKey, ctrl|alt}},
-    Definition {"patKeyNonemptyPrev", "Tracker Pattern: Previous nonempty step", {K::pageUpKey, ctrl}},
-    Definition {"patKeyNonemptyNext", "Tracker Pattern: Next nonempty step", {K::pageDownKey, ctrl}},
+    Definition {"patKeySamePrev", "Tracker Pattern: Previous step with same parameter", {K::pageUpKey, ctrl}},
+    Definition {"patKeySameNext", "Tracker Pattern: Next step with same parameter", {K::pageDownKey, ctrl}},
+    Definition {"patKeyNonemptyPrev", "Tracker Pattern: Previous nonempty step", {K::upKey, ctrl|alt}},
+    Definition {"patKeyNonemptyNext", "Tracker Pattern: Next nonempty step", {K::downKey, ctrl|alt}},
     Definition {"patKeyJumpLess", "Tracker Pattern: Decrease value increment", {K::leftKey, alt}},
     Definition {"patKeyJumpMore", "Tracker Pattern: Increase value increment", {K::rightKey, alt}},
     Definition {"patKeyNextSection", "Tracker Pattern: Next picker section", {K::tabKey, ctrl}},
@@ -351,10 +352,13 @@ inline const std::array definitions {
     Definition {"songKeyPosition", "Tracker Song: Announce position", {K::tabKey, 0}},
     Definition {"songKeyGoSlot", "Tracker Song: Go to slot", {K::returnKey, ctrl}},
     Definition {"songKeyGoStep", "Tracker Song: Go to step", {'J', ctrl}},
-    Definition {"songKeyRegionUp", "Tracker Song: Previous region", {K::upKey, ctrl}},
-    Definition {"songKeyRegionDown", "Tracker Song: Next region", {K::downKey, ctrl}},
-    Definition {"songKeySlotPrev", "Tracker Song: Previous slot", {K::upKey, ctrl|shift}},
-    Definition {"songKeySlotNext", "Tracker Song: Next slot", {K::downKey, ctrl|shift}},
+    Definition {"songKeyNonemptyPrev", "Tracker Pattern: Previous nonempty step", {K::upKey, ctrl|alt}},
+    Definition {"songKeyNonemptyNext", "Tracker Pattern: Next nonempty step", {K::downKey, ctrl|alt}},
+    Definition {"songKeyRegionUp", "Tracker Pattern: Length / MIDI region", {'1', ctrl}},
+    Definition {"songKeyRegionDown", "Tracker Pattern: Steps region", {'2', ctrl}},
+    Definition {"songKeyRegionRepeat", "Tracker Pattern: Repeat / Speed region", {'3', ctrl}},
+    Definition {"songKeySlotPrev", "Tracker Pattern: Previous slot", {K::upKey, ctrl}},
+    Definition {"songKeySlotNext", "Tracker Pattern: Next slot", {K::downKey, ctrl}},
     Definition {"songKeyUndo", "Tracker Song: Undo tracker edit", {'Z', ctrl}},
     Definition {"songKeyRedo", "Tracker Song: Redo tracker edit", {'Z', ctrl|shift}},
     Definition {"songKeyCopy", "Tracker Song: Copy selection / parameter", {'C', ctrl}},
@@ -576,6 +580,18 @@ public:
             if (retiredSeekCommand(static_cast<size_t>(row))) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
+            if(!xml->hasAttribute("trackerRegion84")){
+                const auto id=std::string_view(definitions[size_t(row)].id);
+                for(const auto prefix:{std::string_view("patKey"),std::string_view("songKey")}){
+                    if(!id.starts_with(prefix))continue;const auto tail=id.substr(prefix.size());
+                    const bool migrated=(tail=="RegionUp"&&chord==Chord{K::upKey,ctrl})||(tail=="RegionDown"&&chord==Chord{K::downKey,ctrl})||
+                        (tail=="SlotPrev"&&chord==Chord{K::upKey,ctrl|shift})||(tail=="SlotNext"&&chord==Chord{K::downKey,ctrl|shift})||
+                        (prefix=="patKey"&&((tail=="SamePrev"&&chord==Chord{K::upKey,ctrl|alt})||(tail=="SameNext"&&chord==Chord{K::downKey,ctrl|alt})||
+                        (tail=="NonemptyPrev"&&chord==Chord{K::pageUpKey,ctrl})||(tail=="NonemptyNext"&&chord==Chord{K::pageDownKey,ctrl})));
+                    if(migrated)chord=definitions[size_t(row)].original;
+                }
+            }
+
 #if defined(BISCOT_NATIVE_SID_PLAYER)
             // Migrate old default varispeed chords BEFORE validation: they are
             // no longer assignable now that the seek-speed commands are retired.
@@ -726,6 +742,12 @@ public:
          for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")=="sidCtlOpenTracker")explicitKey=true;
          if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=row&&scopesOverlap(commandScope(i),commandScope(row))&&result.values[i]==result.values[row]){result.values[row]=disabledChord;break;}}
 #endif
+        if(!xml->hasAttribute("trackerRegion84"))for(size_t row=0;row<definitions.size();++row){
+            const auto id=std::string_view(definitions[row].id);
+            if(!(id.starts_with("patKey")||id.starts_with("songKey"))||result.values[row]!=definitions[row].original)continue;
+            if(id.find("Region")==std::string_view::npos&&id.find("Slot")==std::string_view::npos&&id.find("Nonempty")==std::string_view::npos&&id.find("Same")==std::string_view::npos)continue;
+            for(size_t j=0;j<definitions.size();++j)if(j!=row&&scopesOverlap(commandScope(j),commandScope(row))&&result.values[j]==result.values[row]&&result.values[j]!=definitions[j].original){result.values[row]=disabledChord;break;}
+        }
         // Validate the completed snapshot, so swapped keys load correctly.
         for (size_t i = 0; i < result.values.size(); ++i)
             for (size_t j = i + 1; j < result.values.size(); ++j)
@@ -735,7 +757,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
-        xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
+        xml.setAttribute("trackerRegion84",1);xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
         xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);

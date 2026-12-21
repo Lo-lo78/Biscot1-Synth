@@ -19,8 +19,8 @@ assert 'songCommand==-3 || songCommand==-4' in processor
 assert 'values[23]=3' in model
 assert 'Preview Steps' in (r/'Source/TrackerSongParameters.h').read_text()
 assert 'previewCurrentStep()' in song
-assert 'safe->announce(safe->positionText(true))' in song
-assert 'safe->announce(safe->positionText(true))' in (r/'Source/TrackerPatternPanel.cpp').read_text()
+assert 'safe->announce("Tracker. "+(safe->orderMode?safe->orderText():safe->positionText(true)))' in song
+assert 'safe->announce("Tracker. "+safe->positionText(true))' in (r/'Source/TrackerPatternPanel.cpp').read_text()
 assert 'lastTrackerWasSong' in editor
 assert 'full?("Operator "' in song
 assert 'TrackerSongEndPreviewTest.exe' in workflow

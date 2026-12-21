@@ -56,7 +56,7 @@ struct NativeFragmentVoice {
  }
 };
 using NativeFragmentBank=std::map<int,NativeFragmentVoice>;
-struct NativeFragmentEvent {double at=0,duration=0,speed=1.;int transpose=0;const NativeFragmentVoice* voice=nullptr;const TrackerSongStep* settings=nullptr;double pitchScale=1.,sourceStart=0.;};
+struct NativeFragmentEvent {double at=0,duration=0,speed=1.;double transpose=0;const NativeFragmentVoice* voice=nullptr;const TrackerSongStep* settings=nullptr;double pitchScale=1.,sourceStart=0.;};
 inline double fragmentSetting(const TrackerSongStep& step,int id,double fallback){return step.contains(id)?step.values[id]:fallback;}
 struct NativeFragmentRates {double timeline=1.,pitch=1.;};
 inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,const TrackerSongStep& step,double grid,double bpm,double trimmedFrames=0.){
@@ -72,7 +72,7 @@ inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,
  const double sync=beats>0?baseFrames/(4.*grid*beats):synced?bpm/original:1.;
  return {sync*tempo*pitch,pitch};
 }
-struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0,transpose=0;double stopAt=1.e30;double end()const noexcept{return std::min(at+duration,stopAt);}};
+struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0;double transpose=0;double stopAt=1.e30;double end()const noexcept{return std::min(at+duration,stopAt);}};
 struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;};
 inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.,double fixedEnd=0.,bool carryPastEnd=false){
  const bool fixed=fixedEnd>0.;
@@ -86,7 +86,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
  const bool dynamicTranspose=source&&continuousTranspose(*source,lane);
  if(source)t.automationRows=compileSongAutomation(*source,lane);
  const bool automated=std::any_of(t.automationRows.begin(),t.automationRows.end(),[](const auto& row){return !row.empty();});
- for(int cycle=0;cycle<song.repeats[k];++cycle){size_t ci=0;const double speed=cycle<int(song.laneSpeeds[k].size())?song.laneSpeeds[k][cycle]:1.;const int laneTranspose=cycle<int(song.laneTransposes[k].size())?song.laneTransposes[k][cycle]:0;const double cycleStart=fixed?cycle*song.lengths[k]*grid:std::max(t.end,t.polyEnd);
+ for(int cycle=0;cycle<song.repeats[k];++cycle){size_t ci=0;const double speed=cycle<int(song.laneSpeeds[k].size())?song.laneSpeeds[k][cycle]:1.;const double laneTranspose=cycle<int(song.laneTransposes[k].size())?song.laneTransposes[k][cycle]:0;const double cycleStart=fixed?cycle*song.lengths[k]*grid:std::max(t.end,t.polyEnd);
   t.end=cycleStart;
   double automationAnchor=cycleStart;int anchorRow=0;
   const size_t firstAutomation=t.automation.size();
@@ -122,7 +122,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
     const double fullDuration=(sourceEnd-sourceStart)/fragmentSpeed;
     const double duration=fragment.previewFrames>0?std::min(fullDuration,fragment.previewFrames):fullDuration;
     if(duration<1.)throw std::runtime_error("SID Fragment shorter than one engine frame");
-    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,laneTranspose+(dynamicTranspose?0:std::clamp(int(step->values[3]),-96,96)),&fragment,step,rates.pitch,sourceStart});position+=duration;}
+    for(int repeat=0;repeat<std::clamp(int(step->values[4]),1,16);++repeat){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position+duration>maxSongFrames-1)throw std::runtime_error("SID Fragment exceeds C64 frame capacity");t.fragments.push_back({position,duration,fragmentSpeed,laneTranspose+(dynamicTranspose?0:std::clamp(step->values[3],-96.,96.)),&fragment,step,rates.pitch,sourceStart});position+=duration;}
     if(!fixed)t.end=position;continue;
    }}
    if(ci>=clips.size()||clips[ci].songRow!=row){t.end+=grid/speed;continue;}
@@ -134,7 +134,7 @@ inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double gri
    if(fixed)truncate(position);else if(cycle==0)t.rowFrames.back()=position;
    auto& events=overlay?t.polyEvents:t.events;
    for(int entry=0;entry<c.repeat;++entry)for(int repeat=0;repeat<p.repeat;++repeat){
-    const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const int tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
+    const double ps=repeat<int(p.repeatSpeeds.size())?p.repeatSpeeds[repeat]:1.;const double tr=repeat<int(p.repeatTransposes.size())?p.repeatTransposes[repeat]:0;
     const double d=grid/(speed*c.speed*ps);
     if(d<1.)throw std::runtime_error("Pattern step faster than one engine frame; reduce speed");
     for(int step=0;step<c.playLength;++step){if(fixed&&!carryPastEnd&&position>=fixedEnd-1.e-8)break;if(position>double(maxSongFrames-1)||events.size()>=maxSongFrames)throw std::runtime_error("Song exceeds C64 frame capacity");events.push_back({position,d,&c,c.patternStart+step,laneTranspose+(dynamicTranspose?0:c.transpose)+tr});position+=d;}
@@ -212,7 +212,7 @@ inline void applyRestarts(std::vector<Frame>& frames,const std::vector<Restart>&
 struct Voice {
  ModEnvelope modEnv;
  std::array<double,trackerSynthSlots> v{};
- double gateEnd=-1.,age=0.,pitch=60.;int note=-1;bool gate=false;
+ double gateEnd=-1.,age=0.,pitch=60.;double note=-1;bool gate=false;
  unsigned releaseUntil=0;bool wasGated=false;
  double lastTrigger=-1.,framePitchValue=0.;bool framePitchActive=false,frameAbsolute=false;
  bool frameFilterClaim=false,frameGateExplicit=false;
@@ -224,7 +224,7 @@ struct Voice {
 // advancing even while its register output is masked by a chord.
 struct PolyOverlay {
  ModEnvelope modEnv;
- const Event* event=nullptr; int note=-1; double gateEnd=-1.,age=0.,pitch=60.;
+ const Event* event=nullptr; double note=-1; double gateEnd=-1.,age=0.,pitch=60.;
  bool gate=false,pitchReady=false,retrigger=false;
  unsigned releaseUntil=0;
  void update(const Event* e,const TrackerPolyVoice* cell,const Voice& underlying,unsigned tick){
@@ -235,8 +235,8 @@ struct PolyOverlay {
   if(event!=e){
    const bool contiguous=event&&std::abs(event->at+event->duration-e->at)<1e-7;
    const bool held=contiguous&&gate&&gateEnd+1e-7>=e->at;
-   const int old=note;
-   if(cell->note>=0)note=std::clamp(cell->note+e->transpose,0,127);
+   const double old=note;
+   if(cell->note>=0)note=std::clamp(cell->note+e->transpose,0.,127.);
    else if(!held)note=underlying.note;
    const bool newGate=cell->gate>0&&note>=0;
    retrigger=newGate&&(!held||(old!=note&&!e->clip->legato));
@@ -249,7 +249,7 @@ struct PolyOverlay {
 // A fixed-grid arrangement is resolved on one musical clock, including the
 // boundaries between repeated Patterns. The cached source blocks own all
 // pointers used by the merged lane events until the render is finished.
-struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigned repeat;int transpose=0;unsigned speedQuarter=4;int orderRow=-1;};
+struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigned repeat;double transpose=0;unsigned speedQuarter=4;int orderRow=-1;SongOrderEntry mix{};};
 struct FixedArrangement {std::vector<FixedOccurrence> order;int loop=-1;};
 struct FixedBlock {
  std::array<TrackerPlayableSong,2> songs;
@@ -301,7 +301,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  std::array<SidFragmentLfoState,6> fragmentLfos{};std::array<SidFragmentEnvelopeState,6> fragmentFilterEnvs{};
  std::array<std::vector<const Event*>,6> activePoly;
  std::array<int,6> previousSource{-1,-1,-1,-1,-1,-1};
- std::array<int,6> previousNote{-1,-1,-1,-1,-1,-1};
+ std::array<double,6> previousNote{-1,-1,-1,-1,-1,-1};
  double length=0;
  auto createSong=[&](unsigned c,const TrackerSong* src){
   if(!src||!banks[c])throw std::invalid_argument("Missing Song or Pattern bank");
@@ -323,8 +323,8 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
   return compiled;
  };
- std::map<std::tuple<int,int,unsigned>,FixedBlock> cache;
- struct Occurrence {double at;int slot;const FixedBlock* block;int orderRow;};
+ std::map<std::tuple<int,double,unsigned>,FixedBlock> cache;
+ struct Occurrence {double at;int slot;const FixedBlock* block;int orderRow;const SongOrderEntry* mix;const SongOrderEntry* nextMix;double mixStart,mixEnd;};
  std::vector<Occurrence> occurrences;
  int loopOccurrence=-1;bool continuousLoop=arrangement&&arrangement->loop>=0;
  if(arrangement){
@@ -344,9 +344,11 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     }
    }
    if(int(orderIndex)==arrangement->loop)loopOccurrence=int(occurrences.size());
+   const double mixStart=length,mixEnd=length+b.duration*entry.repeat;
+   const auto* nextMix=orderIndex+1<arrangement->order.size()?&arrangement->order[orderIndex+1].mix:arrangement->loop>=0?&arrangement->order[size_t(arrangement->loop)].mix:&entry.mix;
    for(unsigned rep=0;rep<entry.repeat;++rep){
     if(length+b.duration>=250000.)throw std::runtime_error("Continuous C64 arrangement exceeds 250000 frame capacity");
-    occurrences.push_back({length,entry.slot,&b,entry.orderRow});
+    occurrences.push_back({length,entry.slot,&b,entry.orderRow,&entry.mix,nextMix,mixStart,mixEnd});
     for(unsigned i=0;i<chips*3;++i)appendFixedLane(lanes[i],b.lanes[i],length);
     length+=b.duration;
    }
@@ -390,6 +392,16 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    }
    songSlot=occurrences[occurrenceIndex].slot;
   }
+  // F3 mix controls use the same musical curve as F1/F2, once
+  // across all repeats of an order row. No additional engine ticks.
+  std::array<double,3> songPitch{};double songCutoff=0.,songMaster=15.;
+  if(arrangement){
+   const auto& occ=occurrences[occurrenceIndex];const auto& a=*occ.mix;const auto& b=*occ.nextMix;
+   const double progress=trackerCurveProgress(std::clamp((tick-occ.mixStart)/std::max(1.,occ.mixEnd-occ.mixStart),0.,1.),a.curve);
+   auto interp=[&](double from,double to){return from+(to-from)*progress;};
+   for(unsigned op=0;op<3;++op)songPitch[op]=a.opTranspose[op];
+   songCutoff=interp(a.cutoffOffset,b.cutoffOffset);songMaster=interp(a.masterVolume,b.masterVolume);
+  }
   auto& frame=frames[tick];std::array<uint8_t,64> regs{};
   auto forceGateOff=[&](unsigned reg){if(previous[reg]&1){previous[reg]&=0xfe;frame.push_back({uint8_t(reg),previous[reg]});}};
   for(unsigned c=0;c<chips;++c){const unsigned base=c*32;const auto& s=arrangement?occurrences[occurrenceIndex].block->songs[c]:song[c];
@@ -431,7 +443,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      if(r.pause){v.gate=false;v.gateEnd=-1;v.lastTrigger=e.at;}
      else if(r.note>=0){const bool retrigger=!e.clip->legato||v.note<0||!v.gate;v.lastTrigger=e.at;
       if(retrigger)baseRetrigger[op]=true;
-      v.note=std::clamp(r.note+e.transpose,0,127);v.gate=true;if(retrigger)v.age=0;
+      v.note=std::clamp(r.note+e.transpose,0.,127.);v.gate=true;if(retrigger)v.age=0;
      }
      if(v.gate&&(r.note>=0||r.gateExplicit))v.gateEnd=r.holdIntoNext?-1:e.at+e.duration*r.gate;
     }
@@ -539,8 +551,8 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      }}
    }
    const auto calculatePitch=[&](Voice& v,unsigned op,bool audible){const auto& x=v.v;
-    double n=x[346]>.5?60.:double(v.note<0?60:v.note);if(v.framePitchActive){n=v.frameAbsolute?std::clamp(v.framePitchValue,0.,127.):n+std::clamp(v.framePitchValue,-96.,96.);}n+=x[25]+x[28]/100.+songAutomation[c*3+(audible&&selected[op]>=0?unsigned(selected[op]):op)].transpose;double arpOffset=0.;
-    if(v.current&&v.note>=0&&x[76]>.5){const auto& row=v.current->clip->pattern->rows[size_t(v.current->step)];std::vector<int> notes{v.note};for(auto sub:row.subNotes)notes.push_back(std::clamp(sub+v.current->transpose,0,127));
+    double n=x[346]>.5?60.:double(v.note<0?60:v.note);if(v.framePitchActive){n=v.frameAbsolute?std::clamp(v.framePitchValue,0.,127.):n+std::clamp(v.framePitchValue,-96.,96.);}n+=songPitch[op]+x[25]+x[28]/100.+songAutomation[c*3+(audible&&selected[op]>=0?unsigned(selected[op]):op)].transpose;double arpOffset=0.;
+    if(v.current&&v.note>=0&&x[76]>.5){const auto& row=v.current->clip->pattern->rows[size_t(v.current->step)];std::vector<double> notes{v.note};for(auto sub:row.subNotes)notes.push_back(std::clamp(sub+v.current->transpose,0.,127.));
      const auto original=notes;for(int oct=1;oct<=int(x[82]);++oct)for(int a:original)notes.push_back(a+12*oct);for(int oct=-1;oct>=int(x[85]);--oct)for(int a:original)notes.push_back(a+12*oct);
      const int mode=int(x[76]);if(mode==1||mode==2||mode==3)std::sort(notes.begin(),notes.end());if(mode==2)std::reverse(notes.begin(),notes.end());if(mode==3&&notes.size()>2)for(int i=int(notes.size())-2;i>0;--i)notes.push_back(notes[size_t(i)]);
      auto pos=unsigned(v.age*cfg.bpm/240.*std::max(.125,x[79]));if(mode==5)pos=(pos*1664525u+1013904223u)>>16;arpOffset=notes[pos%notes.size()]-v.note;
@@ -569,7 +581,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     const bool hasHR=std::any_of(x.begin()+371,x.begin()+376,[](double value){return value>=0;});
     const unsigned mode=v.frameGateExplicit?0u:hr(370,hasHR?2u:0u,5);
     const unsigned lead=std::max(1u,hr(371,2,4))*cfg.engineMultiplier();
-    if((retrigger[op]&&audible)||explicitFrame[op])onsets[c*3+op].push_back(tick);
+    if((retrigger[op]&&audible)||explicitFrame[op]||(v.frameGateExplicit&&v.current&&double(tick)<v.current->end()))onsets[c*3+op].push_back(tick);
     if(const auto* e=activeFragment[op]){const auto& raw=*fragmentRegs[op];const unsigned src=e->voice->sourceOperator*7;
      for(unsigned k=0;k<7;++k)regs[o+k]=raw[src+k];
      const unsigned rawFreq=unsigned(raw[src])|(unsigned(raw[src+1])<<8);
@@ -577,7 +589,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      const double fine=fragmentSetting(settings,fragmentFine,0.);
      const double fixed=fragmentSetting(settings,fragmentFixedPitch,-1.);
      const double baseFreq=fixed>=0?double(frequency(fixed,cfg)):rawFreq*e->voice->sourceClock/cfg.clock();
-     double pitchOffset=e->transpose+a.transpose+a.value(25,tick,0.)+fragmentSetting(settings,fragmentTune,0.)+12.*fragmentSetting(settings,fragmentOctave,0.)+(fine+a.value(28,tick,0.))/100.+fragmentMods[op].pitch[e->voice->sourceOperator];
+     double pitchOffset=songPitch[op]+e->transpose+a.transpose+a.value(25,tick,0.)+fragmentSetting(settings,fragmentTune,0.)+12.*fragmentSetting(settings,fragmentOctave,0.)+(fine+a.value(28,tick,0.))/100.+fragmentMods[op].pitch[e->voice->sourceOperator];
      for(unsigned l=0;l<3;++l)pitchOffset+=lfo[l]*a.value(122+23*l+11,tick,0.);
      const unsigned f=quantize(baseFreq*e->pitchScale*std::exp2(pitchOffset/12.),65535);
      regs[o]=uint8_t(f);regs[o+1]=uint8_t(f>>8);
@@ -616,7 +628,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     if(observer&&observer->voice){
      NativeVoiceObservation item;item.songSlot=songSlot;item.tick=tick;item.chip=c;item.op=op;
      if(v.current&&!activeFragment[op]){item.patternSlot=v.current->clip->patternId;item.songRow=v.current->clip->songRow;item.patternStep=v.current->step;}
-     item.overlayLane=selected[op];item.note=activeFragment[op]?-1:v.note;item.fragment=bool(activeFragment[op]);
+     item.overlayLane=selected[op];item.note=activeFragment[op]?-1:int(std::lround(v.note));item.fragment=bool(activeFragment[op]);
      item.gate=(regs[o+4]&1)!=0;item.retrigger=retrigger[op];item.releaseUntil=outputReleaseUntil[vi];item.triggerMode=activeFragment[op]?0:mode;
      item.pitch=v.pitch;item.age=v.age;item.modEnvelope=mod[op];item.params=x;
      std::copy_n(regs.begin()+o,7,item.registers.begin());observer->voice(item);
@@ -631,7 +643,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    const auto& fv=sounding[filterSource-1].v;
    const auto& ownerVoice=sounding[filterSource-1];
    const auto env=filterEnvs[c].tick(ownerVoice.gate,retrigger[filterSource-1],fv[118],fv[119],fv[120],fv[121],rate);
-   const unsigned cutoff=quantize(fv[108]+env*fv[117]+cutoffDepth+(ownerVoice.note>=0?(ownerVoice.note-60)*fv[113]*2047./36.:0.),2047);
+   const unsigned cutoff=quantize(fv[108]+env*fv[117]+cutoffDepth+songCutoff+(ownerVoice.note>=0?(ownerVoice.note-60)*fv[113]*2047./36.:0.),2047);
    regs[base+21]=uint8_t(cutoff&7);regs[base+22]=uint8_t(cutoff>>3);
    int mask=(filterMask[c]&7)+(fv[377]>.5?8:0);for(int op=0;op<3;++op)if(!songOwnsMask[c]&&fv[114+op]>=0){if(fv[114+op]>.5)mask|=1<<op;else mask&=~(1<<op);}
    regs[base+23]=uint8_t(quantize(fv[109],15)*16+mask);
@@ -645,7 +657,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      const double rawCutoff=(raw[21]&7)|(unsigned(raw[22])<<3);
      const double depth=fragmentSetting(settings,fragmentCutoffDepth,100.)/100.;
      double fragmentCutoffLfo=0.;for(unsigned l=0;l<3;++l)fragmentCutoffLfo+=lfo[l]*a.value(122+23*l+10,tick,0.)*2047.;
-     const unsigned cutoff=quantize(a.value(108,tick,1023.5+(rawCutoff-1023.5)*depth)+fragmentSetting(settings,fragmentCutoff,0.)*2047./100.+fragmentCutoffLfo+fragmentMods[op].cutoff*2047.+fragmentFilterEnvelope[op],2047);
+     const unsigned cutoff=quantize(a.value(108,tick,1023.5+(rawCutoff-1023.5)*depth)+fragmentSetting(settings,fragmentCutoff,0.)*2047./100.+fragmentCutoffLfo+fragmentMods[op].cutoff*2047.+fragmentFilterEnvelope[op]+songCutoff,2047);
      regs[base+21]=uint8_t(cutoff&7);regs[base+22]=uint8_t(cutoff>>3);
      const unsigned resonance=quantize(a.value(109,tick,raw[23]>>4)+fragmentSetting(settings,fragmentResonance,0.)*15./100.+fragmentMods[op].resonance*15.,15);
      regs[base+23]=uint8_t((regs[base+23]&7)|(raw[23]&8)|(resonance<<4));
@@ -654,6 +666,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      regs[base+24]=uint8_t((mode<<4)|quantize(a.value(7,tick,raw[24]&15),15)|((op==2&&e->voice->sourceOperator==2)?raw[24]&0x80:regs[base+24]&0x80));
     }
    }
+   if(songMaster!=15.)regs[base+24]=uint8_t((regs[base+24]&0xf0)|quantize((regs[base+24]&15)*songMaster/15.,15));
    if(observer&&observer->filter){
     NativeFilterObservation item{songSlot,tick,c,unsigned(filterSource-1),env,cutoffDepth,fv,{}};
     std::copy_n(regs.begin()+base+21,4,item.registers.begin());observer->filter(item);
@@ -758,7 +771,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
 }
 // A single deterministic traversal is sufficient for a functional graph:
 // the first repeated Song is the loop target, not a second copy of its data.
-struct ArrangementPlan {std::vector<int> songs,orderRows;std::vector<unsigned> repeats;std::vector<int> transposes;std::vector<unsigned> speeds;int loopSection=-1;};
+struct ArrangementPlan {std::vector<int> songs,orderRows;std::vector<unsigned> repeats;std::vector<double> transposes;std::vector<unsigned> speeds;std::vector<SongOrderEntry> mixes;int loopSection=-1;};
 inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
  if(start<0||start>=100)throw std::invalid_argument("Invalid starting Song");
  ArrangementPlan plan;std::array<int,100> visited{};visited.fill(-1);
@@ -767,7 +780,7 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
   if(visited[slot]>=0){plan.loopSection=visited[slot];break;}
   const auto* song=global.find(slot);if(!song)throw std::invalid_argument("Missing Next Song "+std::to_string(slot));
   visited[slot]=int(plan.songs.size());plan.songs.push_back(slot);plan.repeats.push_back(unsigned(std::clamp(song->songRepeat,1,256)));
-  plan.transposes.push_back(0);plan.speeds.push_back(4);slot=song->songEnd;
+  plan.transposes.push_back(0);plan.speeds.push_back(4);plan.mixes.emplace_back();slot=song->songEnd;
  }
  return plan;
 }
@@ -778,11 +791,11 @@ inline ArrangementPlan planArrangement(const Config& cfg,const TrackerSongBank& 
  if(cfg.songOrder.size()>100||cfg.songOrderLoop< -1||cfg.songOrderLoop>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song order loop");
  ArrangementPlan plan;
  std::vector<int> first(cfg.songOrder.size(),-1);std::vector<unsigned> passes(cfg.songOrder.size(),0);
- for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per engine frame");}
+ for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||!std::isfinite(e.transpose)||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.cutoffOffset<-2047||e.cutoffOffset>2047||e.masterVolume<0||e.masterVolume>15||e.curve<-100||e.curve>100||std::any_of(e.opTranspose.begin(),e.opTranspose.end(),[](double v){return !std::isfinite(v)||v<-96||v>96;}))throw std::invalid_argument("Invalid Song mix controls");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per engine frame");}
  for(size_t row=0;row<cfg.songOrder.size();){
   if(plan.songs.size()>=4096)throw std::invalid_argument("Song order loop exceeds 4096 entries");
   const auto& e=cfg.songOrder[row];if(first[row]<0)first[row]=int(plan.songs.size());
-  plan.songs.push_back(e.pattern);plan.orderRows.push_back(int(row));plan.repeats.push_back(e.repeat);plan.transposes.push_back(e.transpose);plan.speeds.push_back(e.speedQuarter);
+  plan.songs.push_back(e.pattern);plan.orderRows.push_back(int(row));plan.repeats.push_back(e.repeat);plan.transposes.push_back(e.transpose);plan.speeds.push_back(e.speedQuarter);plan.mixes.push_back(e);
   if(e.end)break;
   if(e.loopTarget>=0){if(e.loopCount==0){plan.loopSection=first[size_t(e.loopTarget)];break;}
    if(++passes[row]<e.loopCount){row=size_t(e.loopTarget);continue;}passes[row]=0;}
@@ -798,7 +811,7 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  const auto plan=planArrangement(cfg,*songBanks[0],start);
  TrackerSong empty;empty.laneLengths={1,1,1};
  auto get=[&](unsigned chip,int slot)->const TrackerSong*{const auto* b=songBanks[chip];const auto* s=b?b->find(slot):nullptr;return s?s:&empty;};
- if(plan.songs.size()==1&&plan.loopSection<0&&plan.repeats.front()==1&&plan.transposes.front()==0&&plan.speeds.front()==4){
+ if(plan.songs.size()==1&&plan.loopSection<0&&plan.repeats.front()==1&&plan.transposes.front()==0&&plan.speeds.front()==4&&!plan.mixes.front().hasMix()){
   // Preserve the established single-Song byte stream and audition timing.
   const int slot=plan.songs.front();auto a=*get(0,slot),b=*get(1,slot);b.songEnd=-1;b.chainLoop=false;b.songRepeat=1;a.chainLoop=false;a.songEnd=-1;a.songRepeat=1;
   auto result=compileSong(cfg,banks,{&a,&b},fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,slot);
@@ -807,7 +820,7 @@ inline Program compileArrangement(const Config& cfg,const std::array<const Track
  }
  if(cfg.fixedPatternGrid){
   FixedArrangement arrangement;arrangement.loop=plan.loopSection;
-  for(size_t i=0;i<plan.songs.size();++i){const int slot=plan.songs[i];arrangement.order.push_back({slot,{get(0,slot),get(1,slot)},plan.repeats[i],plan.transposes[i],plan.speeds[i],plan.orderRows.empty()?-1:plan.orderRows[i]});}
+  for(size_t i=0;i<plan.songs.size();++i){const int slot=plan.songs[i];arrangement.order.push_back({slot,{get(0,slot),get(1,slot)},plan.repeats[i],plan.transposes[i],plan.speeds[i],plan.orderRows.empty()?-1:plan.orderRows[i],plan.mixes[i]});}
   return compileSong(cfg,banks,arrangement.order.front().source,fragments,nullptr,true,nullptr,nullptr,deep,nullptr,resolved,observer,plan.songs.front(),&arrangement);
  }
  // Compile each distinct Song once. Preparation is outside musical time:
