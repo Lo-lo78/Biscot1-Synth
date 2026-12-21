@@ -25,3 +25,11 @@ e onShortcutFile erano erroneamente dentro #if BISCOT_PORTABLE_PLAYER.
 Ora comuni; Audio Settings e History rimangono esclusivi del portable.
 Motore 6510 e DSP intatti. Test delle dichiarazioni in entrambe le configurazioni
 passato; build Windows completa ancora da eseguire.
+
+## TEST32.76.2
+Il log Windows 137010773735 ha confermato il link del VST3. Falliva dopo la
+compilazione, al controllo numero righe di ShortcutSettingsTests.cpp:225.
+Corrette le attese VST3 163 e Portable 164, un comando nuovo in entrambe.
+Aggiunta guardia statica e anticipati i due test JUCE prima del build completo.
+Il Portable non era ancora stato compilato dal workflow. Nessuna modifica
+funzionale al sorgente: solo etichette del build e test/CI.

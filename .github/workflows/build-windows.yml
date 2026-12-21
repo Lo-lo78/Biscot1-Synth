@@ -284,6 +284,10 @@ jobs:
       - name: Install static HVSC 7z decoder
         shell: pwsh
         run: vcpkg install libarchive[lzma]:x64-windows-static
+      - name: Verify shortcut catalog counts
+        run: python Tests/verify_shortcut_catalog_counts.py
+      - name: Verify shared menu callbacks
+        run: python Tests/verify_test32761_menu_callbacks.py
       - name: Configure
         shell: pwsh
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T host=x64 -DCMAKE_BUILD_TYPE=Release -DBISCOT_NATIVE_SID_PLAYER=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
@@ -308,6 +312,12 @@ jobs:
         run: cmake --build build --config Release --target SoundTrackerPerformanceTest --parallel 4
       - name: Test Sound Tracker before the full build
         run: .\build\Release\SoundTrackerPerformanceTest.exe
+      - name: Build both shortcut settings smoke tests
+        run: cmake --build build --config Release --target BiscotShortcutSettingsTest BiscotPortableShortcutSettingsTest --parallel 2 -- /p:CL_MPCount=1 /p:MultiProcessorCompilation=false
+      - name: Verify shortcut persistence and conflicts
+        run: .\build\Release\BiscotShortcutSettingsTest.exe
+      - name: Verify portable shortcut mapping
+        run: .\build\Release\BiscotPortableShortcutSettingsTest.exe
       # Limit both MSBuild project concurrency and CL translation-unit concurrency.
       - name: Build
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}
@@ -342,10 +352,6 @@ jobs:
         run: .\build\Release\MonitorVolumeTest.exe
       - name: Verify Keyboard theme mapping
         run: .\build\Release\BiscotParameterKeyboardTest.exe
-      - name: Verify shortcut persistence and conflicts
-        run: .\build\Release\BiscotShortcutSettingsTest.exe
-      - name: Verify portable shortcut mapping
-        run: .\build\Release\BiscotPortableShortcutSettingsTest.exe
       - name: Test SID v5 fourth chip and transport snapshots
         run: .\build\Release\SidV5Test.exe
       - name: Test extended multi-SID (WebSID and v5)

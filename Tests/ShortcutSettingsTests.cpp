@@ -219,10 +219,11 @@ static int testShortcutSettings()
     for(size_t i=0;i<definitions.size();++i)if(editorGroup(i)>=0)++counts[size_t(editorGroup(i))];
 #if defined(BISCOT_NATIVE_SID_PLAYER)
     // Retired commands remain hidden; all active tracker actions have rows.
+    // TEST32.76 added one visible SID Player action: Save Multi Playlist.
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check(counts[0]==44&&counts[1]==171&&counts[2]==163);
+    check(counts[0]==44&&counts[1]==171&&counts[2]==164);
 #else
-    check(counts[0]==44&&counts[1]==171&&counts[2]==162);
+    check(counts[0]==44&&counts[1]==171&&counts[2]==163);
 #endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));

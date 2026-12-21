@@ -343,3 +343,9 @@ TEST32.76.1: keep SidPlayerPanel onShortcutEdit, onMenuAbout and onShortcutFile
 outside BISCOT_PORTABLE_PLAYER. Menu callbacks belong to both products;
 onAudioSettings and portable history callbacks remain guarded. Keep the
 verify_test32761_menu_callbacks.py regression. No DSP/compiler changes.
+
+TEST32.76.2: preserve strict visible-row counts (44 Synth, 171 Tracker,
+163 VST3 Player / 164 Portable Player; eight retired entries excluded).
+When adding/removing command IDs, update both real runtime assertions and
+run verify_shortcut_catalog_counts.py before full Windows builds. Both actual
+JUCE shortcut tests now run before the long build. No DSP/compiler changes.
