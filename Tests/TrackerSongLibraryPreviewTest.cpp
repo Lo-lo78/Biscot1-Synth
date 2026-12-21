@@ -2,12 +2,13 @@
 // realign one clip from each operator into a fabricated arrangement.
 #include "../Source/TrackerSongPlayback.h"
 #include <cstdlib>
+#include <algorithm>
 #include <array>
 #include <vector>
 #include <tuple>
 using namespace biscot;
 static void check(bool okay){if(!okay)std::abort();}
-struct Entry {int time, lane, step, row, transpose;};
+struct Entry {int time, lane, step, row; double transpose;};
 static std::vector<Entry> timeline(const TrackerPlayableSong& song){
  TrackerSongTransport transport;transport.start(0,song);
  std::vector<Entry> events;
@@ -25,7 +26,7 @@ int main(){
  TrackerPatternBank patterns;
  for(int n=0;n<3;++n){
   auto& p=patterns.at(n);p.length=5+n;p.repeat=2;
-  p.repeatSpeeds={1.,2.};p.repeatTransposes={0,12};
+  p.repeatSpeeds={1.,2.};p.repeatTransposes={0,12.25};
   for(int step=0;step<p.length;++step)
    check(p.insert(step,0,0,{1,(double)(60+n*12+step)}));
  }
@@ -40,7 +41,7 @@ int main(){
   check(row.insert(1));row.values[1]=lane;
   row.values[5]=lane;row.values[6]=3;
   row.values[4]=2;row.values[22]=lane*4;
-  row.values[2]=lane==1?2.:1.;row.values[3]=lane*7;
+  row.values[2]=lane==1?2.:1.;row.values[3]=lane*7+0.5;
  }
  auto& fx=song.atStep(2,0);
  check(fx.insert(18));fx.values[18]=71;
@@ -58,7 +59,7 @@ int main(){
   check(browser->clips[(size_t)lane].size()==1);
   const auto& clip=browser->clips[(size_t)lane][0];
   check(clip.songRow==lane+1 && clip.playLength==3 && clip.repeat==2);
-  check(clip.patternStart==lane && clip.transpose==lane*7);
+  check(clip.patternStart==lane && clip.transpose==lane*7+0.5);
   check(clip.startOffset==lane*4);
   check(clip.pattern && clip.pattern->repeat==2);
  }
@@ -73,6 +74,9 @@ int main(){
   check(actual[i].step==audition[i].step);
   check(actual[i].transpose==audition[i].transpose);
  }
+ // The audition must retain fractional clip and repeat transposes, not just integer semitones.
+ check(std::any_of(actual.begin(),actual.end(),[](const Entry& e){return e.lane==0&&e.transpose==0.5;}));
+ check(std::any_of(actual.begin(),actual.end(),[](const Entry& e){return e.lane==0&&e.transpose==12.75;}));
  check(actual.front().time>0); // retains initial blank Song row
  // F2 cursor navigation preview remains short and one-operator only.
  auto cursor=compileTrackerSongRowPreview(compiled,0,1,3);
