@@ -1314,9 +1314,11 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel 
  }
 public:
  std::function<void()> onClose,onHostClose,onOpenTracker;
-#if defined(BISCOT_PORTABLE_PLAYER)
- std::function<void()> onAudioSettings,onShortcutEdit,onHistoryCheckpoint,onMenuAbout;
+ // Both VST3 and Portable expose these menu commands.
+ std::function<void()> onShortcutEdit,onMenuAbout;
  std::function<void(bool)> onShortcutFile;
+#if defined(BISCOT_PORTABLE_PLAYER)
+ std::function<void()> onAudioSettings,onHistoryCheckpoint;
  std::function<void(bool)> onHistoryUndo;
  void refreshAfterHistory(){if(fxOpen())closePlayerFx();closeGrid();syncSongs();}
 #endif

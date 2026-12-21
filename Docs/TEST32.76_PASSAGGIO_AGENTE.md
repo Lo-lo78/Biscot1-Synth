@@ -18,3 +18,10 @@ Base effettiva: Biscot1_Synth_0.99.10_TEST32.75_Source.zip. Versione 0.99.10, bu
 - Source/CommandMenus.h, ShortcutPreferences.h, SidPlayerPanel.h, TrackerPatternPanel.cpp, TrackerSongPanel.cpp: UI.
 - Tests/TrackerC64ProjectModeTest.cpp: test aggiunto a CMake/CI Windows. Prende facoltativamente un progetto privato per benchmark. Docs/TEST32.76_NATIVE_VERIFICATION.txt: risultati reali. 107 guardie statiche passate. Manca compilazione completa JUCE Windows e prova NVDA/MIDI.
 - Storico dettagliato nelle release notes TEST32.67–75 e nel precedente zippone TEST32.73. Ricordare che ogni progetto può comprimersi diversamente: prima di selezionare un backend verificare tick per tick, picco e media.
+
+## TEST32.76.1
+Fix della compilazione VST3: i tre callback condivisi onShortcutEdit, onMenuAbout
+e onShortcutFile erano erroneamente dentro #if BISCOT_PORTABLE_PLAYER.
+Ora comuni; Audio Settings e History rimangono esclusivi del portable.
+Motore 6510 e DSP intatti. Test delle dichiarazioni in entrambe le configurazioni
+passato; build Windows completa ancora da eseguire.
