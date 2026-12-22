@@ -37,6 +37,13 @@ static int testShortcutSettings()
     check(settings.get("songKeySlotNext")==Chord{K::downKey,ctrl});
     check(settings.get("patKeyNonemptyPrev")==Chord{K::upKey,ctrl|alt});
     check(settings.get("songKeyNonemptyNext")==Chord{K::downKey,ctrl|alt});
+    check(settings.get("songKeyExport")==disabledChord);
+    check(!trackerActionKey(settings,toKey({K::returnKey,shift}),songScope,false).has_value());
+    {
+        juce::XmlElement old("SHORTCUTS");auto* k=old.createNewChildElement("KEY");k->setAttribute("id","songKeyExport");k->setAttribute("code",K::returnKey);k->setAttribute("mods",shift);
+        const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-export-menu-migration",".xml");
+        check(f.replaceWithText(old.toString()));const auto migrated=Settings::load(f);check(migrated.get("songKeyExport")==disabledChord);f.deleteFile();
+    }
     const auto theme = indexOf ("theme");
     const auto grid = indexOf ("grid");
     const auto defaultTheme = settings.get (theme);

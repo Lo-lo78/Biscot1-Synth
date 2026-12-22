@@ -61,6 +61,17 @@ int main(){try{
  unsigned edges=0;uint8_t last=0;next.eachPlayFrame([&](const Frame& fr){for(auto w:fr)if(w.reg==4){if((last&1)==0&&(w.value&1))++edges;last=w.value;}});
  check(edges>=3,"actual gate rises survive restart proximity");
  verify(next);
+ // A frame Gate command protects that command, not the entire remaining
+ // Table. The next Hard Restart must still get its lead (76.2 behavior).
+ {Config hr;hr.fixedPatternGrid=true;hr.setNativeStepFrames(6);
+  auto hb=initialBank();auto& h0=hb.at(0);h0.length=1;h0.cells(0,0)={{1,60},{2,1.},{2004,2},{3050,0}};h0.steps[0].frames[0]={{frameGate,1}};
+  auto& h1=hb.at(1);h1.length=1;h1.cells(0,0)={{1,67},{2,1.},{2004,2},{3050,3},{3051,2}};
+  TrackerSongBank hs;hs.at(0).laneLengths={2,2,2};trigger(hs.at(0),0,0);trigger(hs.at(0),1,1);hr.songOrder={{0,1}};
+  auto lead=resolveNativeArrangement(hr,{&hb,&hb},{&hs,&hs},0);
+  std::vector<uint8_t> ctrl;uint8_t current=0;lead.eachPlayFrame([&](const Frame& fr){for(auto w:fr)if(w.reg==4)current=w.value;ctrl.push_back(current);});
+  check(ctrl.size()>6&&(ctrl[0]&1)!=0&&(ctrl[4]&9)==8&&(ctrl[5]&9)==8&&(ctrl[6]&9)==1,"frame Gate must not cancel the next TEST Hard Restart lead");
+  verify(lead);
+ }
  for(bool ntsc:{false,true}){Config t;t.ntsc=ntsc;for(unsigned n=t.minStepFrames();n<=t.maxStepFrames();++n){t.setNativeStepFrames(n);check(t.adjacentStepFrames(1)==(n==t.minStepFrames()?0:n-1),"next BPM");check(t.adjacentStepFrames(-1)==(n==t.maxStepFrames()?0:n+1),"previous BPM");}}
  std::cout<<"Frame editor, Release priority, TEST, exact native export and adjacent BPM passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<"\n";return 1;}}

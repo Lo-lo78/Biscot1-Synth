@@ -516,7 +516,12 @@ class Settings
 {
 public:
     Settings() { reset(); }
-    void reset() { for (size_t i = 0; i < values.size(); ++i) values[i] = definitions[i].original; }
+    void reset() {
+        for (size_t i = 0; i < values.size(); ++i) values[i] = definitions[i].original;
+        // Keep the stable action for the File menu and optional custom keys,
+        // but do not assign Shift+Enter to native export by default.
+        if(const auto row=indexOf("songKeyExport");row>=0)values[size_t(row)]=disabledChord;
+    }
     Chord get (int row) const { return values[static_cast<size_t> (row)]; }
     Chord get (const char* id) const { const auto row = indexOf (id); return row >= 0 ? get (row) : Chord {}; }
     juce::String hint (const char* id) const
@@ -580,6 +585,7 @@ public:
             if (retiredSeekCommand(static_cast<size_t>(row))) continue;
             if (! child->hasAttribute ("code") || ! child->hasAttribute ("mods")) return Settings {};
             Chord chord {child->getIntAttribute ("code"), child->getIntAttribute ("mods")};
+            if(!xml->hasAttribute("trackerMenuExport84")&&std::string_view(definitions[size_t(row)].id)=="songKeyExport"&&chord==Chord{K::returnKey,shift})chord=disabledChord;
             if(!xml->hasAttribute("trackerRegion84")){
                 const auto id=std::string_view(definitions[size_t(row)].id);
                 for(const auto prefix:{std::string_view("patKey"),std::string_view("songKey")}){
@@ -757,7 +763,7 @@ public:
     bool save (const juce::File& destination = file()) const
     {
         juce::XmlElement xml ("SHORTCUTS");
-        xml.setAttribute("trackerRegion84",1);xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
+        xml.setAttribute("trackerMenuExport84",1);xml.setAttribute("trackerRegion84",1);xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
         xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);

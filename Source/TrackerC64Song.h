@@ -581,7 +581,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     const bool hasHR=std::any_of(x.begin()+371,x.begin()+376,[](double value){return value>=0;});
     const unsigned mode=v.frameGateExplicit?0u:hr(370,hasHR?2u:0u,5);
     const unsigned lead=std::max(1u,hr(371,2,4))*cfg.engineMultiplier();
-    if((retrigger[op]&&audible)||explicitFrame[op]||(v.frameGateExplicit&&v.current&&double(tick)<v.current->end()))onsets[c*3+op].push_back(tick);
+    // Protect actual onset/frame commands only. Extending protection to
+    // every tick of an explicit gate suppresses the following Hard Restart lead.
+    if((retrigger[op]&&audible)||explicitFrame[op])onsets[c*3+op].push_back(tick);
     if(const auto* e=activeFragment[op]){const auto& raw=*fragmentRegs[op];const unsigned src=e->voice->sourceOperator*7;
      for(unsigned k=0;k<7;++k)regs[o+k]=raw[src+k];
      const unsigned rawFreq=unsigned(raw[src])|(unsigned(raw[src+1])<<8);

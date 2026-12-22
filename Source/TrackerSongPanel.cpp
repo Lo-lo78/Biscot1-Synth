@@ -219,7 +219,7 @@ void TrackerSongPanel::refreshOrder(bool speak){
  orderRow=juce::jlimit(-1,size-1,orderRow);if(orderSelection>=size)orderSelection=-1;orderCell=juce::jlimit(0,orderRow<0?1:12,orderCell);
  if(onWorkspaceTitle&&isShowing())onWorkspaceTitle("Tracker - Song"+(orderRow>=0?" - step "+juce::String(orderRow):juce::String{}));
  title.setText("Biscot1 Tracker - F3 Song",juce::dontSendNotification);
- help.setText("L: Length | R: Repeat | Ctrl+1: Length / Engine Speed | Ctrl+2: Steps | Enter: edit | Ctrl+Enter: Go to Pattern | Space: play Song | F1/F2: edit | Shift+Enter: export",juce::dontSendNotification);
+ help.setText("L: Length | R: Repeat | Ctrl+1: Length / Engine Speed | Ctrl+2: Steps | Enter: edit | Ctrl+Enter: Go to Pattern | Space: play Song | F1/F2: edit | Alt+Shift+M: export",juce::dontSendNotification);
  refreshing=true;navigator.clear(juce::dontSendNotification);
  const int saved=orderCell;
  for(int i=0;i<(orderRow<0?2:13);++i){orderCell=i;navigator.addItem(orderText(false),i+1);}
@@ -484,7 +484,7 @@ void TrackerSongPanel::refresh(bool speak){
  if(!orderMode&&onWorkspaceTitle&&isShowing())onWorkspaceTitle("Tracker - Pattern "+juce::String(processor.trackerEditSongs().activeSong));
  if(orderMode){refreshOrder(speak);return;}
  if(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid&&lane==3){lane=lastOperatorLane;row=length()+1;cell=0;logicalCell=0;}
- help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | 1/2/3: Operator | Space: play | Shift+Enter: export Song":"F1 Pattern | 1/2/3: Operator | Ctrl+1/2/3: regions | Ctrl+Up/Down: Pattern | Alt+Enter: parameters | Enter: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
+ help.setText(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F1 SID Table | F2 Pattern | F3 Song | Alt+P: playback mode | 1/2/3: Operator | Space: play | Alt+Shift+M: export Song":"F1 Pattern | 1/2/3: Operator | Ctrl+1/2/3: regions | Ctrl+Up/Down: Pattern | Alt+Enter: parameters | Enter: edit | Tab: position | Ctrl+Alt+Shift+I: New C64 project | Esc: exit",juce::dontSendNotification);
  title.setText("Biscot1 Tracker - "+(processor.trackerNativeMode?"SID "+juce::String(int(processor.trackerNativeChip+1))+" / ":juce::String{})+(processor.trackerNativeMode&&processor.trackerNativeConfig.fixedPatternGrid?"F2 Pattern":"F2 Song"),juce::dontSendNotification);
  refreshing=true;
  navigator.clear(juce::dontSendNotification);
