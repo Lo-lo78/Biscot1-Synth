@@ -3,7 +3,7 @@
 **Version 0.99.84 · 21 December 2026.** Accessible SID-inspired VST3 synthesizer, Commodore 64 Tracker, SID Player and sample/fragment tools. Free/open source (AGPL-3.0-or-later).
 
 - Synth: Single/Dual SID, MIDI and REAPER integration.
-- Tracker: SID Table (F1), Pattern (F2), Song (F3); Game Raster 1x or Music CIA 1x–4x; native PSID and PRG.
+- Tracker: SID Table (F1), Pattern (F2), Song (F3); Game Raster 1x or Music CIA 1x–4x; native PSID and PRG; independent Table triggers and filter priorities, signed cutoff and frame-level filter controls.
 - SID Player: playlist management, up to 15 SID chips, slice automation, FX and exports; matching portable application.
 - Digi Tune and SID Fragments: sample and register-based instruments.
 

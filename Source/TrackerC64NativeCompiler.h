@@ -369,7 +369,7 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    if(!best||(buffered?std::tie(p.monitor.used,p.monitor.peakCycles)<std::tie(best->monitor.used,best->monitor.peakCycles):std::tie(p.monitor.peakCycles,p.monitor.nominalMeanCycles,p.monitor.used)<std::tie(best->monitor.peakCycles,best->monitor.nominalMeanCycles,best->monitor.used)))best=std::move(p);
   }catch(const std::invalid_argument& e){error=e.what();}
  }
- if(!best)throw std::runtime_error(std::string(profile==ExportProfile::fast?"Fast":"Compact")+" export unavailable: "+error+". Select Legacy explicitly if needed.");
+ if(!best)throw std::runtime_error(std::string(profile==ExportProfile::fast?"Fast":"Compact")+" export unavailable: "+error+". Reduce arrangement complexity or use a lower engine speed in a new project.");
  if(bestBudget&&uint64_t(bestBudget->monitor.used)*100<=uint64_t(best->monitor.used)*85)best=std::move(bestBudget);
  // TEST32.71: only accept an independently verified, smaller phase-table
  // image. Retain the current Fast candidate outside the established budget.

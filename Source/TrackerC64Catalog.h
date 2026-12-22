@@ -15,7 +15,7 @@ inline const std::vector<TrackerParam>& catalog(){
    if(id==2004)p.max=8;
    if(id==2007){p.name="OP Pulse Width";p.min=0;p.max=4095;p.step=1;p.initial=2048;}
    if(id==2008||id==2009||id==2010||id==2011){p.min=0;p.max=15;p.step=1;p.initial=id==2009?5:id==2010?10:0;}
-   if(id==1108){p.min=0;p.max=2047;p.step=1;}
+   if(id==1108){p.min=-2047;p.max=2047;p.step=1;}
    if(id==1109)p.step=1;
    if(id==1117){p.min=-2047;p.max=2047;}
    if(id==1007){p.name="Master Volume";p.min=0;p.max=15;p.step=1;p.initial=15;}

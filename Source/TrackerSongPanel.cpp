@@ -29,6 +29,13 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
  menus.names={"File","Edit","Pattern / Song","Playback","Project","View","Help"};
  menus.entries=[this](int group){
   CommandMenus::Items out;const auto& keys=shortcutSettings?*shortcutSettings:defaultShortcuts;
+  if(group==0&&processor.trackerNativeMode)return nativeTrackerFileItems(keys,false,
+#if defined(BISCOT_PORTABLE_PLAYER)
+   true
+#else
+   false
+#endif
+  );
   for(size_t i=0;i<shortcuts::definitions.size();++i){const auto& d=shortcuts::definitions[i];if(d.original==shortcuts::disabledChord||!shortcuts::scopesOverlap(shortcuts::commandScope(i),shortcuts::songScope))continue;
    const std::string_view commandId(d.id);
    if(orderMode&&(commandId=="songKeyRegionRepeat"||commandId=="songKeySlotPrev"||commandId=="songKeySlotNext"||commandId=="songKeyAddParameter"||commandId=="songKeyMidi"))continue;
@@ -37,7 +44,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
 #endif
    if(trackerMenuCategory(d.id,juce::String(d.name))==group)out.push_back(CommandMenus::command(int(i),keys));}
   if(group==0){out.push_back({10001,"Edit Shortcuts",{}});out.push_back({10005,"Save Shortcuts",{}});out.push_back({10006,"Load Shortcuts",{}});if(onMenuExport)out.push_back({10002,"Export SID / PRG",{}});}
-  if(group==4&&processor.trackerNativeMode)out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});
+  if(group==4&&processor.trackerNativeMode){out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});out.push_back({10020,"Project Properties","Ctrl+Alt+Shift+P"});out.push_back({10021,"Project BPM",{}});out.push_back({10022,"Pattern timing",{}});}
 #if defined(BISCOT_PORTABLE_PLAYER)
   if(group==4&&onMidiDevice)out.push_back({10004,"MIDI note input",{}});
 #endif
@@ -54,6 +61,13 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
   if(id==10002){if(onMenuExport)onMenuExport();return;}
   if(id==10003){if(onNewC64Project)onNewC64Project();return;}
   if(id==10004){if(onMidiDevice)onMidiDevice();return;}
+  if(id==10020){if(onProjectProperties)onProjectProperties();return;}
+  if(id==10021||id==10022){if(onNativeFileAction)onNativeFileAction(id);return;}
+  if(id>=10013&&id<=10019){
+   if(id==10015){if(onOpenFragment){int slot=-1;if(realStep())if(const auto* entry=song().findStep(lane,row);entry&&entry->contains(24)&&entry->values[24]>=0)slot=int(entry->values[24]);onOpenFragment(slot);}return;}
+   if(onNativeFileAction)onNativeFileAction(id);
+   return;
+  }
   if(id<=0||size_t(id)>shortcuts::definitions.size())return;
   menuDispatch=true;handle(shortcuts::toKey(shortcuts::definitions[size_t(id-1)].original),false);menuDispatch=false;
  };
@@ -167,7 +181,7 @@ void TrackerSongPanel::open(){
  startTimerHz(12);
  juce::Component::SafePointer<TrackerSongPanel> safe(this);
  juce::MessageManager::callAsync([safe]{if(safe!=nullptr&&safe->isShowing()){
-  safe->navigator.grabKeyboardFocus();safe->announce("Tracker. "+(safe->orderMode?safe->orderText():safe->positionText(true)));}});
+  safe->navigator.grabKeyboardFocus();if(safe->navigator.hasKeyboardFocus(false))if(auto* handler=safe->navigator.getAccessibilityHandler())handler->grabFocus();safe->announce((safe->onWorkspaceTitle?juce::String{}:juce::String("Tracker. ")) + (safe->orderMode?safe->orderText():safe->positionText(true)));}});
 }
 void TrackerSongPanel::openOrder(){
  if(!processor.trackerNativeMode||!processor.trackerNativeConfig.fixedPatternGrid){announce("Song order requires the C64 Pattern grid");return;}
@@ -281,7 +295,7 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
  if(m.isAltDown()&&!m.isCtrlDown()&&letter('q')){orderMode=false;close();if(onExit)onExit();return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&letter('a')){if(onAbout)onAbout();return true;}
  if(!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
- if(m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey){if(onNativeExport)onNativeExport();return true;}
+ if(m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)return true;
  if(code==juce::KeyPress::spaceKey&&!m.isShiftDown()&&!m.isAltDown()){
   if(processor.nativeTrackerSongMode)processor.nativeTrackerOrderRow=orderRow>=0?orderRow:std::clamp(orderLastRow,0,std::max(0,int(entries.size())-1));
   auto message=processor.toggleNativeTracker(false,realStep()?row:0,m.isCtrlDown(),lane);if(message.isNotEmpty())announce(message);return true;
@@ -881,6 +895,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(lastHistoryEpoch!=processor.trackerHistoryEpoch.load())restoreAfterPreset(true);
  if(editing&&shortcuts::isHostUndoKey(inputKey))return false;
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
+ if(!editing&&!menuDispatch&&processor.trackerNativeMode&&configured.matches("songKeyExport",shortcuts::fromKey(inputKey))){if(onNativeExport)onNativeExport();return true;}
  if(!editing&&!menuDispatch){const auto hot=menuHotkey(shortcuts::fromKey(inputKey),configured,shortcuts::songScope);if(hot){menus.open(hot==1);return true;}}
  const auto mapped=(editing||menuDispatch)?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
  if(!mapped)return true;const auto& k=*mapped;
@@ -980,7 +995,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
   close();if(onExit)onExit();return true;
  }
  if(m.isAltDown()&&letter('q')){close();if(onExit)onExit();return true;}
- if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey){if(onNativeExport)onNativeExport();return true;}
+ if(processor.trackerNativeMode&&m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)return true;
  if(processor.trackerNativeMode&&code==32&&!m.isAltDown()&&!m.isShiftDown()){const auto message=processor.toggleNativeTracker(false,realStep()?row:0,m.isCtrlDown(),lane);if(message.isNotEmpty())announce(message);return true;}
  const auto shortcut=shortcuts::fromKey(k);
  const auto& bindings=defaultShortcuts;

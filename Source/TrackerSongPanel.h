@@ -37,6 +37,7 @@ public:
  const shortcuts::Settings* shortcutSettings=nullptr;
  std::function<void()> onLibraryBrowser;
  std::function<void()> onAbout,onShortcutEdit,onMenuExport,onMidiDevice;
+ std::function<void(int)> onNativeFileAction;
  CommandMenus menus;bool menuDispatch=false;
  std::function<void(const juce::String&)> onWorkspaceTitle;
  std::function<void(bool)> onShortcutFile;

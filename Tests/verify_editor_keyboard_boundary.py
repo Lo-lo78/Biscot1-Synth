@@ -95,8 +95,10 @@ print('OK TEST32.51: tracker-only Undo, portable fragment persistence, shared re
 # TEST32.55: identical project codec in both products; full preset save stays unchanged.
 assert 'processor.saveC64TrackerProject(file)' in portable and 'processor.loadC64TrackerProject(file)' in portable
 assert 'safe->proc.saveC64TrackerProject(target)' in editor and 'safe->proc.loadC64TrackerProject(file)' in editor
-assert editor.count('if(!save&&proc.trackerNativeMode){openC64ProjectDialog(false);return;}')==2
-assert 'menu.addItem(4,"Load C64 project")' in editor and 'menu.addItem(5,"Save C64 project")' in editor
+assert editor.count('if(proc.trackerNativeMode){openC64ProjectDialog(save);return;}')==2
+menus=read('CommandMenus.h')
+assert '{10014,"Load C64 project"' in menus and '{10016,"Save C64 project"' in menus
+assert 'onNativeFileAction' in editor
 assert 'name!="trackerSongsV1"' in proc
 for panel,key in [('TrackerPatternPanel.cpp','patOpen'),('TrackerSongPanel.cpp','songOpen')]:
     source=read(panel);start=source.index('if(matches("'+key+'"))');block=source[start:start+300]

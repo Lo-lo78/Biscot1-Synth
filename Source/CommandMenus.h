@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "ShortcutPreferences.h"
+#include "ScreenReaderAnnouncer.h"
 #include <functional>
 #include <memory>
 #include <vector>
 namespace biscot {
 class CommandMenus final : public juce::Component, private juce::MenuBarModel {
 public:
- struct Item { int id; juce::String label; juce::String hint; };
+ struct Item { int id; juce::String label; juce::String hint; std::vector<Item> children{}; };
  using Items=std::vector<Item>;
  juce::StringArray names;
  std::function<Items(int)> entries;
  std::function<void(int)> invoke;
  std::function<void()> dismissed;
- CommandMenus():bar(this){addAndMakeVisible(bar);bar.setWantsKeyboardFocus(false);setWantsKeyboardFocus(false);}
+ CommandMenus():bar(this){addAndMakeVisible(bar);bar.setName("Menu");bar.setTitle("Menu");bar.setWantsKeyboardFocus(false);setWantsKeyboardFocus(false);}
  ~CommandMenus() override {bar.setModel(nullptr);}
  void resized() override {bar.setBounds(getLocalBounds());}
  void open(bool fileOnly){
+  if(auto* focused=juce::Component::getCurrentlyFocusedComponent())announceToActiveScreenReader(*focused,fileOnly?"File menu":"Menu",true);
   juce::PopupMenu popup;
   if(fileOnly)popup=getMenuForIndex(0,{});
   else for(int i=0;i<names.size();++i)popup.addSubMenu(names[i],getMenuForIndex(i,names[i]));
@@ -31,7 +33,14 @@ private:
  juce::MenuBarComponent bar;
  juce::StringArray getMenuBarNames() override {return names;}
  juce::PopupMenu getMenuForIndex(int index,const juce::String&) override {
-  juce::PopupMenu menu;if(entries)for(auto item:entries(index)){juce::PopupMenu::Item entry(item.label+(item.hint.isNotEmpty()?" ("+item.hint+")":juce::String()));entry.itemID=item.id;menu.addItem(std::move(entry));}return menu;
+  return entries?build(entries(index)):juce::PopupMenu{};
+ }
+ static juce::PopupMenu build(const Items& items){
+  juce::PopupMenu menu;for(const auto& item:items){
+   auto label=item.label+(item.hint.isNotEmpty()?" ("+item.hint+")":juce::String());
+   if(!item.children.empty())menu.addSubMenu(label,build(item.children));
+   else{juce::PopupMenu::Item entry(label);entry.itemID=item.id;menu.addItem(std::move(entry));}
+  }return menu;
  }
  void menuItemSelected(int id,int) override {
   // Native menu closes before changing the underlying workspace.
@@ -63,6 +72,23 @@ inline int playerMenuCategory(std::string_view id){
  if(id.starts_with("sidCtlFx")||id=="sidCtlPlayerFx"||id=="sidCtlCompare"||id=="sidCtlAuto"||id=="sidCtlAutoAlias"||id=="sidCtlMixRename")return 5;
  if(id=="sidCtlReset"||id=="sidCtlFade"||id=="sidCtlLengthMode")return 1;
  return 3;
+}
+// Shared File order for F1/F2/F3, with project actions independent of Export.
+inline CommandMenus::Items nativeTrackerFileItems(const shortcuts::Settings& keys,bool pattern,bool portable){
+ const auto hint=[&](const char* id){return keys.hint(id);};
+ CommandMenus::Items out;
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+ out.push_back({10013,"Open SID",{}});
+#endif
+ out.push_back({10014,"Load C64 project",hint(pattern?"patOpen":"songOpen")});
+ out.push_back({10006,"Load Shortcuts",{}});
+ out.push_back({10015,"Open SID Fragments",hint(pattern?"patSavePreset":"songSaveAll")});
+ out.push_back({10016,"Save C64 project",hint(pattern?"patSave":"songSave")});
+ if(portable)out.push_back({10017,"Save C64 project as","Ctrl+Shift+S"});
+ out.push_back({10005,"Save Shortcuts",{}});
+ out.push_back({0,"Export",{},{{10018,"Export SID",{}},{10019,"Export PRG",{}}}});
+ out.push_back({10001,"Edit Shortcuts",{}});
+ return out;
 }
 inline int trackerMenuCategory(std::string_view id,juce::String label){
  if(id.starts_with("trackerPage"))return 5;

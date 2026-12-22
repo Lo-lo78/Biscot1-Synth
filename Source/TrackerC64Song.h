@@ -168,6 +168,7 @@ inline void applyRestarts(std::vector<Frame>& frames,const std::vector<Restart>&
  std::array<std::vector<Restart>,6> byVoice;
  for(auto r:restarts){r.tick+=pre;byVoice[(r.reg/32)*3+(r.reg%32)/7].push_back(r);}
  std::array<size_t,6> next{},nextOnset{};
+ std::array<const Restart*,6> lastPreparation{};
  for(unsigned t=0;t<out.size();++t){
   auto& dst=out[t];const Frame empty;const auto& src=t<pre?empty:frames[t-pre];
   std::array<const Restart*,6> preparing{};std::array<bool,6> ending{};
@@ -188,6 +189,10 @@ inline void applyRestarts(std::vector<Frame>& frames,const std::vector<Restart>&
     // SID can enter release at the old rate, then miss the new comparator.
     // Explicit first-frame writes also protect jumps from other Songs.
     if(r->mode>=2){if(t==0||actual[o+5]!=r->ad)write(o+5,r->ad);if(t==0||actual[o+6]!=r->sr)write(o+6,r->sr);}
+    // Entering waveform-gated playback from a held tone needs a real
+    // rising edge. Changing TEST/wave bits while Gate stays 1 cannot
+    // recharge an envelope already decaying or holding at zero.
+    if(r->mode>=4&&lastPreparation[i]!=r&&(actual[o+4]&1))write(o+4,uint8_t(ctrl&0xfe));
     if(t==0||actual[o+4]!=ctrl)write(o+4,ctrl);
    }else if(ending[i]){
     const auto& r=byVoice[i][next[i]];
@@ -203,8 +208,14 @@ inline void applyRestarts(std::vector<Frame>& frames,const std::vector<Restart>&
      if(transitionAD!=ad)write(o+5,ad);
      // Restore SR after Gate, not while the envelope still uses Release.
      write(o+6,desired[o+6]);
-    }else for(unsigned part:{5u,6u,4u})if(actual[o+part]!=desired[o+part])write(o+part,desired[o+part]);
+    }else {
+     // If the lead was entirely protected (dense events), still send
+     // a new Gate edge rather than silently retaining the old envelope.
+     if(r.mode>=4&&lastPreparation[i]!=&r&&(actual[o+4]&1))write(o+4,actual[o+4]&0xfe);
+     for(unsigned part:{5u,6u,4u})if(actual[o+part]!=desired[o+part])write(o+part,desired[o+part]);
+    }
    }
+   lastPreparation[i]=preparing[i];
   }
  }
  frames=std::move(out);
@@ -218,7 +229,12 @@ struct Voice {
  bool frameFilterClaim=false,frameGateExplicit=false;
  std::array<bool,trackerSynthSlots> frameOverrides{};
  const Event* current=nullptr;size_t next=0,nextFx=0;bool pitchReady=false;
- Voice(){for(const auto& d:catalog())if(d.synthIndex>0)v[size_t(d.synthIndex)]=d.initial;v[22]=2;v[31]=2048;v[37]=5;v[40]=10;v[108]=1200;v[7]=15;v[114]=v[115]=v[116]=-1;for(int id=370;id<=375;++id)v[id]=-1;}
+ static const std::array<double,trackerSynthSlots>& instrumentDefaults(){
+  static const auto defaults=[] {std::array<double,trackerSynthSlots> x{};for(const auto& d:catalog())if(d.synthIndex>0)x[size_t(d.synthIndex)]=d.initial;
+   x[22]=2;x[31]=2048;x[37]=5;x[40]=10;x[108]=1200;x[7]=15;x[114]=x[115]=x[116]=-1;for(int id=370;id<=375;++id)x[id]=-1;return x;}();
+  return defaults;
+ }
+ Voice():v(instrumentDefaults()){}
 };
 // An overlay has its own Gate, pitch and age. The underlying lane keeps
 // advancing even while its register output is masked by a chord.
@@ -311,15 +327,17 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   // OP pitch/PWM depths are destinations, not shared LFO generator controls.
   // Bits 5..7 independently claim cutoff depths, bit 4 is routing fallback.
   for(auto& lane:compiled.clips)for(auto& clip:lane){clip.resourceFlags=0;
-   for(const auto& row:clip.pattern->rows)for(const auto& a:row.automation){
+   for(const auto& row:clip.pattern->rows){
+    for(const auto& a:row.automation){
     const int id=a.synthIndex;const int resource=trackerSongSharedResource(id);
     if(id>=114&&id<=116)clip.resourceFlags|=16;
-    else if(resource==0||id==376||id==377)clip.resourceFlags|=1;
+    else if(id>=108&&id<=121)clip.resourceFlags|=1;
+    else if(id==7||id==376||id==377)clip.resourceFlags|=256;
     else if(resource>0&&resource<=3){const int l=resource-1;
      if(id==132+23*l)clip.resourceFlags|=32<<l;
      else clip.resourceFlags|=2<<l;
     }
-   }
+   }}
   }
   return compiled;
  };
@@ -370,9 +388,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  unsigned renderCount=count;bool tailWrites=false;
  std::array<unsigned,6> outputReleaseUntil{};std::array<bool,6> outputWasGated{};
  auto releaseFrames=[&](double value){return unsigned(std::ceil((releaseTimes[quantize(value,15)]*1000000./cfg.clock()+.05)*rate));};
- std::vector<Restart> restarts;std::array<std::vector<unsigned>,6> onsets;std::array<unsigned,6> previousMode{};std::array<ModEnvelope,2> filterEnvs{};std::array<double,6> arpPitches{};std::array<bool,6> arpReady{};
+ std::vector<Restart> restarts;std::array<std::vector<unsigned>,6> onsets;std::array<unsigned,6> previousMode{};std::array<std::array<ModEnvelope,3>,2> filterEnvs{};std::array<double,6> arpPitches{};std::array<bool,6> arpReady{};
  std::array<std::array<SidLfoCore,3>,2> lfos{};
- std::array<int,2> filterOwner{},filterMask{};std::array<bool,2> songOwnsFilter{},songOwnsMask{};std::array<std::array<int,3>,2> lfoOwners{};
+ std::array<int,2> filterOwner{},filterMask{};std::array<std::array<int,3>,2> lfoOwners{};
  std::array<std::array<bool,3>,2> songOwnsLfo{};
  std::array<SongAutomationState,6> songAutomation{};
  std::array<int,2> lastFilterOwner{};std::array<std::array<int,3>,2> lastLfoOwner{};
@@ -385,8 +403,8 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    while(occurrenceIndex+1<occurrences.size()&&occurrences[occurrenceIndex+1].at<=tick+1.e-8){
     const auto& old=occurrences[occurrenceIndex++].block->songs;const auto& next=occurrences[occurrenceIndex].block->songs;
     for(unsigned c=0;c<chips;++c){
-     if(old[c].filterOwner!=next[c].filterOwner){filterOwner[c]=next[c].filterOwner;songOwnsFilter[c]=false;}
-     if(old[c].filterMask!=next[c].filterMask){filterMask[c]=next[c].filterMask;songOwnsMask[c]=false;}
+     if(old[c].filterOwner!=next[c].filterOwner){filterOwner[c]=next[c].filterOwner;}
+     if(old[c].filterMask!=next[c].filterMask){filterMask[c]=next[c].filterMask;}
      for(unsigned l=0;l<3;++l)if(old[c].lfoOwners[l]!=next[c].lfoOwners[l]){lfoOwners[c][l]=next[c].lfoOwners[l];songOwnsLfo[c][l]=false;}
     }
    }
@@ -407,19 +425,20 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   for(unsigned c=0;c<chips;++c){const unsigned base=c*32;const auto& s=arrangement?occurrences[occurrenceIndex].block->songs[c]:song[c];
    for(unsigned op=0;op<3;++op){auto& v=voices[c*3+op];const auto& t=lanes[c*3+op];
     while(v.nextFx<t.fx.size()&&t.fx[v.nextFx].first<=double(tick)+1e-8){const auto& fx=*t.fx[v.nextFx++].second;
-     if(fx.present[10]){filterOwner[c]=std::clamp(int(fx.value[10]),1,3);songOwnsFilter[c]=true;}
-     if(fx.present[11]){filterMask[c]=std::clamp(int(fx.value[11]),0,7);songOwnsMask[c]=true;}
+     if(fx.present[10]){filterOwner[c]=std::clamp(int(fx.value[10]),1,3);}
+     if(fx.present[11]){filterMask[c]=std::clamp(int(fx.value[11]),0,7);}
      for(unsigned l=0;l<3;++l)if(fx.present[12+l]){lfoOwners[c][l]=std::clamp(int(fx.value[12+l]),1,3);songOwnsLfo[c][l]=true;}
     }
    }
    // New Song LFO controls can claim a generator even without a Pattern.
    // Resolve those claims before triggering, so Mode/Phase/One Shot use the
    // same owner as the actual shared LFO calculation later in this frame.
-   std::array<int,3> songLfoClaim{},songCutoffClaim{};int songFilterClaim=0,songRoutingClaim=0;
+   std::array<int,3> songLfoClaim{},songCutoffClaim{};int songFilterClaim=0,songChipClaim=0;
    for(unsigned op=0;op<3;++op){auto& a=songAutomation[c*3+op];a.advance(lanes[c*3+op].automation,tick);
     for(const auto& [id,point]:a.active){
      const int resource=id==376||id==377?0:trackerSongSharedResource(id);
-     if(id>=114&&id<=116)songRoutingClaim|=1<<op;
+     if(id==7||id==376||id==377)songChipClaim|=1<<op;
+     else if(id==378||id==379||(id>=114&&id<=116)){}
      else if(resource==0)songFilterClaim|=1<<op;
      else if(resource>0&&resource<=3){const int l=resource-1;
       if(id==132+23*l){songCutoffClaim[l]|=1<<op;}
@@ -436,10 +455,14 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
       v.gate=false;v.gateEnd=-1;
     }
     while(v.next<t.events.size()&&t.events[v.next].at<=double(tick)+1e-8){
-     const auto& e=t.events[v.next++];v.current=&e;v.framePitchActive=false;v.frameAbsolute=false;v.frameFilterClaim=false;v.frameGateExplicit=false;v.frameOverrides.fill(false);const auto& r=e.clip->pattern->rows[size_t(e.step)];
+     const auto& e=t.events[v.next++];const bool tableStart=e.step==e.clip->patternStart;
+     if(tableStart){v.v=Voice::instrumentDefaults();v.frameFilterClaim=false; // no implicit instrument state from the previous trigger
+      if(!e.clip->legato){v.releaseUntil=0;v.wasGated=false;}}
+     v.current=&e;v.framePitchActive=false;v.frameAbsolute=false;v.frameGateExplicit=false;v.frameOverrides.fill(false);const auto& r=e.clip->pattern->rows[size_t(e.step)];
      if(!r.poly&&e.step==e.clip->patternStart)for(auto [id,value]:e.clip->initialParams)if(id>0&&id<trackerSynthSlots)v.v[size_t(id)]=value;
      if(!r.poly)for(const auto& a:r.automation)if(a.synthIndex>0&&a.synthIndex<trackerSynthSlots)v.v[size_t(a.synthIndex)]=trackerCurveAt(a,e.step,0.);
      if(r.poly)continue;
+     if(tableStart&&!e.clip->legato&&r.note<0){v.gate=false;v.gateEnd=-1;}
      if(r.pause){v.gate=false;v.gateEnd=-1;v.lastTrigger=e.at;}
      else if(r.note>=0){const bool retrigger=!e.clip->legato||v.note<0||!v.gate;v.lastTrigger=e.at;
       if(retrigger)baseRetrigger[op]=true;
@@ -510,13 +533,39 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     }else {automation.apply(v.v,tick);if(baseRetrigger[op])retrigger[op]=true;}
     previousSource[c*3+op]=selected[op];previousNote[c*3+op]=v.note;
    }
-   int filterClaim=0,routingClaim=0;std::array<int,3> lfoClaim{},cutoffClaim{};
-   for(unsigned op=0;op<3;++op){const auto& v=sounding[op];const auto& t=lanes[c*3+op];if(v.current&&(selected[op]>=0||tick<(cfg.fixedPatternGrid?v.current->end():t.end)||tick<v.releaseUntil)){const int flags=v.current->clip->resourceFlags;if((flags&1)||v.frameFilterClaim)filterClaim|=1<<op;if(flags&16)routingClaim|=1<<op;for(unsigned l=0;l<3;++l){if(flags&(2<<l))lfoClaim[l]|=1<<op;if(flags&(32<<l))cutoffClaim[l]|=1<<op;}}}
-   if(songFilterClaim)filterClaim=songFilterClaim;
+   int filterClaim=0,filterRoutes=0,activeFilterClaim=0,chipClaim=songChipClaim;std::array<int,3> lfoClaim{},cutoffClaim{};
+   std::array<int,3> filterPriority{};
+   for(unsigned op=0;op<3;++op){const auto& v=sounding[op];const auto& t=lanes[c*3+op];const int bit=1<<op;
+    if(v.current&&(selected[op]>=0||tick<(cfg.fixedPatternGrid?v.current->end():t.end)||tick<v.releaseUntil)){
+     const int flags=v.current->clip->resourceFlags;
+     if(flags&256)chipClaim|=bit;
+     const int enable=std::clamp(int(std::lround(v.v[378])),0,2);
+     const bool automatic=(flags&(1|32|64|128))||v.frameFilterClaim||(songFilterClaim&bit);
+     const auto localRoute=v.v[114+op];
+     const bool wantsFilter=enable==2||(enable==0&&(localRoute>=0?localRoute>.5:automatic));
+     const unsigned mode=v.v[370]<0?0:unsigned(v.v[370]);
+     const bool active=v.gate||(mode<4&&tick<v.current->end());
+     if((filterMask[c]&bit)&&wantsFilter&&(active||(mode<4&&v.note>=0&&tick<v.releaseUntil))&&(selected[op]>=0||s.mixer[op]>0)){
+      filterRoutes|=bit;filterClaim|=bit;if(active)activeFilterClaim|=bit;
+      filterPriority[op]=std::clamp(int(std::lround(v.v[379])),0,15);
+     }
+     for(unsigned l=0;l<3;++l){if(flags&(2<<l))lfoClaim[l]|=bit;if(flags&(32<<l))cutoffClaim[l]|=bit;}
+    }
+   }
+   // Explicit Pattern automation can also control an already routed voice.
+   // It must not turn a dry Table into an implicitly filtered instrument.
+   if(activeFilterClaim)filterClaim=activeFilterClaim;
+   // An automation-only Pattern lane may still explicitly control the
+   // shared filter (without itself being a routed oscillator). Dry Tables
+   // never become routed just because this controller exists.
+   for(unsigned op=0;op<3;++op)if((songFilterClaim&(1<<op))&&unsigned(std::lround(sounding[op].v[378]))!=1u){
+    filterClaim|=1<<op;filterPriority[op]=std::clamp(int(std::lround(sounding[op].v[379])),0,15);
+   }
    for(unsigned l=0;l<3;++l){if(songLfoClaim[l])lfoClaim[l]=songLfoClaim[l];if(songCutoffClaim[l])cutoffClaim[l]=songCutoffClaim[l];if(!lfoClaim[l])lfoClaim[l]=cutoffClaim[l];}
-   if(!filterClaim)for(int mask:cutoffClaim)filterClaim|=mask;
-   if(!filterClaim)filterClaim=songRoutingClaim?songRoutingClaim:routingClaim;
-   const int filterSource=songOwnsFilter[c]?filterOwner[c]:(filterClaim?trackerSongResolveOwner(filterClaim,filterOwner[c]):lastFilterOwner[c]);
+   int highest=-1,priorityMask=0;
+   for(unsigned op=0;op<3;++op)if(filterClaim&(1<<op)){if(filterPriority[op]>highest){highest=filterPriority[op];priorityMask=0;}if(filterPriority[op]==highest)priorityMask|=1<<op;}
+   const int filterSource=priorityMask?trackerSongResolveOwner(priorityMask,filterOwner[c]):lastFilterOwner[c];
+   const int chipSource=chipClaim?trackerSongResolveOwner(chipClaim,filterSource):filterSource;
    lastFilterOwner[c]=filterSource;
    std::array<double,3> mod{};std::array<double,3> rateMod{};
    for(unsigned op=0;op<3;++op){const auto& v=sounding[op];const auto& x=v.v;auto& underlying=voices[c*3+op];auto ux=underlying.v;songAutomation[c*3+op].apply(ux,tick);
@@ -532,7 +581,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     // A shared generator can modulate pitch/PWM on other operators without
     // stealing the filter destination. Explicit cutoff automation wins;
     // otherwise prefer the resolved filter owner among depth claimants.
-    const int depthOwner=cutoffClaim[l]?trackerSongResolveOwner(cutoffClaim[l],filterSource):ownerIndex;
+    const int depthOwner=filterSource; // only the winning instrument controls the shared cutoff
     cutoffDepth+=lfo[l]*sounding[depthOwner-1].v[b+10]*2047.;
     if(observer&&observer->lfo)observer->lfo({songSlot,tick,c,l,unsigned(ownerIndex-1),unsigned(depthOwner-1),lfos[c][l].phase,lfo[l],rateMod[l],sounding[depthOwner-1].v[b+10],retrigger[ownerIndex-1],owner});
    }
@@ -579,7 +628,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     // any Hard Restart control opts into HR instead of silently doing nothing.
     const auto hr=[&](unsigned id,unsigned fallback,unsigned max){return x[id]<0?fallback:quantize(x[id],max);};
     const bool hasHR=std::any_of(x.begin()+371,x.begin()+376,[](double value){return value>=0;});
-    const unsigned mode=v.frameGateExplicit?0u:hr(370,hasHR?2u:0u,5);
+    const unsigned mode=hr(370,hasHR?2u:0u,5);
     const unsigned lead=std::max(1u,hr(371,2,4))*cfg.engineMultiplier();
     // Protect actual onset/frame commands only. Extending protection to
     // every tick of an explicit gate suppresses the following Hard Restart lead.
@@ -616,7 +665,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      regs[o+5]=0;regs[o+6]=uint8_t(quantize(x[40],15)*16);regs[o+4]|=1;
      if(!audible){regs[o+4]&=15;if(mode==5)regs[o+4]|=8;}
      if(tick+1>=count)regs[o+4]&=0x0e; // stop without exposing a spurious waveform during release
-     if(audible&&previousMode[c*3+op]<4)restarts.push_back({tick,o,lead,mode,0,regs[o+6]});
+     if(audible&&(previousMode[c*3+op]<4||previousMode[c*3+op]!=mode))restarts.push_back({tick,o,lead,mode,0,regs[o+6]});
     }else if(retrigger[op]&&audible&&!(rendered&&tick==0&&v.current&&v.current->clip->legato)){
      if(mode==0||frameGateEdge[op]){if(rendered&&tick==0)frame.push_back({uint8_t(o+4),uint8_t(regs[o+4]&0xfe)});else forceGateOff(o+4);}
      else if(mode<=3)restarts.push_back({tick,o,lead,mode,uint8_t(hr(372,0,15)*16+hr(373,15,15)),uint8_t(hr(374,0,15)*16+hr(375,0,15))});
@@ -644,17 +693,21 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
    }
    const auto& fv=sounding[filterSource-1].v;
    const auto& ownerVoice=sounding[filterSource-1];
-   const auto env=filterEnvs[c].tick(ownerVoice.gate,retrigger[filterSource-1],fv[118],fv[119],fv[120],fv[121],rate);
+   std::array<double,3> filterLevels{};
+   for(unsigned op=0;op<3;++op){const auto& voice=sounding[op];const auto& x=voice.v;
+    filterLevels[op]=filterEnvs[c][op].tick(voice.gate,retrigger[op],x[118],x[119],x[120],x[121],rate);}
+   const auto env=filterLevels[filterSource-1];
    const unsigned cutoff=quantize(fv[108]+env*fv[117]+cutoffDepth+songCutoff+(ownerVoice.note>=0?(ownerVoice.note-60)*fv[113]*2047./36.:0.),2047);
    regs[base+21]=uint8_t(cutoff&7);regs[base+22]=uint8_t(cutoff>>3);
-   int mask=(filterMask[c]&7)+(fv[377]>.5?8:0);for(int op=0;op<3;++op)if(!songOwnsMask[c]&&fv[114+op]>=0){if(fv[114+op]>.5)mask|=1<<op;else mask&=~(1<<op);}
+   const auto& chipControls=sounding[chipSource-1].v;
+   int mask=filterRoutes+(chipControls[377]>.5?8:0);
    regs[base+23]=uint8_t(quantize(fv[109],15)*16+mask);
-   regs[base+24]=uint8_t((fv[110]>.5?16:0)+(fv[111]>.5?32:0)+(fv[112]>.5?64:0)+(fv[376]>.5?128:0)+quantize(fv[7],15));
+   regs[base+24]=uint8_t((fv[110]>.5?16:0)+(fv[111]>.5?32:0)+(fv[112]>.5?64:0)+(chipControls[376]>.5?128:0)+quantize(chipControls[7],15));
    // Each imported voice owns only its own routing bit. The shared filter
    // and master volume follow the selected Song filter owner, if imported.
    for(unsigned op=0;op<3;++op)if(auto e=activeFragment[op]){
     const auto& raw=*fragmentRegs[op];const unsigned bit=1u<<op;
-    if(!songOwnsMask[c])regs[base+23]=uint8_t((regs[base+23]&~bit)|((raw[23]&(1u<<e->voice->sourceOperator))&&fragmentSetting(*e->settings,fragmentBypass,0.)<.5?bit:0));
+    regs[base+23]=uint8_t((regs[base+23]&~bit)|((filterMask[c]&bit)&&(raw[23]&(1u<<e->voice->sourceOperator))&&fragmentSetting(*e->settings,fragmentBypass,0.)<.5?bit:0));
     if(int(op+1)==filterSource){const auto& a=songAutomation[c*3+op];const auto& settings=*e->settings;
      const double rawCutoff=(raw[21]&7)|(unsigned(raw[22])<<3);
      const double depth=fragmentSetting(settings,fragmentCutoffDepth,100.)/100.;

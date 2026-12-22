@@ -5,9 +5,9 @@
 namespace biscot::c64tracker {
 // Native hardware-frame keyframes, distinct from musical row automation.
 // Values use SID units; Pitch is relative semitones or absolute MIDI.
-enum FrameCellId {frameWave=1,framePitch,framePitchMode,framePulse,frameGate,frameTest,frameSync,frameRing,frameCutoff,frameCurve,frameAttack,frameDecay,frameSustain,frameRelease,frameResonance};
+enum FrameCellId {frameWave=1,framePitch,framePitchMode,framePulse,frameGate,frameTest,frameSync,frameRing,frameCutoff,frameCurve,frameAttack,frameDecay,frameSustain,frameRelease,frameResonance,frameFilterEnable,frameFilterPriority};
 struct FrameParam {int id;const char* name;double min,max,step,initial;int synthIndex;};
-inline constexpr std::array<FrameParam,15> frameParams{{
+inline constexpr std::array<FrameParam,17> frameParams{{
  {frameWave,"Waveform",0,8,1,2,22},
  {framePitch,"Pitch",-96,127,1,0,0},
  {framePitchMode,"Pitch Mode",0,1,1,0,0},
@@ -16,11 +16,13 @@ inline constexpr std::array<FrameParam,15> frameParams{{
  {frameTest,"Test Bit",0,1,1,0,100},
  {frameSync,"Sync",0,1,1,0,97},
  {frameRing,"Ring Modulation",0,1,1,0,94},
- {frameCutoff,"Filter Cutoff",0,2047,1,1200,108},
+ {frameCutoff,"Filter Cutoff",-2047,2047,1,1200,108},
  {frameCurve,"Curve",-100,100,1,0,0},
  {frameAttack,"Attack",0,15,1,0,34},{frameDecay,"Decay",0,15,1,5,37},
  {frameSustain,"Sustain",0,15,1,10,40},{frameRelease,"Release",0,15,1,0,43},
- {frameResonance,"Filter Resonance",0,15,1,0,109}
+ {frameResonance,"Filter Resonance",0,15,1,0,109},
+ {frameFilterEnable,"Filter Enable",0,2,1,0,378},
+ {frameFilterPriority,"Filter Priority",0,15,1,0,379}
 }};
 inline const FrameParam* frameParameter(int id){for(const auto& p:frameParams)if(p.id==id)return &p;return nullptr;}
 inline double clampFrameValue(const FrameParam& p,double v){if(!std::isfinite(v))return p.initial;return std::clamp(std::round(v/p.step)*p.step,p.min,p.max);}

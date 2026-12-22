@@ -172,8 +172,9 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single/Dual SID Table, Pattern and Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
-  +"\nC64 Tracker: F3 Song orders F2 Patterns, with per-operator transpose, repeats, speed, loops, cutoff offset and master volume (0–15). Ctrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2). Ctrl+Up/Down changes Table or Pattern; Ctrl+Alt+Up/Down skips empty steps. Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project."
-  +"\nAlt+Q: tracker (F1 Pattern, F2 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
+  +"\nC64 Tracker: F3 Song orders F2 Patterns, with per-operator and global transpose (0.01 semitone), repeats, speed, loops, cutoff offset and master volume (0–15). Ctrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2). Ctrl+Up/Down changes Table or Pattern; Ctrl+Alt+Up/Down skips empty steps. Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project."
+  +"\nNative SID Tables and Frame Editor: Filter Enable Auto/Off/On, Filter Priority 0–15 and signed Cutoff. F2 Filter Operators grants permission only. New triggers replace release; instrument settings remain independent. File > Export contains SID and PRG only."
+  +"\nAlt+Q: Tracker (F1 SID Table, F2 Pattern, F3 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H toggles SID 1/2 directly in Dual SID. Tracker F1/F2 and player F1-F8 are customizable."
   +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to Synth. Alt+P alone opens the Player; Alt+P in Player returns to Synth. Each environment remembers its selection. Leaving the player stops its transport unless SID Player MIDI Exclusive is On."
@@ -273,6 +274,12 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  trackerPanel->onShortcutEdit=songPanel->onShortcutEdit=[this]{openShortcutEditor();};
  trackerPanel->onShortcutFile=songPanel->onShortcutFile=[this](bool save){shortcutFile(save);};
  trackerPanel->onMenuExport=[this]{if(proc.trackerNativeMode&&trackerPanel->onOpenSong){trackerPanel->onOpenSong();openC64TrackerExport();}};
+ trackerPanel->onNativeFileAction=songPanel->onNativeFileAction=[this](int id){
+  if(id==10014||id==10016){openC64ProjectDialog(id==10016);return;}
+  if(trackerPanel->isVisible()&&trackerPanel->onOpenSong)trackerPanel->onOpenSong();
+  const int action=id==10013?3:id==10018?7:id==10019?9:id==10021?10:id==10022?11:0;
+  if(action)openC64TrackerExport(action);
+ };
  songPanel->onLibraryBrowser=[this]{
   songPanel->suspendForLibrary();libraryBrowser->open(TrackerLibraryBrowser::Mode::songs);
  };
@@ -289,7 +296,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
 #endif
  showSynthWidgets(true);focus(Control::grid,true);};
  songPanel->onPresetBrowser=[this](bool save){
-  if(!save&&proc.trackerNativeMode){openC64ProjectDialog(false);return;}
+  if(proc.trackerNativeMode){openC64ProjectDialog(save);return;}
   songBrowserReturn=true;songPanel->close();
   showSynthWidgets(true);openPresetBrowser(save);
  };
@@ -313,7 +320,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
 #endif
  showSynthWidgets(true);focus(Control::grid,true);};
  trackerPanel->onPresetBrowser=[this](bool save){
-  if(!save&&proc.trackerNativeMode){openC64ProjectDialog(false);return;}
+  if(proc.trackerNativeMode){openC64ProjectDialog(save);return;}
   trackerBrowserReturn=true;proc.stopNativeTracker();trackerPanel->setVisible(false);
   showSynthWidgets(true);openPresetBrowser(save);
  };
@@ -2212,17 +2219,10 @@ void BiscotEditor::openC64ProjectDialog(bool save){
   });
  });
 }
-void BiscotEditor::openC64TrackerExport(){
+void BiscotEditor::openC64TrackerExport(int action){
  if(c64ExportOperation.active()||c64TrackerChooser)return;
  if(!proc.trackerNativeMode||!songPanel||!songPanel->isVisible())return;
- juce::PopupMenu menu;
-#if defined(BISCOT_NATIVE_SID_PLAYER)
- menu.addItem(3,"Open SID");
-#endif
- menu.addItem(7,"Export");menu.addItem(1,"Export SID, Legacy");
- menu.addItem(9,"Export PRG");menu.addItem(2,"Export PRG, Legacy");
- menu.addSeparator();menu.addItem(4,"Load C64 project");menu.addItem(5,"Save C64 project");menu.addItem(10,"Project BPM");menu.addItem(11,"Pattern timing");menu.addItem(12,"Project properties");
- menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
+ auto dispatch=[safe=juce::Component::SafePointer<BiscotEditor>(this)](int result){
   if(!safe)return;
   if(!result){safe->songPanel->restoreNativeFocus();return;}
   if(result==4||result==5){safe->openC64ProjectDialog(result==5);return;}
@@ -2257,8 +2257,9 @@ void BiscotEditor::openC64TrackerExport(){
    safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->proc.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->proc.setTrackerNativeMode(false);safe->proc.newSidPlaylist();safe->trackerReturnToPlayer=false;safe->openSidPlayer();safe->sidPanel->importTrackerSid(file);});});return;
   }
 #endif
-  const bool sidFormat=result==1||result==7;
-  const auto profile=result==7||result==9?c64tracker::ExportProfile::fast:c64tracker::ExportProfile::legacy;
+  if(result!=7&&result!=9)return;
+  const bool sidFormat=result==7;
+  const auto profile=c64tracker::ExportProfile::fast;
   try{const auto stamp=safe->proc.nativeTrackerExportStamp();safe->c64ExportOperation.start(*safe,safe->proc.prepareNativeTrackerExport(profile),[safe,sidFormat,stamp](c64tracker::Program program,juce::String error){
    if(!safe)return;
    if(error.isNotEmpty()){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(error);return;}
@@ -2271,7 +2272,10 @@ void BiscotEditor::openC64TrackerExport(){
    safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::canSelectFiles|juce::FileBrowserComponent::warnAboutOverwriting,[safe,data,ext,engine](const juce::FileChooser& f){if(!safe)return;auto target=f.getResult();juce::MessageManager::callAsync([safe,data,ext,target,engine]{if(!safe)return;safe->c64TrackerChooser.reset();safe->songPanel->restoreNativeFocus();if(target==juce::File{})return;const bool ok=target.withFileExtension(ext).replaceWithData(data->data(),data->size());if(ok){rememberC64Dialog(ext=="sid"?"LastC64SidExport":"LastC64PrgExport",target.getParentDirectory());if(ext=="sid")rememberC64Dialog("LastC64SidOpen",target.withFileExtension(ext));safe->proc.state.state.setProperty("c64TrackerExportDirectory",target.getParentDirectory().getFullPathName(),nullptr);if(ext=="sid")safe->proc.state.state.setProperty("c64TrackerLastExportedSid",target.withFileExtension(ext).getFullPathName(),nullptr);}safe->songPanel->announceLibraryResult(ok?juce::String("Song arrangement exported")+engine:juce::String("Export failed"));});});
   }catch(const std::exception& e){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(juce::String(e.what()));}
   });}catch(const std::exception& e){safe->songPanel->restoreNativeFocus();safe->songPanel->announceLibraryResult(juce::String(e.what()));}
- });
+ };
+ if(action){dispatch(action);return;}
+ juce::PopupMenu menu;menu.addItem(7,"Export SID");menu.addItem(9,"Export PRG");
+ menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songPanel.get()),std::move(dispatch));
 }
 void BiscotEditor::openPresetBrowser(bool save){
  if(!presetBrowser)return;

@@ -310,7 +310,7 @@ private:
  void openSynthPatterns();
  void openC64TrackerSetup(bool edit=false);
  void newC64TrackerProject();
- void openC64TrackerExport();
+ void openC64TrackerExport(int action=0);
  void openC64ProjectDialog(bool save);
  std::unique_ptr<juce::FileChooser> c64TrackerChooser;
  C64ExportOperation c64ExportOperation;

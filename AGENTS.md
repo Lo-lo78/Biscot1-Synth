@@ -367,3 +367,10 @@ custom shortcuts. The Portable About dialog is read-only and navigable.
 Run ordered-write, multispeed and transport regressions. Real Windows/NVDA
 focus and MIDI-device selection are still to be checked after user compilation.
 See Docs/BISCOT1_0.99.84_GUIDA_IT.md and GUIDE_EN counterpart.
+
+
+### 0.99.84 official release — instrument isolation and native filter
+- A Table trigger starts independent instrument settings, even after an unfinished ADSR/release. Internal Table steps retain state. Hard Restart preparation respects the exact frame Gate mode/command and timing. Waveform Gate must retain the hardware precharge unless explicitly retriggering.
+- Native control IDs 3058/3059 and frame IDs are append-only. Filter Enable Auto/Off/On and Filter Priority 0..15 are per logical instrument; cutoff is signed before modulation/clamp. F2 Filter Operators is permission, not forced routing; Filter Owner breaks priority ties. Active filtered voices take precedence over release-only voices and a still-sounding underlying instrument retains its evolving filter envelope.
+- Verify TrackerC64InstrumentIsolationTest (linked to actual 6510 verification) in CI. Do not package private projects or SID captures.
+- File actions open/load and save are separate from Export; expose only verified Fast SID and PRG, not Legacy export. Portable Tracker title follows the actual workspace; VST speaks Tracker on entry. Menu cancellation restores and announces the focused control.

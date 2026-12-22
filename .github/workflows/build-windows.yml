@@ -333,7 +333,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64LaneCompilerTest TrackerC64NativePlaybackTest TrackerC64TransportTest TrackerC64MultispeedTest TrackerC64ProjectModeTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64InstrumentIsolationTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64LaneCompilerTest TrackerC64NativePlaybackTest TrackerC64TransportTest TrackerC64MultispeedTest TrackerC64ProjectModeTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -424,6 +424,8 @@ jobs:
         run: .\build\Release\TrackerC64ContinuousSongTest.exe
       - name: Verify native frame editor, retriggers and BPM shortcuts
         run: .\build\Release\TrackerC64FrameEditorTest.exe
+      - name: Verify native instrument isolation, filter priority and trigger transitions
+        run: .\build\Release\TrackerC64InstrumentIsolationTest.exe
       - name: Test F3 order grid
         run: .\build\Release\TrackerC64OrderGridTest.exe
       - name: Verify shared modulation phases and F2 repeat transpose

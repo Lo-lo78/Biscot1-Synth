@@ -32,10 +32,17 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
  menus.names={"File","Edit","Table","Playback","Project","View","Help"};
  menus.entries=[this](int group){
   CommandMenus::Items out;const auto& keys=shortcutSettings?*shortcutSettings:defaultShortcuts;
+  if(group==0&&processor.trackerNativeMode)return nativeTrackerFileItems(keys,true,
+#if defined(BISCOT_PORTABLE_PLAYER)
+   true
+#else
+   false
+#endif
+  );
   for(size_t i=0;i<shortcuts::definitions.size();++i){const auto& d=shortcuts::definitions[i];if(d.original==shortcuts::disabledChord||!shortcuts::scopesOverlap(shortcuts::commandScope(i),shortcuts::patternScope))continue;
    if(trackerMenuCategory(d.id,juce::String(d.name))==group)out.push_back(CommandMenus::command(int(i),keys));}
   if(group==0){out.push_back({10001,"Edit Shortcuts",{}});out.push_back({10005,"Save Shortcuts",{}});out.push_back({10006,"Load Shortcuts",{}});if(onMenuExport)out.push_back({10002,"Export SID / PRG",{}});}
-  if(group==4&&processor.trackerNativeMode)out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});
+  if(group==4&&processor.trackerNativeMode){out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});out.push_back({10020,"Project Properties","Ctrl+Alt+Shift+P"});out.push_back({10021,"Project BPM",{}});out.push_back({10022,"Pattern timing",{}});}
 #if defined(BISCOT_PORTABLE_PLAYER)
   if(group==4&&onMidiDevice)out.push_back({10004,"MIDI note input",{}});
 #endif
@@ -52,6 +59,13 @@ TrackerPatternPanel::TrackerPatternPanel(BiscotProcessor& p):navigator(*this),nu
   if(id==10002){if(onMenuExport)onMenuExport();return;}
   if(id==10003){if(onNewC64Project)onNewC64Project();return;}
   if(id==10004){if(onMidiDevice)onMidiDevice();return;}
+  if(id==10020){if(onProjectProperties)onProjectProperties();return;}
+  if(id==10021||id==10022){if(onNativeFileAction)onNativeFileAction(id);return;}
+  if(id>=10013&&id<=10019){
+   if(id==10015){if(onOpenFragment)onOpenFragment(-1);return;}
+   if(onNativeFileAction)onNativeFileAction(id);
+   return;
+  }
   if(id<=0||size_t(id)>shortcuts::definitions.size())return;
   menuDispatch=true;handle(shortcuts::toKey(shortcuts::definitions[size_t(id-1)].original),false);menuDispatch=false;
  };
@@ -105,7 +119,7 @@ void TrackerPatternPanel::open(){
  startTimerHz(40);parameterSearch.reset();clearSelection();refresh();setVisible(true);toFront(false);if(onWorkspaceTitle)onWorkspaceTitle("Tracker - SID Table "+juce::String(processor.trackerEditPatterns().activePattern));
  juce::Component::SafePointer<TrackerPatternPanel> safe(this);
  juce::MessageManager::callAsync([safe]{if(safe!=nullptr && safe->isShowing()){
-  safe->navigator.grabKeyboardFocus();safe->announce("Tracker. "+safe->positionText(true));}});
+  safe->navigator.grabKeyboardFocus();if(safe->navigator.hasKeyboardFocus(false))if(auto* handler=safe->navigator.getAccessibilityHandler())handler->grabFocus();safe->announce((safe->onWorkspaceTitle?juce::String{}:juce::String("Tracker. ")) + safe->positionText(true));}});
 }
 void TrackerPatternPanel::suspendForLibrary(){
  if(frameEditor)closeFrameEditor();
@@ -731,7 +745,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
 #if defined(BISCOT_PORTABLE_PLAYER)
    announce("Use Control S to save the C64 project");
 #else
-   announce("Use F2, Shift Enter, Save C64 project");
+   announce("Use Control S to save the C64 project");
 #endif
    return true;}
   openNumericEditor(NumericPurpose::savePatternName,
@@ -1123,7 +1137,8 @@ const std::vector<TrackerCell>& TrackerPatternPanel::frameCells() const{
 juce::String TrackerPatternPanel::frameCellText(const TrackerCell& c)const{
  using namespace c64tracker;const auto* d=frameParameter(c.id);if(!d)return "Unknown";
  juce::String value;
- if(c.id==framePitchMode)value=c.value>.5?"Absolute":"Relative";
+ if(c.id==frameFilterEnable)value=juce::String(trackerCellValue(3058,c.value));
+ else if(c.id==framePitchMode)value=c.value>.5?"Absolute":"Relative";
  else if(c.id==frameWave){const char* waves[]={"Triangle","Saw","Pulse","Noise","Triangle Saw","Triangle Pulse","Saw Pulse","Triangle Saw Pulse","Off"};value=waves[std::clamp(int(c.value),0,8)];}
  else if(c.id==frameGate||c.id==frameTest||c.id==frameSync||c.id==frameRing)value=c.value>.5?"On":"Off";
  else value=juce::String(c.value,0);

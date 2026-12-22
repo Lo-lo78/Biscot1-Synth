@@ -94,6 +94,7 @@ int main(){try{
   TrackerPatternBank bank;bank.patterns[0]=TrackerPattern(false);auto& pat=bank.at(0);pat.length=8;
   pat.cells(0,0)={{1,60},{2,1},{2004,3},{2007,1024},{2011,5}};pat.cells(1,0)={{3,1}};
   pat.cells(2,0)={{2007,500}}; // Pattern write must not overwrite Song PWM
+  pat.cells(0,1)={{3058,2}}; // Explicitly route this Table; dedicated F2 lane controls cutoff
   TrackerSong song;song.laneLengths={5,5,1};
   auto& startRow=song.atStep(0,0);cell(startRow,1,0);startRow.values[6]=8;
   cell(startRow,id(4),100);cell(startRow,3,0);cell(startRow,id(2007),1200);
@@ -369,24 +370,31 @@ int main(){try{
  check(continuous.render(aa.data(),nullptr,256)&&seeked.render(bb.data(),nullptr,256)&&continuous.samplePosition.load()==seeked.samplePosition.load()&&continuous.currentFrame.load()==seeked.currentFrame.load(),"seek preserves time and frame state");
  seeked.paused.store(true);check(seeked.renderMonitor(bb.data(),nullptr,256)&&seeked.samplePosition.load()==8448&&std::all_of(bb.begin(),bb.end(),[](float v){return v==0;}),"pause freezes cursor");
  std::cout<<"Hard Restart, Waveform Gate and exact temporal seek passed\n";
- // Explicit F2 routing is authoritative even when another lane claims the
- // filter and contains persistent Op To Filter cells. Dual masks are independent.
+ // Explicit F2 permission is authoritative; dry or finished Tables do not
+ // remain routed by the mask alone. Dual masks are independent.
  auto filterBank=backing;filterBank.at(1).cells(0,1)={{1114,1},{1115,1},{1116,1},{1108,55}};
  filterBank.at(2).cells(0,1)={{1108,1700}};
  auto filterSong=bg;auto& routing=filterSong.atStep(0,0);routing.insert(10);routing.values[10]=3;routing.insert(11);routing.values[11]=4;
  auto filtered=decode(compileSong(dc,filterBank,{&filterSong,&bg}));
- for(const auto& regs:filtered){check((regs[23]&7)==4,"Song Operator 3 mask is exclusive and persistent");check((regs[21]|(regs[22]<<3))==1700,"explicit Song filter owner wins");}
- check((filtered.front()[55]&7)==7,"other chip independent routing");
+ check((filtered.front()[23]&7)==4,"Song Operator 3 permission routes active filter");
+ for(const auto& regs:filtered){check(!(regs[23]&3),"Song Operator 3 permission is exclusive");if(regs[23]&4)check((regs[21]|(regs[22]<<3))==1700,"explicit Song filter owner wins");if(regs[18]&1)check((regs[23]&7)==4,"active filtered Operator 3 remains routed");}
+ check((filtered.front()[55]&7)==6,"other chip independent auto routing (only the two filtered Tables)");
  auto offSong=filterSong;offSong.atStep(0,0).values[11]=0;auto offFilter=decode(compileSong(cc,filterBank,{&offSong,&offSong}));check((offFilter.front()[23]&7)==0,"Song filter Off is authoritative");
- // The owner need not be routed into its own filter, and the target need
- // not have any filter parameters of its own.
+ // The mask grants permission, not forced routing. A Table with no
+ // filter is dry, even when it follows a filtered instrument.
  auto independentFilter=filterSong;independentFilter.atStep(0,0).values[10]=2;
  auto withoutFilter=filterBank;withoutFilter.at(2).cells(0,1).clear();
  auto independentRegs=decode(compileSong(cc,withoutFilter,{&independentFilter,&independentFilter}));
- for(const auto& regs:independentRegs){check((regs[23]&7)==4,"unfiltered owner can control filtered voice without filter cells");check((regs[21]|(regs[22]<<3))==55,"filter owner 2 drives only voice 3 routing");}
+ check((independentRegs.front()[23]&7)==0,"authorized dry Table bypasses filter");
+ // A Pattern-only controller can still drive an explicitly enabled Table
+ // on another lane; the controller's oscillator need not enter the filter.
+ withoutFilter.at(2).cells(0,1)={{3058,2}};
+ auto& filterController=independentFilter.atStep(1,0);filterController.insert(songCellOffset+1108);filterController.values[songCellOffset+1108]=55;
+ auto controlled=decode(compileSong(cc,withoutFilter,{&independentFilter,&independentFilter}));
+ check((controlled.front()[23]&7)==4&&(controlled.front()[21]|controlled.front()[22]<<3)==55,"automation-only controller drives enabled voice");
  independentFilter.atStep(0,0).values[11]=1;
  auto movedRegs=decode(compileSong(cc,withoutFilter,{&independentFilter,&independentFilter}));
- for(const auto& regs:movedRegs){check((regs[23]&7)==1,"filter moved to voice 1 without pattern filter");check((regs[21]|(regs[22]<<3))==55,"routing independent of owner");}
+ check((movedRegs.front()[23]&7)==0,"moving permission does not filter a dry Table");
  // A hard-restart parameter alone activates HR, unless a Trigger Mode was
  // explicitly stored. The packed 6510 stream must preserve the temporary AD,
  // Gate edge, musical AD, and final SR order (not just final register bytes).

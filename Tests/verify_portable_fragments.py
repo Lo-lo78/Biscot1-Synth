@@ -69,29 +69,31 @@ for name, next_name, fallback, host_token in (
 assert editor.count('getHostContext()')==2
 print('OK: portable Component excludes DAW-only host-context calls and gestures')
 
-# TEST32.63: official Fast export and explicitly selectable Legacy in both
-# targets. Compact is no longer exposed; verify the menu IDs and routing.
+# 0.99.84: only the verified Fast export is exposed; project I/O is a
+# separate File action in F1/F2/F3.
 native=read('Source/TrackerC64NativeCompiler.h')
 monitor=read('Source/TrackerC64Monitor.h')
+menus=read('Source/CommandMenus.h').split('inline CommandMenus::Items nativeTrackerFileItems',1)[1].split('inline int trackerMenuCategory',1)[0]
+for item,label in ((10014,'Load C64 project'),(10016,'Save C64 project'),(10018,'Export SID'),(10019,'Export PRG')):
+    assert f'{{{item},"{label}"' in menus
+assert menus.index('"Load C64 project"')<menus.index('"Open SID Fragments"')<menus.index('"Save C64 project"')<menus.index('"Export"')
+assert 'Legacy' not in menus
 for src in (editor,app):
-    export=src.split('void '+('BiscotEditor::' if src is editor else '')+'openC64TrackerExport(){',1)[1]
-    menu=export.split('menu.showMenuAsync',1)[0]
-    for item,label in ((7,'Export'),(1,'Export SID, Legacy'),(9,'Export PRG'),(2,'Export PRG, Legacy')):
-        assert f'menu.addItem({item},"{label}")' in menu
-    assert 'Compact' not in menu and 'Fast' not in menu
-    assert 'const bool sidFormat=result==1||result==7;' in export
-    assert 'const auto profile=result==7||result==9?c64tracker::ExportProfile::fast:c64tracker::ExportProfile::legacy;' in export
+    export=src.split('void '+('BiscotEditor::' if src is editor else '')+'openC64TrackerExport(int action',1)[1]
+    assert 'const bool sidFormat=result==7;' in export
+    assert 'const auto profile=c64tracker::ExportProfile::fast;' in export
     assert 'prepareNativeTrackerExport(profile)' in export
-assert 'if(result>=4&&result<=6)' in app
+    assert 'menu.addItem(1,"Export SID, Legacy")' not in export
+assert 'onNativeFileAction' in app and 'onNativeFileAction' in editor
 assert 'if(profile==c64tracker::ExportProfile::legacy)' in proc
 assert 'resolveNativeArrangement(cfg' in proc and 'compileGeneralNative(input,profile,&deep)' in proc
 assert 'verifyZeroPageFreeImage(in,image' in native and 'compileResolvedLegacy(' not in native
-assert 'Select Legacy explicitly' in native
+assert 'Select Legacy explicitly' not in native
 assert 'i<12' in monitor and ',0,11)' in monitor
 assert 'nativeTrackerLastCompiledReport->stamp==nativeTrackerExportStamp()' in proc
 for field in ('RAM loaded','BSS','Zero Page','CPU mean','CPU maximum'):
     assert field in proc
-print('OK: official Export and explicit Legacy, matching revision monitor and standalone native verification')
+print('OK: official Export with direct project actions, matching revision monitor and standalone native verification')
 
 # TEST32.64: automatic recovery is not a user-selected project destination.
 assert 'loadTrackerProject(trackerProjectFile(),false)' in app
@@ -116,7 +118,9 @@ for src in (editor,app):
     assert 'const unsigned selectedFrames=unsigned(d->getComboBoxComponent("bpm")->getSelectedId());' in src
     assert 'config.setNativeStepFrames(selectedFrames)' in src
     assert 'applyNativeTrackerProjectProperties(std::move(config))' in src
-    assert 'menu.addItem(10,"Project BPM")' in src and 'showC64TempoDialog(*safe' in src
+    assert 'if(result==10)' in src and 'showC64TempoDialog(*safe' in src
+for panel in (read("Source/TrackerPatternPanel.cpp"),read("Source/TrackerSongPanel.cpp")):
+    assert '{10021,"Project BPM"' in panel
 assert 'box.addItem(c64TempoLabel(c,n),int(n))' in tempo
 assert 'bpm->setEditableText(false)' in tempo and 'clock->onChange=' in tempo
 assert 'c64TrackerFramesPerStep' in proc and 'c.restoreTempo(' in proc
