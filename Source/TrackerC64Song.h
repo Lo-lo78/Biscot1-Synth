@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <optional>
 #include <tuple>
 #include "TrackerC64Program.h"
 #include "TrackerC64CompilerInput.h"
@@ -73,7 +74,7 @@ inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,
  return {sync*tempo*pitch,pitch};
 }
 struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0;double transpose=0;double stopAt=1.e30;double end()const noexcept{return std::min(at+duration,stopAt);}};
-struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;};
+struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;std::vector<TrackerAutomatedParameter> rangeInitialAutomation;};
 inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.,double fixedEnd=0.,bool carryPastEnd=false){
  const bool fixed=fixedEnd>0.;
  LaneTimeline t;const auto k=size_t(lane);const auto& clips=song.clips[k];
@@ -305,6 +306,39 @@ inline void limitFixedLane(LaneTimeline& t,double end){
  if(!t.fragments.empty())t.fragments.back().duration=std::min(t.fragments.back().duration,end-t.fragments.back().at);
  t.end=end;t.polyEnd=0.;
 }
+// Crop the repeated F2 grid; source rows and their automation remain intact.
+// A trigger before Start is not re-triggered. Explicit automation is seeded
+// from that position, and gating from events in the crop ends at End.
+inline void cropFixedLane(LaneTimeline& t,double begin,double end){
+ limitFixedLane(t,end);
+ auto shift=[&](auto& events){events.erase(std::remove_if(events.begin(),events.end(),[&](const auto& e){return e.at<begin-1.e-8;}),events.end());for(auto& e:events){e.at-=begin;e.stopAt-=begin;}};
+ shift(t.events);shift(t.polyEvents);
+ t.fragments.erase(std::remove_if(t.fragments.begin(),t.fragments.end(),[&](const auto& e){return e.at<begin-1.e-8;}),t.fragments.end());
+ for(auto& e:t.fragments)e.at-=begin;
+ t.fx.erase(std::remove_if(t.fx.begin(),t.fx.end(),[&](const auto& x){return x.first>=end-1.e-8;}),t.fx.end());
+ for(auto& x:t.fx)x.first=std::max(0.,x.first-begin);
+ if(!t.automation.empty()){
+  SongAutomationState initial;initial.advance(t.automation,begin);
+  std::optional<SongAutomationEvent> seed;
+  if(initial.current){
+   for(const auto& [id,point]:initial.active)t.rangeInitialAutomation.push_back(point);
+   seed=*initial.current;seed->at=0.;seed->end=std::clamp(seed->end-begin,0.,end-begin);seed->points=&t.rangeInitialAutomation;
+  }
+  t.automation.erase(std::remove_if(t.automation.begin(),t.automation.end(),[&](const auto& a){return a.at<=begin+1.e-8||a.at>=end-1.e-8;}),t.automation.end());
+  for(auto& a:t.automation){a.at-=begin;a.end=std::min(end,a.end)-begin;}
+  if(seed)t.automation.insert(t.automation.begin(),*seed);
+  t.automation.insert(t.automation.begin(),{0.,0.,0,nullptr});
+ }
+ t.rowFrames.erase(std::remove_if(t.rowFrames.begin(),t.rowFrames.end(),[&](double x){return x<begin-1.e-8||x>=end-1.e-8;}),t.rowFrames.end());
+ for(auto& x:t.rowFrames)x-=begin;
+ t.end=end-begin;
+}
+inline int orderPatternSteps(const std::array<const TrackerSong*,2>& sources,unsigned chips)noexcept{
+ int steps=1;for(unsigned c=0;c<chips;++c)if(sources[c])for(unsigned op=0;op<3;++op)
+  steps=std::max(steps,std::clamp(sources[c]->laneLengths[op],1,4096)*std::clamp(sources[c]->laneRepeats[op],1,1000));
+ return steps;
+}
+
 inline Program compileSong(const Config& cfg,const std::array<const TrackerPatternBank*,2>& banks,const std::array<const TrackerSong*,2>& source,const NativeFragmentBank* fragments=nullptr,std::vector<Frame>* rendered=nullptr,bool terminalTail=true,unsigned* musicalFrames=nullptr,std::vector<Frame>* preparation=nullptr,const DeepCompileOptions* deep=nullptr,NativeMusicHints* arrangementMusic=nullptr,NativeResolvedInput* resolved=nullptr,const NativeResolutionObserver* observer=nullptr,int songSlot=-1,const FixedArrangement* arrangement=nullptr){
  if(rendered&&resolved)throw std::invalid_argument("Conflicting C64 resolution outputs");
  NativeMusicHints localMusic;auto* music=(resolved||arrangementMusic||(deep&&deep->verify))?&localMusic:nullptr;
@@ -341,14 +375,15 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
   return compiled;
  };
- std::map<std::tuple<int,double,unsigned>,FixedBlock> cache;
+ std::map<std::tuple<int,double,unsigned,int,int>,FixedBlock> cache;
  struct Occurrence {double at;int slot;const FixedBlock* block;int orderRow;const SongOrderEntry* mix;const SongOrderEntry* nextMix;double mixStart,mixEnd;};
  std::vector<Occurrence> occurrences;
  int loopOccurrence=-1;bool continuousLoop=arrangement&&arrangement->loop>=0;
  if(arrangement){
   for(size_t orderIndex=0;orderIndex<arrangement->order.size();++orderIndex){
    const auto& entry=arrangement->order[orderIndex];
-   auto [it,inserted]=cache.try_emplace(std::make_tuple(entry.slot,entry.transpose,entry.speedQuarter));
+   const int fullSteps=orderPatternSteps(entry.source,chips);const auto [rangeFirst,rangeLast]=entry.mix.range(fullSteps);
+   auto [it,inserted]=cache.try_emplace(std::make_tuple(entry.slot,entry.transpose,entry.speedQuarter,rangeFirst,rangeLast));
    auto& b=it->second;
    if(inserted){
     const double speed=entry.speedQuarter/4., localGrid=grid/speed;
@@ -359,7 +394,9 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
      for(auto& e:lane.events)e.transpose+=entry.transpose;
      for(auto& e:lane.polyEvents)e.transpose+=entry.transpose;
      for(auto& e:lane.fragments)e.transpose+=entry.transpose;
+     if(rangeFirst!=0||rangeLast!=fullSteps-1)cropFixedLane(lane,rangeFirst*localGrid,(rangeLast+1)*localGrid);
     }
+    if(rangeFirst!=0||rangeLast!=fullSteps-1)b.duration=(rangeLast-rangeFirst+1)*localGrid;
    }
    if(int(orderIndex)==arrangement->loop)loopOccurrence=int(occurrences.size());
    const double mixStart=length,mixEnd=length+b.duration*entry.repeat;
@@ -412,13 +449,15 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
   // F3 mix controls use the same musical curve as F1/F2, once
   // across all repeats of an order row. No additional engine ticks.
-  std::array<double,3> songPitch{};double songCutoff=0.,songMaster=15.;
+  std::array<double,3> songPitch{};double songCutoff=0.,songMaster=15.;unsigned songMute=0;
   if(arrangement){
    const auto& occ=occurrences[occurrenceIndex];const auto& a=*occ.mix;const auto& b=*occ.nextMix;
    const double progress=trackerCurveProgress(std::clamp((tick-occ.mixStart)/std::max(1.,occ.mixEnd-occ.mixStart),0.,1.),a.curve);
    auto interp=[&](double from,double to){return from+(to-from)*progress;};
    for(unsigned op=0;op<3;++op)songPitch[op]=a.opTranspose[op];
-   songCutoff=interp(a.cutoffOffset,b.cutoffOffset);songMaster=interp(a.masterVolume,b.masterVolume);
+   songCutoff=a.curveAppliesTo(orderCutoff)?interp(a.cutoffOffset,b.cutoffOffset):a.cutoffOffset;
+   songMaster=a.curveAppliesTo(orderMaster)?interp(a.masterVolume,b.masterVolume):a.masterVolume;
+   songMute=a.operatorMix.effective();
   }
   auto& frame=frames[tick];std::array<uint8_t,64> regs{};
   auto forceGateOff=[&](unsigned reg){if(previous[reg]&1){previous[reg]&=0xfe;frame.push_back({uint8_t(reg),previous[reg]});}};
@@ -673,6 +712,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
     // Track actual sounding register voices, including overlays. Waveform Gate
     // is an intentional immediate cut, so it must not allocate a release tail.
     const unsigned vi=c*3+op;
+    if(songMute&(1u<<vi))regs[o+4]&=0x0f; // native per-row mute: keep gate/TEST/ring/sync timeline
     const bool outputGate=(regs[o+4]&1)&&(regs[o+4]&0xf0)&&mode<4&&!activeFragment[op];
     if(outputGate||outputWasGated[vi])outputReleaseUntil[vi]=tick+releaseFrames(x[43]);
     outputWasGated[vi]=outputGate;
@@ -846,7 +886,7 @@ inline ArrangementPlan planArrangement(const Config& cfg,const TrackerSongBank& 
  if(cfg.songOrder.size()>100||cfg.songOrderLoop< -1||cfg.songOrderLoop>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song order loop");
  ArrangementPlan plan;
  std::vector<int> first(cfg.songOrder.size(),-1);std::vector<unsigned> passes(cfg.songOrder.size(),0);
- for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||!std::isfinite(e.transpose)||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(e.cutoffOffset<-2047||e.cutoffOffset>2047||e.masterVolume<0||e.masterVolume>15||e.curve<-100||e.curve>100||std::any_of(e.opTranspose.begin(),e.opTranspose.end(),[](double v){return !std::isfinite(v)||v<-96||v>96;}))throw std::invalid_argument("Invalid Song mix controls");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per engine frame");}
+ for(size_t i=0;i<cfg.songOrder.size();++i){const auto& e=cfg.songOrder[i];if(e.pattern<0||e.pattern>=100||!global.find(e.pattern)||!e.repeat||e.repeat>256||!std::isfinite(e.transpose)||e.transpose<-96||e.transpose>96||e.speedQuarter<1||e.speedQuarter>64||e.loopTarget<-1||e.loopTarget>int(i)||e.loopCount>256)throw std::invalid_argument("Missing or invalid Pattern in Song order");if(!e.validExtension()||e.cutoffOffset<-2047||e.cutoffOffset>2047||e.masterVolume<0||e.masterVolume>15||e.curve<-100||e.curve>100||std::any_of(e.opTranspose.begin(),e.opTranspose.end(),[](double v){return !std::isfinite(v)||v<-96||v>96;}))throw std::invalid_argument("Invalid Song mix controls");if(e.speedQuarter>std::floor(cfg.stepFrames()*4.+1.e-8))throw std::invalid_argument("Song Speed exceeds one Pattern step per engine frame");}
  for(size_t row=0;row<cfg.songOrder.size();){
   if(plan.songs.size()>=4096)throw std::invalid_argument("Song order loop exceeds 4096 entries");
   const auto& e=cfg.songOrder[row];if(first[row]<0)first[row]=int(plan.songs.size());

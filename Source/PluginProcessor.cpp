@@ -4018,7 +4018,7 @@ void BiscotProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBu
   }
   if(trackerStepRecording.load(std::memory_order_acquire))for(const auto meta:midi)handleTrackerExternalMidi(meta.getMessage());
   if(auto native=nativeTrackerSession.load(std::memory_order_acquire)){
-   auto main=getBusBuffer(buffer,false,0);const auto channels=main.getNumChannels();if(channels>0&&(native->micro||nativeTrackerRunRequested.load(std::memory_order_acquire)))native->renderMonitor(main.getWritePointer(0),channels>1?main.getWritePointer(1):nullptr,main.getNumSamples());
+   auto main=getBusBuffer(buffer,false,0);const auto channels=main.getNumChannels();if(channels>0&&(native->micro||nativeTrackerRunRequested.load(std::memory_order_acquire)))native->renderMonitor(main.getWritePointer(0),channels>1?main.getWritePointer(1):nullptr,main.getNumSamples(),nativeTrackerMonitorMask.load(std::memory_order_acquire));
   }
   midi.clear();return;
  }
@@ -4864,6 +4864,7 @@ void BiscotProcessor::commitTrackerState(){
                                   std::memory_order_release);
 }
 void BiscotProcessor::setTrackerNativeMode(bool enabled){
+ clearNativeTrackerMonitorMix();
  nativeTrackerSongMode=false;stopNativeTracker();nativeTrackerCursorRow=-1;nativeTrackerCursorSlot=-1;nativeTrackerAnchorSeconds=-1.;requestTrackerStop();requestSongStop();trackerStepRecording.store(false);
  trackerNativeMode=enabled;trackerNativeChip=0;nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
@@ -4931,6 +4932,7 @@ void BiscotProcessor::commitNativeTrackerState(){
  nativeTrackerReportDirty=true;++nativeTrackerExportRevision;
 }
 void BiscotProcessor::restoreNativeTrackerState(const juce::ValueTree& tree){
+ clearNativeTrackerMonitorMix();
  nativeTrackerSongMode=false;
  c64SavedProjectFile=juce::File{};c64SavedProjectSignature.clear();
  trackerHistoryEpoch.fetch_add(1);
@@ -5378,9 +5380,9 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
   if(!startPlayback){if(orderStep<0){nativeTrackerAnchorSeconds=double(target)/sr;nativeTrackerAnchorNeedsOrigin=needsOrigin&&target>0;}nativeTrackerPausedByUser=false;}
   nativeTrackerSession.store({},std::memory_order_release);
   std::shared_ptr<c64tracker::Session> anchor;
-  if(old&&old->wholeSong!=pattern&&!old->monitorFinished.load()&&old->samplePosition.load()<=target)anchor=old;
-  if(old&&old->wholeSong!=pattern&&old->samplePosition.load()>target&&std::find(nativeTrackerParked.begin(),nativeTrackerParked.end(),old)==nativeTrackerParked.end())nativeTrackerParked.push_back(old);
-  for(const auto& candidate:nativeTrackerParked)if(!candidate->monitorFinished.load()&&candidate->samplePosition.load()<=target&&(!anchor||candidate->samplePosition.load()>anchor->samplePosition.load()))anchor=candidate;
+  if(old&&old->wholeSong!=pattern&&!old->hasMonitorHistory()&&!old->monitorFinished.load()&&old->samplePosition.load()<=target)anchor=old;
+  if(old&&old->wholeSong!=pattern&&!old->hasMonitorHistory()&&old->samplePosition.load()>target&&std::find(nativeTrackerParked.begin(),nativeTrackerParked.end(),old)==nativeTrackerParked.end())nativeTrackerParked.push_back(old);
+  for(const auto& candidate:nativeTrackerParked)if(!candidate->hasMonitorHistory()&&!candidate->monitorFinished.load()&&candidate->samplePosition.load()<=target&&(!anchor||candidate->samplePosition.load()>anchor->samplePosition.load()))anchor=candidate;
   nativeTrackerParked.erase(std::remove(nativeTrackerParked.begin(),nativeTrackerParked.end(),anchor),nativeTrackerParked.end());
   // Recycle a detached emulator when restoring a checkpoint instead of
   // rebuilding the C64 and filters on every backwards key press.
@@ -5409,7 +5411,7 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
     if(stop.stop_requested())return;
     nativeTrackerSeekTarget.store(wanted);
     const auto point=index?index->closest(wanted):nullptr;
-    if(anchor&&(!point||anchor->samplePosition.load()>=point->position))next=anchor;
+    if(anchor&&!anchor->hasMonitorHistory()&&(!point||anchor->samplePosition.load()>=point->position))next=anchor;
     else if(point){
      // Reusable full C64 + reSIDfp state; even a backwards seek only renders
      // the short remainder after the nearest archived sample.
@@ -5419,7 +5421,7 @@ juce::String BiscotProcessor::seekNativeTracker(bool pattern,double seconds,bool
     }
     if(!next||next->samplePosition.load()>wanted)next=std::make_shared<c64tracker::Session>(*program,sr,!pattern,false);
     std::unique_lock renderLock(next->renderMutex);
-    if(next->samplePosition.load()>wanted){renderLock.unlock();next=std::make_shared<c64tracker::Session>(*program,sr,!pattern,false);renderLock=std::unique_lock(next->renderMutex);}
+    if(next->hasMonitorHistory()||next->samplePosition.load()>wanted){renderLock.unlock();next=std::make_shared<c64tracker::Session>(*program,sr,!pattern,false);renderLock=std::unique_lock(next->renderMutex);}
     uint64_t position=next->samplePosition.load();while(position<wanted&&!stop.stop_requested()){
       const int n=int(std::min<uint64_t>(wanted-position,1024));if(!next->render(nullptr,nullptr,n))throw std::runtime_error("Seek rendering failed");position+=uint64_t(n);
     }

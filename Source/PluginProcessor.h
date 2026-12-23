@@ -153,6 +153,14 @@ public:
  std::atomic<unsigned> trackerHistoryEpoch{0};
  bool trackerNativeAudioActive=false; // audio thread only
  unsigned trackerNativeChip=0;
+ c64tracker::TrackerOperatorMix nativeTrackerMonitorMix{}; // message thread only
+ std::atomic<unsigned> nativeTrackerMonitorMask{0};
+ bool toggleNativeTrackerMonitorMix(unsigned op,bool solo)noexcept{
+  nativeTrackerMonitorMix.toggle(trackerNativeChip,op,solo);
+  nativeTrackerMonitorMask.store(nativeTrackerMonitorMix.effective(),std::memory_order_release);
+  return ((solo?nativeTrackerMonitorMix.solo:nativeTrackerMonitorMix.mute)&(1u<<(trackerNativeChip*3+op)))!=0;
+ }
+ void clearNativeTrackerMonitorMix()noexcept{nativeTrackerMonitorMix={};nativeTrackerMonitorMask.store(0,std::memory_order_release);}
  c64tracker::Config trackerNativeConfig{};
  std::array<TrackerPatternBank,2> trackerNativePatterns{c64tracker::initialBank(),c64tracker::initialBank()};
  std::array<TrackerSongBank,2> trackerNativeSongs{};

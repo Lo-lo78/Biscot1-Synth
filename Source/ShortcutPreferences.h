@@ -409,13 +409,13 @@ inline const std::array definitions {
     Definition {"songKeyRename", "Tracker Song: Rename Song", {'R', ctrl}},
     Definition {"songKeySection4", "Tracker Song: Song End / Global", {'4', 0}},
     Definition {"songKeyLength", "Tracker Song: Edit Length", {'L', 0}},
-    Definition {"songKeyMidi", "Tracker Song: Edit MIDI Note", {'M', 0}},
+    Definition {"songKeyMidi", "Tracker Song: Edit MIDI Note", {'M', shift}},
     Definition {"songKeyRepeat", "Tracker Song: Edit lane Repeat", {'P', 0}},
-    Definition {"songKeyRepeatAlias", "Tracker Song: Edit lane Repeat (alternate)", {'R', 0}},
+    Definition {"songKeyRepeatAlias", "Tracker Song: Repeat F2 / record mute and solo F3", {'R', 0}},
     Definition {"songKeySpeed", "Tracker Song: Edit Speed", {'D', 0}},
-    Definition {"songKeySpeedAlias", "Tracker Song: Edit Speed (alternate)", {'S', 0}},
-    Definition {"songKeyMute", "Tracker Song: Toggle lane mute", {'M', shift}},
-    Definition {"songKeySolo", "Tracker Song: Toggle lane solo", {'S', shift}},
+    Definition {"songKeySpeedAlias", "Tracker Song: Edit Speed (alternate)", {'S', shift}},
+    Definition {"songKeyMute", "Tracker Song: Toggle lane mute", {'M', 0}},
+    Definition {"songKeySolo", "Tracker Song: Toggle lane solo", {'S', 0}},
     Definition {"songKeyVolumeUp", "Tracker Song: Increase lane volume", {'+', 0}},
     Definition {"songKeyVolumeDown", "Tracker Song: Decrease lane volume", {'-', 0}},
 };
@@ -658,6 +658,12 @@ public:
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
+        if(!xml->hasAttribute("trackerMix85")){
+            for(const auto& pair:std::array<std::array<const char*,2>,2>{{{{"songKeyMidi","songKeyMute"}},{{"songKeySpeedAlias","songKeySolo"}}}}){
+                const auto a=size_t(indexOf(pair[0])),b=size_t(indexOf(pair[1]));const auto key=definitions[a].original.code;
+                if(result.values[a]==Chord{key,0}&&result.values[b]==Chord{key,shift})std::swap(result.values[a],result.values[b]);
+            }
+        }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
         if(!xml->hasAttribute("sidMultiSaveKeys")){
             auto lock=size_t(indexOf("sidCtlLock")), save=size_t(indexOf("sidCtlPlaylistSetSaveCurrent"));
@@ -764,6 +770,7 @@ public:
     {
         juce::XmlElement xml ("SHORTCUTS");
         xml.setAttribute("trackerMenuExport84",1);xml.setAttribute("trackerRegion84",1);xml.setAttribute("trackerContextUndo",1);xml.setAttribute("trackerEnterKeys",1);
+        xml.setAttribute("trackerMix85",1);
         xml.setAttribute("globalMonitorKeys",1);
         xml.setAttribute("synthFunctionPages",1);
         xml.setAttribute("sidWorkspaceKeys",1);

@@ -36,7 +36,8 @@ class Session {
  SidTune tune;
  TrackerReSIDBuilder builder;
  sidplayfp player;
- unsigned chips=1,available=0,cursor=0;
+ unsigned chips=1,available=0,cursor=0,monitorMuteMask=0;
+ std::atomic<bool> monitorHistory{false};
  std::array<std::array<float,2>,1024> pending{};
  double rate=44100.,clock=985248.;
  unsigned nextRecord=0,observedTick=0;
@@ -98,8 +99,9 @@ public:
   int dither=0;bool finished=false,monitorFinished=false;
  };
  // Caller owns renderMutex (or an unpublished scanner).
+ bool hasMonitorHistory()const noexcept{return monitorHistory.load(std::memory_order_acquire);}
  bool saveSeekState(SeekState& s) {
-  if(micro||failed.load()||!player.saveSeekState(s.machine))return false;
+  if(micro||hasMonitorHistory()||failed.load()||!player.saveSeekState(s.machine))return false;
   s.devices.resize(chips);
   for(unsigned c=0;c<chips;++c)if(!builder.device(c)->saveTrackerSeekState(s.devices[c]))return false;
   s.queue.assign(pending.begin()+cursor,pending.begin()+available);
@@ -109,6 +111,7 @@ public:
  bool restoreSeekState(const SeekState& s) {
   if(micro||s.devices.size()!=chips||s.queue.size()>pending.size()||s.machine.empty()||!player.restoreSeekState(s.machine))return false;
   for(unsigned c=0;c<chips;++c)if(!builder.device(c)->restoreTrackerSeekState(s.devices[c]))return false;
+  setMonitorMute(0);monitorHistory.store(false,std::memory_order_release);
   std::copy(s.queue.begin(),s.queue.end(),pending.begin());cursor=0;available=unsigned(s.queue.size());
   samplePosition.store(s.position);frameOrigin=s.origin;nextRecord=s.nextRecord;observedTick=s.observedTick;currentFrame.store(s.frame);
   peakObserved.store(s.peak);tailSamples=s.tail;ditherPhase=s.dither;finished.store(s.finished);monitorFinished.store(s.monitorFinished);failed.store(false);paused.store(false);return true;
@@ -129,9 +132,14 @@ public:
   samplePosition.fetch_add(available-cursor);cursor=available;
   frameAuditionPreparing=false;frameAuditionTarget=target;frameAuditionRemaining=int64_t(std::llround(rate/program.config.frameRate()));return true;
  }
- bool renderMonitor(float* l,float* r,int n)noexcept{
+ void setMonitorMute(unsigned mask)noexcept{
+  if(mask==monitorMuteMask)return;monitorMuteMask=mask;if(mask)monitorHistory.store(true,std::memory_order_release);
+  for(unsigned c=0;c<chips;++c)builder.device(c)->setTrackerMonitorMute((mask>>(3*c))&7u);
+ }
+ bool renderMonitor(float* l,float* r,int n,unsigned mask=0)noexcept{
   std::unique_lock lock(renderMutex,std::try_to_lock);
   if(!lock.owns_lock()||paused.load(std::memory_order_acquire)){if(l)std::fill_n(l,n,0.f);if(r)std::fill_n(r,n,0.f);return true;}
+  setMonitorMute(mask);
   if(frameAuditionRemaining>=0){
    const int count=int(std::min<int64_t>(n,frameAuditionRemaining));
    if(count&&!render(l,r,count,true))return false;
@@ -143,6 +151,7 @@ public:
   return render(l,r,n,true);
  }
  bool render(float* l,float* r,int n,bool monitor=false)noexcept{
+  if(!monitor&&monitorMuteMask)setMonitorMute(0);
   DitherScope dither(ditherPhase);
   const float a=monitor?monitorGain(program.config.model8580):1.f;
   const float b=monitor?monitorGain(program.config.dual?program.config.second8580:program.config.model8580):1.f;

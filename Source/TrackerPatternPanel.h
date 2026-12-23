@@ -85,6 +85,8 @@ private:
  bool frameEditor=false,framePicker=false,frameFullStepPreview=false;
  int frameRow=0,frameCell=0,frameParam=0;
  std::vector<TrackerCell> frameClipboard;
+ std::optional<TrackerCell> frameParameterClipboard;
+ bool frameWholeClipboard=false;
  int frameEditorLength() const;
  int framePlayableLength() const;
  const std::vector<TrackerCell>& frameCells() const;

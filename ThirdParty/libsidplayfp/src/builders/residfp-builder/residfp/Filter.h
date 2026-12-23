@@ -115,6 +115,14 @@ private:
         return 0;
     }
 
+    // Tracker's monitor-only mute closes the analog voice amplitude, not
+    // the oscillator or envelope. Keep the normal quiescent DC bias.
+    inline int getMonitorMutedVoice(Voice& v) const
+    {
+        v.wave()->output();
+        return fmc.getNormalizedVoice(0.f, 0);
+    }
+
 protected:
     /**
      * Update filter cutoff frequency.
@@ -170,7 +178,7 @@ public:
      * @param v3 voice 3 in
      * @return filtered output, unsigned 16 bit
      */
-    unsigned short clock(Voice& v1, Voice& v2, Voice& v3);
+    unsigned short clock(Voice& v1, Voice& v2, Voice& v3, unsigned monitorMute=0);
 
     /**
      * Enable filter.
@@ -228,12 +236,12 @@ namespace reSIDfp
 {
 
 RESID_INLINE
-unsigned short Filter::clock(Voice& voice1, Voice& voice2, Voice& voice3)
+unsigned short Filter::clock(Voice& voice1, Voice& voice2, Voice& voice3, unsigned monitorMute)
 {
-    const int V1 = getNormalizedVoice(voice1);
-    const int V2 = getNormalizedVoice(voice2);
+    const int V1 = (monitorMute&1u) ? getMonitorMutedVoice(voice1) : getNormalizedVoice(voice1);
+    const int V2 = (monitorMute&2u) ? getMonitorMutedVoice(voice2) : getNormalizedVoice(voice2);
     // Voice 3 is silenced by voice3off if it is not routed through the filter.
-    const int V3 = (filt3 || !voice3off) ? getNormalizedVoice(voice3) : getSilentVoice(voice3);
+    const int V3 = (filt3 || !voice3off) ? ((monitorMute&4u) ? getMonitorMutedVoice(voice3) : getNormalizedVoice(voice3)) : getSilentVoice(voice3);
 
     int Vsum = 0;
     int Vmix = 0;

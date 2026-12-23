@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
@@ -27,8 +28,59 @@ inline constexpr unsigned ramTotal=endAddress-loadAddress;
 inline constexpr unsigned maxSongFrames=65534;
 inline constexpr unsigned maxArrangementFrames=4000000; // host cursor/monitor safety limit, not C64 RAM
 struct Section {unsigned end=0,repeats=1;};
+// Display order is musical-data independent. The Pattern and its range
+// are one movable group, just like SID Table in F2.
+enum OrderField : int { orderPattern,orderStart,orderEnd,orderLength,orderRepeat,
+ orderTranspose1,orderTranspose2,orderTranspose3,orderGlobalTranspose,orderSpeed,
+ orderSongEnd,orderCutoff,orderMaster,orderCurve,orderMute,orderSolo };
+inline constexpr std::array<int,13> defaultOrderGroups{orderPattern,orderRepeat,
+ orderTranspose1,orderTranspose2,orderTranspose3,orderGlobalTranspose,orderSpeed,
+ orderSongEnd,orderCurve,orderCutoff,orderMaster,orderMute,orderSolo};
+inline constexpr int maxOrderPatternSteps=4096*1000;
+struct TrackerOperatorMix {
+ unsigned mute=0,solo=0; // 3 bits per SID; one solo per SID
+ bool operator==(const TrackerOperatorMix&)const=default;
+ unsigned effective()const noexcept {
+  unsigned result=mute&63u;
+  for(unsigned shift:{0u,3u}){const auto bits=(solo>>shift)&7u;if(bits)result|=(7u^bits)<<shift;}
+  return result;
+ }
+ void toggle(unsigned chip,unsigned op,bool isSolo)noexcept{
+  if(chip>1||op>2)return;const unsigned shift=chip*3,bit=1u<<(shift+op);
+  if(isSolo){const bool was=(solo&bit)!=0;solo&=~(7u<<shift);if(!was){solo|=bit;mute&=~bit;}}
+  else{mute^=bit;if(mute&bit)solo&=~bit;}
+ }
+ bool valid()const noexcept{return mute<=63&&solo<=63&&!(mute&solo)&&
+  std::popcount(solo&7u)<=1&&std::popcount((solo>>3)&7u)<=1;}
+};
 struct SongOrderEntry {int pattern=0;unsigned repeat=1;double transpose=0;unsigned speedQuarter=4;int loopTarget=-1;unsigned loopCount=1;bool end=false;std::array<double,3> opTranspose{};int cutoffOffset=0,masterVolume=15,curve=0;
- bool hasMix()const noexcept{return opTranspose!=std::array<double,3>{}||cutoffOffset!=0||masterVolume!=15||curve!=0;}
+ int patternStart=0,patternEnd=-1; // inclusive, -1 follows the full Pattern
+ TrackerOperatorMix operatorMix{};
+ std::array<int,13> groups=defaultOrderGroups;
+ bool hasExtension()const noexcept{return patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{}||groups!=defaultOrderGroups;}
+ bool hasMix()const noexcept{return opTranspose!=std::array<double,3>{}||cutoffOffset!=0||masterVolume!=15||curve!=0||patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{};}
+ bool validExtension()const noexcept{
+  return patternStart>=0&&patternStart<maxOrderPatternSteps&&patternEnd>=-1&&
+   patternEnd<maxOrderPatternSteps&&(patternEnd<0||patternEnd>=patternStart)&&operatorMix.valid()&&
+   std::is_permutation(groups.begin(),groups.end(),defaultOrderGroups.begin());
+ }
+ std::pair<int,int> range(int steps)const noexcept{
+  steps=std::max(1,steps);const int first=std::clamp(patternStart,0,steps-1);
+  const int last=patternEnd<0?steps-1:std::clamp(patternEnd,first,steps-1);
+  return {first,last};
+ }
+ std::array<int,16> fields()const noexcept{
+  std::array<int,16> out{};size_t pos=0;
+  for(int id:groups){out[pos++]=id;if(id==orderPattern){out[pos++]=orderStart;out[pos++]=orderEnd;out[pos++]=orderLength;}}
+  return out;
+ }
+ bool curveAppliesTo(int field)const noexcept{return std::find(groups.begin(),groups.end(),orderCurve)<std::find(groups.begin(),groups.end(),field);}
+ bool moveGroup(int field,int direction)noexcept{
+  const int group=field>=orderStart&&field<=orderLength?orderPattern:field;
+  auto it=std::find(groups.begin(),groups.end(),group);if(it==groups.end())return false;
+  const auto pos=it-groups.begin(),next=pos+direction;if(next<0||next>=int(groups.size()))return false;
+  std::swap(groups[size_t(pos)],groups[size_t(next)]);return true;
+ }
  bool operator==(const SongOrderEntry&)const=default;};
 // User-facing order list uses the existing zero-based F2 slot numbers.
 // Empty list retains the older Next Song graph. No silent coercion.
@@ -36,7 +88,7 @@ inline std::string songOrderPitchText(double v){
  char buffer[64];auto result=std::to_chars(buffer,buffer+sizeof(buffer),v);return result.ec==std::errc{}?std::string(buffer,result.ptr):std::string("0");
 }
 inline std::string songOrderText(const std::vector<SongOrderEntry>& order){
- std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end||e.hasMix())s+=":"+songOrderPitchText(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));if(e.hasMix()){for(double v:e.opTranspose)s+=":"+songOrderPitchText(v);for(int v:{e.cutoffOffset,e.masterVolume,e.curve})s+=":"+std::to_string(v);}}return s;
+ std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end||e.hasMix()||e.hasExtension())s+=":"+songOrderPitchText(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));if(e.hasMix()||e.hasExtension()){for(double v:e.opTranspose)s+=":"+songOrderPitchText(v);for(int v:{e.cutoffOffset,e.masterVolume,e.curve})s+=":"+std::to_string(v);if(e.hasExtension()){for(int v:{e.patternStart,e.patternEnd,int(e.operatorMix.mute),int(e.operatorMix.solo)})s+=":"+std::to_string(v);for(int v:e.groups)s+=":"+std::to_string(v);}}}return s;
 }
 inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& out){
  std::vector<SongOrderEntry> next;
@@ -57,6 +109,11 @@ inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& ou
     int mix[3]{};for(auto& v:mix)if(!field(v))return false;
     if(mix[0]<-2047||mix[0]>2047||mix[1]<0||mix[1]>15||mix[2]<-100||mix[2]>100)return false;
     entry.cutoffOffset=mix[0];entry.masterVolume=mix[1];entry.curve=mix[2];
+    if(!text.empty()&&text.front()==':'){
+     if(!field(entry.patternStart)||!field(entry.patternEnd)||!field(entry.operatorMix.mute)||!field(entry.operatorMix.solo))return false;
+     for(auto& id:entry.groups)if(!field(id))return false;
+     if(!entry.validExtension())return false;
+    }
    }
   }
   if(next.size()>=100)return false;next.push_back(entry);

@@ -21,7 +21,7 @@ public:
   if(auto* focused=juce::Component::getCurrentlyFocusedComponent())announceToActiveScreenReader(*focused,fileOnly?"File menu":"Menu",true);
   juce::PopupMenu popup;
   if(fileOnly)popup=getMenuForIndex(0,{});
-  else for(int i=0;i<names.size();++i)popup.addSubMenu(names[i],getMenuForIndex(i,names[i]));
+  else for(int i=0;i<names.size();++i)popup.addSubMenu(names[i]+", submenu",getMenuForIndex(i,names[i]));
   juce::Component::SafePointer<CommandMenus> safe(this);
   popup.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bar),[safe](int id){if(!safe)return;if(id>0)safe->menuItemSelected(id,0);else juce::Timer::callAfterDelay(80,[safe]{if(safe&&safe->dismissed)safe->dismissed();});});
  }
@@ -38,7 +38,7 @@ private:
  static juce::PopupMenu build(const Items& items){
   juce::PopupMenu menu;for(const auto& item:items){
    auto label=item.label+(item.hint.isNotEmpty()?" ("+item.hint+")":juce::String());
-   if(!item.children.empty())menu.addSubMenu(label,build(item.children));
+   if(!item.children.empty())menu.addSubMenu(label+", submenu",build(item.children));
    else{juce::PopupMenu::Item entry(label);entry.itemID=item.id;menu.addItem(std::move(entry));}
   }return menu;
  }

@@ -51,6 +51,7 @@ public:
     ReSIDfp(sidbuilder *builder);
     ~ReSIDfp() override;
 
+    void setTrackerMonitorMute(unsigned mask) noexcept {m_sid.setTrackerMonitorMute(mask);}
     bool getStatus() const { return m_status; }
     struct TrackerSeekState {reSIDfp::SID::TrackerSeekState chip;event_clock_t access=0;std::array<uint8_t,32> last{};};
     bool saveTrackerSeekState(TrackerSeekState& s) const noexcept {

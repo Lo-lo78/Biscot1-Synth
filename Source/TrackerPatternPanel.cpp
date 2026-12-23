@@ -136,7 +136,7 @@ void TrackerPatternPanel::restoreAfterPreset(bool clearHistory){
  frameEditor=framePicker=false;numeric.setVisible(false);navigator.setName("Tracker Grid");
  const auto epoch=processor.trackerHistoryEpoch.load();clearHistory|=epoch!=lastHistoryEpoch;lastHistoryEpoch=epoch;
  setStepRecording(false);if(clearHistory){patternExportFiles.clear();undo.clear();redo.clear();}clearSelection();parameterSearch.reset();
- clipboardMode=ClipboardMode::none;hasClipboard=false;stepClipboard.clear();fullPatternClipboard.reset();readCursor();refresh();
+ clipboardMode=ClipboardMode::none;hasClipboard=false;stepClipboard.clear();fullPatternClipboard.reset();frameClipboard.clear();frameParameterClipboard.reset();frameWholeClipboard=false;readCursor();refresh();
 }
 void TrackerPatternPanel::close(){
  if(frameEditor)closeFrameEditor();
@@ -795,7 +795,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  // in the extended Synth Tracker (or vice versa).
  if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&letter('c')){
   fullPatternClipboard=currentPattern();fullPatternClipboardNative=processor.trackerNativeMode;
-  announce("Entire Pattern copied");return true;
+  announce(processor.trackerNativeMode?"Table copied":"Pattern copied");return true;
  }
  if(m.isCtrlDown()&&m.isShiftDown()&&!m.isAltDown()&&letter('v')){
   if(!fullPatternClipboard){announce("Pattern clipboard empty");return true;}
@@ -897,7 +897,7 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  }
  if(m.isCtrlDown() && m.isShiftDown() && m.isAltDown() && letter('c')){
   wholePatternClipboard=currentPattern();clipboardMode=ClipboardMode::pattern;
-  announce("Entire Pattern copied");return true;
+  announce(processor.trackerNativeMode?"Table copied":"Pattern copied");return true;
  }
  if(m.isCtrlDown() && m.isShiftDown() && m.isAltDown() && code==juce::KeyPress::deleteKey){
   confirmTrackerReset(*this,processor,"Pattern",[safe=juce::Component::SafePointer<TrackerPatternPanel>(this)]{if(safe){safe->resetWholePattern();safe->navigator.grabKeyboardFocus();}},[safe=juce::Component::SafePointer<TrackerPatternPanel>(this)](const juce::String& text){if(safe){safe->navigator.grabKeyboardFocus();safe->announce(text);}});return true;
@@ -1166,7 +1166,7 @@ void TrackerPatternPanel::refreshFrameEditor(bool speak){
  if(onWorkspaceTitle&&isShowing())onWorkspaceTitle("Tracker - SID Table "+juce::String(processor.trackerEditPatterns().activePattern)+" - Frame Editor");
  const auto& cells=frameCells();refreshing=true;navigator.clear(juce::dontSendNotification);
  header.setText("Frame Editor - Table "+juce::String(processor.trackerEditPatterns().activePattern)+", step "+juce::String(row)+", frame "+juce::String(frameRow),juce::dontSendNotification);
- help.setText("Up/Down: frame and micro audition | Left/Right: parameter | Enter: edit | Alt+Enter: add | Space: audition step | Esc: return",juce::dontSendNotification);
+ help.setText("Up/Down: frame and micro audition | Home/End: first/last frame | Left/Right: parameter | Ctrl+C/X/V: parameter | Ctrl+Shift+C/X/V: frame | Enter: edit | Alt+Enter: searchable picker | Space: audition step | Esc: return",juce::dontSendNotification);
  if(framePicker){for(int i=0;i<int(frameParams.size());++i){const auto& d=frameParams[size_t(i)];const bool exists=std::any_of(cells.begin(),cells.end(),[&](auto c){return c.id==d.id;});navigator.addItem(juce::String(exists?"Set, ":"")+d.name,i+1);}frameParam=std::clamp(frameParam,0,int(frameParams.size())-1);navigator.setSelectedId(frameParam+1,juce::dontSendNotification);}
  else {for(int i=0;i<int(cells.size());++i)navigator.addItem(frameCellText(cells[size_t(i)]),i+1);if(cells.empty())navigator.addItem("Frame "+juce::String(frameRow)+", empty",1);frameCell=std::clamp(frameCell,0,std::max(0,int(cells.size())-1));navigator.setSelectedId(frameCell+1,juce::dontSendNotification);}
  refreshing=false;if(speak)announce(framePosition());
@@ -1188,24 +1188,56 @@ void TrackerPatternPanel::changeFrameValue(double value){
 bool TrackerPatternPanel::handleFrameEditor(const juce::KeyPress& input,bool editing){
  using namespace c64tracker;const auto m=input.getModifiers();const int k=input.getKeyCode();const bool ctrl=m.isCtrlDown(),alt=m.isAltDown(),shift=m.isShiftDown();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(k,int(input.getTextCharacter()),c,ctrl);};
- if(editing){if(k==juce::KeyPress::escapeKey){numeric.setVisible(false);navigator.grabKeyboardFocus();return true;}
+ if(editing){if(k==juce::KeyPress::escapeKey){numeric.setVisible(false);navigator.grabKeyboardFocus();announce(framePosition());return true;}
   if(k==juce::KeyPress::returnKey){double v;if(!parseTrackerManualNumeric(numeric.getText().trim().toStdString(),v)){announceToActiveScreenReader(numeric,"Invalid number");return true;}numeric.setVisible(false);navigator.grabKeyboardFocus();changeFrameValue(v);return true;}return false;}
- if(k==juce::KeyPress::escapeKey){if(framePicker){framePicker=false;refreshFrameEditor(true);}else closeFrameEditor();return true;}
+ if(k==juce::KeyPress::escapeKey){if(framePicker){framePicker=false;parameterSearch.reset();refreshFrameEditor(true);}else closeFrameEditor();return true;}
  if(k==juce::KeyPress::returnKey&&ctrl&&alt&&!shift){closeFrameEditor();return true;}
  if(shortcuts::isHostUndoKey(input)){auto& from=shift?redo[undoSlot()]:undo[undoSlot()];auto& to=shift?undo[undoSlot()]:redo[undoSlot()];if(!from.empty()){if(to.size()>=128)to.erase(to.begin());to.push_back(currentPattern());currentPattern()=std::move(from.back());from.pop_back();processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
  if(framePicker){
-  if(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey){int next=std::clamp(frameParam+((k==juce::KeyPress::upKey||k==juce::KeyPress::leftKey)?-1:1),0,int(frameParams.size())-1);if(next!=frameParam){frameParam=next;refreshFrameEditor(true);}return true;}
-  if(k==juce::KeyPress::returnKey&&!alt){const auto& d=frameParams[size_t(frameParam)];const auto& old=frameCells();auto it=std::find_if(old.begin(),old.end(),[&](auto c){return c.id==d.id;});if(it==old.end()){recordUndo();auto& cells=currentPattern().steps[row].frames[frameRow];cells.push_back({d.id,d.initial});frameCell=int(cells.size())-1;processor.commitTrackerState();}else frameCell=int(it-old.begin());framePicker=ctrl&&shift;refreshFrameEditor(true);if(!framePicker)auditionFrame();return true;}
+  const int count=int(frameParams.size());
+  if(biscotParameterSearchCharacter(input)==0)parameterSearch.reset();
+  if(ctrl&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){paramHeight=std::clamp(paramHeight+(k==juce::KeyPress::leftKey?-1:1),1,100);announce("Grid "+juce::String(paramHeight));return true;}
+  int next=frameParam;
+  if(k==juce::KeyPress::homeKey)next=ctrl?0:frameParam-frameParam%paramHeight;
+  else if(k==juce::KeyPress::endKey)next=ctrl?count-1:std::min(count-1,frameParam+paramHeight-1-frameParam%paramHeight);
+  else if(k==juce::KeyPress::upKey)next--;
+  else if(k==juce::KeyPress::downKey)next++;
+  else if(k==juce::KeyPress::leftKey)next-=paramHeight;
+  else if(k==juce::KeyPress::rightKey)next+=paramHeight;
+  else if(k==juce::KeyPress::pageUpKey)next-=5;
+  else if(k==juce::KeyPress::pageDownKey)next+=5;
+  else if(const auto ch=biscotParameterSearchCharacter(input);ch!=0){
+   const int found=parameterSearch.next(wchar_t(ch),frameParam,count,shift?-1:1,juce::Time::getMillisecondCounter(),[](int idx){return std::wstring(juce::String(frameParams[size_t(idx)].name).toWideCharPointer());});
+   if(found>=0)next=found;
+  }
+  next=std::clamp(next,0,count-1);if(next!=frameParam){frameParam=next;refreshFrameEditor(true);return true;}
+  if(k==juce::KeyPress::returnKey&&!alt){const auto& d=frameParams[size_t(frameParam)];const auto& old=frameCells();auto it=std::find_if(old.begin(),old.end(),[&](auto c){return c.id==d.id;});if(it==old.end()){recordUndo();auto& cells=currentPattern().steps[row].frames[frameRow];cells.push_back({d.id,d.initial});frameCell=int(cells.size())-1;processor.commitTrackerState();}else frameCell=int(it-old.begin());framePicker=ctrl;parameterSearch.reset();refreshFrameEditor(true);if(!framePicker)auditionFrame();return true;}
   return true;
  }
- if(k==juce::KeyPress::returnKey&&alt&&!ctrl){framePicker=true;refreshFrameEditor(true);return true;}
+ if(k==juce::KeyPress::returnKey&&alt&&!ctrl){framePicker=true;parameterSearch.reset();refreshFrameEditor(true);return true;}
  if(k==juce::KeyPress::returnKey&&!ctrl&&!alt){if(frameCells().empty()){announce("Empty frame. Press Alt Enter to add a parameter");return true;}const auto c=frameCells()[size_t(frameCell)];openNumericEditor(NumericPurpose::value,frameParameter(c.id)->name,juce::String(c.value,0));return true;}
  if(k==juce::KeyPress::spaceKey&&!ctrl&&!alt){if(processor.nativeTrackerAuditionPlaying()&&frameFullStepPreview){processor.stopNativeTrackerAudition();frameFullStepPreview=false;return true;}frameFullStepPreview=true;const auto msg=processor.startNativeTracker(true,row,1,0,false,true);if(msg.isNotEmpty())announce(msg);return true;}
- if(ctrl&&!alt&&(letter('c')||letter('v')||letter('x'))){if(letter('c')||letter('x')){frameClipboard=frameCells();announce("Frame copied");}if(letter('v')||letter('x')){recordUndo();auto& frames=currentPattern().steps[row].frames;if(letter('x')||frameClipboard.empty())frames.erase(frameRow);else frames[frameRow]=frameClipboard;processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(ctrl&&!alt&&(letter('c')||letter('v')||letter('x'))){
+  const bool paste=letter('v'),cut=letter('x');
+  if(!paste){frameWholeClipboard=shift;if(shift){frameClipboard=frameCells();announce(cut?"Frame cut":"Frame copied");}
+   else{if(frameCells().empty()){announce("Empty frame");return true;}frameParameterClipboard=frameCells()[size_t(frameCell)];announce(cut?"Parameter cut":"Parameter copied");}}
+  if(paste||cut){
+   if(paste&&!shift&&!frameParameterClipboard){announce("Parameter clipboard empty");return true;}
+   if(paste&&shift&&!frameWholeClipboard){announce("Frame clipboard empty");return true;}
+   recordUndo();auto& frames=currentPattern().steps[row].frames;
+   if(shift){if(cut||frameClipboard.empty())frames.erase(frameRow);else frames[frameRow]=frameClipboard;}
+   else if(cut){auto& cells=frames[frameRow];cells.erase(cells.begin()+frameCell);if(cells.empty())frames.erase(frameRow);}
+   else{auto& cells=frames[frameRow];auto it=std::find_if(cells.begin(),cells.end(),[&](auto c){return c.id==frameParameterClipboard->id;});
+    if(it==cells.end()){auto pos=cells.begin()+std::min(size_t(frameCell+1),cells.size());it=cells.insert(pos,*frameParameterClipboard);}else *it=*frameParameterClipboard;frameCell=int(it-cells.begin());}
+   processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();
+  }return true;
+ }
  if(alt&&!ctrl&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){int next=std::clamp(jumpIndex+(k==juce::KeyPress::leftKey?-1:1),0,int(jumpSizes.size())-1);if(next!=jumpIndex){jumpIndex=next;announce("Increment "+juce::String(jumpSizes[size_t(jumpIndex)]));}return true;}
  if(alt&&!ctrl&&(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::pageUpKey||k==juce::KeyPress::pageDownKey)){if(!frameCells().empty()){auto c=frameCells()[size_t(frameCell)];auto* d=frameParameter(c.id);changeFrameValue(c.value+d->step*jumpSizes[size_t(jumpIndex)]*((k==juce::KeyPress::upKey)?1:k==juce::KeyPress::downKey?-1:k==juce::KeyPress::pageUpKey?5:-5));}return true;}
  if(ctrl&&!alt&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){const int next=frameCell+(k==juce::KeyPress::leftKey?-1:1);if(next>=0&&next<int(frameCells().size())){recordUndo();auto& cells=currentPattern().steps[row].frames[frameRow];std::swap(cells[size_t(frameCell)],cells[size_t(next)]);frameCell=next;processor.commitTrackerState();refreshFrameEditor(false);announce(framePosition(false));auditionFrame();}return true;}
- if(!ctrl&&!alt&&(k==juce::KeyPress::deleteKey||k==juce::KeyPress::backspaceKey)){if(!frameCells().empty()){recordUndo();auto& frames=currentPattern().steps[row].frames;auto& cells=frames[frameRow];cells.erase(cells.begin()+frameCell);if(cells.empty())frames.erase(frameRow);processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(!ctrl&&!alt&&k==juce::KeyPress::backspaceKey){if(!frameCells().empty())changeFrameValue(frameParameter(frameCells()[size_t(frameCell)].id)->initial);return true;}
+ if(!ctrl&&!alt&&k==juce::KeyPress::deleteKey){if(!frameCells().empty()){recordUndo();auto& frames=currentPattern().steps[row].frames;auto& cells=frames[frameRow];cells.erase(cells.begin()+frameCell);if(cells.empty())frames.erase(frameRow);processor.commitTrackerState();refreshFrameEditor(true);auditionFrame();}return true;}
+ if(!alt&&(k==juce::KeyPress::homeKey||k==juce::KeyPress::endKey)){const int next=k==juce::KeyPress::homeKey?0:frameEditorLength()-1;if(next!=frameRow){frameRow=next;refreshFrameEditor(true);auditionFrame();}return true;}
  if(!ctrl&&!alt&&(k==juce::KeyPress::upKey||k==juce::KeyPress::downKey||k==juce::KeyPress::pageUpKey||k==juce::KeyPress::pageDownKey)){int next=std::clamp(frameRow+(k==juce::KeyPress::upKey?-1:k==juce::KeyPress::downKey?1:k==juce::KeyPress::pageUpKey?-5:5),0,frameEditorLength()-1);if(next!=frameRow){frameRow=next;refreshFrameEditor(true);auditionFrame();}return true;}
  if(!ctrl&&!alt&&(k==juce::KeyPress::leftKey||k==juce::KeyPress::rightKey)){int next=std::clamp(frameCell+(k==juce::KeyPress::leftKey?-1:1),0,std::max(0,int(frameCells().size())-1));if(next!=frameCell){frameCell=next;refreshFrameEditor(false);announce(framePosition(false));}return true;}
  if(k==juce::KeyPress::tabKey){announce(framePosition());return true;}

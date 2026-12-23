@@ -67,6 +67,7 @@ class SID
 private:
     /// Currently active filter
     Filter* filter;
+    unsigned trackerMonitorMute=0;
 
     /// Filter used, if model is set to 6581
     Filter6581* const filter6581;
@@ -144,6 +145,7 @@ private:
     void voiceSync(bool sync);
 
 public:
+    void setTrackerMonitorMute(unsigned mask) noexcept {trackerMonitorMute=mask&7u;}
     // Tracker-only full reSIDfp state for the DECIMATE / INTERPOLATE path.
     // Not a file format; compatible model, clock and sample rate required.
     struct TrackerSeekState {
@@ -357,7 +359,7 @@ int SID::clock(unsigned int cycles, short* buf)
                 voice[1].envelope()->clock();
                 voice[2].envelope()->clock();
 
-                const int sidOutput = static_cast<int>(filter->clock(voice[0], voice[1], voice[2]));
+                const int sidOutput = static_cast<int>(filter->clock(voice[0], voice[1], voice[2], trackerMonitorMute));
                 const int c64Output = externalFilter.clock(sidOutput + INT16_MIN);
                 if (unlikely(resampler->input(c64Output)))
                 {

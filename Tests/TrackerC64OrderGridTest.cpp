@@ -56,6 +56,36 @@ int main(){try{
  for(int op=0;op<3;++op){check(fractional[op]==frequency(base+mixA.transpose+mixA.opTranspose[op],mixCfg),"fractional sum reaches SID frequency");check(restored[op]==frequency(base,mixCfg),"global/independent transpose return to base");}
  for(auto profile:{ExportProfile::fast,ExportProfile::compact}){auto pg=compileGeneralNative(fine,profile);check(pg.fits(),"fractional export fits");auto proof=verifyZeroPageFreeImage(fine,{pg.image,loadAddress,pg.init,pg.play,pg.bssBytes,pg.freePageStart,pg.freePageCount});check(proof.complete,"fractional export exact SID writes");}
  std::cout<<"F1/F2/F3 fractional transpose and independent global transpose verified\n";
+ // F3 group moves, inclusive range, repeat, row mute/solo and legacy format.
+ Config rangeCfg;rangeCfg.fixedPatternGrid=true;rangeCfg.dual=true;rangeCfg.setNativeStepFrames(6);
+ auto rangeBank=initialBank();auto& rangeTable=rangeBank.at(0);rangeTable.length=1;
+ rangeTable.cells(0,0)={{1,60},{2,1.},{2004,2},{3050,0}};
+ TrackerSongBank rangeSongs;auto& rs=rangeSongs.at(0);rs.laneLengths={4,4,4};
+ for(int op=0;op<3;++op)for(int row=0;row<4;++row){auto& e=rs.atStep(op,row);e.insert(1);e.values[1]=0;e.values[6]=1;e.insert(3);e.values[3]=row;}
+ SongOrderEntry cut{0,2},full{0,1};cut.patternStart=1;cut.patternEnd=2;
+ check(cut.moveGroup(orderStart,1)&&cut.fields()[0]==orderRepeat&&cut.fields()[1]==orderPattern&&cut.fields()[2]==orderStart&&cut.fields()[3]==orderEnd&&cut.fields()[4]==orderLength,"Pattern group moves atomically");
+ cut.operatorMix.toggle(0,1,true);cut.operatorMix.toggle(1,2,false);
+ check(cut.operatorMix.valid()&&cut.operatorMix.effective()==(5u|32u),"solo per chip and independent mute");
+ check(songOrderText({SongOrderEntry{2,4}})=="2x4","plain legacy order retained");
+ rangeCfg.songOrder={cut,full};
+ check(parseSongOrder(songOrderText(rangeCfg.songOrder),decoded)&&decoded==rangeCfg.songOrder,"F3 range, mixer and layout persistence");
+ auto bad=cut;bad.groups[0]=bad.groups[1];check(!parseSongOrder(songOrderText({bad}),decoded),"invalid group permutation rejected");
+ std::vector<std::pair<unsigned,int>> cutNotes;std::array<std::array<unsigned,6>,2> controls{};
+ NativeResolutionObserver rangeObs;rangeObs.voice=[&](const NativeVoiceObservation& x){
+  if(x.op==0&&x.chip==0&&x.retrigger)cutNotes.emplace_back(x.tick,x.note);
+  if(x.tick==0||x.tick==24)controls[x.tick==0?0:1][x.chip*3+x.op]=x.registers[4];
+ };
+ auto cropped=resolveNativeArrangement(rangeCfg,{&rangeBank,&rangeBank},{&rangeSongs,&rangeSongs},0,nullptr,&rangeObs);
+ check(cutNotes==std::vector<std::pair<unsigned,int>>{{0,61},{6,62},{12,61},{18,62},{24,60},{30,61},{36,62},{42,63}},"inclusive range, repeated on deterministic clock");
+ check(cropped.orderFrames.size()==2&&cropped.orderFrames[1]-cropped.orderFrames[0]==24.,"F3 cropped transport");
+ for(unsigned op=0;op<6;++op){check(bool(controls[0][op]&0xf0)==!(cut.operatorMix.effective()&(1u<<op)),"saved mix waveform");check(controls[1][op]&0xf0,"restore unmuted waveform");}
+ for(auto profile:{ExportProfile::fast,ExportProfile::compact}){auto pg=compileGeneralNative(cropped,profile);check(pg.fits(),"F3 crop and mute fits");auto proof=verifyZeroPageFreeImage(cropped,{pg.image,loadAddress,pg.init,pg.play,pg.bssBytes,pg.freePageStart,pg.freePageCount});check(proof.complete,"F3 crop and mute exact SID writes");}
+ // Curve moved between cutoff and master: only the following master fades.
+ mixA.curve=100;mixA.repeat=2;mixB.masterVolume=0;mixB.cutoffOffset=200;mixA.cutoffOffset=0;
+ check(mixA.moveGroup(orderCurve,1),"move Curve after cutoff");mixCfg.songOrder={mixA,mixB};filter.clear();
+ (void)resolveNativeArrangement(mixCfg,{&mixBank,&mixBank},{&mixSongs,&mixSongs},0,nullptr,&mixObserver);
+ check(cutoffAt(0)==cutoffAt(12)&&cutoffAt(24)-cutoffAt(0)==200&&(filter[12][3]&15)==8,"Curve applies only to following fields");
+ std::cout<<"F3 cropped repeated range, movable group, dual SID mute/solo and ordered curve verified\n";
  // Synthetic absence of writes: one WAIT opcode and one block terminator.
  NativeResolvedInput silent;silent.config=c;silent.frames.resize(100);silent.sections={{100,1}};
  auto old=nativePhrase::plan(silent,nullptr,false,false);auto improved=nativePhrase::plan(silent);

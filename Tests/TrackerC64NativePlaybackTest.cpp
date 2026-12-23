@@ -31,6 +31,20 @@ int main(int argc,char** argv){try{
    std::cout<<(dual?"Dual ":"Single ")<<(ntsc?"NTSC ":"PAL ")<<exportProfileName(profile)<<" reSIDfp: frame "<<playback.currentFrame.load()<<", energy "<<energy<<"\n";
   }
  }
+ // Temporary monitoring changes audio, never the PSID bytes or Play counter.
+ {NativeResolvedInput in;in.config.model8580=true;in.frames.resize(80);
+  const auto f=frequency(60,in.config);in.frames.front()={{24,15},{0,uint8_t(f)},{1,uint8_t(f>>8)},{5,0},{6,0xf0},{4,0x21}};
+  auto p=compileGeneralNative(in,ExportProfile::fast);const auto bytes=p.sid();
+  Session original(p,22050.),muted(p,22050.);
+  std::array<float,256> a{},b{};double energy=0.,silent=0.;
+  for(int n=0;n<80;++n){if(!original.renderMonitor(a.data(),nullptr,256)||!muted.renderMonitor(b.data(),nullptr,256,1))throw std::runtime_error("monitor mute render failed");if(n>20)for(size_t i=0;i<a.size();++i){energy+=a[i]*a[i];silent+=b[i]*b[i];}}
+  std::cout<<"Monitor energy "<<energy<<", muted "<<silent<<", frames "<<original.currentFrame.load()<<"/"<<muted.currentFrame.load()<<", bytes equal "<<(muted.program.sid()==bytes)<<"\n";
+  if(energy<.001||silent>energy*.05||original.currentFrame.load()!=muted.currentFrame.load()||muted.program.sid()!=bytes||!muted.hasMonitorHistory()||original.hasMonitorHistory())throw std::runtime_error("monitor mute changes timer or PSID, or fails to silence");
+  Session::SeekState checkpoint;if(muted.saveSeekState(checkpoint))throw std::runtime_error("muted analog history must not enter seek index");
+  double restored=0.;for(int n=0;n<20;++n){if(!muted.renderMonitor(b.data(),nullptr,256))throw std::runtime_error("monitor unmute render");if(n>5)for(float x:b)restored+=x*x;}
+  if(restored<.001)throw std::runtime_error("monitor unmute does not restore voice");
+  std::cout<<"Temporary monitor mute/unmute: unchanged PSID and Play counter\n";
+ }
  if(argc==3)for(int i=1;i<argc;++i){
   auto project=biscot::compilerlab::loadProject(argv[i]);biscot::compilerlab::checkFragments(project);
   if(i==1)project.songs[0].at(project.start).songRepeat=4;
