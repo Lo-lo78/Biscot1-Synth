@@ -74,7 +74,9 @@ private:
  juce::Label title,help;
  // lane 0..2 => operators, lane 3 => Song global.
  int lane=0,row=0,cell=0,logicalCell=0,rememberedRow=0,lastOperatorLane=0;
- bool orderRecord=false;
+ bool orderPicker=false;
+ int orderPickerIndex=0;
+ std::vector<int> orderRefreshFields;
  bool orderMode=false,orderLengthShortcut=false,orderJump=false;
  int orderSelection=-1;
  int orderSavedRow=0,orderSavedCell=0;
@@ -85,6 +87,12 @@ private:
  void refreshOrder(bool speak);
  juce::String orderText(bool step=true)const;
  juce::String orderLabel(int col)const;
+ std::vector<int> orderFields()const;
+ std::vector<int> orderPickerGroups()const;
+ juce::String orderFieldLabel(int field)const;
+ juce::String orderPickerLabel(int group)const;
+ int orderOperatorSteps(const c64tracker::SongOrderEntry&,unsigned voice)const;
+ int orderCurveSteps(const c64tracker::SongOrderEntry&)const;
  int orderField(int col)const;
  int orderColumn(int field)const;
  int orderPatternSteps(const c64tracker::SongOrderEntry&)const;

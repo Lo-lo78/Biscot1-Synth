@@ -76,7 +76,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.85";
+constexpr auto biscotVersion="0.99.87";
 constexpr auto biscotReleaseDate="23 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.85",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.87",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -172,7 +172,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   +"\nRelease date: "+biscotReleaseDate
   +"\nAn accessible SID-inspired synthesizer with Single SID and optional independent Dual SID, plus a Single/Dual SID Table, Pattern and Song tracker. Keyboard-first Grid, Value and Edit controls; Standard and Keyboard themes (Ctrl+Alt+K)."
   +"\nDual SID: SID Pan step sizes 1, 2, 5, 10 and 20 percent. Chord 6 has its own two editable chip pans, both Center by default; Unison and Chord retain their own saved pans. Operator panning remains independent."
-  +"\nC64 Tracker: F3 Song orders F2 Patterns, with per-operator and global transpose (0.01 semitone), repeats, speed, Pattern Start/End/Length, cutoff offset and master volume (0–15), movable Curve and per-step mute/solo (R). Ctrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2). Ctrl+Up/Down changes Table or Pattern; Ctrl+Alt+Up/Down skips empty steps. Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project."
+  +"\nC64 Tracker: F3 Song orders F2 Patterns, with per-operator and global transpose (0.01 semitone), repeats, speed, Pattern Start/End/Length, cutoff offset and master volume (0–15), Loop Target/Count, movable curves, and Alt+Enter for operator ranges and SID Table overrides; S/M monitors only. Ctrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2). Ctrl+Up/Down changes Table or Pattern; Ctrl+Alt+Up/Down skips empty steps. Ctrl+T reports compiled RAM. Ctrl+Alt+Shift+I: New C64 project."
   +"\nNative SID Tables and Frame Editor: Filter Enable Auto/Off/On, Filter Priority 0–15 and signed Cutoff. F2 Filter Operators grants permission only. New triggers replace release; instrument settings remain independent. File > Export contains SID and PRG only."
   +"\nAlt+Q: Tracker (F1 SID Table, F2 Pattern, F3 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)

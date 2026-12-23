@@ -86,6 +86,70 @@ int main(){try{
  (void)resolveNativeArrangement(mixCfg,{&mixBank,&mixBank},{&mixSongs,&mixSongs},0,nullptr,&mixObserver);
  check(cutoffAt(0)==cutoffAt(12)&&cutoffAt(24)-cutoffAt(0)==200&&(filter[12][3]&15)==8,"Curve applies only to following fields");
  std::cout<<"F3 cropped repeated range, movable group, dual SID mute/solo and ordered curve verified\n";
+ // Dynamic row-local F3 controls, no source modification, exact timeline.
+ Config dynamic;dynamic.fixedPatternGrid=true;dynamic.setNativeStepFrames(6);
+ auto dynBank=initialBank();auto& dt=dynBank.at(0);dt.length=1;dt.cells(0,0)={{1,60},{2,1.},{2004,2},{3050,0}};
+ auto& replacement=dynBank.at(505);replacement.length=1;replacement.cells(0,0)={{1,72},{2,1.},{2004,2},{3050,0}};
+ auto& disabled=dynBank.at(999);disabled.length=1;disabled.cells(0,0)={{1,48},{2,1.},{2004,2},{3050,0}};
+ TrackerSongBank dynSongs;auto& ds=dynSongs.at(0);ds.laneLengths={4,4,4};
+ for(int op=0;op<3;++op)for(int row=0;row<4;++row){auto& st=ds.atStep(op,row);st.insert(1);st.values[1]=op==2?999:0;st.values[6]=1;}
+ check(orderUsedTables(&ds,0)==std::vector<int>{orderTableGroup(0,0),orderTableGroup(0,999)},"dynamic actual distinct source tables (noncontiguous slots)");
+ SongOrderEntry aRow{0,2},bRow{0,1};aRow.operatorWindows[1]={1,2};aRow.addGroup(orderOperatorGroup(1));
+ aRow.tableRules[orderTableGroup(0,0)]={true,505};aRow.addGroup(orderTableGroup(0,0));
+ aRow.tableRules[orderTableGroup(0,999)]={false,-1};aRow.addGroup(orderTableGroup(0,999));
+ aRow.curve=100;aRow.curveWindow={1,2};aRow.extraCurves.push_back({100,{3,4}});
+ aRow.groups.insert(std::find(aRow.groups.begin(),aRow.groups.end(),orderCurve)+1,orderCurveGroup(1));
+ aRow.cutoffOffset=0;bRow.cutoffOffset=120;aRow.masterVolume=15;bRow.masterVolume=0;
+ dynamic.songOrder={aRow,bRow};
+ check(parseSongOrder(songOrderText(dynamic.songOrder),decoded)&&decoded==dynamic.songOrder,"F3 dynamic persistence");
+ check(aRow.moveGroup(orderOperatorGroup(1)+2,-1),"move complete operator window");
+ const auto fieldList=aRow.fields();auto where=std::find(fieldList.begin(),fieldList.end(),orderOperatorGroup(1));
+ check(where!=fieldList.end()&&*(where+1)==orderOperatorGroup(1)+1&&*(where+2)==orderOperatorGroup(1)+2,"operator group atomic");
+ check(aRow.resolvedCurveRange(1,8)==std::pair<int,int>{3,4},"curve chain adjacent");
+ check(orderCurveProgress(aRow,orderMaster,0.,8)==0.&&orderCurveProgress(aRow,orderMaster,3.,8)==.5&&orderCurveProgress(aRow,orderMaster,5.,8)==1.,"curve segments, hold before/after");
+ auto zero=aRow;zero.curveWindow.end=-2;check(orderCurveProgress(zero,orderMaster,7,8)==0.,"zero length terminates curve chain");
+ std::array<std::vector<std::pair<unsigned,int>>,3> trigger{};
+ std::vector<std::array<unsigned,3>> wave(72);
+ NativeResolutionObserver dynObs;dynObs.voice=[&](const NativeVoiceObservation& x){if(x.tick<72){wave[x.tick][x.op]=x.registers[4]&0xf0;if(x.retrigger)trigger[x.op].emplace_back(x.tick,x.note);}};
+ auto dyn=resolveNativeArrangement(dynamic,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0,nullptr,&dynObs);
+ check(dyn.orderFrames[1]-dyn.orderFrames[0]==48.,"operator range does not shorten shared clock");
+ check(trigger[0]==std::vector<std::pair<unsigned,int>>{{0,72},{6,72},{12,72},{18,72},{24,72},{30,72},{36,72},{42,72},{48,60},{54,60},{60,60},{66,60}},"replacement only in first Song row");
+ check(trigger[1]==std::vector<std::pair<unsigned,int>>{{6,72},{12,72},{30,72},{36,72},{48,60},{54,60},{60,60},{66,60}},"operator window preserves original step positions in each repeat");
+ check(trigger[2]==std::vector<std::pair<unsigned,int>>{{48,48},{54,48},{60,48},{66,48}},"disabled Table suppresses triggers only in selected Song row");
+ for(unsigned tick=0;tick<48;++tick)if(tick%24<6||tick%24>=18)check(wave[tick][1]==0,"window silences voice outside range");
+ check(ds.findStep(0,0)->values[1]==0&&ds.findStep(2,0)->values[1]==999,"unchanged source Pattern");
+ for(auto profile:{ExportProfile::fast,ExportProfile::compact}){auto pg=compileGeneralNative(dyn,profile);check(pg.fits(),"F3 dynamic export fits");auto proof=verifyZeroPageFreeImage(dyn,{pg.image,loadAddress,pg.init,pg.play,pg.bssBytes,pg.freePageStart,pg.freePageCount});check(proof.complete,"F3 dynamic exact ordered SID writes");}
+ // No-op groups do not alter the exported image; the original direct path stays intact.
+ Config neutral=dynamic;neutral.songOrder={SongOrderEntry{0,1}};
+ auto before=compileArrangement(neutral,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0);
+ neutral.songOrder[0].addGroup(orderOperatorGroup(0));neutral.songOrder[0].addGroup(orderTableGroup(0,0));neutral.songOrder[0].tableRules[orderTableGroup(0,0)]={true,-1};
+ auto after=compileArrangement(neutral,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0);
+ check(before.image==after.image,"neutral dynamic groups do not change SID bytes");
+ // Dual SID identity and multispeed: same table number can be treated differently on the other chip.
+ Config dual=dynamic;dual.dual=true;dual.configureProjectMode(Config::ProjectMode::musicCia,2);dual.songOrder={aRow,bRow};
+ dual.songOrder[0].operatorWindows[4]={2,2};dual.songOrder[0].addGroup(orderOperatorGroup(4));
+ dual.songOrder[0].tableRules[orderTableGroup(1,0)]={false,-1};dual.songOrder[0].addGroup(orderTableGroup(1,0));
+ dual.songOrder[0].tableRules[orderTableGroup(1,999)]={true,505};dual.songOrder[0].addGroup(orderTableGroup(1,999));
+ std::array<std::vector<std::pair<unsigned,int>>,6> dualNotes;NativeResolutionObserver dualObserver;
+ dualObserver.voice=[&](const NativeVoiceObservation& x){if(x.retrigger)dualNotes[x.chip*3+x.op].emplace_back(x.tick,x.note);};
+ auto dualInput=resolveNativeArrangement(dual,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0,nullptr,&dualObserver);
+ check(dualInput.orderFrames[1]-dualInput.orderFrames[0]==96.,"2x preserves musical range");
+ check(dualNotes[0].front()==std::pair<unsigned,int>{0,72}&&dualNotes[3].front()==std::pair<unsigned,int>{96,60},"rules separate SID chips");
+ check(dualNotes[5].front()==std::pair<unsigned,int>{0,72}&&dualNotes[2].front()==std::pair<unsigned,int>{96,48},"high table IDs separate SID chips");
+ auto dualProgram=compileGeneralNative(dualInput,ExportProfile::fast);
+ check(dualProgram.fits(),"2x dual SID dynamic program fits");auto dualProof=verifyZeroPageFreeImage(dualInput,{dualProgram.image,loadAddress,dualProgram.init,dualProgram.play,dualProgram.bssBytes,dualProgram.freePageStart,dualProgram.freePageCount});check(dualProof.complete,"2x dual exact ordered SID writes");
+ // Editing a Song row after an End or an infinite loop is independent of the exported path.
+ dynamic.songOrder[0].end=true;
+ auto ended=resolveNativeArrangement(dynamic,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0);
+ check(ended.orderFrames.size()==2&&ended.orderFrames[1]<0,"export respects early Song End");
+ auto audition=auditionOrderConfig(dynamic,1);
+ auto auditionInput=resolveNativeArrangement(audition,{&dynBank,&dynBank},{&dynSongs,&dynSongs},0);
+ remapAuditionOrderFrames(auditionInput.orderFrames,2,1);
+ check(auditionInput.orderFrames[0]<0&&auditionInput.orderFrames[1]>=0&&dynamic.songOrder[0].end,"unreachable row gets independent audible transport anchor");
+ dynamic.songOrder[0].end=false;dynamic.songOrder[0].loopTarget=0;dynamic.songOrder[0].loopCount=0;
+ check(planArrangement(dynamic,dynSongs,0).orderRows==std::vector<int>{0},"export respects infinite loop");
+ check(planArrangement(auditionOrderConfig(dynamic,1),dynSongs,0).orderRows==std::vector<int>{0},"later row still editable");
+ std::cout<<"F3 independent windows, dynamic SID Table replacement/disable, sequential curves, End/Loop audition and exact 6510 writes verified\n";
  // Synthetic absence of writes: one WAIT opcode and one block terminator.
  NativeResolvedInput silent;silent.config=c;silent.frames.resize(100);silent.sections={{100,1}};
  auto old=nativePhrase::plan(silent,nullptr,false,false);auto improved=nativePhrase::plan(silent);

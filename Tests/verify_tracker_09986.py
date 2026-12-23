@@ -7,11 +7,18 @@ frame = read("Source/TrackerPatternPanel.cpp")
 prefs = read("Source/ShortcutPreferences.h")
 menu = read("Source/CommandMenus.h")
 session = read("Source/TrackerC64Session.h")
-order = song[song.index("juce::String TrackerSongPanel::orderLabel"):song.index("void TrackerSongPanel::suspendForLibrary")]
-for token in ["Pattern Start", "Pattern End", "Pattern Length", "orderColumn(field)", "moveGroup(field", "orderRecord=!orderRecord", "mix.toggle", "toggleNativeTrackerMonitorMix"]:
+order = song[song.index("std::vector<int> TrackerSongPanel::orderFields"):song.index("void TrackerSongPanel::suspendForLibrary")]
+for token in ["Pattern Start", "Pattern End", "Pattern Length", "orderColumn(field)", "moveGroup(field", "Loop Target", "Loop Count", "orderPickerGroups()", "orderUsedTables", "orderPickerLabel", "orderOperatorSteps", "orderCurveSteps", "search.next", "toggleNativeTrackerMonitorMix"]:
     assert token in order, token
-assert "Loop Target" not in order and "Loop Count" not in order
-assert 'orderMode=false;orderRecord=false;' in song
+assert "orderRecord" not in song
+assert 'orderMode=false;orderPicker=false;' in song
+processor = read("Source/PluginProcessor.cpp")
+engine = read("Source/TrackerC64Song.h")
+assert "Song step is not reached in this arrangement" not in processor
+for token in ["auditionOrderConfig", "remapAuditionOrderFrames", "ensureNativeTrackerSongArchive(sr,previewRow)"]:
+    assert token in processor, token
+for token in ["placeFixedLaneWindow", "applyOrderTableRules", "makeOrderCurvePlan", "entry.mix.variantKey()"]:
+    assert token in engine, token
 assert 'processor.trackerNativeMode?"Pattern copied":"Song copied"' in song
 assert 'processor.trackerNativeMode?"Table copied":"Pattern copied"' in frame
 assert '"songKeyMute", "Tracker Song: Toggle lane mute", {\'M\', 0}' in prefs
@@ -22,4 +29,4 @@ for token in ["frameParameterClipboard", "frameWholeClipboard", "parameterSearch
     assert token in f, token
 assert menu.count('", submenu"') == 2
 assert "hasMonitorHistory()" in session
-print("OK: 0.99.85 shared F3 groups, record, S/M, clipboard, picker navigation, submenu labels and monitor history guard")
+print("OK: 0.99.86 F3 dynamic groups, monitor S/M, loop-safe audition, frame accessibility")

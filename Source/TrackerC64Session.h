@@ -13,6 +13,8 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <cstring>
+#include <optional>
 namespace biscot::c64tracker {
 // Fixed gain fitted to the Player Original (F9) dry register playback, not live synth.
 // Mean dB ratio for triangle/saw/pulse/noise at MIDI 48, 60, 72, full sustain.
@@ -186,26 +188,56 @@ public:
   return true;
  }
 };
-// One snapshot roughly 70-80 KiB; choose a bounded stride for long songs.
-// Store a single immutable state per grid point; no emulator or audio file
-// per checkpoint. Reusing an entry never consumes it.
+// Player-style immutable page sharing. A restore reconstructs one complete
+// machine directly, never replays a delta chain. Only the scanner inserts;
+// a reader pins one Entry briefly and decompresses outside the mutex.
 class SeekIndex {
- std::mutex mutex;
- std::vector<std::shared_ptr<const Session::SeekState>> points;
+ static constexpr size_t pageSize=4096;
+ using Page=std::array<uint8_t,pageSize>;
+ struct Entry {Session::SeekState state;std::vector<std::shared_ptr<const Page>> pages;size_t bytes=0;bool pinned=false;};
+ mutable std::mutex mutex;
+ std::vector<std::shared_ptr<const Entry>> points;
 public:
  std::atomic<uint64_t> origin{std::numeric_limits<uint64_t>::max()};
  std::atomic<bool> complete{false};
- static constexpr size_t maxPoints=384;
- static uint64_t stride(uint64_t duration,double rate){return std::max<uint64_t>(uint64_t(rate), (duration+maxPoints-2)/(maxPoints-1));}
- void put(Session::SeekState s) {
-  auto p=std::make_shared<const Session::SeekState>(std::move(s));std::lock_guard lock(mutex);
-  if(points.size()<maxPoints&&(points.empty()||points.back()->position<p->position))points.push_back(std::move(p));
+ static constexpr size_t maxPoints=768;
+ static constexpr size_t rowReserve=120;
+ static uint64_t stride(uint64_t duration,double rate){
+  return std::max<uint64_t>(1,std::max<uint64_t>(uint64_t(rate*.25),(duration+maxPoints-rowReserve-2)/(maxPoints-rowReserve-1)));
  }
- std::shared_ptr<const Session::SeekState> closest(uint64_t target) {
+ bool put(Session::SeekState s,bool pin=false) {
+  if(s.machine.empty())return false;
   std::lock_guard lock(mutex);
-  const auto it=std::upper_bound(points.begin(),points.end(),target,[](uint64_t t,const auto& p){return t<p->position;});
-  return it==points.begin()?nullptr:*std::prev(it);
+  if(!points.empty()&&points.back()->state.position>=s.position)return false;
+  // Reserve row boundaries and evict an ordinary periodic point if a burst
+  // of urgent destinations fills the archive. Keep the start and every row.
+  if(points.size()>=maxPoints){
+   if(!pin)return false;
+   auto it=std::find_if(points.begin(),points.end(),[](const auto& p){return !p->pinned;});
+   if(it==points.end())return false;points.erase(it);
+  }
+  auto e=std::make_shared<Entry>();e->bytes=s.machine.size();e->pinned=pin;
+  const auto count=(e->bytes+pageSize-1)/pageSize;e->pages.reserve(count);
+  for(size_t i=0;i<count;++i){
+   const auto off=i*pageSize,n=std::min(pageSize,e->bytes-off);const auto* data=s.machine.data()+off;
+   if(!points.empty()&&i<points.back()->pages.size()&&std::memcmp(data,points.back()->pages[i]->data(),n)==0)e->pages.push_back(points.back()->pages[i]);
+   else{auto page=std::make_shared<Page>();std::memcpy(page->data(),data,n);e->pages.push_back(std::move(page));}
+  }
+  std::vector<uint8_t>().swap(s.machine);e->state=std::move(s);points.push_back(std::move(e));return true;
  }
- size_t size(){std::lock_guard lock(mutex);return points.size();}
+ uint64_t lastPosition()const{std::lock_guard lock(mutex);return points.empty()?0:points.back()->state.position;}
+ std::optional<uint64_t> closestPosition(uint64_t target)const{
+  std::lock_guard lock(mutex);
+  const auto it=std::upper_bound(points.begin(),points.end(),target,[](uint64_t t,const auto& p){return t<p->state.position;});
+  if(it==points.begin())return std::nullopt;return (*std::prev(it))->state.position;
+ }
+ std::shared_ptr<const Session::SeekState> closest(uint64_t target)const {
+  std::shared_ptr<const Entry> e;
+  {std::lock_guard lock(mutex);const auto it=std::upper_bound(points.begin(),points.end(),target,[](uint64_t t,const auto& p){return t<p->state.position;});if(it==points.begin())return {};e=*std::prev(it);}
+  auto state=std::make_shared<Session::SeekState>(e->state);state->machine.resize(e->bytes);
+  for(size_t i=0;i<e->pages.size();++i){const auto off=i*pageSize;std::memcpy(state->machine.data()+off,e->pages[i]->data(),std::min(pageSize,e->bytes-off));}
+  return state;
+ }
+ size_t size()const{std::lock_guard lock(mutex);return points.size();}
 };
 }

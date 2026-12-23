@@ -38,11 +38,11 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
   );
   for(size_t i=0;i<shortcuts::definitions.size();++i){const auto& d=shortcuts::definitions[i];if(d.original==shortcuts::disabledChord||!shortcuts::scopesOverlap(shortcuts::commandScope(i),shortcuts::songScope))continue;
    const std::string_view commandId(d.id);
-   if(orderMode&&(commandId=="songKeyRegionRepeat"||commandId=="songKeySlotPrev"||commandId=="songKeySlotNext"||commandId=="songKeyAddParameter"||commandId=="songKeyMidi"||commandId=="songKeySection4"))continue;
+   if(orderMode&&(commandId=="songKeyRegionRepeat"||commandId=="songKeySlotPrev"||commandId=="songKeySlotNext"||commandId=="songKeyRepeatAlias"||commandId=="songKeyMidi"||commandId=="songKeySection4"))continue;
 #if defined(BISCOT_PORTABLE_PLAYER)
    if(std::string_view(d.id)=="songKeyMidi")continue;
 #endif
-   if(trackerMenuCategory(d.id,juce::String(d.name))==group){auto item=CommandMenus::command(int(i),keys);if(orderMode&&commandId=="songKeyRepeatAlias")item.label="Record mute / solo";out.push_back(std::move(item));}}
+   if(trackerMenuCategory(d.id,juce::String(d.name))==group){auto item=CommandMenus::command(int(i),keys);out.push_back(std::move(item));}}
   if(group==0){out.push_back({10001,"Edit Shortcuts",{}});out.push_back({10005,"Save Shortcuts",{}});out.push_back({10006,"Load Shortcuts",{}});if(onMenuExport)out.push_back({10002,"Export SID / PRG",{}});}
   if(group==4&&processor.trackerNativeMode){out.push_back({10003,"New C64 Project","Ctrl+Alt+Shift+I"});out.push_back({10020,"Project Properties","Ctrl+Alt+Shift+P"});out.push_back({10021,"Project BPM",{}});out.push_back({10022,"Pattern timing",{}});}
 #if defined(BISCOT_PORTABLE_PLAYER)
@@ -82,7 +82,7 @@ TrackerSongPanel::TrackerSongPanel(BiscotProcessor& p):navigator(*this),numeric(
  navigator.setExplicitFocusOrder(1);
  navigator.onChange=[this]{
   if(refreshing||navigator.getSelectedId()<=0)return;
-  if(orderMode){orderCell=navigator.getSelectedId()-1;announce(orderText(false));return;}
+  if(orderMode){if(orderPicker)orderPickerIndex=navigator.getSelectedId()-1;else orderCell=navigator.getSelectedId()-1;announce(orderText(false));return;}
   if(picker){const int next=navigator.getSelectedId()-1;if(next==pickerIndex)return;pickerIndex=next;announce(positionText());}
   else {const int next=navigator.getSelectedId()-1;if(next==cell)return;cell=next;
    if(realStep())logicalCell=cell;
@@ -169,11 +169,11 @@ void TrackerSongPanel::restoreManualPlayOrigin(){
  refresh(false);
 }
 void TrackerSongPanel::close(bool preserveSongTransport){
- orderRecord=false;processor.clearNativeTrackerMonitorMix();
+ orderPicker=false;processor.clearNativeTrackerMonitorMix();
  if(processor.trackerNativeMode&&!(preserveSongTransport&&processor.nativeTrackerSongMode))processor.stopNativeTracker();stopTimer();processor.requestSongStop();manualPlayOriginValid=false;awaitingManualStop=false;setVisible(false);}
 void TrackerSongPanel::open(){
  if(processor.trackerNativeMode)processor.setNativeTrackerPlaybackMode(false);
- orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();
+ orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();
  monitor.setVisible(processor.trackerNativeMode);resized();
  if(!(processor.trackerNativeMode&&processor.nativeTrackerSongMode))processor.commitSongState();
  picker=false;search.reset();clearSelection();numeric.setVisible(false);refresh(false);setVisible(true);toFront(false);if(onWorkspaceTitle)onWorkspaceTitle("Tracker - Pattern "+juce::String(processor.trackerEditSongs().activeSong));
@@ -187,8 +187,8 @@ void TrackerSongPanel::open(){
 void TrackerSongPanel::openOrder(){
  if(!processor.trackerNativeMode||!processor.trackerNativeConfig.fixedPatternGrid){announce("Song order requires the C64 Pattern grid");return;}
  const bool opening=!isVisible();if(opening)open();
- if(!orderMode){orderRecord=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(true);}
- orderMode=true;orderLengthShortcut=false;orderJump=false;orderSelection=-1;picker=false;numeric.setVisible(false);clearSelection();
+ if(!orderMode){orderPicker=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(true);}
+ orderMode=true;orderPicker=false;orderLengthShortcut=false;orderJump=false;orderSelection=-1;picker=false;numeric.setVisible(false);clearSelection();
  const auto& cfg=processor.trackerNativeConfig;
  if(cfg.songOrder.empty()){
   try{const auto plan=c64tracker::planArrangement(cfg,processor.trackerEditSongs(),processor.trackerEditSongs().activeSong);
@@ -196,32 +196,84 @@ void TrackerSongPanel::openOrder(){
    for(size_t i=0;i<plan.songs.size();++i)entries.push_back({plan.songs[i],plan.repeats[i]});
    if(!entries.empty()&&plan.loopSection>=0){entries.back().loopTarget=plan.loopSection;entries.back().loopCount=0;}
    commitOrder(std::move(entries),false);
-  }catch(const std::exception& e){announce(juce::String(e.what()));orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();return;}
+  }catch(const std::exception& e){announce(juce::String(e.what()));orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();return;}
  }else if(cfg.songOrderLoop>=0){
   auto entries=cfg.songOrder;entries.back().loopTarget=cfg.songOrderLoop;entries.back().loopCount=0;commitOrder(std::move(entries),false);
  }
- refreshOrder(false);
+ refreshOrder(false);processor.warmNativeTrackerSong();
  if(orderRow>=0&&processor.nativeTrackerOrderRow!=orderRow){
   if(processor.nativeTrackerPlaying()){processor.nativeTrackerOrderRow=orderRow;processor.nativeTrackerAnchorSeconds=-1.;}
   else {const auto msg=processor.followNativeTrackerOrderStep(orderRow);if(msg.isNotEmpty())announce(msg);}
  }
  if(!opening){navigator.grabKeyboardFocus();announce("Song. "+orderText());}
 }
-int TrackerSongPanel::orderField(int col)const{
+std::vector<int> TrackerSongPanel::orderFields()const{
+ using namespace c64tracker;
  const auto& es=processor.trackerNativeConfig.songOrder;
- if(orderRow<0||size_t(orderRow)>=es.size())return col;
- return es[size_t(orderRow)].fields()[size_t(std::clamp(col,0,15))];
+ if(orderRow<0||size_t(orderRow)>=es.size())return {0,1};
+ const auto& e=es[size_t(orderRow)];auto fields=e.fields();
+ std::set<int> used;for(unsigned c=0;c<(processor.trackerNativeConfig.dual?2u:1u);++c)
+  for(int id:orderUsedTables(processor.trackerNativeSongs[c].find(e.pattern),c))used.insert(id);
+ fields.erase(std::remove_if(fields.begin(),fields.end(),[&](int f){return (isOrderTableField(f)&&!used.count(orderGroup(f)))||(isOrderOperatorField(f)&&unsigned((f-orderOperatorBase)/4)>=(processor.trackerNativeConfig.dual?6u:3u));}),fields.end());
+ return fields;
+}
+int TrackerSongPanel::orderField(int col)const{
+ if(refreshing&&!orderRefreshFields.empty())return orderRefreshFields[size_t(std::clamp(col,0,int(orderRefreshFields.size())-1))];
+ const auto fields=orderFields();return fields[size_t(std::clamp(col,0,int(fields.size())-1))];
 }
 int TrackerSongPanel::orderColumn(int field)const{
- const auto& es=processor.trackerNativeConfig.songOrder;if(orderRow<0||size_t(orderRow)>=es.size())return 0;
- const auto fields=es[size_t(orderRow)].fields();return int(std::find(fields.begin(),fields.end(),field)-fields.begin());
+ const auto fields=orderFields();const auto it=std::find(fields.begin(),fields.end(),field);
+ return it==fields.end()?0:int(it-fields.begin());
 }
 int TrackerSongPanel::orderPatternSteps(const c64tracker::SongOrderEntry& e)const{
  return c64tracker::orderPatternSteps({processor.trackerNativeSongs[0].find(e.pattern),processor.trackerNativeSongs[1].find(e.pattern)},processor.trackerNativeConfig.dual?2u:1u);
 }
+int TrackerSongPanel::orderOperatorSteps(const c64tracker::SongOrderEntry& e,unsigned voice)const{
+ const auto* source=processor.trackerNativeSongs[voice/3].find(e.pattern);
+ return source?std::max(1,source->laneLengths[voice%3]*source->laneRepeats[voice%3]):1;
+}
+int TrackerSongPanel::orderCurveSteps(const c64tracker::SongOrderEntry& e)const{
+ const auto [first,last]=e.range(orderPatternSteps(e));return std::min(c64tracker::maxOrderPatternSteps,(last-first+1)*int(e.repeat));
+}
+std::vector<int> TrackerSongPanel::orderPickerGroups()const{
+ using namespace c64tracker;std::vector<int> result;
+ const auto& es=processor.trackerNativeConfig.songOrder;if(orderRow<0||size_t(orderRow)>=es.size())return result;
+ const auto& e=es[size_t(orderRow)];
+ result=defaultOrderGroups;
+ for(unsigned c=0;c<(processor.trackerNativeConfig.dual?2u:1u);++c){
+  for(unsigned op=0;op<3;++op)result.push_back(orderOperatorGroup(c*3+op));
+  for(int id:orderUsedTables(processor.trackerNativeSongs[c].find(e.pattern),c))result.push_back(id);
+ }
+ for(unsigned i=1;i<=e.extraCurves.size();++i)result.push_back(orderCurveGroup(i));
+ const auto [first,last]=e.resolvedCurveRange(unsigned(e.extraCurves.size()),orderCurveSteps(e));
+ if(last>=first&&last<orderCurveSteps(e)-2&&e.extraCurves.size()+1<maxOrderCurves)result.push_back(orderCurveGroup(unsigned(e.extraCurves.size()+1)));
+ return result;
+}
+juce::String TrackerSongPanel::orderFieldLabel(int field)const{
+ using namespace c64tracker;
+ static const char* labels[]{"Pattern","Pattern Start","Pattern End","Pattern Length","Repeat","Transpose Op1","Transpose Op2","Transpose Op3","Global Transpose","Speed","Song End","Cutoff Offset","Master Volume","Curve 1","Mute","Solo","Loop Target","Loop Count","Curve 1 Start","Curve 1 End","Curve 1 Length"};
+ if(isOrderOperatorField(field)){
+  const int voice=(field-orderOperatorBase)/4,part=(field-orderOperatorBase)%4;
+  return (processor.trackerNativeConfig.dual?"SID "+juce::String(voice/3+1)+". ":juce::String{})+"Operator "+juce::String(voice%3+1)+(part==0?" Start":part==1?" End":" Length");
+ }
+ if(isOrderTableField(field)){
+  const int i=field-orderTableBase;return (processor.trackerNativeConfig.dual?"SID "+juce::String(i/orderTableChipStride+1)+". ":juce::String{})+"SID Table "+juce::String((i%orderTableChipStride)/2)+(i%2?" Replace":" Enable");
+ }
+ if(field>=orderCurveBase&&isOrderCurveField(field)){
+  const int i=(field-orderCurveBase)/4+2,part=(field-orderCurveBase)%4;
+  return "Curve "+juce::String(i)+(part==0?"":part==1?" Start":part==2?" End":" Length");
+ }
+ return field>=0&&field<int(std::size(labels))?juce::String(labels[field]):juce::String{};
+}
+juce::String TrackerSongPanel::orderPickerLabel(int group)const{
+ using namespace c64tracker;auto label=orderFieldLabel(group);
+ if(isOrderOperatorField(group))return label+" / End / Length";
+ if(isOrderTableField(group))return label+" / Replace";
+ if(group==orderPattern||isOrderCurveField(group))return label+" / Start / End / Length";
+ return label;
+}
 juce::String TrackerSongPanel::orderLabel(int col)const{
- static const char* labels[]{"Pattern","Pattern Start","Pattern End","Pattern Length","Repeat","Transpose Op1","Transpose Op2","Transpose Op3","Global Transpose","Speed","Song End","Cutoff Offset","Master Volume","Curve","Mute","Solo"};
- return orderRow<0?juce::String(col==0?"Length":"Engine Speed"):juce::String(labels[orderField(col)]);
+ return orderRow<0?juce::String(col==0?"Length":"Engine Speed"):orderFieldLabel(orderField(col));
 }
 double TrackerSongPanel::orderValue()const{
  using namespace c64tracker;
@@ -229,40 +281,55 @@ double TrackerSongPanel::orderValue()const{
  if(orderRow<0)return orderCell==0?double(entries.size()):double(processor.trackerNativeConfig.engineMultiplier());
  if(entries.empty())return 0.;
  const auto& e=entries[size_t(orderRow)];const int field=orderField(orderCell);
- const auto [first,last]=e.range(orderPatternSteps(e));const unsigned shift=processor.trackerNativeChip*3;
+ const auto [first,last]=e.range(orderPatternSteps(e));
+ if(isOrderOperatorField(field)){const unsigned vi=unsigned((field-orderOperatorBase)/4);const auto [a,z]=e.operatorWindows[vi].range(orderOperatorSteps(e,vi));const int part=(field-orderOperatorBase)%4;return part==0?a:part==1?z:std::max(0,z-a+1);}
+ if(isOrderTableField(field)){const auto it=e.tableRules.find(orderGroup(field));const auto rule=it==e.tableRules.end()?OrderTableRule{}:it->second;return (field-orderTableBase)%2?rule.replacement:double(rule.enabled);}
+ if(isOrderCurveField(field)){
+  const unsigned i=field>=orderCurveBase?unsigned((field-orderCurveBase)/4+1):0;const int part=i?(field-orderCurveBase)%4:field==orderCurve?0:field-orderCurveStart+1;
+  const auto [a,z]=e.resolvedCurveRange(i,orderCurveSteps(e));return part==0?e.curveShape(i):part==1?a:part==2?z:std::max(0,z-a+1);
+ }
  switch(field){case orderPattern:return e.pattern;case orderStart:return first;case orderEnd:return last;case orderLength:return last-first+1;
  case orderRepeat:return e.repeat;case orderTranspose1:case orderTranspose2:case orderTranspose3:return e.opTranspose[size_t(field-orderTranspose1)];
  case orderGlobalTranspose:return e.transpose;case orderSpeed:return e.speedQuarter/4.;case orderSongEnd:return e.end?1.:0.;case orderCutoff:return e.cutoffOffset;case orderMaster:return e.masterVolume;
- case orderMute:return (e.operatorMix.mute>>shift)&7u;case orderSolo:{const unsigned bits=(e.operatorMix.solo>>shift)&7u;return bits==4?3:bits==2?2:bits==1?1:0;}default:return e.curve;}
+ case orderLoopTarget:return e.loopTarget;case orderLoopCount:return e.loopCount;default:return 0.;}
 }
 juce::String TrackerSongPanel::orderText(bool step)const{
  using namespace c64tracker;
+ if(orderPicker){const auto groups=orderPickerGroups();return groups.empty()?"No parameters":orderPickerLabel(groups[size_t(std::clamp(orderPickerIndex,0,int(groups.size())-1))]);}
  auto value=orderValue();juce::String v=number(value);
  if(orderRow<0&&orderCell==1)v+=processor.trackerNativeConfig.usesCia()?"x, Music - CIA, read only":"x, Game - Raster, read only";
  if(orderRow>=0){
-  const int field=orderField(orderCell);
+  const int field=orderField(orderCell);const auto& e=processor.trackerNativeConfig.songOrder[size_t(orderRow)];
   if(field==orderSpeed)v+="x";
-  if(field==orderEnd&&processor.trackerNativeConfig.songOrder[size_t(orderRow)].patternEnd<0)v="Auto, "+v;
+  if(field==orderEnd&&e.patternEnd<0)v="Auto, "+v;
   if(field==orderSongEnd)v=value>0?"On":"Off";
-  if(field==orderMute||field==orderSolo){
-   const unsigned mask=field==orderMute?unsigned(value):(value>0?1u<<(unsigned(value)-1):0u);
-   v=mask?"Operator ":"Off";bool first=true;for(unsigned i=0;i<3;++i)if(mask&(1u<<i)){if(!first)v+=", ";v+=juce::String(i+1);first=false;}
-   if(processor.trackerNativeConfig.dual)v+=". SID "+juce::String(processor.trackerNativeChip+1);
+  if(field==orderLoopTarget)v=value<0?"Off":"Song step "+v;
+  if(field==orderLoopCount&&value==0)v="Infinite";
+  if(isOrderOperatorField(field)&&(field-orderOperatorBase)%4==1){const auto w=e.operatorWindows[size_t((field-orderOperatorBase)/4)];if(w.end==-1)v="Auto, "+v;else if(w.end==-2)v="Off";}
+  if(isOrderCurveField(field)){
+   const unsigned i=field>=orderCurveBase?unsigned((field-orderCurveBase)/4+1):0;const int part=i?(field-orderCurveBase)%4:field==orderCurve?0:field-orderCurveStart+1;
+   if(part==2){const auto w=e.curveRange(i);const auto [a,z]=e.resolvedCurveRange(i,orderCurveSteps(e));if(z<a)v="Off";else if(w.end==-1)v="Auto, "+v;}
   }
+  if(isOrderTableField(field))v=(field-orderTableBase)%2?(value<0?"Original":"Table "+v):(value>0?"On":"Off");
  }
  return (step&&orderRow>=0?"step "+juce::String(orderRow)+". ":juce::String{})+orderLabel(orderCell)+", "+v;
 }
 void TrackerSongPanel::refreshOrder(bool speak){
  const int size=int(processor.trackerNativeConfig.songOrder.size());
- orderRow=juce::jlimit(-1,size-1,orderRow);if(orderSelection>=size)orderSelection=-1;orderCell=juce::jlimit(0,orderRow<0?1:15,orderCell);
+ orderRow=juce::jlimit(-1,size-1,orderRow);if(orderSelection>=size)orderSelection=-1;orderRefreshFields=orderFields();orderCell=juce::jlimit(0,int(orderRefreshFields.size())-1,orderCell);
  if(onWorkspaceTitle&&isShowing())onWorkspaceTitle("Tracker - Song"+(orderRow>=0?" - step "+juce::String(orderRow):juce::String{}));
  title.setText("Biscot1 Tracker - F3 Song",juce::dontSendNotification);
- help.setText("L: Length | P: Repeat | R: Record mute/solo | S/M: Solo/Mute | Ctrl+1: Length / Engine Speed | Ctrl+2: Steps | Enter: edit | Ctrl+Enter: Go to Pattern | Space: play Song | F1/F2: edit | Alt+Shift+M: export",juce::dontSendNotification);
+ help.setText("L: Length | P: Repeat | S/M: Monitor Solo/Mute | Ctrl+1: Length / Engine Speed | Ctrl+2: Steps | Alt+Enter: parameters | Enter: edit | Ctrl+Enter: Go to Pattern | Space: play Song",juce::dontSendNotification);
  refreshing=true;navigator.clear(juce::dontSendNotification);
- const int saved=orderCell;
- for(int i=0;i<(orderRow<0?2:16);++i){orderCell=i;navigator.addItem(orderText(false),i+1);}
- orderCell=saved;navigator.setSelectedId(orderCell+1,juce::dontSendNotification);refreshing=false;
- repaint();if(speak)announce(orderText());
+ if(orderPicker){const auto groups=orderPickerGroups();orderPickerIndex=std::clamp(orderPickerIndex,0,std::max(0,int(groups.size())-1));
+  for(size_t i=0;i<groups.size();++i)navigator.addItem(orderPickerLabel(groups[i]),int(i)+1);
+  navigator.setSelectedId(orderPickerIndex+1,juce::dontSendNotification);
+ }else{
+  const int saved=orderCell;const int n=int(orderRefreshFields.size());
+  for(int i=0;i<n;++i){orderCell=i;navigator.addItem(orderText(false),i+1);}
+  orderCell=saved;navigator.setSelectedId(orderCell+1,juce::dontSendNotification);
+ }
+ refreshing=false;orderRefreshFields.clear();repaint();if(speak)announce(orderText());
 }
 bool TrackerSongPanel::commitOrder(std::vector<c64tracker::SongOrderEntry> next,bool record){
  auto before=processor.trackerNativeConfig.songOrder;
@@ -279,9 +346,28 @@ void TrackerSongPanel::setOrderValue(double value){
  if(orderRow<0){const int n=juce::jlimit(1,100,v);next.resize(size_t(n));}
  else if(size_t(orderRow)<next.size()){
   auto& e=next[size_t(orderRow)];
-  using namespace c64tracker;const int field=orderField(orderCell);const int steps=orderPatternSteps(e);const auto [first,last]=e.range(steps);const unsigned shift=processor.trackerNativeChip*3;
-  switch(field){
-   case orderPattern:{const int slot=juce::jlimit(0,99,v);if(e.pattern!=slot){e.pattern=slot;e.patternStart=0;e.patternEnd=-1;}break;}
+  using namespace c64tracker;const int field=orderField(orderCell);const int steps=orderPatternSteps(e);const auto [first,last]=e.range(steps);
+  auto editWindow=[&](OrderWindow& w,int part,int available,int minimum=0){
+   if(available<=minimum)return;
+   const int a=std::clamp(w.start,minimum,available-1);
+   if(part==0){w.start=std::clamp(v,minimum,available-1);if(w.end>=0)w.end=std::clamp(w.end,w.start,available-1);}
+   else if(part==1){w.start=a;w.end=v<0?std::clamp(v,-2,-1):std::clamp(v,a,available-1);}
+   else {w.start=a;w.end=v<=0?-2:a+std::clamp(v,1,available-a)-1;}
+  };
+  if(isOrderOperatorField(field)){
+   const unsigned vi=unsigned((field-orderOperatorBase)/4);editWindow(e.operatorWindows[vi],(field-orderOperatorBase)%4,orderOperatorSteps(e,vi));
+  }else if(isOrderTableField(field)){
+   auto& r=e.tableRules[orderGroup(field)];
+   if((field-orderTableBase)%2){const unsigned chip=unsigned((field-orderTableBase)/orderTableChipStride);const int target=std::clamp(v,-1,orderTableSlots-1);
+    if(target>=0&&!processor.trackerNativePatterns[chip].find(target)){announce("SID Table does not exist");return;}r.replacement=target;
+   }else r.enabled=v>0;
+  }else if(isOrderCurveField(field)){
+   const unsigned i=field>=orderCurveBase?unsigned((field-orderCurveBase)/4+1):0;const int part=i?(field-orderCurveBase)%4:field==orderCurve?0:field-orderCurveStart+1;
+   if(part==0)e.curveShape(i)=std::clamp(v,-100,100);
+   else {const int count=orderCurveSteps(e);const auto prev=i?e.resolvedCurveRange(i-1,count):std::pair<int,int>{0,-1};const int min=i?prev.second+1:0;auto& w=e.curveRange(i);const int requestedStart=w.start;editWindow(w,part-1,count,min);if(part!=1&&requestedStart<min)w.start=requestedStart;}
+  }else switch(field){
+   case orderPattern:{const int slot=juce::jlimit(0,99,v);if(e.pattern!=slot){e.pattern=slot;e.patternStart=0;e.patternEnd=-1;e.operatorWindows={};e.tableRules.clear();e.curveWindow={};e.extraCurves.clear();
+    e.groups.erase(std::remove_if(e.groups.begin(),e.groups.end(),[](int g){return isOrderOperatorField(g)||isOrderTableField(g)||(g>=orderCurveBase&&isOrderCurveField(g));}),e.groups.end());}break;}
    case orderStart:e.patternStart=std::clamp(v,0,steps-1);if(e.patternEnd>=0)e.patternEnd=std::clamp(last,e.patternStart,steps-1);break;
    case orderEnd:e.patternStart=first;e.patternEnd=v<0?-1:std::clamp(v,first,steps-1);break;
    case orderLength:e.patternStart=first;e.patternEnd=first+std::clamp(v,1,steps-first)-1;break;
@@ -291,10 +377,10 @@ void TrackerSongPanel::setOrderValue(double value){
    case orderSongEnd:e.end=v>0;break;
    case orderCutoff:e.cutoffOffset=juce::jlimit(-2047,2047,v);break;
    case orderMaster:e.masterVolume=juce::jlimit(0,15,v);break;
-   case orderCurve:e.curve=juce::jlimit(-100,100,v);break;
+   case orderLoopTarget:e.loopTarget=std::clamp(v,-1,orderRow);break;
+   case orderLoopCount:e.loopCount=unsigned(std::clamp(v,0,256));break;
    case orderGlobalTranspose:e.transpose=trackerQuantizeTranspose(value);break;
-   case orderMute:e.operatorMix.mute=(e.operatorMix.mute&~(7u<<shift))|(unsigned(std::clamp(v,0,7))<<shift);e.operatorMix.solo&=~e.operatorMix.mute;break;
-   case orderSolo:e.operatorMix.solo=(e.operatorMix.solo&~(7u<<shift))|(v>0?1u<<(shift+unsigned(std::clamp(v,1,3)-1)):0u);e.operatorMix.mute&=~e.operatorMix.solo;break;
+
   }
  }
  if(commitOrder(std::move(next)))announce(orderText(false).fromFirstOccurrenceOf(", ",false,false));
@@ -313,13 +399,45 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
   }
   return false;
  }
+ if(orderPicker){
+  using namespace c64tracker;const auto groups=orderPickerGroups();
+  if(code==juce::KeyPress::escapeKey){orderPicker=false;search.reset();refreshOrder(true);return true;}
+  if(groups.empty()){orderPicker=false;refreshOrder(true);return true;}
+  if(code==juce::KeyPress::returnKey){
+   const int g=groups[size_t(orderPickerIndex)];auto next=entries;auto& e=next[size_t(orderRow)];
+   if(g>=orderCurveBase&&isOrderCurveField(g)&&size_t((g-orderCurveBase)/4)==e.extraCurves.size()){
+    const auto [a,z]=e.resolvedCurveRange(unsigned(e.extraCurves.size()),orderCurveSteps(e));
+    if(z>=a&&z<orderCurveSteps(e)-2){
+     const int old=orderCurveGroup(unsigned(e.extraCurves.size()));e.extraCurves.push_back({100,{0,-1}});
+     const auto where=std::find(e.groups.begin(),e.groups.end(),old);e.groups.insert(where==e.groups.end()?e.groups.end():std::next(where),g);
+    }
+   }else e.addGroup(g);
+   if(isOrderTableField(g))e.tableRules.try_emplace(g);
+   const bool remain=m.isCtrlDown();orderPicker=remain;search.reset();const bool changed=commitOrder(std::move(next));orderCell=orderColumn(g);refreshOrder(!remain);
+   if(remain)announce(orderPickerLabel(g)+(changed?" inserted":" already present"));return true;
+  }
+  int move=0;
+  if(code==juce::KeyPress::upKey)move=-1;else if(code==juce::KeyPress::downKey)move=1;
+  else if(code==juce::KeyPress::leftKey)move=-8;else if(code==juce::KeyPress::rightKey)move=8;
+  else if(code==juce::KeyPress::pageUpKey)move=-5;else if(code==juce::KeyPress::pageDownKey)move=5;
+  else if(code==juce::KeyPress::homeKey)move=m.isCtrlDown()?-orderPickerIndex:-(orderPickerIndex%8);
+  else if(code==juce::KeyPress::endKey)move=m.isCtrlDown()?int(groups.size())-1-orderPickerIndex:std::min(7-orderPickerIndex%8,int(groups.size())-1-orderPickerIndex);
+  if(move){const int n=std::clamp(orderPickerIndex+move,0,int(groups.size())-1);if(n!=orderPickerIndex){orderPickerIndex=n;search.reset();refreshOrder(true);}return true;}
+  if(const auto ch=biscotParameterSearchCharacter(k);ch!=0){
+   const int found=search.next((wchar_t)ch,orderPickerIndex,int(groups.size()),m.isShiftDown()?-1:1,juce::Time::getMillisecondCounter(),[&](int i){return std::wstring(orderPickerLabel(groups[size_t(i)]).toWideCharPointer());});
+   if(found>=0){orderPickerIndex=found;refreshOrder(true);}return true;
+  }return true;
+ }
+ if(m.isAltDown()&&!m.isCtrlDown()&&code==juce::KeyPress::returnKey&&orderRow>=0){
+  orderPicker=true;orderPickerIndex=0;search.reset();refreshOrder(true);return true;
+ }
   const auto chord=shortcuts::fromKey(k);
- if(defaultShortcuts.matches("trackerPagePattern",chord)){orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();close(true);if(onPattern)onPattern();return true;}
- if(defaultShortcuts.matches("trackerPageSong",chord)){orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);refresh(false);announce(positionText(true));return true;}
+ if(defaultShortcuts.matches("trackerPagePattern",chord)){orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();close(true);if(onPattern)onPattern();return true;}
+ if(defaultShortcuts.matches("trackerPageSong",chord)){orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);refresh(false);announce(positionText(true));return true;}
  if(defaultShortcuts.matches("trackerPageOrder",chord)){announce("Song. "+orderText());return true;}
  if(defaultShortcuts.matches("trackerPagePlaybackMode",chord)){announce(processor.toggleNativeTrackerPlaybackMode());return true;}
- if(code==juce::KeyPress::escapeKey){orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);refresh(false);announce(positionText(true));return true;}
- if(m.isAltDown()&&!m.isCtrlDown()&&letter('q')){orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();close();if(onExit)onExit();return true;}
+ if(code==juce::KeyPress::escapeKey){orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);refresh(false);announce(positionText(true));return true;}
+ if(m.isAltDown()&&!m.isCtrlDown()&&letter('q')){orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();close();if(onExit)onExit();return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&letter('a')){if(onAbout)onAbout();return true;}
  if(!m.isShiftDown()&&(m.isCtrlDown()!=m.isAltDown())&&letter('t')){monitor.enter();return true;}
  if(m.isShiftDown()&&!m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)return true;
@@ -340,7 +458,7 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
  }
  if(m.isCtrlDown()&&!m.isAltDown()&&letter('o')){if(onPresetBrowser)onPresetBrowser(false);return true;}
  if(m.isCtrlDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey){
-  if(orderRow>=0){const int slot=entries[size_t(orderRow)].pattern;orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);changeSong(slot);refresh(false);announce(positionText(true));}return true;
+  if(orderRow>=0){const int slot=entries[size_t(orderRow)].pattern;orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();processor.setNativeTrackerPlaybackMode(false);changeSong(slot);refresh(false);announce(positionText(true));}return true;
  }
  if(shortcuts::isHostUndoKey(k)){auto& from=m.isShiftDown()?orderRedo:orderUndo;auto& to=m.isShiftDown()?orderUndo:orderRedo;if(!from.empty()){auto before=entries;auto target=from.back();if(commitOrder(std::move(target),false)){from.pop_back();to.push_back(std::move(before));announce(orderText());}}return true;}
  if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('j')&&!entries.empty()){orderJump=true;openNumeric(EditPurpose::value,"Song step",juce::String(std::max(0,orderRow)));return true;}
@@ -350,13 +468,8 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
   else{orderClipboard.assign(entries.begin()+a,entries.begin()+b+1);if(letter('x')){for(int i=a;i<=b;++i)next[size_t(i)]={};commitOrder(std::move(next));orderSelection=-1;}announce(juce::String(b-a+1)+(letter('x')?" Song steps cut":" Song steps copied"));}return true;
  }
  if(!m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()){
-  if(letter('r')){orderRecord=!orderRecord;processor.clearNativeTrackerMonitorMix();announce(orderRecord?"Record mute and solo on":"Record mute and solo off");return true;}
   if(code>='1'&&code<='3'){lastOperatorLane=code-'1';announce("SID "+juce::String(processor.trackerNativeChip+1)+". Operator "+juce::String(lastOperatorLane+1));return true;}
-  if(letter('m')||letter('s')){const bool solo=letter('s');if(orderRecord){
-    if(orderRow<0){announce("Select a Song step");return true;}auto next=entries;auto& mix=next[size_t(orderRow)].operatorMix;mix.toggle(processor.trackerNativeChip,unsigned(lastOperatorLane),solo);
-    const bool enabled=((solo?mix.solo:mix.mute)&(1u<<(processor.trackerNativeChip*3+unsigned(lastOperatorLane))))!=0;
-    if(commitOrder(std::move(next)))announce("Operator "+juce::String(lastOperatorLane+1)+(solo?", solo":", mute")+(enabled?", recorded on":", recorded off"));
-   }else{const auto enabled=processor.toggleNativeTrackerMonitorMix(unsigned(lastOperatorLane),solo);announce("Operator "+juce::String(lastOperatorLane+1)+(solo?", solo":", mute")+(enabled?", on":", off"));}return true;}
+  if(letter('m')||letter('s')){const bool solo=letter('s');const auto enabled=processor.toggleNativeTrackerMonitorMix(unsigned(lastOperatorLane),solo);announce("Operator "+juce::String(lastOperatorLane+1)+(solo?", solo":", mute")+(enabled?", on":", off"));return true;}
  }
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('h')){processor.switchTrackerNativeChip();refreshOrder(true);return true;}
  if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&orderRow>=0&&(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey)){
@@ -370,40 +483,72 @@ bool TrackerSongPanel::handleOrder(const juce::KeyPress& k,bool editing){
   orderLengthShortcut=true;orderSavedRow=orderRow;orderSavedCell=orderCell;if(length){if(orderRow>=0)orderLastRow=orderRow;orderRow=-1;orderCell=0;}else orderCell=orderColumn(c64tracker::orderRepeat);
   refreshOrder(false);openNumeric(EditPurpose::value,length?"Length":"Repeat",number(orderValue()));return true;
  }
-  if((!m.isCtrlDown()&&!m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)||(m.isAltDown()&&letter('e'))){if(orderRow<0&&orderCell==1){announce(orderText(false));return true;}const bool autoEnd=orderRow>=0&&orderField(orderCell)==c64tracker::orderEnd&&entries[size_t(orderRow)].patternEnd<0;openNumeric(EditPurpose::value,orderLabel(orderCell)+(orderRow>=0&&orderField(orderCell)==c64tracker::orderEnd?" (-1 Auto)":""),autoEnd?juce::String("-1"):number(orderValue()));return true;}
+ if((!m.isCtrlDown()&&!m.isShiftDown()&&!m.isAltDown()&&code==juce::KeyPress::returnKey)||(m.isAltDown()&&letter('e'))){
+  using namespace c64tracker;if(orderRow<0&&orderCell==1){announce(orderText(false));return true;}
+  auto editValue=orderValue();auto label=orderLabel(orderCell);
+  if(orderRow>=0){const auto& e=entries[size_t(orderRow)];const int f=orderField(orderCell);
+   if(f==orderEnd){label+=" (-1 Auto)";if(e.patternEnd<0)editValue=-1;}
+   else if(isOrderOperatorField(f)&&(f-orderOperatorBase)%4==1){label+=" (-1 Auto, -2 Off)";if(e.operatorWindows[size_t((f-orderOperatorBase)/4)].end<0)editValue=e.operatorWindows[size_t((f-orderOperatorBase)/4)].end;}
+   else if(f==orderCurveEnd||(f>=orderCurveBase&&isOrderCurveField(f)&&(f-orderCurveBase)%4==2)){const unsigned i=f==orderCurveEnd?0:unsigned((f-orderCurveBase)/4+1);label+=" (-1 Auto, -2 Off)";if(e.curveRange(i).end<0)editValue=e.curveRange(i).end;}
+   else if(f==orderLoopTarget)label+=" (-1 Off)";
+   else if(f==orderLoopCount)label+=" (0 Infinite)";
+   else if(isOrderTableField(f)&&(f-orderTableBase)%2)label+=" (-1 Original)";
+  }
+  openNumeric(EditPurpose::value,label,number(editValue));return true;
+ }
  if(m.isAltDown()&&!m.isCtrlDown()){
   if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){int next=juce::jlimit(0,int(jumpSizes.size())-1,jumpIndex+(code==juce::KeyPress::leftKey?-1:1));if(next!=jumpIndex){jumpIndex=next;announce("Increment "+juce::String(jumpSizes[size_t(jumpIndex)]));}return true;}
   const int field=orderField(orderCell);const double increment=orderRow>=0?(field==c64tracker::orderSpeed?.25:(field>=c64tracker::orderTranspose1&&field<=c64tracker::orderGlobalTranspose)?.01:1.):1.;
   const int jump=orderRow<0&&orderCell==1?1:jumpSizes[size_t(jumpIndex)];
+  if(orderRow>=0&&c64tracker::isOrderTableField(field)&&(field-c64tracker::orderTableBase)%2&&
+    (code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||code==juce::KeyPress::pageUpKey||code==juce::KeyPress::pageDownKey)){
+   const unsigned chip=unsigned((field-c64tracker::orderTableBase)/c64tracker::orderTableChipStride);std::vector<int> targets{-1};
+   for(const auto& [id,table]:processor.trackerNativePatterns[chip].patterns)targets.push_back(id);
+   const int current=int(orderValue());auto it=std::lower_bound(targets.begin(),targets.end(),current);
+   const int direction=code==juce::KeyPress::upKey?1:code==juce::KeyPress::downKey?-1:code==juce::KeyPress::pageUpKey?5:-5;
+   int index=int(it-targets.begin());if(it==targets.end()||*it!=current){if(direction>0)--index;}
+   const int target=targets[size_t(std::clamp(index+direction*jump,0,int(targets.size())-1))];setOrderValue(target);return true;
+  }
   if(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||code==juce::KeyPress::pageUpKey||code==juce::KeyPress::pageDownKey){setOrderValue(orderValue()+increment*jump*(code==juce::KeyPress::upKey?1:code==juce::KeyPress::downKey?-1:code==juce::KeyPress::pageUpKey?5:-5));return true;}
  }
  if(m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&(code=='1'||code=='2')){
   orderSelection=-1;if(code=='1'){if(orderRow>=0)orderLastRow=orderRow;orderRow=-1;orderCell=0;}
   else if(!entries.empty()){orderRow=std::clamp(orderLastRow,0,int(entries.size())-1);orderCell=0;processor.followNativeTrackerOrderStep(orderRow);}refreshOrder(true);return true;
  }
- // F3 has a fixed set of fields; each row is occupied by a Pattern.
+ // Every F3 row keeps the shared Pattern clock.
  if(m.isCtrlDown()&&m.isAltDown()&&!m.isShiftDown()&&orderRow>=0&&(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey)){
   int next=std::clamp(orderRow+(code==juce::KeyPress::upKey?-1:1),0,int(entries.size())-1);
   if(next!=orderRow){const int field=orderField(orderCell);orderSelection=-1;orderRow=next;orderCell=orderColumn(field);orderLastRow=next;processor.followNativeTrackerOrderStep(next);refreshOrder(true);}return true;
  }
-  if(m.isCtrlDown()||m.isAltDown())return true;
- if((code==juce::KeyPress::deleteKey||code==juce::KeyPress::backspaceKey)&&orderRow>=0){auto next=entries;const int a=orderSelection<0?orderRow:std::min(orderSelection,orderRow),b=orderSelection<0?orderRow:std::max(orderSelection,orderRow);for(int i=a;i<=b;++i)next[size_t(i)]={};orderSelection=-1;if(commitOrder(std::move(next)))announce(orderText());return true;}
- if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){int next=juce::jlimit(0,orderRow<0?1:15,orderCell+(code==juce::KeyPress::leftKey?-1:1));if(next!=orderCell){orderSelection=-1;orderCell=next;refreshOrder(false);announce(orderText(false));}return true;}
+ if((code==juce::KeyPress::deleteKey||code==juce::KeyPress::backspaceKey)&&orderRow>=0&&!m.isAltDown()){
+  using namespace c64tracker;auto next=entries;auto& e=next[size_t(orderRow)];const int g=orderGroup(orderField(orderCell));
+  if(!m.isCtrlDown()&&orderSelection<0&&!isCoreOrderGroup(g)){
+   if(isOrderOperatorField(g))e.operatorWindows[size_t((g-orderOperatorBase)/4)]={};
+   if(isOrderTableField(g))e.tableRules.erase(g);
+   if(g>=orderCurveBase&&isOrderCurveField(g)){
+    const size_t i=size_t((g-orderCurveBase)/4);e.extraCurves.resize(i);
+    e.groups.erase(std::remove_if(e.groups.begin(),e.groups.end(),[&](int id){return id>=g&&isOrderCurveField(id);}),e.groups.end());
+   }else e.groups.erase(std::remove(e.groups.begin(),e.groups.end(),g),e.groups.end());
+  }else{const int a=orderSelection<0?orderRow:std::min(orderSelection,orderRow),b=orderSelection<0?orderRow:std::max(orderSelection,orderRow);for(int i=a;i<=b;++i)next[size_t(i)]={};}
+  orderSelection=-1;if(commitOrder(std::move(next)))announce(orderText());return true;
+ }
+ if(m.isCtrlDown()||m.isAltDown())return true;
+ if(code==juce::KeyPress::leftKey||code==juce::KeyPress::rightKey){int next=juce::jlimit(0,int(orderFields().size())-1,orderCell+(code==juce::KeyPress::leftKey?-1:1));if(next!=orderCell){orderSelection=-1;orderCell=next;refreshOrder(false);announce(orderText(false));}return true;}
  if(code==juce::KeyPress::upKey||code==juce::KeyPress::downKey||code==juce::KeyPress::pageUpKey||code==juce::KeyPress::pageDownKey||code==juce::KeyPress::homeKey||code==juce::KeyPress::endKey){
   if(orderRow<0||entries.empty())return true;const int n=int(entries.size());
   int next=code==juce::KeyPress::homeKey?0:code==juce::KeyPress::endKey?n-1:juce::jlimit(0,n-1,orderRow+(code==juce::KeyPress::upKey?-1:code==juce::KeyPress::downKey?1:code==juce::KeyPress::pageUpKey?-5:5));
   if(next!=orderRow){if(m.isShiftDown()){if(orderSelection<0)orderSelection=orderRow;}else orderSelection=-1;const int field=orderField(orderCell);orderRow=next;orderCell=orderColumn(field);orderLastRow=next;const auto msg=processor.followNativeTrackerOrderStep(orderRow);refreshOrder(!m.isShiftDown());if(m.isShiftDown())announce("Steps "+juce::String(std::min(orderSelection,orderRow))+" to "+juce::String(std::max(orderSelection,orderRow))+" selected");else if(msg.isNotEmpty())announce(msg);}return true;
  }
- if(code==juce::KeyPress::tabKey)announce(juce::String(orderRecord?"Record mute and solo on. ":"")+"Song. "+orderText());
+ if(code==juce::KeyPress::tabKey)announce("Song. "+orderText());
  return true;
 }
 void TrackerSongPanel::suspendForLibrary(){
- orderRecord=false;processor.clearNativeTrackerMonitorMix();
+ orderPicker=false;processor.clearNativeTrackerMonitorMix();
  if(processor.trackerNativeMode)processor.stopNativeTracker();stopTimer();setVisible(false);}
 void TrackerSongPanel::announceLibraryResult(const juce::String& s){announce(s);}
 void TrackerSongPanel::restoreAfterPreset(bool clearHistory){
  const auto epoch=processor.trackerHistoryEpoch.load();clearHistory|=epoch!=lastHistoryEpoch;lastHistoryEpoch=epoch;
- picker=false;search.reset();if(clearHistory){history.clear();pairedHistory.clear();orderUndo.clear();orderRedo.clear();orderClipboard.clear();orderSelection=-1;orderRow=orderCell=orderLastRow=0;orderMode=false;orderRecord=false;processor.clearNativeTrackerMonitorMix();}clipboard={};otherSongClipboard.reset();clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
+ picker=false;search.reset();if(clearHistory){history.clear();pairedHistory.clear();orderUndo.clear();orderRedo.clear();orderClipboard.clear();orderSelection=-1;orderRow=orderCell=orderLastRow=0;orderMode=false;orderPicker=false;processor.clearNativeTrackerMonitorMix();}clipboard={};otherSongClipboard.reset();clearSelection();numeric.setVisible(false);stopTimer();manualPlayOriginValid=false;awaitingManualStop=false;
  readCursor();refresh();
 }
 const std::vector<TrackerSongParameter>& TrackerSongPanel::pickerParameters()const{
@@ -626,7 +771,7 @@ void TrackerSongPanel::changeLane(int next){
  if(realStep())previewCurrentStep();
 }
 void TrackerSongPanel::changeSong(int next){
- orderRecord=false;
+ orderPicker=false;
  next=juce::jlimit(0,TrackerSongBank::maxSongs-1,next);
  if(next==processor.trackerEditSongs().activeSong)return;
  const int oldLength=length(),oldRow=row,oldCell=cell;
@@ -944,7 +1089,7 @@ bool TrackerSongPanel::handle(const juce::KeyPress& inputKey,bool editing){
  const auto& configured=shortcutSettings?*shortcutSettings:defaultShortcuts;
  if(!editing&&!menuDispatch&&processor.trackerNativeMode&&configured.matches("songKeyExport",shortcuts::fromKey(inputKey))){if(onNativeExport)onNativeExport();return true;}
  if(!editing&&!menuDispatch){const auto hot=menuHotkey(shortcuts::fromKey(inputKey),configured,shortcuts::songScope);if(hot){menus.open(hot==1);return true;}}
- const auto mapped=(editing||menuDispatch)?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker);
+ const auto mapped=(editing||menuDispatch)?std::optional<juce::KeyPress>{inputKey}:shortcuts::trackerActionKey(configured,inputKey,shortcuts::songScope,picker||orderPicker);
  if(!mapped)return true;const auto& k=*mapped;
  if(processor.trackerNativeMode&&!editing){
   const auto chord=shortcuts::fromKey(k);const auto mods=shortcuts::ctrl|shortcuts::alt|shortcuts::shift;

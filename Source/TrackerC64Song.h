@@ -74,7 +74,7 @@ inline NativeFragmentRates nativeFragmentRates(const NativeFragmentVoice& voice,
  return {sync*tempo*pitch,pitch};
 }
 struct Event {double at=0,duration=0;const TrackerSongClip* clip=nullptr;int step=0;double transpose=0;double stopAt=1.e30;double end()const noexcept{return std::min(at+duration,stopAt);}};
-struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;std::vector<TrackerAutomatedParameter> rangeInitialAutomation;};
+struct LaneTimeline {std::vector<Event> events,polyEvents;std::vector<NativeFragmentEvent> fragments;std::vector<std::pair<double,const TrackerSongRowFx*>> fx;double end=0,polyEnd=0;std::vector<double> rowFrames;SongAutomationRows automationRows;std::vector<SongAutomationEvent> automation;std::vector<TrackerAutomatedParameter> rangeInitialAutomation;bool cutAtStart=false;};
 inline LaneTimeline timeline(const TrackerPlayableSong& song,int lane,double grid,const TrackerSong* source=nullptr,const NativeFragmentBank* fragments=nullptr,double bpm=120.,double fixedEnd=0.,bool carryPastEnd=false){
  const bool fixed=fixedEnd>0.;
  LaneTimeline t;const auto k=size_t(lane);const auto& clips=song.clips[k];
@@ -270,11 +270,15 @@ struct FixedOccurrence {int slot;std::array<const TrackerSong*,2> source;unsigne
 struct FixedArrangement {std::vector<FixedOccurrence> order;int loop=-1;};
 struct FixedBlock {
  std::array<TrackerPlayableSong,2> songs;
+ std::array<TrackerSong,2> editedSources;
  std::array<LaneTimeline,6> lanes;
+ std::array<std::pair<int,int>,6> operatorRanges{};
+ unsigned windowMask=0;
+ int rangeFirst=0,steps=1;
  double duration=0;
 };
 inline void appendFixedLane(LaneTimeline& dst,const LaneTimeline& src,double offset){
- double first=1.e30;
+ double first=src.cutAtStart?offset:1.e30;
  if(!src.events.empty())first=std::min(first,src.events.front().at+offset);
  if(!src.polyEvents.empty())first=std::min(first,src.polyEvents.front().at+offset);
  if(!src.fragments.empty())first=std::min(first,src.fragments.front().at+offset);
@@ -333,6 +337,67 @@ inline void cropFixedLane(LaneTimeline& t,double begin,double end){
  for(auto& x:t.rowFrames)x-=begin;
  t.end=end-begin;
 }
+// Operator cropping keeps the shared Pattern clock and preserves pointers to
+// owned automation rows. Explicit silence never slides the remaining triggers.
+inline void placeFixedLaneWindow(LaneTimeline& t,double displacement,double duration){
+ for(auto& e:t.events){e.at+=displacement;e.stopAt+=displacement;}
+ for(auto& e:t.polyEvents){e.at+=displacement;e.stopAt+=displacement;}
+ for(auto& f:t.fragments)f.at+=displacement;
+ for(auto& f:t.fx)f.first+=displacement;
+ for(auto& a:t.automation){a.at+=displacement;a.end+=displacement;}
+ for(auto& r:t.rowFrames)r+=displacement;
+ if(displacement>0.)t.automation.insert(t.automation.begin(),{0.,displacement,0,nullptr});
+ t.end=duration;t.cutAtStart=true;
+}
+static_assert(orderTableSlots==TrackerPatternBank::maxPatterns);
+inline std::vector<int> orderUsedTables(const TrackerSong* source,unsigned chip){
+ std::set<int> ids;if(source)for(unsigned op=0;op<3;++op)for(const auto& [row,step]:source->lanes[op])
+  if(row>=0&&row<source->laneLengths[op]&&step.contains(1)&&step.values[1]>=0&&step.values[1]<orderTableSlots)ids.insert(orderTableGroup(chip,int(step.values[1])));
+ return {ids.begin(),ids.end()};
+}
+inline void applyOrderTableRules(TrackerSong& source,const TrackerPatternBank& bank,unsigned chip,const SongOrderEntry& mix){
+ for(unsigned op=0;op<3;++op)for(auto& [row,step]:source.lanes[op]){
+  if(!step.contains(1)||step.values[1]<0||step.values[1]>=orderTableSlots)continue;
+  const int original=int(step.values[1]);auto it=mix.tableRules.find(orderTableGroup(chip,original));if(it==mix.tableRules.end())continue;
+  const auto rule=it->second;
+  if(!rule.enabled){step.erase(1);continue;}
+  if(rule.replacement<0||rule.replacement==original)continue;
+  const auto* target=bank.find(rule.replacement);if(!target)continue; // deleted replacement: original
+  const auto* old=bank.find(original);const int first=std::clamp(int(step.values[5]),0,target->length-1);
+  const bool full=old&&step.values[5]==0&&step.values[6]>=old->length;
+  step.values[1]=rule.replacement;step.values[5]=first;
+  step.values[6]=full?target->length:std::clamp(int(step.values[6]),1,target->length-first);
+ }
+}
+struct OrderCurvePlan {
+ struct Span {int start,end,shape;double before;};
+ std::vector<Span> spans;
+ double total=0.;
+ double progress(double position)const{
+  if(total<=0.)return 0.;
+  const auto it=std::upper_bound(spans.begin(),spans.end(),position,[](double p,const Span& span){return p<span.end;});
+  if(it==spans.end())return 1.;
+  const int n=it->end-it->start;
+  return (it->before+n*trackerCurveProgress(std::clamp((position-it->start)/n,0.,1.),it->shape))/total;
+ }
+};
+inline OrderCurvePlan makeOrderCurvePlan(const SongOrderEntry& e,int field,int steps){
+ OrderCurvePlan plan;int end=-1;
+ std::unordered_map<int,size_t> positions;for(size_t i=0;i<e.groups.size();++i)positions.emplace(e.groups[i],i);
+ const auto target=positions.find(field);if(target==positions.end())return plan;
+ for(unsigned i=0;i<=e.extraCurves.size();++i){
+  const auto& w=e.curveRange(i);const int a=std::max(w.start,end+1);
+  if(w.end==-2||a>=steps)break;
+  end=w.end<0?steps-1:std::clamp(w.end,a,steps-1);
+  const auto group=positions.find(orderCurveGroup(i));const int shape=e.curveShape(i);
+  if(!shape||group==positions.end()||group->second>=target->second)continue;
+  plan.spans.push_back({a,end+1,shape,plan.total});plan.total+=end-a+1;
+ }
+ return plan;
+}
+inline double orderCurveProgress(const SongOrderEntry& e,int field,double position,int steps){
+ return makeOrderCurvePlan(e,field,steps).progress(position);
+}
 inline int orderPatternSteps(const std::array<const TrackerSong*,2>& sources,unsigned chips)noexcept{
  int steps=1;for(unsigned c=0;c<chips;++c)if(sources[c])for(unsigned op=0;op<3;++op)
   steps=std::max(steps,std::clamp(sources[c]->laneLengths[op],1,4096)*std::clamp(sources[c]->laneRepeats[op],1,1000));
@@ -375,7 +440,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   }
   return compiled;
  };
- std::map<std::tuple<int,double,unsigned,int,int>,FixedBlock> cache;
+ std::map<std::tuple<int,double,unsigned,int,int,std::vector<int>>,FixedBlock> cache;
  struct Occurrence {double at;int slot;const FixedBlock* block;int orderRow;const SongOrderEntry* mix;const SongOrderEntry* nextMix;double mixStart,mixEnd;};
  std::vector<Occurrence> occurrences;
  int loopOccurrence=-1;bool continuousLoop=arrangement&&arrangement->loop>=0;
@@ -383,18 +448,30 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   for(size_t orderIndex=0;orderIndex<arrangement->order.size();++orderIndex){
    const auto& entry=arrangement->order[orderIndex];
    const int fullSteps=orderPatternSteps(entry.source,chips);const auto [rangeFirst,rangeLast]=entry.mix.range(fullSteps);
-   auto [it,inserted]=cache.try_emplace(std::make_tuple(entry.slot,entry.transpose,entry.speedQuarter,rangeFirst,rangeLast));
+   auto [it,inserted]=cache.try_emplace(std::make_tuple(entry.slot,entry.transpose,entry.speedQuarter,rangeFirst,rangeLast,entry.mix.variantKey()));
    auto& b=it->second;
    if(inserted){
     const double speed=entry.speedQuarter/4., localGrid=grid/speed;
-    for(unsigned c=0;c<chips;++c){b.songs[c]=createSong(c,entry.source[c]);for(unsigned op=0;op<3;++op)b.duration=std::max(b.duration,localGrid*b.songs[c].lengths[op]*b.songs[c].repeats[op]);}
+    auto effective=entry.source;
+    for(unsigned c=0;c<chips;++c){
+     if(entry.mix.hasTableOverrides()&&effective[c]){b.editedSources[c]=*effective[c];applyOrderTableRules(b.editedSources[c],*banks[c],c,entry.mix);effective[c]=&b.editedSources[c];}
+     b.songs[c]=createSong(c,effective[c]);for(unsigned op=0;op<3;++op)b.duration=std::max(b.duration,localGrid*b.songs[c].lengths[op]*b.songs[c].repeats[op]);
+    }
+    b.rangeFirst=rangeFirst;b.steps=rangeLast-rangeFirst+1;
     if(b.duration>=maxSongFrames-1)throw std::runtime_error("Pattern exceeds C64 frame capacity");
     for(unsigned c=0;c<chips;++c)for(unsigned op=0;op<3;++op){
-     auto& lane=b.lanes[c*3+op];lane=timeline(b.songs[c],op,localGrid,entry.source[c],fragments,cfg.bpm*speed,b.duration,true);
+     auto& lane=b.lanes[c*3+op];lane=timeline(b.songs[c],op,localGrid,effective[c],fragments,cfg.bpm*speed,b.duration,true);
      for(auto& e:lane.events)e.transpose+=entry.transpose;
      for(auto& e:lane.polyEvents)e.transpose+=entry.transpose;
      for(auto& e:lane.fragments)e.transpose+=entry.transpose;
-     if(rangeFirst!=0||rangeLast!=fullSteps-1)cropFixedLane(lane,rangeFirst*localGrid,(rangeLast+1)*localGrid);
+     const unsigned voice=c*3+op;const auto window=entry.mix.operatorWindows[voice];
+     if(window.active()){
+      const auto [a,z]=window.range(b.songs[c].lengths[op]*b.songs[c].repeats[op]);
+      const int begin=std::max(rangeFirst,a),end=std::min(rangeLast,z);
+      b.windowMask|=1u<<voice;b.operatorRanges[voice]={begin,end};
+      if(end<begin){lane=LaneTimeline{};lane.end=b.steps*localGrid;lane.cutAtStart=true;}
+      else {cropFixedLane(lane,begin*localGrid,(end+1)*localGrid);placeFixedLaneWindow(lane,(begin-rangeFirst)*localGrid,b.steps*localGrid);}
+     }else if(rangeFirst!=0||rangeLast!=fullSteps-1)cropFixedLane(lane,rangeFirst*localGrid,(rangeLast+1)*localGrid);
     }
     if(rangeFirst!=0||rangeLast!=fullSteps-1)b.duration=(rangeLast-rangeFirst+1)*localGrid;
    }
@@ -434,6 +511,7 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
  for(unsigned c=0;c<chips;++c){filterOwner[c]=song[c].filterOwner;filterMask[c]=song[c].filterMask;lfoOwners[c]=song[c].lfoOwners;lastFilterOwner[c]=filterOwner[c];lastLfoOwner[c]=lfoOwners[c];}
  for(auto& c:lfos)for(int l=0;l<3;++l)c[l].reset(l);
  size_t occurrenceIndex=0;
+ const SongOrderEntry* curvePlanEntry=nullptr;std::array<OrderCurvePlan,2> curvePlans;
  for(unsigned tick=0;tick<renderCount;++tick){
   if(deep&&tick%128==0)deep->update(5+unsigned(10ull*tick/std::max(1u,renderCount)));
   if(arrangement){
@@ -452,12 +530,24 @@ inline Program compileSong(const Config& cfg,const std::array<const TrackerPatte
   std::array<double,3> songPitch{};double songCutoff=0.,songMaster=15.;unsigned songMute=0;
   if(arrangement){
    const auto& occ=occurrences[occurrenceIndex];const auto& a=*occ.mix;const auto& b=*occ.nextMix;
-   const double progress=trackerCurveProgress(std::clamp((tick-occ.mixStart)/std::max(1.,occ.mixEnd-occ.mixStart),0.,1.),a.curve);
-   auto interp=[&](double from,double to){return from+(to-from)*progress;};
+   const double localGrid=occ.block->duration/occ.block->steps;
+   const int steps=occ.block->steps*int(a.repeat);
+   const double position=(tick-occ.mixStart)/localGrid;
+   if(curvePlanEntry!=&a){curvePlanEntry=&a;if(a.curveWindow.active()||!a.extraCurves.empty()){curvePlans[0]=makeOrderCurvePlan(a,orderCutoff,steps);curvePlans[1]=makeOrderCurvePlan(a,orderMaster,steps);}}
+   auto interp=[&](int field,double from,double to){
+    const double progress=!a.curveWindow.active()&&a.extraCurves.empty()?(a.curveAppliesTo(field)?trackerCurveProgress(std::clamp((tick-occ.mixStart)/std::max(1.,occ.mixEnd-occ.mixStart),0.,1.),a.curve):0.):curvePlans[field==orderCutoff?0:1].progress(position);
+    return from+(to-from)*progress;
+   };
    for(unsigned op=0;op<3;++op)songPitch[op]=a.opTranspose[op];
-   songCutoff=a.curveAppliesTo(orderCutoff)?interp(a.cutoffOffset,b.cutoffOffset):a.cutoffOffset;
-   songMaster=a.curveAppliesTo(orderMaster)?interp(a.masterVolume,b.masterVolume):a.masterVolume;
+   songCutoff=interp(orderCutoff,a.cutoffOffset,b.cutoffOffset);
+   songMaster=interp(orderMaster,a.masterVolume,b.masterVolume);
    songMute=a.operatorMix.effective();
+   if(occ.block->windowMask){
+    const int row=occ.block->rangeFirst+int(std::floor((tick-occ.at)/localGrid+1.e-8));
+    for(unsigned vi=0;vi<chips*3;++vi)if(occ.block->windowMask&(1u<<vi)){
+     const auto [first,last]=occ.block->operatorRanges[vi];if(row<first||row>last)songMute|=1u<<vi;
+    }
+   }
   }
   auto& frame=frames[tick];std::array<uint8_t,64> regs{};
   auto forceGateOff=[&](unsigned reg){if(previous[reg]&1){previous[reg]&=0xfe;frame.push_back({uint8_t(reg),previous[reg]});}};
@@ -881,6 +971,21 @@ inline ArrangementPlan planArrangement(const TrackerSongBank& global,int start){
 }
 // The explicit order list is a third level, independent of F2 slot IDs.
 // A Pattern may occur anywhere in the list, with different repeat counts.
+inline Config auditionOrderConfig(const Config& cfg,int row){
+ auto preview=cfg;
+ if(row<0||row>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song step");
+ preview.songOrder.erase(preview.songOrder.begin(),preview.songOrder.begin()+row);
+ for(auto& e:preview.songOrder){if(e.loopTarget<row){e.loopTarget=-1;e.loopCount=1;}else e.loopTarget-=row;}
+ preview.songOrderLoop=cfg.songOrderLoop<row?-1:cfg.songOrderLoop-row;
+ // Audition from the selected position, independently of any earlier End or Loop.
+ preview.loop=false;
+ return preview;
+}
+inline void remapAuditionOrderFrames(std::vector<double>& frames,size_t size,int row){
+ if(row<0)return;std::vector<double> mapped(size,-1.);
+ for(size_t i=0;i<frames.size()&&i+size_t(row)<size;++i)mapped[i+size_t(row)]=frames[i];
+ frames=std::move(mapped);
+}
 inline ArrangementPlan planArrangement(const Config& cfg,const TrackerSongBank& global,int start){
  if(!cfg.fixedPatternGrid||cfg.songOrder.empty())return planArrangement(global,start);
  if(cfg.songOrder.size()>100||cfg.songOrderLoop< -1||cfg.songOrderLoop>=int(cfg.songOrder.size()))throw std::invalid_argument("Invalid Song order loop");

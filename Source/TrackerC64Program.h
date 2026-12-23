@@ -33,10 +33,42 @@ struct Section {unsigned end=0,repeats=1;};
 enum OrderField : int { orderPattern,orderStart,orderEnd,orderLength,orderRepeat,
  orderTranspose1,orderTranspose2,orderTranspose3,orderGlobalTranspose,orderSpeed,
  orderSongEnd,orderCutoff,orderMaster,orderCurve,orderMute,orderSolo };
-inline constexpr std::array<int,13> defaultOrderGroups{orderPattern,orderRepeat,
+inline constexpr std::array<int,13> legacyOrderGroups{orderPattern,orderRepeat,
  orderTranspose1,orderTranspose2,orderTranspose3,orderGlobalTranspose,orderSpeed,
  orderSongEnd,orderCurve,orderCutoff,orderMaster,orderMute,orderSolo};
+inline constexpr int orderLoopTarget=16,orderLoopCount=17,orderCurveStart=18,orderCurveEnd=19,orderCurveLength=20;
+inline constexpr int orderOperatorBase=100,orderCurveBase=200,orderTableBase=2000000,maxOrderCurves=250000;
 inline constexpr int maxOrderPatternSteps=4096*1000;
+inline constexpr int orderTableSlots=1000,orderTableChipStride=2*orderTableSlots;
+inline const std::vector<int> defaultOrderGroups{orderPattern,orderRepeat,orderTranspose1,orderTranspose2,orderTranspose3,orderGlobalTranspose,orderSpeed,
+ orderLoopTarget,orderLoopCount,orderSongEnd,orderCurve,orderCutoff,orderMaster};
+inline int orderOperatorGroup(unsigned voice){return orderOperatorBase+4*int(voice);}
+inline bool isOrderOperatorField(int f){return f>=orderOperatorBase&&f<orderOperatorBase+24&&(f-orderOperatorBase)%4<3;}
+inline int orderCurveGroup(unsigned index){return index==0?orderCurve:orderCurveBase+4*int(index-1);}
+inline bool isOrderCurveField(int f){return f==orderCurve||(f>=orderCurveStart&&f<=orderCurveLength)||(f>=orderCurveBase&&f<orderCurveBase+4*(maxOrderCurves-1));}
+inline bool isOrderTableField(int f){return f>=orderTableBase&&f<orderTableBase+2*orderTableChipStride;}
+inline int orderTableGroup(unsigned chip,int table){return orderTableBase+orderTableChipStride*int(chip)+2*table;}
+inline int orderGroup(int f){
+ if(f>=orderStart&&f<=orderLength)return orderPattern;
+ if(f>=orderCurveStart&&f<=orderCurveLength)return orderCurve;
+ if(isOrderOperatorField(f))return f-(f-orderOperatorBase)%4;
+ if(f>=orderCurveBase&&isOrderCurveField(f))return f-(f-orderCurveBase)%4;
+ if(isOrderTableField(f))return f-(f-orderTableBase)%2;
+ return f;
+}
+inline bool isCoreOrderGroup(int g){return std::find(defaultOrderGroups.begin(),defaultOrderGroups.end(),g)!=defaultOrderGroups.end();}
+struct OrderWindow {
+ int start=0,end=-1; // inclusive; -1 Auto; -2 disabled (Length 0)
+ bool operator==(const OrderWindow&)const=default;
+ bool valid()const{return start>=0&&start<maxOrderPatternSteps&&end>=-2&&end<maxOrderPatternSteps&&(end<0||end>=start);}
+ bool active()const{return start!=0||end!=-1;}
+ std::pair<int,int> range(int steps)const{
+  const int a=std::clamp(start,0,std::max(0,steps-1));
+  return {a,end==-2?a-1:end==-1?steps-1:std::clamp(end,a,std::max(a,steps-1))};
+ }
+};
+struct OrderCurveSegment {int shape=100;OrderWindow window{};bool operator==(const OrderCurveSegment&)const=default;};
+struct OrderTableRule {bool enabled=true;int replacement=-1;bool operator==(const OrderTableRule&)const=default;};
 struct TrackerOperatorMix {
  unsigned mute=0,solo=0; // 3 bits per SID; one solo per SID
  bool operator==(const TrackerOperatorMix&)const=default;
@@ -56,30 +88,70 @@ struct TrackerOperatorMix {
 struct SongOrderEntry {int pattern=0;unsigned repeat=1;double transpose=0;unsigned speedQuarter=4;int loopTarget=-1;unsigned loopCount=1;bool end=false;std::array<double,3> opTranspose{};int cutoffOffset=0,masterVolume=15,curve=0;
  int patternStart=0,patternEnd=-1; // inclusive, -1 follows the full Pattern
  TrackerOperatorMix operatorMix{};
- std::array<int,13> groups=defaultOrderGroups;
- bool hasExtension()const noexcept{return patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{}||groups!=defaultOrderGroups;}
- bool hasMix()const noexcept{return opTranspose!=std::array<double,3>{}||cutoffOffset!=0||masterVolume!=15||curve!=0||patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{};}
- bool validExtension()const noexcept{
-  return patternStart>=0&&patternStart<maxOrderPatternSteps&&patternEnd>=-1&&
-   patternEnd<maxOrderPatternSteps&&(patternEnd<0||patternEnd>=patternStart)&&operatorMix.valid()&&
-   std::is_permutation(groups.begin(),groups.end(),defaultOrderGroups.begin());
+ std::vector<int> groups=defaultOrderGroups;
+ std::array<OrderWindow,6> operatorWindows{};
+ std::map<int,OrderTableRule> tableRules; // keyed by the source Table and SID, not the replacement
+ OrderWindow curveWindow{};
+ std::vector<OrderCurveSegment> extraCurves;
+ bool hasWindows()const{return std::any_of(operatorWindows.begin(),operatorWindows.end(),[](auto w){return w.active();});}
+ bool hasTableOverrides()const{for(auto [id,r]:tableRules)if(!r.enabled||(r.replacement>=0&&r.replacement!=(id-orderTableBase)%orderTableChipStride/2))return true;return false;}
+ bool hasExtension()const{return patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{}||groups!=defaultOrderGroups||hasWindows()||!tableRules.empty()||curveWindow.active()||!extraCurves.empty();}
+ bool hasMix()const{return opTranspose!=std::array<double,3>{}||cutoffOffset!=0||masterVolume!=15||curve!=0||patternStart!=0||patternEnd!=-1||operatorMix!=TrackerOperatorMix{}||hasWindows()||hasTableOverrides()||curveWindow.active()||!extraCurves.empty();}
+ bool validExtension()const{
+  if(patternStart<0||patternStart>=maxOrderPatternSteps||patternEnd< -1||patternEnd>=maxOrderPatternSteps||(patternEnd>=0&&patternEnd<patternStart)||!operatorMix.valid()||groups.size()>size_t(maxOrderCurves+2*orderTableSlots+30)||extraCurves.size()>=maxOrderCurves||!curveWindow.valid()||tableRules.size()>2*orderTableSlots)return false;
+  std::set<int> seen;
+  for(int id:groups){
+   if(orderGroup(id)!=id||!seen.insert(id).second)return false;
+   if(!isCoreOrderGroup(id)&&!(id>=orderTranspose1&&id<=orderTranspose3)&&!isOrderOperatorField(id)&&!(id>=orderCurveBase&&isOrderCurveField(id))&&!isOrderTableField(id))return false;
+   if(id>=orderCurveBase&&isOrderCurveField(id)&&size_t((id-orderCurveBase)/4)>=extraCurves.size())return false;
+  }
+  for(int id:defaultOrderGroups)if(!seen.count(id))return false;
+  for(auto w:operatorWindows)if(!w.valid())return false;
+  for(auto x:extraCurves)if(!x.window.valid()||x.shape< -100||x.shape>100)return false;
+  for(auto [id,r]:tableRules)if(!isOrderTableField(id)||orderGroup(id)!=id||r.replacement< -1||r.replacement>=orderTableSlots)return false;
+  return true;
  }
  std::pair<int,int> range(int steps)const noexcept{
   steps=std::max(1,steps);const int first=std::clamp(patternStart,0,steps-1);
   const int last=patternEnd<0?steps-1:std::clamp(patternEnd,first,steps-1);
   return {first,last};
  }
- std::array<int,16> fields()const noexcept{
-  std::array<int,16> out{};size_t pos=0;
-  for(int id:groups){out[pos++]=id;if(id==orderPattern){out[pos++]=orderStart;out[pos++]=orderEnd;out[pos++]=orderLength;}}
+ std::vector<int> fields()const{
+  std::vector<int> out;
+  for(int id:groups){out.push_back(id);
+   if(id==orderPattern)out.insert(out.end(),{orderStart,orderEnd,orderLength});
+   else if(id==orderCurve)out.insert(out.end(),{orderCurveStart,orderCurveEnd,orderCurveLength});
+   else if(isOrderOperatorField(id))out.insert(out.end(),{id+1,id+2});
+   else if(isOrderCurveField(id))out.insert(out.end(),{id+1,id+2,id+3});
+   else if(isOrderTableField(id))out.push_back(id+1);
+  }
   return out;
  }
- bool curveAppliesTo(int field)const noexcept{return std::find(groups.begin(),groups.end(),orderCurve)<std::find(groups.begin(),groups.end(),field);}
+ bool curveAppliesTo(int field,int group=orderCurve)const noexcept{return std::find(groups.begin(),groups.end(),group)<std::find(groups.begin(),groups.end(),field);}
  bool moveGroup(int field,int direction)noexcept{
-  const int group=field>=orderStart&&field<=orderLength?orderPattern:field;
+  const int group=orderGroup(field);
   auto it=std::find(groups.begin(),groups.end(),group);if(it==groups.end())return false;
   const auto pos=it-groups.begin(),next=pos+direction;if(next<0||next>=int(groups.size()))return false;
   std::swap(groups[size_t(pos)],groups[size_t(next)]);return true;
+ }
+ void addGroup(int g){if(std::find(groups.begin(),groups.end(),g)==groups.end())groups.push_back(g);}
+ OrderWindow& curveRange(unsigned i){return i?extraCurves.at(i-1).window:curveWindow;}
+ const OrderWindow& curveRange(unsigned i)const{return i?extraCurves.at(i-1).window:curveWindow;}
+ int& curveShape(unsigned i){return i?extraCurves.at(i-1).shape:curve;}
+ int curveShape(unsigned i)const{return i?extraCurves.at(i-1).shape:curve;}
+ std::pair<int,int> resolvedCurveRange(unsigned index,int steps)const{
+  int end=-1;
+  for(unsigned i=0;i<=index;++i){
+   const auto& w=curveRange(i);const int a=std::max(w.start,end+1);
+   if(w.end==-2||a>=steps)return {std::min(a,steps),std::min(a,steps)-1};
+   end=w.end<0?steps-1:std::clamp(w.end,a,steps-1);
+   if(i==index)return {a,end};
+  }return {0,-1};
+ }
+ std::vector<int> variantKey()const{
+  std::vector<int> k;
+  if(hasWindows()||hasTableOverrides()){for(auto w:operatorWindows){k.push_back(w.start);k.push_back(w.end);}for(auto [id,r]:tableRules)if(!r.enabled||(r.replacement>=0&&r.replacement!=(id-orderTableBase)%orderTableChipStride/2)){k.push_back(id);k.push_back(r.enabled);k.push_back(r.replacement);}}
+  return k;
  }
  bool operator==(const SongOrderEntry&)const=default;};
 // User-facing order list uses the existing zero-based F2 slot numbers.
@@ -88,7 +160,9 @@ inline std::string songOrderPitchText(double v){
  char buffer[64];auto result=std::to_chars(buffer,buffer+sizeof(buffer),v);return result.ec==std::errc{}?std::string(buffer,result.ptr):std::string("0");
 }
 inline std::string songOrderText(const std::vector<SongOrderEntry>& order){
- std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end||e.hasMix()||e.hasExtension())s+=":"+songOrderPitchText(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));if(e.hasMix()||e.hasExtension()){for(double v:e.opTranspose)s+=":"+songOrderPitchText(v);for(int v:{e.cutoffOffset,e.masterVolume,e.curve})s+=":"+std::to_string(v);if(e.hasExtension()){for(int v:{e.patternStart,e.patternEnd,int(e.operatorMix.mute),int(e.operatorMix.solo)})s+=":"+std::to_string(v);for(int v:e.groups)s+=":"+std::to_string(v);}}}return s;
+ std::string s;for(auto e:order){if(!s.empty())s+=", ";s+=std::to_string(e.pattern);if(e.repeat!=1)s+="x"+std::to_string(e.repeat);if(e.transpose||e.speedQuarter!=4||e.loopTarget!=-1||e.loopCount!=1||e.end||e.hasMix()||e.hasExtension())s+=":"+songOrderPitchText(e.transpose)+":"+std::to_string(e.speedQuarter)+":"+std::to_string(e.loopTarget)+":"+std::to_string(e.loopCount)+":"+std::to_string(int(e.end));if(e.hasMix()||e.hasExtension()){for(double v:e.opTranspose)s+=":"+songOrderPitchText(v);for(int v:{e.cutoffOffset,e.masterVolume,e.curve})s+=":"+std::to_string(v);if(e.hasExtension()){auto add=[&](int v){s+=":"+std::to_string(v);};for(int v:{-2,e.patternStart,e.patternEnd,int(e.operatorMix.mute),int(e.operatorMix.solo),int(e.groups.size())})add(v);
+ for(int v:e.groups)add(v);for(auto w:e.operatorWindows){add(w.start);add(w.end);}add(int(e.tableRules.size()));for(auto [id,r]:e.tableRules){add(id);add(int(r.enabled));add(r.replacement);}
+ add(e.curveWindow.start);add(e.curveWindow.end);add(int(e.extraCurves.size()));for(auto x:e.extraCurves){add(x.shape);add(x.window.start);add(x.window.end);}}}}return s;
 }
 inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& out){
  std::vector<SongOrderEntry> next;
@@ -110,8 +184,25 @@ inline bool parseSongOrder(std::string_view text,std::vector<SongOrderEntry>& ou
     if(mix[0]<-2047||mix[0]>2047||mix[1]<0||mix[1]>15||mix[2]<-100||mix[2]>100)return false;
     entry.cutoffOffset=mix[0];entry.masterVolume=mix[1];entry.curve=mix[2];
     if(!text.empty()&&text.front()==':'){
-     if(!field(entry.patternStart)||!field(entry.patternEnd)||!field(entry.operatorMix.mute)||!field(entry.operatorMix.solo))return false;
-     for(auto& id:entry.groups)if(!field(id))return false;
+     int marker=0;if(!field(marker))return false;
+     if(marker==-2){
+      int n=0;if(!field(entry.patternStart)||!field(entry.patternEnd)||!field(entry.operatorMix.mute)||!field(entry.operatorMix.solo)||!field(n)||n<0||n>maxOrderCurves+2*orderTableSlots+30)return false;
+      entry.groups.resize(size_t(n));for(auto& id:entry.groups)if(!field(id))return false;
+      for(auto& w:entry.operatorWindows)if(!field(w.start)||!field(w.end))return false;
+      if(!field(n)||n<0||n>2*orderTableSlots)return false;
+      for(int i=0;i<n;++i){int id=0,on=0,r=-1;if(!field(id)||!field(on)||!field(r)||on<0||on>1||!entry.tableRules.emplace(id,OrderTableRule{on!=0,r}).second)return false;}
+      if(!field(entry.curveWindow.start)||!field(entry.curveWindow.end)||!field(n)||n<0||n>=maxOrderCurves)return false;
+      entry.extraCurves.resize(size_t(n));for(auto& x:entry.extraCurves)if(!field(x.shape)||!field(x.window.start)||!field(x.window.end))return false;
+     }else{
+      entry.patternStart=marker;if(!field(entry.patternEnd)||!field(entry.operatorMix.mute)||!field(entry.operatorMix.solo)||!entry.operatorMix.valid())return false;
+      auto legacy=legacyOrderGroups;for(auto& id:legacy)if(!field(id))return false;
+      if(!std::is_permutation(legacy.begin(),legacy.end(),legacyOrderGroups.begin()))return false;
+      entry.groups.clear();for(int id:legacy)if(id!=orderMute&&id!=orderSolo)entry.addGroup(id);
+      entry.addGroup(orderLoopTarget);entry.addGroup(orderLoopCount);
+      // Old recorded mixer states become explicit zero-length operator windows.
+      for(unsigned i=0;i<6;++i)if(entry.operatorMix.effective()&(1u<<i)){entry.operatorWindows[i].end=-2;entry.addGroup(orderOperatorGroup(i));}
+      entry.operatorMix={};
+     }
      if(!entry.validExtension())return false;
     }
    }

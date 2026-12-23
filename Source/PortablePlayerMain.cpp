@@ -53,7 +53,7 @@ class PortableAboutWindow final : public KeyboardAlertWindow {
 public:
  explicit PortableAboutWindow(juce::Component* parent):KeyboardAlertWindow("About Biscot1 Player","",juce::MessageBoxIconType::NoIcon,parent){
   info.setName("About Biscot1 Player");info.setTitle("About Biscot1 Player");info.setMultiLine(true,true);info.setReadOnly(true);info.setCaretVisible(true);info.setScrollbarsShown(true);info.setTabKeyUsedAsCharacter(false);info.setReturnKeyStartsNewLine(false);info.setPopupMenuEnabled(false);info.setWantsKeyboardFocus(true);info.setExplicitFocusOrder(1);info.setSize(560,320);
-  info.setText("Biscot1 Player\nVersion: 0.99.85\nSID Player, Commodore 64 Tracker and SID Fragments.\nAlt+Shift+M: menus. Escape returns to the current control.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. S/M: solo/mute. F3 R: record into selected step.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
+  info.setText("Biscot1 Player\nVersion: 0.99.87\nSID Player, Commodore 64 Tracker and SID Fragments.\nAlt+Shift+M: menus. Escape returns to the current control.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. Loop Target/Count. Alt+Enter: operator ranges, Table Enable/Replace and additional curves. S/M: monitoring only.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
   info.onEscapeKey=[this]{exitModalState(0);};addCustomComponent(&info);addButton("Close",0,juce::KeyPress(juce::KeyPress::escapeKey));
   for(int i=0;i<getNumChildComponents();++i)if(auto* b=dynamic_cast<juce::TextButton*>(getChildComponent(i)))b->setExplicitFocusOrder(2);
  }
@@ -487,7 +487,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  }
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.85";}
+ const juce::String getApplicationVersion() override {return "0.99.87";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String& commandLine) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

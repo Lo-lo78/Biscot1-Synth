@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TrackerC64NativeCompiler.h"
 #include "TrackerC64Song.h"
-#include "TrackerC64Session.h"
+#include "TrackerC64SongSeek.h"
 #include <iostream>
 #include <chrono>
 using namespace biscot;using namespace biscot::c64tracker;
@@ -60,6 +60,60 @@ int main(){try{
  cfg.songOrder={{0,1},{1,1}};cfg.songOrder[0].end=true;
  auto one=resolveNativeArrangement(cfg,{&bank,&bank},{&songs,&songs},0);
  check(one.orderFrames.size()==2&&one.orderFrames[0]==0&&one.orderFrames[1]<0,"single occurrence shortcut");
+ // A real F3 arrangement: 40 distinct order positions, repeated patterns
+ // and CIA multispeed. The same background scan serves all later seeks.
+ {
+  constexpr double rate=44100.;
+  Config longCfg=cfg;longCfg.songOrder.clear();longCfg.loop=true;
+  longCfg.configureProjectMode(Config::ProjectMode::musicCia,2);
+  for(int row=0;row<40;++row)longCfg.songOrder.push_back({row%2,2});
+  auto longProgram=compileArrangement(longCfg,{&bank,&bank},{&songs,&songs},0);
+  check(longProgram.fits()&&longProgram.orderFrames.size()==40,"long arrangement");
+  std::atomic<int> compilations{0};std::stop_source waiting;
+  SongSeekArchive archive(rate,-1,[&](std::stop_token){++compilations;return longProgram;});
+  archive.selectedRow.store(39);
+  check(archive.waitForProgram(waiting.get_token()),"archive compile");
+  check(archive.waitForOrigin(waiting.get_token()),"archive origin");
+  const auto origin=archive.index.origin.load();
+  const auto late=songRowSample(longProgram,39,-1,rate,origin).value();
+  auto now=std::chrono::steady_clock::now;
+  const auto begin=now();
+  archive.waitForTarget(late,waiting.get_token());
+  check(!archive.failed.load()&&archive.scannedThrough.load()>=late,"archive late goal");
+  const auto prep=std::chrono::duration<double,std::milli>(now()-begin).count();
+  for(int row=0;row<40;++row){const auto target=songRowSample(longProgram,row,-1,rate,origin).value();check(archive.index.closestPosition(target)==target,"exact pinned row");}
+  Session reference(longProgram,rate),restored(longProgram,rate);
+  auto advance=[&](Session& s,uint64_t target){while(s.samplePosition.load()<target){const int n=int(std::min<uint64_t>(target-s.samplePosition.load(),1024));check(s.render(nullptr,nullptr,n),"silent prefix");}};
+  std::array<std::array<float,256>,40> refL{},refR{};
+  const auto coldStart=now();
+  for(int row=0;row<40;++row){const auto target=songRowSample(longProgram,row,-1,rate,origin).value();advance(reference,target);check(reference.render(refL[row].data(),refR[row].data(),256),"row reference");}
+  const auto coldMs=std::chrono::duration<double,std::milli>(now()-coldStart).count();
+  double maxHotMs=0.;
+  for(int row:{39,2,30,0,39,13,39}){
+   auto t=now();const auto target=songRowSample(longProgram,row,-1,rate,origin).value();auto state=archive.index.closest(target);
+   check(state&&state->position==target&&restored.restoreSeekState(*state),"hot row restore");
+   std::array<float,256> l{},r{};check(restored.render(l.data(),r.data(),256),"hot row render");
+   maxHotMs=std::max(maxHotMs,std::chrono::duration<double,std::milli>(now()-t).count());
+   check(l==refL[row]&&r==refR[row],"hot row bit identical");
+  }
+  check(compilations.load()==1,"one compile");
+  check(archive.renderedSamples.load()<=reference.durationSamples()+origin,"one sequential scan");
+  check(songSeekSample(longProgram,{-1,double(late)/rate},-1,rate,origin)==late,"absolute sample precision");
+  check(songSeekSample(longProgram,{39,0.,-double(late+1)/rate},-1,rate,origin)==0,"relative seek clamp");
+  std::cout<<"CIA 2x, 40 F3 rows, "<<double(late)/rate<<" s: background "<<prep<<" ms, continuous prefix "<<coldMs<<" ms, max hot restore + 256 samples "<<maxHotMs<<" ms. Exact stereo samples.\n";
+ }
+ // A row after an unreachable End remains independently auditionable.
+ {
+  Config suffixCfg=cfg; suffixCfg.songOrder={{0,1},{1,1},{0,1}};suffixCfg.songOrder[0].end=true;
+  auto audition=auditionOrderConfig(suffixCfg,1);
+  auto suffix=compileArrangement(audition,{&bank,&bank},{&songs,&songs},0);
+  remapAuditionOrderFrames(suffix.orderFrames,3,1);
+  SongSeekArchive archive(44100.,1,[&](std::stop_token){return suffix;});
+  std::stop_source wait;check(archive.waitForProgram(wait.get_token())&&archive.waitForOrigin(wait.get_token()),"suffix preparation");
+  auto origin=archive.index.origin.load();auto row2=songRowSample(suffix,2,1,44100.,origin).value();
+  archive.waitForTarget(row2,wait.get_token());check(!archive.failed.load()&&archive.index.closestPosition(0)==0&&archive.index.closestPosition(row2)==row2,"suffix checkpoint");
+  check(!songRowSample(suffix,0,1,44100.,origin)&&songRowSample(suffix,1,1,44100.,origin)==0,"suffix map");
+ }
  cfg.fixedPatternGrid=false;cfg.songOrder.clear();TrackerSong s;s.laneLengths={1,1,1};auto& e=s.atStep(0,0);e.insert(1);e.values[1]=0;e.values[6]=1;
  auto p=compileSong(cfg,{&bank,&bank},{&s,&s});
  for(unsigned frame:{0u,3u,5u}){

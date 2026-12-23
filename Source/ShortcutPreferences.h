@@ -411,7 +411,7 @@ inline const std::array definitions {
     Definition {"songKeyLength", "Tracker Song: Edit Length", {'L', 0}},
     Definition {"songKeyMidi", "Tracker Song: Edit MIDI Note", {'M', shift}},
     Definition {"songKeyRepeat", "Tracker Song: Edit lane Repeat", {'P', 0}},
-    Definition {"songKeyRepeatAlias", "Tracker Song: Repeat F2 / record mute and solo F3", {'R', 0}},
+    Definition {"songKeyRepeatAlias", "Tracker Pattern: Repeat (alias R)", {'R', 0}},
     Definition {"songKeySpeed", "Tracker Song: Edit Speed", {'D', 0}},
     Definition {"songKeySpeedAlias", "Tracker Song: Edit Speed (alternate)", {'S', shift}},
     Definition {"songKeyMute", "Tracker Song: Toggle lane mute", {'M', 0}},

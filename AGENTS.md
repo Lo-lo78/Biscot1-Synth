@@ -374,3 +374,22 @@ See Docs/BISCOT1_0.99.84_GUIDA_IT.md and GUIDE_EN counterpart.
 - Native control IDs 3058/3059 and frame IDs are append-only. Filter Enable Auto/Off/On and Filter Priority 0..15 are per logical instrument; cutoff is signed before modulation/clamp. F2 Filter Operators is permission, not forced routing; Filter Owner breaks priority ties. Active filtered voices take precedence over release-only voices and a still-sounding underlying instrument retains its evolving filter envelope.
 - Verify TrackerC64InstrumentIsolationTest (linked to actual 6510 verification) in CI. Do not package private projects or SID captures.
 - File actions open/load and save are separate from Export; expose only verified Fast SID and PRG, not Legacy export. Portable Tracker title follows the actual workspace; VST speaks Tracker on entry. Menu cancellation restores and announces the focused control.
+
+### 0.99.86: F3 modular arrangement
+- Preserve the fixed shared F2 grid. F3 Pattern range crops the whole pattern; independent operator ranges intersect it without moving other lanes. A zero operator length explicitly silences that lane. No retroactive trigger before Start.
+- F3 Alt+Enter offers only actual Table source IDs in the selected Pattern, per SID, plus independent operator ranges and sequential curve groups. Resolve Table replacements simultaneously on a temporary copy; never edit F1/F2. Neutral inserted groups must remain byte-identical.
+- F3 Loop Target/Count and Song End define the actual export traversal. For an unreachable selected row compile a temporary audition suffix, remap row offsets, invalidate old seek checkpoints, and leave the real Song/export unmodified. Keep transport anchors and manual Play/Stop semantics.
+- S/M are monitor-only; R remains a Repeat alias in F1/F2, never records on F3. Migrate 0.99.85 stored masks to explicit zero-length operator windows (legacy project sound may differ).
+- Curves have Shape, Start, End, Length; consecutive ordered segments share the transition toward the next F3 row, and Length 0 terminates. The start of a new extra segment follows the previous end unless explicitly moved. Curve groups affect only subsequent cutoff/master fields. Preserve exact legacy default progress.
+- Both VST3 and Portable share the editor and native resolver. No new 6510 routines, host parameter IDs or shortcut IDs. Keep 6510 ordered-write verification and source tests; Windows build/NVDA and real SID listening remain separate validation.
+
+0.99.87: F3 transport uses persistent SongSeekArchive with immutable copied
+compile inputs, one cancellable background scan, pinned exact order-row
+checkpoints and bounded periodic checkpoints with shared machine pages.
+Preserve banks across F1/F2/F3 and Stop; invalidate by canonical project,
+fragment revision, sample rate, and legacy start slot. A stopped row move
+sets a logical cursor only; urgent Play/scrub waits for the single scanner
+or uses its existing checkpoints. Keep separate suffix audition for skipped
+rows, no musical changes. Do not write host checkpoints into project/PSID/PRG.
+Retain real C64/reSIDfp, pending sample burst, dither and clean monitor state.
+See Docs/0.99.87_VALIDATION.md and TrackerC64TransportTest.
