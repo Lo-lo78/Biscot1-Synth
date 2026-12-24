@@ -283,6 +283,50 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
 #include "TrackerC64LaneCompiler.h"
 namespace biscot::c64tracker {
 
+// Detect a repeated sequence of section bodies (A,B,A,B), not merely
+// consecutive identical sections. Preserve the loop entry, all ordered
+// writes and the original metadata; no new runtime decoder is needed.
+inline std::optional<NativeResolvedInput> foldRepeatedSectionMotifs(const NativeResolvedInput& in){
+ const auto n=in.sections.size();if(n<2||n>254)return {};
+ std::vector<unsigned> start(n+1);std::vector<unsigned> ids(n);
+ std::map<std::vector<uint8_t>,unsigned> pool;
+ for(unsigned i=0;i<n;++i){
+  auto sec=in.sections[i];if(sec.end<=start[i]||sec.end>in.frames.size()||!sec.repeats)return {};
+  start[i+1]=sec.end;
+  std::vector<uint8_t> key;
+  for(unsigned t=start[i];t<start[i+1];++t){const auto& f=in.frames[t];if(f.size()>126)return {};key.push_back(uint8_t(f.size()));for(auto w:f){key.push_back(w.reg);key.push_back(w.value);}}
+  auto [it,fresh]=pool.emplace(std::move(key),unsigned(pool.size()));ids[i]=it->second;
+ }
+ if(start.back()!=in.frames.size())return {};
+ NativeResolvedInput out=in;out.frames.clear();out.sections.clear();out.sourceSpans.clear();out.loopSection=-1;
+ bool changed=false;
+ for(unsigned i=0;i<n;){
+  if(int(i)==in.loopSection)out.loopSection=int(out.sections.size());
+  unsigned bestLen=1,bestCount=1,bestSaving=0;
+  // Only fold complete single-play sections. Never cross an actual loop
+  // entry or the 16-bit decoder duration limit.
+  const unsigned end=(in.loopSection>int(i))?unsigned(in.loopSection):unsigned(n);
+  for(unsigned len=1;i+2*len<=end;++len){
+   if(start[i+len]-start[i]>65534)break;
+   bool plain=true;for(unsigned j=i;j<i+len;++j)plain&=in.sections[j].repeats==1;
+   if(!plain)break;
+   unsigned count=1;
+   while(count<256&&i+(count+1)*len<=end){
+    bool match=true;for(unsigned j=0;j<len;++j)if(in.sections[i+count*len+j].repeats!=1||ids[i+j]!=ids[i+count*len+j]){match=false;break;}
+    if(!match)break;++count;
+   }
+   if(count<2)continue;
+   unsigned saving=len*count-1;
+   if(saving>bestSaving){bestSaving=saving;bestLen=len;bestCount=count;}
+  }
+  out.frames.insert(out.frames.end(),in.frames.begin()+start[i],in.frames.begin()+start[i+bestLen]);
+  out.sections.push_back({unsigned(out.frames.size()),bestCount>1?bestCount:in.sections[i].repeats});
+  changed|=bestCount>1;i+=bestLen*bestCount;
+ }
+ if(!changed||out.playCalls()!=in.playCalls())return {};
+ return out;
+}
+
 inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr,bool optimizePacking=false){
  if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
  const bool buffered=profile==ExportProfile::compact;
@@ -450,6 +494,39 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
    if(p.fits())best=std::move(p);
   }catch(const std::logic_error&){} // ineligible encoding: retain verified fallback
+ }
+ // 0.99.89: exact repeated motifs and independent lane dictionaries.
+ // Offline music export only; the verified 0.99.88 selection is the fallback.
+ // Permit a small CPU/space trade within the established musical budget
+ // (24% peak, 12% mean); never raise an already higher peak or mean.
+ if(optimizePacking&&!buffered&&music&&!in.config.dual&&in.sections.size()>=2&&in.frames.size()<=50000){
+  const auto maxPeak=std::min(in.config.cyclesPerFrame()*preferredPeak/100,
+                              std::max(best->monitor.peakCycles,in.config.cyclesPerFrame()*24/100));
+  const auto maxMean=std::min(in.config.cyclesPerFrame()*preferredMean,
+                              std::max(best->monitor.nominalMeanCycles,in.config.cyclesPerFrame()*.12));
+  DeepCompileOptions phase;phase.progress=[&](unsigned){if(work)work->update(99);};
+  auto consider=[&](Program p){
+   if(p.monitor.used>=best->monitor.used||p.sidFileSize()>=best->sidFileSize())return;
+   auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+   if(!v.complete||v.zeroPageReads||v.zeroPageWrites||v.peakCycles>maxPeak||v.meanCycles>maxMean)return;
+   p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;
+   p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
+   p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
+   if(p.fits())best=std::move(p);
+  };
+  auto folded=foldRepeatedSectionMotifs(in);
+  for(const NativeResolvedInput* source:{&in,folded?static_cast<const NativeResolvedInput*>(&*folded):nullptr})if(source){
+   for(bool split:{false,true})for(bool unique:{false,true})try{
+    if(source==&in&&!unique&&best->monitor.used<4096)continue;
+    if(work)work->update(99);
+    consider(nativeLane::emitPackedOperatorStreams(in,split,work?&phase:nullptr,source,unique));
+   }catch(const std::logic_error&){}
+   if(source!=&in)for(unsigned steps:{4u,8u,16u})try{
+    const unsigned grain=std::max(1u,unsigned(std::lround(in.config.stepFrames()*steps)));
+    consider(nativeLane::emitPackedOperatorStreams(in,false,work?&phase:nullptr,source,true,grain));
+   }catch(const std::logic_error&){}
+   if(source!=&in)for(bool adaptive:{false,true})try{consider(nativePhrase::emit(in,nativePhrase::plan(*source,work?&phase:nullptr,adaptive,true)));}catch(const std::logic_error&){}
+  }
  }
  if(work)work->update(99);return std::move(*best);
 }

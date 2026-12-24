@@ -11,7 +11,36 @@ struct Multi {
  std::vector<std::vector<Bytes>> blocks;
  unsigned base=1;std::set<unsigned> forceNative;
 };
-inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr,bool operatorGroups=false,unsigned reservedFullPackets=8){
+// A lane can be identical even when another operator changes. Rank packet
+// and phrase dictionaries using each distinct lane section once, then remap
+// its immutable order back to the full arrangement. Repeat counts therefore
+// cannot perturb dictionary selection.
+inline Plan planUniqueLaneSections(const NativeResolvedInput& in,const DeepCompileOptions* work,unsigned dense,unsigned reserved,unsigned grain=0){
+ NativeResolvedInput unique=in;unique.frames.clear();unique.sections.clear();unique.sourceSpans.clear();unique.loopSection=-1;
+ std::map<Bytes,unsigned> pool;std::vector<std::vector<unsigned>> refs;unsigned begin=0;
+ for(auto sec:in.sections){
+  if(sec.end<=begin||sec.end>in.frames.size())throw std::invalid_argument("Invalid lane section");
+  refs.emplace_back();
+  while(begin<sec.end){
+   const auto end=grain?std::min(sec.end,begin+grain):sec.end;
+   Bytes key;for(unsigned t=begin;t<end;++t){const auto& f=in.frames[t];if(f.size()>126)throw std::invalid_argument("Lane frame write limit");key.push_back(uint8_t(f.size()));for(auto w:f){key.push_back(w.reg);key.push_back(w.value);}}
+   auto [it,fresh]=pool.emplace(std::move(key),unsigned(unique.sections.size()));refs.back().push_back(it->second);
+   if(fresh){unique.frames.insert(unique.frames.end(),in.frames.begin()+begin,in.frames.begin()+end);unique.sections.push_back({unsigned(unique.frames.size()),1});}
+   begin=end;
+  }
+ }
+ if(begin!=in.frames.size()||unique.sections.empty())throw std::invalid_argument("Lane coverage");
+ auto p=plan(unique,work,true,true,true,dense,reserved,true);
+ auto orders=std::move(p.orders);p.orders.clear();for(const auto& row:refs){
+  p.orders.emplace_back();auto& dst=p.orders.back();
+  for(auto r:row)for(auto order:orders.at(r)){
+   if(!dst.empty()&&dst.back().block==order.block&&dst.back().repeat+order.repeat<=255)dst.back().repeat+=order.repeat;
+   else dst.push_back(order);
+  }
+ }
+ p.sections=in.sections;p.loop=in.loopSection<0?255u:unsigned(in.loopSection);return p;
+}
+inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr,bool operatorGroups=false,unsigned reservedFullPackets=8,bool uniqueSections=false,unsigned uniqueGrain=0){
  if(encoded.config.dual)throw std::invalid_argument("Single SID lane compiler");
  auto group=[](unsigned r){if(r>=64)r-=64;return std::min(r/7,3u);};
  if(operatorGroups){bool filter=false,tail=false;for(const auto& f:encoded.frames){unsigned last=0;for(auto w:f){const auto g=group(w.reg);filter|=g==3;tail|=g<last;last=std::max(last,g);}}groups=tail?5:filter?4:3;}
@@ -25,7 +54,7 @@ inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned 
    last=g;inputs[g].frames[t].push_back(w);
   }
  }
- for(auto& x:inputs){auto p=plan(x,work,true,true,true,dense,reservedFullPackets,true);m.base=std::max(m.base,p.shortWaitBase);m.lane.push_back(std::move(p));}
+ for(auto& x:inputs){auto p=uniqueSections?planUniqueLaneSections(x,work,dense,reservedFullPackets,uniqueGrain):plan(x,work,true,true,true,dense,reservedFullPackets,true);m.base=std::max(m.base,p.shortWaitBase);m.lane.push_back(std::move(p));}
  std::map<Bytes,unsigned> pool;
  for(auto& p:m.lane){
   std::vector<unsigned> remap;
@@ -209,15 +238,16 @@ inline std::optional<NativeResolvedInput> splitPackingSections(const NativeResol
 }
 // Exact code/data packing only: no new interpreter, buffer, phase generator
 // or runtime state. The original source is verified by the caller.
-inline Program emitPackedOperatorStreams(const NativeResolvedInput& in,bool split,const DeepCompileOptions* work=nullptr){
+inline Program emitPackedOperatorStreams(const NativeResolvedInput& in,bool split,const DeepCompileOptions* work=nullptr,const NativeResolvedInput* source=nullptr,bool uniqueSections=false,unsigned uniqueGrain=0){
+ const auto& input=source?*source:in;
  std::optional<NativeResolvedInput> refined;
  if(split){
   const unsigned grain=std::max(1u,unsigned(std::lround(in.config.stepFrames()*8.)));
-  refined=splitPackingSections(in,grain);
+  refined=splitPackingSections(input,grain);
   if(!refined)throw std::invalid_argument("No eligible section subdivision");
  }
- const auto& encoded=refined?*refined:in;
- const auto m=make(encoded,0,split?4u:5u,{},14,2,work,!split,0);
+ const auto& encoded=refined?*refined:input;
+ const auto m=make(encoded,0,split?4u:5u,{},14,2,work,!split,0,uniqueSections,uniqueGrain);
  Generated plain;plain.source.fill(-1);plain.periods.assign(m.lane.front().sections.size(),1);plain.tables.resize(plain.periods.size());
  // Keep host diagnostic metadata on the original timeline. The remapped
  // sections affect only the emitted order lists and section counter.

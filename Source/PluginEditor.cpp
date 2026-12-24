@@ -76,7 +76,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.88";
+constexpr auto biscotVersion="0.99.89";
 constexpr auto biscotReleaseDate="24 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.88",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.89",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){

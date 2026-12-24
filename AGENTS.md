@@ -405,3 +405,14 @@ increase, mean no more than old +1 percentage point and absolute budget.
 No new decoder, no Zero Page, no source changes to musical resolver, no
 preview/transport search or user project format changes. Never bundle private
 music fixtures. See TrackerC64PackingTest and Docs/0.99.88_VALIDATION.md.
+
+### 0.99.89: repeat-aware offline SID packing
+Use foldRepeatedSectionMotifs for exact multi-section motifs without crossing
+loop entry; the existing repeat count is reused. Plan distinct operator lane
+section bodies once, then remap orders. Only explicit Fast single-SID Music
+CIA export. Verify against original timeline, no Zero Page, preserve host
+metadata. Smaller SID and RAM required; CPU may trade up to 24% peak / 12%
+mean or previous measured value if higher within the existing absolute
+budget. Keep full prior selection as fallback. No musical resolver, CIA,
+transport, project format or decoder change. No private project fixtures
+in source archive. See TrackerC64PackingTest and Docs/0.99.89_VALIDATION.md.
