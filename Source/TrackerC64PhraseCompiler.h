@@ -367,6 +367,34 @@ inline PackedRecords packRecords(const std::vector<Bytes>& records){
  }
  return result;
 }
+// Offline-only packing. Greedily merge the largest suffix/prefix overlap
+// after removing contained records; no decoder or playback changes.
+inline PackedRecords packRecordsOverlapped(const std::vector<Bytes>& records,const DeepCompileOptions* work=nullptr){
+ auto old=packRecords(records);
+ if(records.size()<2||records.size()>384||old.data.size()>40000)return old;
+ std::vector<Bytes> strings;
+ std::set<Bytes> unique(records.begin(),records.end());
+ std::vector<Bytes> ranked(unique.begin(),unique.end());
+ std::stable_sort(ranked.begin(),ranked.end(),[](auto& a,auto& b){return a.size()>b.size();});
+ for(auto& b:ranked)if(!b.empty()&&std::none_of(strings.begin(),strings.end(),[&](auto& a){return std::search(a.begin(),a.end(),b.begin(),b.end())!=a.end();}))strings.push_back(b);
+ if(strings.empty())return old;
+ const unsigned n=strings.size();std::vector<std::vector<unsigned>> overlap(n,std::vector<unsigned>(n));
+ auto calculate=[](const Bytes& a,const Bytes& b){unsigned k=std::min(a.size(),b.size());while(k&&!std::equal(a.end()-k,a.end(),b.begin()))--k;return k;};
+ for(unsigned a=0;a<n;++a){if(work&&(a&15u)==0)work->update(45);for(unsigned b=0;b<n;++b)if(a!=b)overlap[a][b]=calculate(strings[a],strings[b]);}
+ std::vector<bool> live(n,true);
+ for(unsigned count=n;count>1;--count){
+  if(work&&(count&15u)==0)work->update(45);
+  unsigned a=n,b=n,k=0;for(unsigned i=0;i<n;++i)if(live[i])for(unsigned j=0;j<n;++j)if(live[j]&&i!=j&&(a==n||overlap[i][j]>k)){a=i;b=j;k=overlap[i][j];}
+  if(!k)break;
+  strings[a].insert(strings[a].end(),strings[b].begin()+k,strings[b].end());live[b]=false;
+  for(unsigned j=0;j<n;++j)if(live[j]&&j!=a){overlap[a][j]=calculate(strings[a],strings[j]);overlap[j][a]=calculate(strings[j],strings[a]);}
+ }
+ PackedRecords out;out.offset.resize(records.size());
+ for(unsigned i=0;i<n;++i)if(live[i])out.data.insert(out.data.end(),strings[i].begin(),strings[i].end());
+ if(out.data.size()>=old.data.size())return old;
+ for(unsigned i=0;i<records.size();++i){auto& b=records[i];auto found=std::search(out.data.begin(),out.data.end(),b.begin(),b.end());if(found==out.data.end()&&!b.empty())throw std::logic_error("Packing mismatch");out.offset[i]=found-out.data.begin();}
+ return out;
+}
 inline Program emit(const NativeResolvedInput& in,const Plan& p,const Generated* gen=nullptr){
  if(p.extendedTokens)throw std::invalid_argument("Extended tokens require the independent-stream backend");
  native61::Assembler a;const bool compact=p.compactOrders(),mixed=p.mixedPackets();

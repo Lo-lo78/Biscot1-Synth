@@ -283,7 +283,7 @@ inline Program emitProgram(const NativeResolvedInput& in,const Plan& p,bool buff
 #include "TrackerC64LaneCompiler.h"
 namespace biscot::c64tracker {
 
-inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr){
+inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile profile,const DeepCompileOptions* work=nullptr,bool optimizePacking=false){
  if(profile==ExportProfile::legacy)throw std::invalid_argument("Legacy must be selected explicitly");
  const bool buffered=profile==ExportProfile::compact;
  const bool music=in.config.projectMode==Config::ProjectMode::musicCia,game=in.config.projectMode==Config::ProjectMode::gameRaster;
@@ -429,6 +429,27 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    try{consider(nativeLane::emitOperatorStreams(in,work?&phase:nullptr));}catch(const std::logic_error&){}
    if(music)if(auto p=nativeLane::emitOperatorPhases(in,work?&phase:nullptr))consider(std::move(*p));
   }catch(const std::logic_error&){}
+ }
+ // 0.99.88: explicit offline exports may try a better static byte packing.
+ // The complete 0.99.87 candidate remains the fallback. No extra search in
+ // audition/transport, Game Raster, Dual SID, Compact or small exports.
+ if(optimizePacking&&!buffered&&music&&!in.config.dual&&best->monitor.used>=4096&&
+    in.frames.size()>=64&&in.frames.size()<=50000){
+  const auto maxPeak=best->monitor.peakCycles;
+  const auto maxMean=std::min(in.config.cyclesPerFrame()*preferredMean,
+                              best->monitor.nominalMeanCycles+in.config.cyclesPerFrame()*.01);
+  for(bool split:{false,true})try{
+   DeepCompileOptions phase;phase.progress=[&](unsigned step){if(work)work->update(99);};
+   auto p=nativeLane::emitPackedOperatorStreams(in,split,work?&phase:nullptr);
+   if(p.monitor.used>=best->monitor.used||p.sidFileSize()>=best->sidFileSize())continue;
+   auto v=verifyZeroPageFreeImage(in,{p.image,loadAddress,p.init,p.play,p.bssBytes,p.freePageStart,p.freePageCount},80000000,0,work?&phase:nullptr);
+   if(!v.complete||v.zeroPageReads||v.zeroPageWrites||v.peakCycles>maxPeak||
+      v.peakCycles>in.config.cyclesPerFrame()*preferredPeak/100||v.meanCycles>maxMean)continue;
+   p.monitor.nominalMeasurementAttempted=true;p.monitor.nominalPeakCycles=p.monitor.peakCycles=v.peakCycles;
+   p.monitor.nominalMeanCycles=v.meanCycles;p.monitor.nominalFrameCycles=std::move(v.activeFrameCycles);
+   p.monitor.frameCycles=p.monitor.nominalFrameCycles;p.changedWriteTiming=v.changedBufferedTiming;
+   if(p.fits())best=std::move(p);
+  }catch(const std::logic_error&){} // ineligible encoding: retain verified fallback
  }
  if(work)work->update(99);return std::move(*best);
 }

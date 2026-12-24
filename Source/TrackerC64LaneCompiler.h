@@ -11,7 +11,7 @@ struct Multi {
  std::vector<std::vector<Bytes>> blocks;
  unsigned base=1;std::set<unsigned> forceNative;
 };
-inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr,bool operatorGroups=false){
+inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned groups=5,const std::set<unsigned>& hot={},unsigned literalNative=0,unsigned cut=1,const DeepCompileOptions* work=nullptr,bool operatorGroups=false,unsigned reservedFullPackets=8){
  if(encoded.config.dual)throw std::invalid_argument("Single SID lane compiler");
  auto group=[](unsigned r){if(r>=64)r-=64;return std::min(r/7,3u);};
  if(operatorGroups){bool filter=false,tail=false;for(const auto& f:encoded.frames){unsigned last=0;for(auto w:f){const auto g=group(w.reg);filter|=g==3;tail|=g<last;last=std::max(last,g);}}groups=tail?5:filter?4:3;}
@@ -25,7 +25,7 @@ inline Multi make(const NativeResolvedInput& encoded,unsigned dense=18,unsigned 
    last=g;inputs[g].frames[t].push_back(w);
   }
  }
- for(auto& x:inputs){auto p=plan(x,work,true,true,true,dense,8,true);m.base=std::max(m.base,p.shortWaitBase);m.lane.push_back(std::move(p));}
+ for(auto& x:inputs){auto p=plan(x,work,true,true,true,dense,reservedFullPackets,true);m.base=std::max(m.base,p.shortWaitBase);m.lane.push_back(std::move(p));}
  std::map<Bytes,unsigned> pool;
  for(auto& p:m.lane){
   std::vector<unsigned> remap;
@@ -64,7 +64,7 @@ inline std::optional<Triangle> fitTriangle(const Bytes& data){
   if(exact&&value==t.value&&count==t.count&&dir==bool(t.down))return t;
  }return {};
 }
-inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated& gen,unsigned pad=0,unsigned nativeThreshold=0,bool math=false,bool nibble=false,bool delta=false){
+inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated& gen,unsigned pad=0,unsigned nativeThreshold=0,bool math=false,bool nibble=false,bool delta=false,bool overlapPacking=false,const DeepCompileOptions* work=nullptr){
  native61::Assembler a;const unsigned lanes=m.lane.size(),sections=m.lane[0].sections.size(),sources=gen.tables[0].size();
  const bool wide=std::any_of(gen.periods.begin(),gen.periods.end(),[](auto n){return n>256;});
  std::vector<bool> native(m.packets.size());for(unsigned i=0;i<m.packets.size();++i)native[i]=m.forceNative.count(i)||(nativeThreshold&&(m.packets[i][0]&127)>=nativeThreshold);const bool hasNative=std::any_of(native.begin(),native.end(),[](bool x){return x;});
@@ -165,13 +165,13 @@ inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated
  for(auto& group:m.blocks){blockStart.push_back(records.size());records.insert(records.end(),group.begin(),group.end());}
  unsigned tableStart=records.size();for(auto& row:gen.tables)for(unsigned i=0;i<sources;++i){if(int(i)==triangleSource||int(i)==deltaSource)records.emplace_back();else if(int(i)==nibbleSource){Bytes data;for(unsigned j=0;j<row[i].size();j+=2)data.push_back(uint8_t(row[i][j]|(j+1<row[i].size()?row[i][j+1]<<4:0)));records.push_back(std::move(data));}else records.push_back(row[i]);}
  unsigned deltaStart=records.size();if(deltaSource>=0){records.insert(records.end(),deltaOps.begin(),deltaOps.end());records.insert(records.end(),deltaLiterals.begin(),deltaLiterals.end());}
- auto packed=packRecords(records);unsigned recStart=a.pc();a.bytes.insert(a.bytes.end(),packed.data.begin(),packed.data.end());
+ auto packed=overlapPacking?packRecordsOverlapped(records,work):packRecords(records);unsigned recStart=a.pc();a.bytes.insert(a.bytes.end(),packed.data.begin(),packed.data.end());
  auto ptr=[&](unsigned i){return recStart+packed.offset.at(i);};
  auto packetPtr=[&](unsigned i){return native[i]?nativeAt[i]:ptr(i);};
  a.mark("packetLo");for(unsigned i=0;i<m.packets.size();++i)a.emit({packetPtr(i)&255});a.mark("packetHi");for(unsigned i=0;i<m.packets.size();++i)a.emit({packetPtr(i)>>8});if(hasNative){a.mark("packetModes");for(bool n:native)a.emit({unsigned(n)});}
  std::vector<Bytes> orderRecords;
  for(unsigned l=0;l<lanes;++l)for(auto& order:m.lane[l].orders){Bytes data;for(auto e:order){unsigned p=ptr(blockStart[l]+e.block);data.insert(data.end(),{uint8_t(e.repeat),uint8_t(p),uint8_t(p>>8)});}data.push_back(0);orderRecords.push_back(std::move(data));}
- auto orders=packRecords(orderRecords);unsigned orderStart=a.pc();a.bytes.insert(a.bytes.end(),orders.data.begin(),orders.data.end());
+ auto orders=overlapPacking?packRecordsOverlapped(orderRecords,work):packRecords(orderRecords);unsigned orderStart=a.pc();a.bytes.insert(a.bytes.end(),orders.data.begin(),orders.data.end());
  for(unsigned l=0;l<lanes;++l)for(bool hi:{false,true}){a.mark(std::string(hi?"orderHi":"orderLo")+std::to_string(l));for(unsigned s=0;s<sections;++s){unsigned p=orderStart+orders.offset[l*sections+s];a.emit({hi?p>>8:p&255});}}
  a.mark("sectionRepeats");for(auto s:secs)a.emit({s.repeats&255});
  for(bool hi:{false,true}){a.mark(hi?"durationHi":"durationLo");unsigned beg=0;for(auto s:secs){unsigned len=s.end-beg;if(!len||len>65535)throw std::invalid_argument("section length");a.emit({hi?len>>8:len&255});beg=s.end;}}
@@ -188,6 +188,40 @@ inline Program emit(const NativeResolvedInput& in,const Multi& m,const Generated
  if(sources){unsigned lo=unsigned(std::find_if(gen.source.begin(),gen.source.end(),[](int id){return id>=0;})-gen.source.begin());unsigned hi=unsigned(gen.source.rend()-std::find_if(gen.source.rbegin(),gen.source.rend(),[](int id){return id>=0;}));a.mark("genByReg",state-lo);state+=hi-lo;}
  if(state>0x9c00)throw std::invalid_argument("lane RAM");
  a.resolve();Program out;out.config=in.config;out.config.loop=loop!=255;out.config.bufferedWrites=false;out.arranged=!in.sections.empty();out.init=uint16_t(a.labels.at("init"));out.play=uint16_t(a.labels.at("play"));out.tickAddress=uint16_t(a.labels.at("tickLo"));out.image=std::move(a.bytes);out.bssBytes=state-loadedEnd;out.freePageStart=uint8_t((state+255)>>8);out.freePageCount=uint8_t(0xa0-out.freePageStart);out.zeroPageBytes=0;out.monitor.used=unsigned(out.image.size())+out.bssBytes;out.monitor.total=0xa000-loadAddress;out.profile=ExportProfile::fast;out.nativePhraseKernel=true;out.nativeModulationKernel=sources!=0;out.nativeLaneKernel=true;out.rowFrames=in.rowFrames;out.patternFrames=in.patternFrames;out.orderFrames=in.orderFrames;native61::finishDiagnostics(out,in);return out;
+}
+
+// Split only single-play sections. Repeated sections stay atomic: splitting
+// A B repeated twice into A A B B would change the arrangement. Preserve
+// the original loop target by remapping its first section.
+inline std::optional<NativeResolvedInput> splitPackingSections(const NativeResolvedInput& in,unsigned grain){
+ if(!grain||in.sections.empty()||in.sections.size()>254)return {};
+ NativeResolvedInput encoded=in;encoded.sections.clear();unsigned begin=0;
+ for(unsigned s=0;s<in.sections.size();++s){
+  auto sec=in.sections[s];
+  if(sec.end<=begin||sec.end>in.frames.size()||!sec.repeats)return {};
+  if(int(s)==in.loopSection)encoded.loopSection=int(encoded.sections.size());
+  if(sec.repeats!=1){encoded.sections.push_back(sec);begin=sec.end;}
+  else while(begin<sec.end){begin+=std::min(grain,sec.end-begin);encoded.sections.push_back({begin,1});if(encoded.sections.size()>254)return {};}
+  if(encoded.sections.size()>254)return {};
+ }
+ if(begin!=in.frames.size()||encoded.sections.size()==in.sections.size())return {};
+ return encoded;
+}
+// Exact code/data packing only: no new interpreter, buffer, phase generator
+// or runtime state. The original source is verified by the caller.
+inline Program emitPackedOperatorStreams(const NativeResolvedInput& in,bool split,const DeepCompileOptions* work=nullptr){
+ std::optional<NativeResolvedInput> refined;
+ if(split){
+  const unsigned grain=std::max(1u,unsigned(std::lround(in.config.stepFrames()*8.)));
+  refined=splitPackingSections(in,grain);
+  if(!refined)throw std::invalid_argument("No eligible section subdivision");
+ }
+ const auto& encoded=refined?*refined:in;
+ const auto m=make(encoded,0,split?4u:5u,{},14,2,work,!split,0);
+ Generated plain;plain.source.fill(-1);plain.periods.assign(m.lane.front().sections.size(),1);plain.tables.resize(plain.periods.size());
+ // Keep host diagnostic metadata on the original timeline. The remapped
+ // sections affect only the emitted order lists and section counter.
+ return emit(in,m,plain,0,14,false,false,false,true,work);
 }
 
 inline Program emitOperatorStreams(const NativeResolvedInput& in,const DeepCompileOptions* work=nullptr){

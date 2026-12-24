@@ -393,3 +393,15 @@ or uses its existing checkpoints. Keep separate suffix audition for skipped
 rows, no musical changes. Do not write host checkpoints into project/PSID/PRG.
 Retain real C64/reSIDfp, pending sample burst, dither and clean monitor state.
 See Docs/0.99.87_VALIDATION.md and TrackerC64TransportTest.
+
+
+### 0.99.88: offline static SID packing
+Preserve the complete 0.99.87 compiler as fallback. Only explicit Fast export
+for single-SID Music CIA arrangements may try the new bounded overlap packing
+and single-play section subdivision. Repeats remain atomic, remap loop
+section, retain original host timeline, verify all writes on actual 6510
+including init, loops and re-init. Require smaller SID and RAM, no peak
+increase, mean no more than old +1 percentage point and absolute budget.
+No new decoder, no Zero Page, no source changes to musical resolver, no
+preview/transport search or user project format changes. Never bundle private
+music fixtures. See TrackerC64PackingTest and Docs/0.99.88_VALIDATION.md.

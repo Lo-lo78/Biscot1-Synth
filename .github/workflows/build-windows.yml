@@ -58,7 +58,7 @@ jobs:
         run: python Tests/verify_test0249_pingpong.py
       - name: Verify silent forward Tab from numeric Edit to Edit Shortcuts
         run: python Tests/verify_edit_shortcuts_focus_speech.py
-      - name: Verify 0.99.87 accessibility and release metadata
+      - name: Verify 0.99.88 accessibility and release metadata
         run: python Tests/verify_public_release_0998.py
       - name: Verify Tracker 0.99.87 order and frame keyboard wiring
         run: python Tests/verify_tracker_09987.py
@@ -335,7 +335,7 @@ jobs:
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
           DigiElasticTest SidPlaylistExportTest SidPlayerGridLayoutTest SidMonitorMetronomeTest SidSliceAutomationTest
-          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64InstrumentIsolationTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64LaneCompilerTest TrackerC64NativePlaybackTest TrackerC64TransportTest TrackerC64MultispeedTest TrackerC64ProjectModeTest SidFragmentTest SidTraceTest
+          TrackerC64TempoTest TrackerC64FragmentControlsTest TrackerC64ProgramTest TrackerC64CycleTest TrackerC64CompilerInputTest TrackerC64NativeVerifyTest TrackerC64NativeCompilerTest TrackerC64FixedGridTest TrackerC64ContinuousSongTest TrackerC64FrameEditorTest TrackerC64InstrumentIsolationTest TrackerC64OrderGridTest TrackerC64ModulationTest TrackerC64LaneCompilerTest TrackerC64PackingTest TrackerC64NativePlaybackTest TrackerC64TransportTest TrackerC64MultispeedTest TrackerC64ProjectModeTest SidFragmentTest SidTraceTest
           SidMultiDigiTest SidDigiSamplerTest SidResidFilterTest SidResidFastPathTest SidRegisterSynthTest
           SidPlayerOscillatorTest SidPlayerShapeTest SidPlayerClockTest SidPlayerFilterTest SidPlayerTraceCacheTest
           SynthOutputRoutingTest SidPersonalLengthsTest TrackerSongPingPongTest TrackerSongLibraryPreviewTest TrackerSongEndPreviewTest
@@ -434,6 +434,8 @@ jobs:
         run: .\build\Release\TrackerC64ModulationTest.exe
       - name: Verify native modulation and independent chronological streams
         run: .\build\Release\TrackerC64LaneCompilerTest.exe
+      - name: Verify offline static SID packing and exact section order
+        run: .\build\Release\TrackerC64PackingTest.exe
       - name: Verify native PSID driver and reSIDfp playback
         run: .\build\Release\TrackerC64NativePlaybackTest.exe
       - name: Verify C64 checkpoint transport and frame audition
@@ -637,12 +639,12 @@ jobs:
           $resources = Join-Path $plugin "Contents/Resources"
           New-Item -ItemType Directory -Force -Path $resources | Out-Null
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $resources "SIDId-LICENSE.txt")
-          Compress-Archive -LiteralPath $plugin -DestinationPath "Biscot1-0.99.87-Windows-x64.zip" -Force
+          Compress-Archive -LiteralPath $plugin -DestinationPath "Biscot1-0.99.88-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}
         with:
-          name: Biscot1-0.99.87-Windows-x64
-          path: Biscot1-0.99.87-Windows-x64.zip
+          name: Biscot1-0.99.88-Windows-x64
+          path: Biscot1-0.99.88-Windows-x64.zip
           if-no-files-found: error
       - name: Build portable Player
         shell: pwsh
@@ -657,12 +659,12 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
-          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.87.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.88.md" -Destination (Join-Path $root "Documentation")
           Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
-          Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.87.Windows.x64.Portable.zip" -Force
+          Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.88.Windows.x64.Portable.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: Biscot1.Player.0.99.87.Windows.x64.Portable
-          path: Biscot1.Player.0.99.87.Windows.x64.Portable.zip
+          name: Biscot1.Player.0.99.88.Windows.x64.Portable
+          path: Biscot1.Player.0.99.88.Windows.x64.Portable.zip
           if-no-files-found: error

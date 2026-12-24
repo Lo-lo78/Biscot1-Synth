@@ -5180,7 +5180,7 @@ c64tracker::Program BiscotProcessor::compileNativeTracker(bool pattern,int start
    }
 #if defined(BISCOT_NATIVE_SID_PLAYER)
    auto input=c64tracker::resolveNativeArrangement(cfg,{&patternBanks[0],&patternBanks[1]},{&songBanks[0],&songBanks[1]},arrangementStart,&fragments,nullptr,&deep);
-   return c64tracker::compileGeneralNative(input,profile,&deep);
+   return c64tracker::compileGeneralNative(input,profile,&deep,true);
 #else
    throw std::runtime_error("Native C64 compiler unavailable in this build. Select Legacy explicitly.");
 #endif

@@ -86,7 +86,7 @@ for src in (editor,app):
     assert 'menu.addItem(1,"Export SID, Legacy")' not in export
 assert 'onNativeFileAction' in app and 'onNativeFileAction' in editor
 assert 'if(profile==c64tracker::ExportProfile::legacy)' in proc
-assert 'resolveNativeArrangement(cfg' in proc and 'compileGeneralNative(input,profile,&deep)' in proc
+assert 'resolveNativeArrangement(cfg' in proc and 'compileGeneralNative(input,profile,&deep,true)' in proc
 assert 'verifyZeroPageFreeImage(in,image' in native and 'compileResolvedLegacy(' not in native
 assert 'Select Legacy explicitly' not in native
 assert 'i<12' in monitor and ',0,11)' in monitor
