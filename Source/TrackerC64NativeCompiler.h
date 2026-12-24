@@ -527,6 +527,36 @@ inline Program compileGeneralNative(const NativeResolvedInput& in,ExportProfile 
    }catch(const std::logic_error&){}
    if(source!=&in)for(bool adaptive:{false,true})try{consider(nativePhrase::emit(in,nativePhrase::plan(*source,work?&phase:nullptr,adaptive,true)));}catch(const std::logic_error&){}
   }
+  // 0.99.90: search the compact block-ID and short-WAIT encodings,
+  // multi-tick shared macros and operator-relative register dictionaries.
+  // Choose only smaller, cycle-verified results, on offline music export.
+  if(best->monitor.used>=1024&&in.frames.size()>=64){
+   for(const NativeResolvedInput* source:{folded?static_cast<const NativeResolvedInput*>(&*folded):nullptr,&in})if(source){
+    for(unsigned groups:{3u,4u,5u})for(unsigned steps:{0u,8u,16u,32u})for(bool relative:{false,true}){
+     if(relative&&groups!=5)continue;
+     if(work)work->update(99);
+     try{
+      const unsigned grain=steps?std::max(1u,unsigned(std::lround(in.config.stepFrames()*steps))):0;
+      const unsigned direct=relative?0u:14u;
+      auto m=nativeLane::make(*source,0,groups,{},direct,2,work?&phase:nullptr,groups==5,0,true,grain,relative);
+      nativePhrase::Generated plain;plain.source.fill(-1);plain.periods.assign(m.lane.front().sections.size(),1);plain.tables.resize(plain.periods.size());
+      auto tryModes=[&](const nativeLane::Multi& plan,unsigned threshold){
+       for(unsigned macro:{0u,16u,32u})for(unsigned mode:{2u,3u})try{
+        consider(nativeLane::emit(in,plan,plain,0,threshold,false,false,false,true,work?&phase:nullptr,macro,mode&1,mode&2));
+       }catch(const std::logic_error&){}
+      };
+      tryModes(m,direct);
+      // A packet dictionary with identical operands or nibble pairs may be
+      // smaller even when no native packet specialization is needed.
+      if(relative||groups==3){
+       auto plainPlan=relative?m:nativeLane::make(*source,0,groups,{},0,2,work?&phase:nullptr,false,0,true,grain);
+       try{auto alias=nativeLane::shareArguments(plainPlan);tryModes(alias,0);try{tryModes(nativeLane::packNibbleArguments(alias),0);}catch(const std::logic_error&){} }catch(const std::logic_error&){}
+       try{tryModes(nativeLane::packNibbleArguments(plainPlan),0);}catch(const std::logic_error&){}
+      }
+     }catch(const std::logic_error&){}
+    }
+   }
+  }
  }
  if(work)work->update(99);return std::move(*best);
 }

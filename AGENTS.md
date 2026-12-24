@@ -416,3 +416,14 @@ mean or previous measured value if higher within the existing absolute
 budget. Keep full prior selection as fallback. No musical resolver, CIA,
 transport, project format or decoder change. No private project fixtures
 in source archive. See TrackerC64PackingTest and Docs/0.99.89_VALIDATION.md.
+
+### 0.99.90: deeper exact native packing
+Keep 0.99.89 as full fallback. Single SID Music CIA explicit Fast export
+may try compact shared block IDs, short waits, bounded exact token macro
+dictionary with repeat counters, relative operator writes and shared/nibble
+packet arguments. Only select a smaller file and RAM, verified against the
+original timeline on actual 6510 with zero ZP and the previous CPU budget.
+Keep all mutable continuation state per lane, reset macro count and wait
+at section boundaries; never reorder Gate/TEST or filter writes. No change
+to project, preview, CIA, transport or other export modes. See
+TrackerC64PackingTest and Docs/0.99.90_VALIDATION.md.
