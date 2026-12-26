@@ -8,6 +8,34 @@
 #include <cassert>
 using namespace biscot;
 static void check(bool b,const char* why){if(!b)throw std::runtime_error(why);}
+// A sustained full-level sine carrier is the fixed FM reference.
+static double referenceOpl(double rate,float master){
+ BiscotOpl2 fm;fm.prepare(rate);fm.initSynth();auto c=oplOriginalControls();c[0]=master;fm.setControls(c);
+ fm.write(0x20,0x21);fm.write(0x23,0x21);fm.write(0x40,63);fm.write(0x43,0);
+ fm.write(0x60,0xf0);fm.write(0x63,0xf0);fm.write(0x80,8);fm.write(0x83,8);fm.note(0,69,0,true);
+ double sum=0,sq=0;unsigned n=unsigned(rate);
+ for(unsigned i=0;i<2*n;++i){auto f=fm.sample();check(f[0]==f[1],"Centered FM changed");if(i>=n){sum+=f[0];sq+=double(f[0])*f[0];}}
+ return std::sqrt(std::max(0.,sq/n-(sum/n)*(sum/n)));
+}
+static double referenceSid(double rate,bool model,unsigned waveform){
+ auto s=std::make_unique<SidRegisterSynth>();s->prepare(985248.,rate);s->setModel(model);s->setVoice(3,0.,true);
+ const unsigned freq=unsigned(std::lround(440.*16777216./985248.));
+ s->write(0,freq&255);s->write(1,freq>>8);s->write(5,0);s->write(6,0xf0);s->write(24,15);s->write(4,waveform|1);
+ double sum=0,sq=0;unsigned i=0,n=0;
+ s->clockStereo(985248*2,[&](double l,double){if(i++>=unsigned(rate)){sum+=l;sq+=l*l;++n;}});
+ return std::sqrt(std::max(0.,sq/n-(sum/n)*(sum/n)));
+}
+static void calibrationTest(){
+ for(double rate:{44100.,48000.,96000.}){
+  const auto fm=referenceOpl(rate,100);
+  check(fm>.20&&fm<.22,"FM reference amplitude");
+  check(std::abs(referenceOpl(rate,50)/fm-.5)<1e-6&&referenceOpl(rate,0)==0.,"FM master law");
+  for(bool model:{false,true})for(unsigned waveform:{0x10u,0x20u}){
+   const auto sid=referenceSid(rate,model,waveform);
+   check(std::abs(20.*std::log10(fm/sid))<1.5,"FM/SID single-voice reference differs by over 1.5 dB");
+  }
+ }
+}
 static std::vector<uint8_t> fixture(){
  std::vector<uint8_t> b(124);b[0]='P';b[1]='S';b[2]='I';b[3]='D';b[5]=5;b[7]=124;b[8]=b[10]=0x10;b[15]=b[17]=1;b[118]=8;b[119]=0x24;
  auto reg=[&](uint8_t a,uint8_t v){b.insert(b.end(),{0xa9,a,0x8d,0x40,0xdf,0xa9,v,0x8d,0x50,0xdf});};
@@ -24,6 +52,7 @@ static void renderTest(const std::vector<uint8_t>& b,unsigned blocks){
  std::cout<<"FM writes="<<a->oplDevice()->writeCount()<<" FM RMS="<<std::sqrt(energy/(256*blocks))<<" SID RMS="<<std::sqrt(baseEnergy/(256*blocks))<<" FM peak="<<fmPeak<<" mix peak="<<peak<<"\n";
 }
 int main(int argc,char** argv){try{
+ calibrationTest();
  std::set<std::string> ids;for(const auto& d:sidPlayerParameters)check(d.id&&ids.insert(d.id).second,"Invalid/duplicate player parameter");
  for(unsigned i=0;i<oplCount;++i)check(oplOriginalControls()[i]==sidPlayerParameters[sidOplFirst+i].initial,"Player Original mismatch");
  BiscotOpl2 fm;fm.prepare(44100);fm.write(2,255);fm.write(4,1);fm.advanceTimers(.0002);check((fm.readStatus()&0xc0)==0xc0,"OPL timer 1");fm.write(4,128);check(!(fm.readStatus()&0xe0),"OPL IRQ clear");

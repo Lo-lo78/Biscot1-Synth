@@ -76,7 +76,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.92";
+constexpr auto biscotVersion="0.99.93";
 constexpr auto biscotReleaseDate="26 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.92",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.93",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -179,7 +179,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H cycles SID 1, SID 2 when enabled, and YM3812 in Synth. Player F1 Chip, F2 Operator / Voice, F3 Effects, F4 Master; F2 Alt+H / Alt+Shift+H cycle voices. F9 compares the complete mix with Original."
   +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to Synth. Alt+P alone opens the Player; Alt+P in Player returns to Synth. Each environment remembers its selection. Leaving the player stops its transport unless SID Player MIDI Exclusive is On."
-  +"\nYM3812: PSID/RSID v5 FM-YAM playback; select Sound Chip in F1. Nine FM voices with two operators each; Original preserves source registers. In Synth, Alt+H to YM3812, F1 enable, F2 edit voice, F3 MIDI groups, F4 master. MIDI 7–15 reserved only while enabled; Poly, Unison, Layer. Musical floating-point model, not cycle-exact. FM register fragments are not yet supported. Native AdLib IMF/WLF, DRO2, RAW, VGM/VGZ; optional AdPlug requires a separate configured build. Explorer and Tracker have dedicated automatic playlists."
+  +"\nYM3812: PSID/RSID v5 FM-YAM playback; select Sound Chip in F1. Nine FM voices with two operators each; Original preserves source registers; calibrated YM3812 gain is shared with the AdLib player and MIDI synth. In Synth, Alt+H to YM3812, F1 enable, F2 edit voice, F3 MIDI groups, F4 master. MIDI 7–15 reserved only while enabled; Poly, Unison, Layer. Musical floating-point model, not cycle-exact. FM register fragments are not yet supported. Native AdLib IMF/WLF, DRO2, RAW, VGM/VGZ; optional AdPlug requires a separate configured build. Explorer and Tracker have dedicated automatic playlists."
   +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output (-36 to +36 dB), tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and single-song and whole-playlist audio export."
   +"\nPlayer F2, SID operators: Auto Ping Pong Pan, Auto Pan Curve, Envelope Ping Pong Pan and Envelope Pan Curve after each operator Pan. Every rising SID Gate alternates direction globally across the three operators of that chip; individual depths and curves, per-song recall and audio export. Curve zero is immediate; nonzero Auto Curve oscillates while held. Defaults are neutral."
   +"\nPlayer: Ctrl+O adds SID and supported AdLib files as individual tracks, Ctrl+G focuses the playlist, Enter edits Start and End; Ctrl+P inserts a pause after the current song; Ctrl+I edits fades, Alt+O opens a playlist, Ctrl+S saves it, Alt+L opens/focuses Grid (unlocked only), Space plays/stops, Ctrl+Space toggles Play/Pause. Ctrl+Page and Ctrl+Shift+Page Up/Down work only in the Player area. Alt+V sets the seek interval (1–60 seconds); Alt+Shift+V sets slice scrub interval (100–5000 milliseconds, default 200); Ctrl+L toggles the slice loop, including Mix; Alt+Page Up/Down adjusts the selected parameter by 40 steps in Grid/Value. Alt+Enter maps songs to MIDI keys. F1: SID Playlist MIDI Channel (default 6), SID Player MIDI Exclusive (Off/On). Exclusive On reserves the plugin for the player even with the editor closed. Note On starts a mapped song, Note Off stops it. Synth notes use channel 1 or channels 1-3 according to MIDI Mode. Ctrl+Alt+L locks a song; Ctrl+Shift+S saves a named copy; Ctrl+N starts a new unnamed playlist; 0 announces the current playlist name. Playlist files are saved only explicitly."

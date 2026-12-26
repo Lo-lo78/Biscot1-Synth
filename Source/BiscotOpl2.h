@@ -8,6 +8,10 @@
 namespace biscot {
 // Register-compatible, floating-point musical YM3812 model. Envelope timing,
 // feedback and percussion are modeled musically, not cycle-exact silicon.
+// Fixed per-channel output reference: one full-level OPL carrier at A4
+// matches the RMS of one unfiltered Biscot SID triangle/saw (100% mixer).
+// No per-song normalization, polyphony compensation or extra clipping.
+inline constexpr double oplOutputCalibration = 0.30;
 inline constexpr unsigned oplVoices=9, oplGlobalCount=6, oplVoiceStride=32, oplCount=oplGlobalCount+oplVoices*oplVoiceStride;
 inline constexpr unsigned oplVoice(unsigned v,unsigned f=0){return oplGlobalCount+v*oplVoiceStride+f;}
 enum OplVoiceField {oplGain,oplPan,oplMute,oplSolo,oplTranspose,oplAlgorithm,oplFeedback,oplModDepth,oplOp1,oplOp2=20};
@@ -66,7 +70,7 @@ class BiscotOpl2 {
    const unsigned key=block*2+((fnum>>((regs[8]&64)?8:9))&1);
    const double hz=std::ldexp(double(fnum)*nativeRate, int(block)-20)*std::exp2(controls[i+oplTranspose]/12.)/tempo;
    const double pan=std::clamp((controls[i+oplPan]+controls[1])/100.,-1.,1.);
-   const double g=(solo&&controls[i+oplSolo]<=0)||controls[i+oplMute]>0?0.:controls[0]*controls[i+oplGain]/10000.*.09;
+   const double g=(solo&&controls[i+oplSolo]<=0)||controls[i+oplMute]>0?0.:controls[0]*controls[i+oplGain]/10000.*oplOutputCalibration;
    c.l=g*(pan>0?1.-pan:1.);c.r=g*(pan<0?1.+pan:1.);
    c.additive=overrideValue(i+oplAlgorithm,regs[0xc0+v]&1)!=0;
    const int fb=overrideValue(i+oplFeedback,(regs[0xc0+v]>>1)&7);
