@@ -20,7 +20,14 @@
 #include "SidPlaylistTypeAhead.h"
 #include "TrackerLibraryFileNames.h"
 #include "PlayerFolderImport.h"
+#include <functional>
+#include <utility>
 namespace biscot {
+// Outside the alert inheritance hierarchy: MSVC must not find the private
+// Timer base when scheduling the deferred accessibility announcement.
+inline void deferSidPlayerAnnouncement(int delayMs,std::function<void()> callback){
+ ::juce::Timer::callAfterDelay(delayMs,std::move(callback));
+}
 class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel, private juce::Timer {
  BiscotProcessor& proc;
  PlayerDoublePress repeatedInfo;
@@ -1277,7 +1284,7 @@ class SidPlayerPanel final : public juce::Component, private juce::ListBoxModel,
    else if(confirm){rateIndex=row;exitModalState(1);}
   }
   void announceInitial(int attempt=0){
-   juce::Timer::callAfterDelay(attempt==0?180:75,[safe=juce::Component::SafePointer<ExportChoiceDialog>(this),attempt]{
+   ::biscot::deferSidPlayerAnnouncement(attempt==0?180:75,[safe=juce::Component::SafePointer<ExportChoiceDialog>(this),attempt]{
     if(!safe||!safe->isShowing()||safe->announced)return;
     auto* peer=safe->getPeer();auto* focused=juce::Component::getCurrentlyFocusedComponent();
 #if defined(BISCOT_PORTABLE_PLAYER)

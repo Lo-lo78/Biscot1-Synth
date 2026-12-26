@@ -25,3 +25,11 @@ keys=read("Source/TrackerNumericEditorKeys.h")
 assert "editor.setText(message,false)" in keys and "announceToActiveScreenReader(editor,message)" in keys
 assert "PlayerFolderImportTest.exe" in read(".github/workflows/build-windows.yml")
 print("OK 0.99.94.2 recursive music playlists, import baseline, modal cancellation and numeric editor integration")
+
+# MSVC Portable C2247/C2248: the inherited private Timer name must never
+# be used to resolve the static deferred accessibility announcement.
+export=panel.split("class ExportChoiceDialog",1)[1]
+assert "::biscot::deferSidPlayerAnnouncement(attempt==0?180:75" in export
+assert "inline void deferSidPlayerAnnouncement" in panel.split("class SidPlayerPanel",1)[0]
+assert "::juce::Timer::callAfterDelay(delayMs,std::move(callback))" in panel.split("class SidPlayerPanel",1)[0]
+print("OK portable export announcement bypasses private Timer base lookup")
