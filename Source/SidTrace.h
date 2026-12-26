@@ -126,14 +126,14 @@ public:
   if constexpr(!Fast){
   if(advanced)*advanced=0.;for(int i=0;i<n;++i){if(read==write){read=write=0;pendingSpeed=speed;
    while(!write){while(nextReset<trace->resets.size()&&trace->resets[nextReset].cycle<=cycle)chip.restoreSpliceSnapshot(trace->resets[nextReset++].state);while(next<trace->events.size()&&trace->events[next].cycle<=cycle){auto e=trace->events[next++];if(recorder)recorder->write(chip,e.address,e.value);chip.write(e.address,e.value);}unsigned count=chip.cyclesUntilFrame();if(next<trace->events.size())count=unsigned(std::min<std::uint64_t>(count,trace->events[next].cycle-cycle));if(nextReset<trace->resets.size())count=unsigned(std::min<std::uint64_t>(count,trace->resets[nextReset].cycle-cycle));auto emit=[&](const SidAudioFrame& x){if(write<pending.size())pending[write++]=x;};if(recorder)recorder->clock(chip,count,emit);else chip.clockFrame(count,emit);cycle+=count;}}
-   const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=float(frame[14+c])*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=float(frame[sidFxTapFirst+c])*gain;
+   const auto& frame=pending[read++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=float(frame[0])*gain;if(r)r[i]=float(frame[1])*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=float(frame[c+2])*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=float(frame[14+c])*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=c<sidRegisterFxTapChannels?float(frame[sidFxTapFirst+c])*gain:0.f;
   }return true;
   }else{
    struct Output {float* dest;unsigned channel;};
    std::array<Output,sidAudioFrameChannels> outputs;unsigned used=0;
    const auto add=[&](float* dest,unsigned channel){if(dest)outputs[used++]={dest,channel};};
    add(l,0);add(r,1);for(unsigned c=0;c<stems.size();++c)add(stems[c],c+2);
-   for(unsigned c=0;c<send.size();++c)add(send[c],14+c);for(unsigned c=0;c<taps.size();++c)add(taps[c],sidFxTapFirst+c);
+   for(unsigned c=0;c<send.size();++c)add(send[c],14+c);for(unsigned c=0;c<sidRegisterFxTapChannels;++c)add(taps[c],sidFxTapFirst+c);for(unsigned c=sidRegisterFxTapChannels;c<taps.size();++c)if(taps[c])std::fill_n(taps[c],n,0.f);
    const auto& events=trace->events;const auto deadline=[&](){return next<events.size()?events[next].cycle:UINT64_MAX;};
    auto nextCycle=deadline();
    if(advanced)*advanced=0.;

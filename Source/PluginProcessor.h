@@ -367,13 +367,16 @@ public:
  bool sidPlaylistDirty();
  bool sidAllPlaylistsDirty();
  void closeAllSidPlaylists();
+ bool sidHasClosablePlaylist() const;
+ juce::String toggleSidSongRepeat();
+ juce::String toggleSidPlaylistRepeat();
  juce::String switchSidPlaylistTab(int index,bool discard=false);
  juce::String closeSidPlaylistTab();
  juce::String toggleSidCompare();
  bool sidComparingOriginal()const noexcept{return !sidEntryLocked()&&sidOriginalAudition.load();}
  void setSidGridEditing(bool editing) noexcept;
  bool sidGridIsEditing() const noexcept{return sidGridEditing.load();}
- int sidPlaybackEndMs()const noexcept{const double seconds=sidCapturedSeconds.load();return seconds>0?(sidGridIsEditing()?std::max(1,int(std::llround(seconds*1000.))):sidDurationMs.load()):sidEditingEnd(sidDurationMs.load(),sidGridIsEditing());}
+ int sidPlaybackEndMs()const noexcept{const double seconds=sidCapturedSeconds.load();const bool editing=sidGridIsEditing()&&!sidSongRepeat.load()&&!sidPlaylistRepeat.load();return seconds>0?(editing?std::max(1,int(std::llround(seconds*1000.))):sidDurationMs.load()):sidEditingEnd(sidDurationMs.load(),editing);}
  bool sidIsCapturedItem()const noexcept{return sidCapturedSeconds.load()>0.;}
  std::int64_t sidPlaybackEndFrames(double rate)const noexcept{const int ms=sidPlaybackEndMs();const double seconds=sidCapturedSeconds.load();if(seconds>0.&&(ms<0||ms==int(std::llround(seconds*1000.))))return std::max<std::int64_t>(1,std::llround(seconds*rate));return sidLengthFrames(ms,rate);}
  juce::String saveSidPlaylist(const juce::File&);
@@ -414,7 +417,7 @@ public:
  // Per-instance UI memory survives destruction/recreation of the editor.
  struct SidPlayerUiMemory {int chip=0,page=1,focus=3,gridFocus=0,playerFocus=3;std::array<int,8> selected{};bool pauseSelected=false,fxOpen=false;int fxSlot=0,fxFocus=0;std::array<int,5> exportRates{};};
  SidPlayerUiMemory sidPlayerUi;
- std::atomic<int> sidUserSeekSeconds{5}; // UI transport preference, never a song setting
+ std::atomic<int> sidUserSeekMs{5000}; // UI transport preference, never a song setting
  std::atomic<int> sidUserSliceSeekMs{sidSliceScrubStepMs}; // independent, per-instance RAM only
  juce::String toggleSidSliceContext();
  // Synthetic fragment library is independent of the playlist.
@@ -702,6 +705,9 @@ private:
  void parkSidPlaylist();
  void rememberSavedSidPlaylist();
  std::vector<std::pair<juce::ValueTree,juce::ValueTree>> sidSavedPlaylists;
+ std::vector<juce::ValueTree> sidLoopPlaylists; // runtime identity, never serialized
+ juce::ValueTree sidRepeatEntry;
+ std::atomic<bool> sidSongRepeat{false},sidPlaylistRepeat{false};
  juce::ValueTree sidPlaylistSongClipboard; // independent snapshot, per instance
  static juce::File copySidToLibrary(const juce::MemoryBlock&,const juce::String&);
 

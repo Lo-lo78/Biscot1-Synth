@@ -62,7 +62,7 @@ assert 'put(extraOut,stems[8],stems[9])' in p
 print('OK: TEST11 append-only main synth routing and sixth bus')
 
 # TEST12: scoped accelerators, focus areas, transport and seek.
-for token in ['auto* target=static_cast<juce::Component*>(&playlist)','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','sidSeekStepMs(proc.sidUserSeekSeconds.load())','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
+for token in ['auto* target=static_cast<juce::Component*>(&playlist)','target->grabKeyboardFocus()','safe->lastFocus=&safe->playlist','gridFocus, playerFocus','rememberFocus(source)','announceArea(target)','proc.selectSidEntry(song,true)','proc.sidUserSeekMs.load()','shortcutSettings->assigned(chord,scope)','shortcutSettings->original(chord,scope)','matches("sidCtlList")','matches("sidCtlLengthMode")','matches("sidCtlPlaylistSave")']:
     assert token in s,token
 for token in ['pauseButton','stopButton','closeButton','Alt+Space: Stop']:
     assert token not in s,token
@@ -101,7 +101,7 @@ print('OK: TEST15 tempo and varispeed, metadata, worker seek and silent scanning
 # TEST17: adjustable silent seek, stable transport automation, and focus memory.
 for token in ['sidSeekSpeedIndex=63','sidSeekSecondsIndex=64','"Seek Speed",1,1,64,1,32','"Seek Step",1,1,60,1,5','sidTransportGridValue','sidSeekWarmupSeconds']: assert token in params,token
 for token in ['matches("sidCtlSeekInterval")','matches("sidCtlReset")','proc.sidPlayerUi.focus=id','proc.sidPlayerUi.selected=lastSelected','focusSlot(proc.sidPlayerUi.focus)','if(source==&edit){if(commitEdit(true))grid.grabKeyboardFocus();return true;}','sidTransportGridValue(proc.sidValue(i))']: assert token in s,token
-for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidSeekStepMs(sidUserSeekSeconds.load())','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
+for token in ['sidSession->scanSilent(left-rate*sidSeekWarmupSeconds,advanced)','seekStep*sidUserSeekMs.load()','sidSession->discardPendingAudio()','if(sidSeekTarget>=0){clockSidFx(true);midi.clear();return;}']: assert token in p,token
 assert 'sidPreview' not in p
 assert 'v<.25f?"Off":v<.75f?"Pause":"Play"' in p # host endpoints unchanged
 shortcuts=(r/'Source/ShortcutPreferences.h').read_text(encoding='utf-8')
@@ -306,7 +306,7 @@ assert 'entry.getProperty("song",0))!=int(sidSong.load())' in p
 assert 'sidValidTrim(start,end' in p and 'sidStartMs.store' in p
 assert 'if(start>0){if(sidPlaying.load()||sidTransportEngaged.load()){sidSeekTarget=start;sidSeekWake.notify_one();}else prepareSidStartLocked();}' in p
 assert 'Legacy SID Playlist MIDI Channel (unused)' in params and 'sidHostMidiConsumes(message)' not in p
-assert 'const auto next=currentSidEntry()+1' in p
+assert 'const int next=current+1' in p
 assert 'if(songStep&&!fileStep)' in p
 assert 'hostTimelineRunning)?0:samplerAuditionPage.load()' in p
 assert 'makeSidExportPlan(rows,tracks)' in s and 't.startMs=std::max(0,int(e.getProperty("trimStart",0)))' in p and 'live?sidWorkingValue(j)' in p and 'pos>=f.start' in export
@@ -420,11 +420,11 @@ assert 'sidIsSongSetting(size_t i)' in params and 'i==sidSeekSecondsIndex' in pa
 assert 'sidLoadedRow.load()!=row' in p and 'sidLoadedRow.store(index);captureSidMix()' in p
 assert 'entry.setProperty("lengthMode",int(mode),nullptr)' in p and 'const auto mode=sidRowMode(e,tree)' in p
 assert 'tree.removeProperty("sidSeekSeconds",nullptr)' in p
-assert 'sidPlaybackEndMs()' in h and 'sidEditingEnd(sidDurationMs.load(),sidGridIsEditing())' in h
+assert 'sidPlaybackEndMs()' in h and 'sidEditingEnd(sidDurationMs.load(),editing)' in h
 # Captured clips use an exact frame boundary rather than a rounded ms duration.
 assert 'const auto limit=sidPlaybackEndFrames(sidHostRate.load());' in p
 assert 'const auto limit=sidPlaybackEndFrames(rate);' in p
-assert 'if(sidGridIsEditing()){setNativeSidPlaying(true);return;}' in p
+assert 'if(sidGridIsEditing()&&!sidSongRepeat.load()&&!sidPlaylistRepeat.load()){setNativeSidPlaying(true);return;}' in p
 assert 'const int ms=sidPlaybackEndMs();' in h and 'std::llround(seconds*rate)' in h and 'return sidLengthFrames(ms,rate);' in h
 assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
 assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={chipGridIndex,sidTriggerIndex,compareGridIndex' in s

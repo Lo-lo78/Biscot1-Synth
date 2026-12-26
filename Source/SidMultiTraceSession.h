@@ -71,7 +71,7 @@ public:
  void setDigiBoost(bool on){eachSelected([&](auto& chip){chip.setDigiBoost(on);});}
  bool setOutputRouting(SidBusRouting r,bool preserve=false){bool changed=false;eachSelected([&](auto& chip){changed=chip.setOutputRouting(r,preserve)||changed;});return changed;}
  std::uint64_t framesUntil(double f)const noexcept{return parts.empty()?chips.front()->framesUntil(f):std::uint64_t(std::max(0.,std::round(f/speed)));}
- bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,10>& taps={})noexcept{
+ bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,sidFxTapChannels>& taps={})noexcept{
   if(n<0||n>256)return false;
   if(!parts.empty()){
    if(advanced)*advanced=0.;

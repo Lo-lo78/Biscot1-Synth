@@ -49,12 +49,12 @@ static int testShortcutSettings()
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check (definitions.size() == 395);
+    check (definitions.size() == 399);
     check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
     check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
 #else
-    check (definitions.size() == 394);
+    check (definitions.size() == 398);
 #endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
@@ -252,9 +252,9 @@ static int testShortcutSettings()
     // Retired commands remain hidden; all active tracker actions have rows.
     // TEST32.76 added one visible SID Player action: Save Multi Playlist.
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check(counts[0]==44&&counts[1]==175&&counts[2]==164);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==168);
 #else
-    check(counts[0]==44&&counts[1]==175&&counts[2]==163);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==167);
 #endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
@@ -333,6 +333,16 @@ static int testShortcutSettings()
     check(settings.get("sidCtlVoicePrevious")==Chord{'H',alt|shift});
     check(settings.get("sidCtlChipNext")==Chord{'H',ctrl|alt});
     check(settings.get("sidCtlChipPrevious")==Chord{'H',ctrl|alt|shift});
+    check(settings.get("sidCtlSongLoop")==Chord{'R',0});
+    check(settings.get("sidCtlPlaylistLoop")==Chord{'R',ctrl});
+    check(settings.get("sidCtlScrubZoomIn")==Chord{'+',0});
+    check(settings.get("sidCtlScrubZoomOut")==Chord{'-',0});
+    for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope}){
+      check(settings.assigned({'R',0},scope)==indexOf("sidCtlSongLoop"));
+      check(settings.assigned({'R',ctrl},scope)==indexOf("sidCtlPlaylistLoop"));
+      check(settings.assigned({'+',0},scope)==indexOf("sidCtlScrubZoomIn"));
+      check(settings.assigned({'-',0},scope)==indexOf("sidCtlScrubZoomOut"));
+    }
     check(settings.get("sidCtlPlaylistCloseAll")==Chord{K::F4Key,ctrl|shift});
     check(settings.assigned({'H',ctrl|alt},sidGridScope)==indexOf("sidCtlChipNext"));
     check(settings.assigned({'H',ctrl|alt|shift},sidGridScope)==indexOf("sidCtlChipPrevious"));

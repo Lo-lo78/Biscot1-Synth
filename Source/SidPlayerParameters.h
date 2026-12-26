@@ -21,7 +21,7 @@ inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept
  if(snapped-lo<step*.1)return lo;if(hi-snapped<step*.1)return hi;return snapped;
 }
 inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
-inline constexpr std::array<SidPlayerParameter,2570+oplCount+1+sidMaxChips> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,2570+oplCount+1+sidMaxChips+4*oplVoices> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,400,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,-1,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,400,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,-1,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -2830,27 +2830,66 @@ inline constexpr std::array<SidPlayerParameter,2570+oplCount+1+sidMaxChips> sidP
  {"opl9Op2Tremolo","OP2 Tremolo",2,-1,1,1,-1},
  {"oplDelaySend","YM3812 Delay Send",7,0,100,0.1f,0},
  {"sidChipVolume","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid2","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid3","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid4","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid5","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid6","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid7","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid8","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid9","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid10","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid11","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid12","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid13","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid14","SID Chip Volume",8,0,200,0.1f,100},
- {"sidChipVolume_sid15","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid2","SID 2 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid3","SID 3 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid4","SID 4 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid5","SID 5 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid6","SID 6 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid7","SID 7 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid8","SID 8 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid9","SID 9 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid10","SID 10 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid11","SID 11 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid12","SID 12 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid13","SID 13 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid14","SID 14 Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid15","SID 15 Chip Volume",8,0,200,0.1f,100},
+ {"oplFx1Voice1Send","FX 1 YM Voice 1 Send",7,0,200,1,0},
+ {"oplFx1Voice2Send","FX 1 YM Voice 2 Send",7,0,200,1,0},
+ {"oplFx1Voice3Send","FX 1 YM Voice 3 Send",7,0,200,1,0},
+ {"oplFx1Voice4Send","FX 1 YM Voice 4 Send",7,0,200,1,0},
+ {"oplFx1Voice5Send","FX 1 YM Voice 5 Send",7,0,200,1,0},
+ {"oplFx1Voice6Send","FX 1 YM Voice 6 Send",7,0,200,1,0},
+ {"oplFx1Voice7Send","FX 1 YM Voice 7 Send",7,0,200,1,0},
+ {"oplFx1Voice8Send","FX 1 YM Voice 8 Send",7,0,200,1,0},
+ {"oplFx1Voice9Send","FX 1 YM Voice 9 Send",7,0,200,1,0},
+ {"oplFx2Voice1Send","FX 2 YM Voice 1 Send",7,0,200,1,0},
+ {"oplFx2Voice2Send","FX 2 YM Voice 2 Send",7,0,200,1,0},
+ {"oplFx2Voice3Send","FX 2 YM Voice 3 Send",7,0,200,1,0},
+ {"oplFx2Voice4Send","FX 2 YM Voice 4 Send",7,0,200,1,0},
+ {"oplFx2Voice5Send","FX 2 YM Voice 5 Send",7,0,200,1,0},
+ {"oplFx2Voice6Send","FX 2 YM Voice 6 Send",7,0,200,1,0},
+ {"oplFx2Voice7Send","FX 2 YM Voice 7 Send",7,0,200,1,0},
+ {"oplFx2Voice8Send","FX 2 YM Voice 8 Send",7,0,200,1,0},
+ {"oplFx2Voice9Send","FX 2 YM Voice 9 Send",7,0,200,1,0},
+ {"oplFx3Voice1Send","FX 3 YM Voice 1 Send",7,0,200,1,0},
+ {"oplFx3Voice2Send","FX 3 YM Voice 2 Send",7,0,200,1,0},
+ {"oplFx3Voice3Send","FX 3 YM Voice 3 Send",7,0,200,1,0},
+ {"oplFx3Voice4Send","FX 3 YM Voice 4 Send",7,0,200,1,0},
+ {"oplFx3Voice5Send","FX 3 YM Voice 5 Send",7,0,200,1,0},
+ {"oplFx3Voice6Send","FX 3 YM Voice 6 Send",7,0,200,1,0},
+ {"oplFx3Voice7Send","FX 3 YM Voice 7 Send",7,0,200,1,0},
+ {"oplFx3Voice8Send","FX 3 YM Voice 8 Send",7,0,200,1,0},
+ {"oplFx3Voice9Send","FX 3 YM Voice 9 Send",7,0,200,1,0},
+ {"oplFx4Voice1Send","FX 4 YM Voice 1 Send",7,0,200,1,0},
+ {"oplFx4Voice2Send","FX 4 YM Voice 2 Send",7,0,200,1,0},
+ {"oplFx4Voice3Send","FX 4 YM Voice 3 Send",7,0,200,1,0},
+ {"oplFx4Voice4Send","FX 4 YM Voice 4 Send",7,0,200,1,0},
+ {"oplFx4Voice5Send","FX 4 YM Voice 5 Send",7,0,200,1,0},
+ {"oplFx4Voice6Send","FX 4 YM Voice 6 Send",7,0,200,1,0},
+ {"oplFx4Voice7Send","FX 4 YM Voice 7 Send",7,0,200,1,0},
+ {"oplFx4Voice8Send","FX 4 YM Voice 8 Send",7,0,200,1,0},
+ {"oplFx4Voice9Send","FX 4 YM Voice 9 Send",7,0,200,1,0},
 }};
 inline constexpr size_t sidOplFirst=2570, sidOplDelaySend=sidOplFirst+oplCount;
 inline constexpr size_t sidChipVolumeFirst=sidOplDelaySend+1;
 inline constexpr size_t sidChipVolumeIndex(unsigned chip=0){return sidChipVolumeFirst+chip;}
-inline constexpr bool sidIsChipVolume(size_t i){return i>=sidChipVolumeFirst&&i<sidPlayerParameters.size();}
+inline constexpr size_t sidOplFxSendFirst=sidChipVolumeFirst+sidMaxChips;
+inline constexpr size_t sidOplFxSendIndex(size_t slot,size_t voice){return sidOplFxSendFirst+slot*oplVoices+voice;}
+inline constexpr bool sidIsOplFxSend(size_t i){return i>=sidOplFxSendFirst&&i<sidPlayerParameters.size();}
+inline constexpr bool sidIsChipVolume(size_t i){return i>=sidChipVolumeFirst&&i<sidOplFxSendFirst;}
 inline constexpr bool sidIsOpl(size_t i){return i>=sidOplFirst&&i<=sidOplDelaySend;}
-static_assert(sidChipVolumeFirst+sidMaxChips==sidPlayerParameters.size());
+static_assert(sidOplFxSendFirst+4*oplVoices==sidPlayerParameters.size());
 // Keep the stored SID mask values 0..15; -1 is the new explicit silence.
 inline constexpr bool sidIsWaveChoice(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;if(id.starts_with("opl"))return false;if(const auto suffix=id.rfind("_sid");suffix!=std::string_view::npos)id=id.substr(0,suffix);
@@ -2936,9 +2975,9 @@ inline constexpr size_t sidNoisePitchFor(unsigned op,unsigned chip=0){if(chip>=4
 inline constexpr bool sidIsNoisePitch(size_t i){return (i>=sidNoisePitchIndex&&i<sidNoisePitchIndex+9)||(i>=sid4NoisePitchFirst&&i<sid4NoisePitchFirst+3)||(i>=sidExtendedFirst&&i<sidShapeFirst&&(i-sidExtendedFirst)%sidExtendedStride>=61&&(i-sidExtendedFirst)%sidExtendedStride<64);}
 inline constexpr size_t sidFxRoutingEnd=sidFxRoutingFirst+sidFxRoutingStride*sidFxRoutingSlots;
 inline constexpr bool sidIsFxRouting(size_t i){return i>=sidFxRoutingFirst&&i<sidFxRoutingEnd;}
-inline constexpr bool sidIsFxSendLevel(size_t i){return sidIsFxRouting(i)&&(i-sidFxRoutingFirst)%sidFxRoutingStride!=0;}
+inline constexpr bool sidIsFxSendLevel(size_t i){return sidIsOplFxSend(i)||(sidIsFxRouting(i)&&(i-sidFxRoutingFirst)%sidFxRoutingStride!=0);}
 inline constexpr size_t sidFxModeIndex(size_t slot){return sidFxRoutingFirst+slot*sidFxRoutingStride;}
-inline constexpr size_t sidFxModeForLevel(size_t i){return sidFxModeIndex((i-sidFxRoutingFirst)/sidFxRoutingStride);}
+inline constexpr size_t sidFxModeForLevel(size_t i){return sidFxModeIndex(sidIsOplFxSend(i)?(i-sidOplFxSendFirst)/oplVoices:(i-sidFxRoutingFirst)/sidFxRoutingStride);}
 inline constexpr size_t sidEventPanIndex(unsigned op,unsigned field=0){return sidEventPanFirst+op*4+field;}
 inline constexpr bool sidIsFilterEngine(size_t i){return (i>=sidFilterEngineIndex&&i<sidDelaySendFirst)||i==sid4FilterEngine||(i>=sidExtendedFirst&&i<sidShapeFirst&&(i-sidExtendedFirst)%sidExtendedStride==48);}
 inline constexpr float sidStoredFilterDefault(size_t i,bool legacyLocked){return sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial;}
@@ -2976,6 +3015,7 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
 inline constexpr size_t sidBaseParameter(size_t i){
  if(i>=sidPlayerParameters.size())return i;
  if(sidIsChipVolume(i))return sidChipVolumeFirst;
+ if(sidIsOplFxSend(i))return i;
  if(sidIsOpl(i))return i;
  if(i>=sidWaveVolumeFirst)return sidWaveVolumeFirst+(i-sidWaveVolumeFirst)%sidWaveVolumeStride;
  if(i>=sidNoiseSynthesisFirst)return sidNoiseSynthesisFirst+(i-sidNoiseSynthesisFirst)%sidNoiseSynthesisStride;
@@ -3001,7 +3041,17 @@ inline constexpr bool sidIsSongSetting(size_t i){return i<sidPlayerParameters.si
 inline constexpr float sidAuditionValue(size_t i,float working,bool original) noexcept {return original&&sidIsMixParameter(i)?sidPlayerParameters[i].initial:working;}
 // Grid and host agree: Off, Pause, Play. Existing normalized host values are unchanged.
 inline constexpr double sidTransportGridValue(double v){return v<.25?0.:v<.75?.5:1.;}
-inline constexpr int sidSeekStepMs(int seconds){return std::clamp(seconds,1,60)*1000;}
+inline constexpr int sidSeekStepMs(int seconds){return std::clamp(seconds,1,60)*1000;} // legacy helper
+inline int sidParseScrubZoom(std::string_view text){
+ if(text.empty())return 0;int whole=0,fraction=0,digits=0;bool point=false,any=false;
+ for(char c:text){if(c=='.'&&!point){point=true;continue;}if(c<'0'||c>'9')return 0;any=true;if(point){if(++digits>3)return 0;fraction=fraction*10+c-'0';}else{whole=whole*10+c-'0';if(whole>30)return 0;}}
+ if(!any)return 0;while(digits++<3)fraction*=10;const int ms=whole*1000+fraction;return ms>=1&&ms<=30000?ms:0;
+}
+inline constexpr int sidAdjacentScrubZoom(int current,int dir){
+ constexpr int steps[]{1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,30000};
+ if(dir>0){for(int ms:steps)if(ms>current)return ms;return 30000;}
+ for(int i=int(std::size(steps))-1;i>=0;--i)if(steps[i]<current)return steps[i];return 1;
+}
 inline constexpr double sidSeekWarmupSeconds=0.04; // normal DSP just before the target
 inline constexpr bool sidIsLegacySeekSpeed(size_t i){return i==sidSeekSpeedIndex;}
 inline double sidPlaybackRate(double speed,bool sync,double hostBpm,double originalBpm){return std::clamp((1.+speed/100.)*(sync?hostBpm/std::max(1.,originalBpm):1.),.25,2.);}

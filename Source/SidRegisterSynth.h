@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "SidWaveVolume.h"
+#include "SidChipCapacity.h"
 #include "SidWaveCore.h"
 #include "SidFragmentEnvelope.h"
 #include "SidLiveFilterCore.h"
@@ -50,7 +51,7 @@ struct SidRegisterEnvelope {
 // Seven stereo pairs. In legacy diagnostic mode: Mix, Op1, Op2, Op3, Filter, Digi.
 // In routed mode: seven exclusive destination buses.
 using SidBusRouting = std::array<unsigned,5>; // dry Op1..3, shared Filter, Digi
-inline constexpr unsigned sidFxTapFirst=16, sidFxTapChannels=10, sidAudioFrameChannels=sidFxTapFirst+sidFxTapChannels;
+inline constexpr unsigned sidFxTapFirst=16, sidAudioFrameChannels=sidFxTapFirst+sidRegisterFxTapChannels;
 using SidAudioFrame = std::array<double,sidAudioFrameChannels>;
 class SidRegisterSynth {
  friend struct SidPlayerOscillatorTestAccess;

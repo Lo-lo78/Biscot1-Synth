@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 namespace biscot {
+inline constexpr unsigned sidRegisterFxTapChannels=10, sidFxTapChannels=28;
 // Keep in sync with vendored Mixer::MAX_SIDS. See Docs/SID_FORMAT_ROADMAP.md.
 inline constexpr unsigned sidMaxChips=15;
 // Reference: libsidplayfp SimpleMixer (src/simpleMixer.h/.cpp).

@@ -110,7 +110,11 @@ inline const std::array definitions {
     Definition {"sidCtlSeekStepUp", "Retired seek step shortcut", disabledChord},
     Definition {"sidCtlSeekLargeDown", "Retired seek step shortcut", disabledChord},
     Definition {"sidCtlSeekLargeUp", "Retired seek step shortcut", disabledChord},
-    Definition {"sidCtlSeekInterval", "SID Player: Set seek interval in seconds", {'V', alt}},
+    Definition {"sidCtlSeekInterval", "SID Player: Set scrub zoom in seconds", {'V', alt}},
+    Definition {"sidCtlScrubZoomIn", "SID Player: Increase scrub zoom", {'+', 0}},
+    Definition {"sidCtlScrubZoomOut", "SID Player: Decrease scrub zoom", {'-', 0}},
+    Definition {"sidCtlSongLoop", "SID Player: Temporary song loop", {'R', 0}},
+    Definition {"sidCtlPlaylistLoop", "SID Player: Temporary playlist loop", {'R', ctrl}},
     Definition {"sidCtlSliceSeekInterval", "SID Player: Set slice scrub interval in milliseconds", {'V', alt | shift}},
     Definition {"sidCtlReset", "SID Player: Reset parameter", {K::backspaceKey, 0}},
     Definition {"sidCtlCaptureStart", "SID Player: Capture Start", {'Q', ctrl}},
@@ -430,6 +434,7 @@ inline Chord fromKey (const K& key)
     if(code==0xcc||key.getTextCharacter()==0xec)code=0xec;
     if(key.getTextCharacter()==0x27)code=0x27;
     int mods = key.getModifiers().getRawFlags() & modifierMask;
+    if((mods&~shift)==0){if(key.getTextCharacter()=='+'||code==K::numberPadAdd){code='+';mods=0;}else if(key.getTextCharacter()=='-'||code==K::numberPadSubtract){code='-';mods=0;}}
     // Native Windows windows may report the clipboard control character as
     // the key code. Normalize plain and shifted clipboard chords without
     // changing their modifier identity.
@@ -437,6 +442,7 @@ inline Chord fromKey (const K& key)
         if(code==3||(code==0&&key.getTextCharacter()==3))code='C';
         if(code==22||(code==0&&key.getTextCharacter()==22))code='V';
         if(code==24||(code==0&&key.getTextCharacter()==24))code='X';
+        if(code==18||(code==0&&key.getTextCharacter()==18))code='R';
     }
     if (!(code >= K::F1Key && code <= K::F12Key) && code >= 'a' && code <= 'z') code -= 'a' - 'A';
     return {code, mods};
@@ -702,7 +708,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlPlaylistCloseAll","sidCtlChipSelector","sidCtlVoicePrevious","sidCtlChipNext","sidCtlChipPrevious","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlScrubZoomIn","sidCtlScrubZoomOut","sidCtlSongLoop","sidCtlPlaylistLoop","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlPlaylistCloseAll","sidCtlChipSelector","sidCtlVoicePrevious","sidCtlChipNext","sidCtlChipPrevious","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}

@@ -18,7 +18,7 @@ int main(int argc,char** argv) try {
   std::array<float*,12> stems{};std::array<float*,2> send{};std::array<float*,sidFxTapChannels> taps{};
   for(unsigned i=0;i<stems.size();++i)stems[i]=out[i+2].data();
   for(unsigned i=0;i<send.size();++i)send[i]=out[i+14].data();
-  for(unsigned i=0;i<taps.size();++i)taps[i]=out[i+sidFxTapFirst].data();
+  for(unsigned i=0;i<sidRegisterFxTapChannels;++i)taps[i]=out[i+sidFxTapFirst].data();
   uint64_t hash=14695981039346656037ull;double energy=0.;
   const auto start=std::chrono::steady_clock::now();
   for(int i=0;i<938;++i){

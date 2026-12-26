@@ -97,7 +97,7 @@ public:
 };
 // 125 ms instead of 500 ms between prepared local points. Keep enough
 // margin for the normal analog DSP warm-up performed by serviceSidSeek.
-inline double sidCheckpointCandidate(double position,double rate,int /*seekSeconds*/,int offset){
+inline double sidCheckpointCandidate(double position,double rate,double /*seekSeconds*/,int offset){
  const double spacing=.125*rate;
  const double first=std::floor(position/spacing)*spacing;
  return first-offset*spacing-.08*rate;
@@ -105,8 +105,8 @@ inline double sidCheckpointCandidate(double position,double rate,int /*seekSecon
 // Prefer consecutive backwards and forwards jumps, not just neighbours of
 // the current playhead. Repeated Left presses can immediately consume the
 // next prepared machine, rather than starting from the beginning again.
-inline double sidPrefetchCandidate(double centre,double rate,int seekSeconds,int index){
- const double step=std::max(1,seekSeconds)*rate;
+inline double sidPrefetchCandidate(double centre,double rate,double seekSeconds,int index){
+ const double step=std::max(.001,seekSeconds)*rate;
  const double back=std::max(0.,centre-step);
  if(index==0)return sidCheckpointCandidate(back,rate,seekSeconds,0);
  if(index==1)return sidCheckpointCandidate(centre+step,rate,seekSeconds,0);

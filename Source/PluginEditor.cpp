@@ -76,7 +76,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.95";
+constexpr auto biscotVersion="0.99.96";
 constexpr auto biscotReleaseDate="26 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.95",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.96",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -177,10 +177,10 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   +"\nNative SID Tables and Frame Editor: Filter Enable Auto/Off/On, Filter Priority 0–15 and signed Cutoff. F2 Filter Operators grants permission only. New triggers replace release; instrument settings remain independent. File > Export contains SID and PRG only."
   +"\nAlt+Q: Tracker (F1 SID Table, F2 Pattern, F3 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-  +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H cycles SID 1, SID 2 when enabled, and YM3812 in Synth. Player F1 Chip, F2 Operator / Voice, F3 Effects, F4 Master; F2 Alt+H / Alt+Shift+H move between operators across SID chips; Ctrl+Alt+H / Ctrl+Shift+Alt+H jump chips. F4 Alt+H / Alt+Shift+H select chip. SID Chip Volume affects that SID including Digi, YM3812 Master Volume affects FM, Song Volume affects the entire song. F9 compares the complete mix with Original."
+  +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H cycles SID 1, SID 2 when enabled, and YM3812 in Synth. Player F1 Chip, F2 Operator / Voice, F3 Effects, F4 Master; F2 Alt+H / Alt+Shift+H move between operators across SID chips; Ctrl+Alt+H / Ctrl+Shift+Alt+H jump chips. F1 Sound Chip stops at the boundaries. F4 shows all present chip volumes regardless of F1; Alt+H / Alt+Shift+H select the chip volume. SID Chip Volume affects that SID including Digi, YM3812 Master Volume affects FM, Song Volume affects the entire song. F9 compares the complete mix with Original. Yamaha F3 has nine independent voice sends per FX slot (0-200%, default 0). R toggles temporary song repeat; Ctrl+R toggles temporary playlist repeat. Plus/minus change scrub zoom; Alt+V enters 0.001-30.000 seconds."
   +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to Synth. Alt+P alone opens the Player; Alt+P in Player returns to Synth. Each environment remembers its selection. A DAW-owned Player continues when the editor closes."
   +"\nYM3812: PSID/RSID v5 FM-YAM playback; select Sound Chip in F1. Nine FM voices with two operators each; Original preserves source registers; calibrated YM3812 gain is shared with the AdLib player and MIDI synth. In Synth, Alt+H to YM3812, F1 enable, F2 edit voice, F3 MIDI groups, F4 master. MIDI 7–15 reserved only while enabled; Poly, Unison, Layer. Musical floating-point model, not cycle-exact. FM register fragments are not yet supported. Native AdLib IMF/WLF, DRO2, RAW, VGM/VGZ; optional AdPlug requires a separate configured build. Explorer and Tracker have dedicated automatic playlists."
-  +"\nOpen Folder: recursive, one playlist per directory. Ctrl+F4 closes unchanged locked imports without confirmation. Ctrl+Shift+F4 closes all playlists, with a single save prompt only for unsaved content changes. Escape cancels Fade and other dialogs. Tracker numeric edits: Up/Down, Page Up/Down, Home/End; Enter applies, Escape cancels. New project starts at SID Configuration."
+  +"\nOpen Folder: recursive, one playlist per directory. Ctrl+F4 closes unchanged locked imports without confirmation. Ctrl+Shift+F4 closes all playlists, with a single save prompt only for unsaved content changes. Ctrl+F4 is silent when no playlists remain. Escape cancels Fade and other dialogs. Tracker numeric edits: Up/Down, Page Up/Down, Home/End; Enter applies, Escape cancels. New project starts at SID Configuration."
   +"\nF1 DAW Transport Target: Synth (default), Player or Tracker. Host Play/Stop control only the selected environment; independent of the visible panel. Tracker starts the complete C64 F3 Song. Player: Alt+Shift+E export, Ctrl+J position / twice to jump, Ctrl+0–9 info / twice to copy. Seek speech only while stopped or paused. File > OPL Archive opens the current release page."
   +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output (-36 to +36 dB), tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and single-song and whole-playlist audio export."
   +"\nPlayer F2, SID operators: Auto Ping Pong Pan, Auto Pan Curve, Envelope Ping Pong Pan and Envelope Pan Curve after each operator Pan. Every rising SID Gate alternates direction globally across the three operators of that chip; individual depths and curves, per-song recall and audio export. Curve zero is immediate; nonzero Auto Curve oscillates while held. Defaults are neutral."

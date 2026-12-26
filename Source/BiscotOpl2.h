@@ -16,6 +16,7 @@ inline constexpr unsigned oplVoices=9, oplGlobalCount=6, oplVoiceStride=32, oplC
 inline constexpr unsigned oplVoice(unsigned v,unsigned f=0){return oplGlobalCount+v*oplVoiceStride+f;}
 enum OplVoiceField {oplGain,oplPan,oplMute,oplSolo,oplTranspose,oplAlgorithm,oplFeedback,oplModDepth,oplOp1,oplOp2=20};
 enum OplOperatorField {oplMultiplier,oplLevel,oplAttack,oplDecay,oplSustain,oplRelease,oplWaveform,oplKsl,oplKsr,oplSustainMode,oplVibrato,oplTremolo};
+using OplVoiceTaps=std::array<float,2*oplVoices>;
 using OplControls=std::array<float,oplCount>;
 inline OplControls oplOriginalControls() {
  OplControls c{};c[0]=100;c[2]=c[3]=c[4]=c[5]=-1;
@@ -130,10 +131,11 @@ public:
  }
  uint8_t readStatus()const{return uint8_t(status|(status?0x80:0)|6);}
  // Called once per host frame. Two substeps plus averaging reduce foldback.
- std::array<float,2> sample(){
+ std::array<float,2> sample(OplVoiceTaps* taps=nullptr){
+  if(taps)taps->fill(0.f);
   if(dirty)refresh();
   if(!active)return {};
-  double l=0,r=0;bool sounding=false;
+  double l=0,r=0;bool sounding=false;std::array<double,2*oplVoices> voiceMix{};
   for(int sub=0;sub<2;++sub){
    const double dt=speed/(2.*sr);
    vibPhase=wrap(vibPhase+6.1*dt);tremPhase=wrap(tremPhase+3.7*dt);
@@ -149,9 +151,10 @@ public:
     double y=operatorSample(s.op[1],c.op[1],c.additive?0.:m*c.depth,vib,trem);
     if(rhythm&&v>=7)y=(v==7?m*n+y*n:m+y*n)*.7;
     else if(c.additive)y+=m;
-    l+=y*c.l;r+=y*c.r;sounding|=s.op[0].stage||s.op[1].stage;
+    l+=y*c.l;r+=y*c.r;if(taps){voiceMix[2*v]+=y*c.l;voiceMix[2*v+1]+=y*c.r;}sounding|=s.op[0].stage||s.op[1].stage;
    }
   }
+  if(taps)for(unsigned i=0;i<taps->size();++i)(*taps)[i]=float(voiceMix[i]*.5);
   active=sounding;return {float(l*.5),float(r*.5)};
  }
  void note(unsigned v,int midi,double bend,bool on){

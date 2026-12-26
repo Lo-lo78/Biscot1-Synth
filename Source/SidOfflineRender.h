@@ -128,8 +128,8 @@ public:
   for(size_t j=0;j<buses.size();++j)buses[j]=audio[j+2].data();
   std::array<std::array<float,blockSize>,2> sends{};const std::array<float*,2> sendPtrs{sends[0].data(),sends[1].data()};
   constexpr bool explicitSend=requires {session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs);};
-  if constexpr(requires {session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs,std::array<float*,10>{});}){
-   if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs,fxTaps?sidFxTapPointers(*fxTaps):std::array<float*,10>{}))return false;
+  if constexpr(requires {session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs,std::array<float*,sidFxTapChannels>{});}){
+   if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs,fxTaps?sidFxTapPointers(*fxTaps):std::array<float*,sidFxTapChannels>{}))return false;
   }else if constexpr(explicitSend){if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced,sendPtrs))return false;}else if(!session.render(audio[0].data(),audio[1].data(),n,1.f,buses,advanced))return false;
   const float master=params[45]/100.f,width=params[46]/100.f;
   for(int i=0;i<n;++i){

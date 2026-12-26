@@ -73,8 +73,27 @@ static void hybridMixerTest(){
  check(offlineFm>.01,"offline FM is audible after Song Volume is restored");
  std::cout<<"Hybrid mixer: bit-identical unity, independent SID/FM, song mute OK\n";
 }
+static void fmVoiceSendsTest(){
+ BiscotOpl2 original,expanded;original.prepare(48000.);expanded.prepare(48000.);original.initSynth();expanded.initSynth();
+ for(unsigned v=0;v<oplVoices;++v){original.note(v,48+int(v),0.,true);expanded.note(v,48+int(v),0.,true);}
+ std::array<double,oplVoices> energy{};for(int n=0;n<4096;++n){OplVoiceTaps taps{};auto a=original.sample(),b=expanded.sample(&taps);check(a==b,"OPL taps changed original mix");for(unsigned c=0;c<2;++c){double sum=0;for(unsigned v=0;v<oplVoices;++v){const auto x=taps[2*v+c];sum+=x;energy[v]+=x*x;}check(std::abs(sum-b[c])<2.e-6,"Nine channel taps do not sum to FM mix");}}
+ for(auto e:energy)check(e>.01,"Missing FM channel tap");
+ AdlibTimeline t;constexpr unsigned reg[][2]={{1,32},{0x20,0x21},{0x23,0x21},{0x40,24},{0x43,0},{0x60,0xf5},{0x63,0xf5},{0x80,0x48},{0x83,0x48},{0xa0,0x44},{0xb0,0x32}};
+ for(auto& q:reg)t.write(q[0],q[1]);t.wait(1.);
+ for(const auto& data:{fixture(true),t.encode()}){
+  SidNativeSession session(data,44100.);session.setChipGain(0.f);SidFxTapBlock taps{};std::array<float,256> l{},r{};double e=0.;
+  for(int n=0;n<16;++n){check(session.render(l.data(),r.data(),256,1.f,{},nullptr,{},sidFxTapPointers(taps)),"FM native tap render");for(unsigned j=0;j<256;++j){check(l[j]==taps[sidRegisterFxTapChannels][j],"FM native voice 1 taps differ from dry");for(unsigned c=sidRegisterFxTapChannels+2;c<sidFxTapChannels;++c)check(taps[c][j]==0.f,"Inactive FM channel leaked");e+=l[j]*l[j];}}
+  check(e>.01,"Native FM source silent");
+  SidMixSnapshot m{};for(size_t j=0;j<m.size();++j)m[j]=sidPlayerParameters[j].initial;m[sidChipVolumeFirst]=0;m[sidFxModeIndex(0)]=1;m[sidOplFxSendIndex(0,0)]=100;
+  SidOfflineRender offline(data,44100.,1,m,120.);SidOfflineRender::AudioBlock out{};e=0.;
+  for(int n=0;n<16;++n){check(offline.renderBuses(out,256,nullptr,&taps),"Offline FM tap render");SidFxRoutingBlock routing{};sidBuildFxRouting(routing,taps,256,m);for(unsigned j=0;j<256;++j){check(std::abs(out[0][j]-routing.input[0][0][j])<1.e-6f,"Offline voice send differs from dry");e+=out[0][j]*out[0][j];}}
+  check(e>.01,"Offline FM send silent");
+ }
+ std::cout<<"Nine FM taps, hybrid and AdLib live/offline routing, exact dry mix OK\n";
+}
 int main(int argc,char** argv){try{
  hybridMixerTest();
+ fmVoiceSendsTest();
  calibrationTest();
  std::set<std::string> ids;for(const auto& d:sidPlayerParameters)check(d.id&&ids.insert(d.id).second,"Invalid/duplicate player parameter");
  for(unsigned i=0;i<oplCount;++i)check(oplOriginalControls()[i]==sidPlayerParameters[sidOplFirst+i].initial,"Player Original mismatch");

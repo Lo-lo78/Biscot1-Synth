@@ -1,5 +1,6 @@
 """Structural integration regression; Windows runtime testing remains necessary."""
 from pathlib import Path
+from release_version_guard import release_version
 root = Path(__file__).resolve().parents[1]
 def read(p): return (root / p).read_text(encoding='utf-8')
 app = read('Source/PortablePlayerMain.cpp')
@@ -22,9 +23,9 @@ assert 'portableVstFolder()' in read('Source/SidPlayerFxPanel.h')
 assert 'portableModule' in read('Source/SidPlayerFx.h')
 assert 'portableFfmpegFile()' in read('Source/SidWavExport.h')
 assert 'getChildFile("Tools")' in paths and 'getChildFile("ffmpeg.exe")' in paths
-assert 'Biscot1-0.99.95-Windows-x64.zip' in workflow
-assert 'Biscot1.Player.0.99.95.Windows.x64.Portable.zip' in workflow
-assert workflow.index('name: Biscot1-0.99.95-Windows-x64') < workflow.index('name: Build portable Player')
+assert f"Biscot1-{release_version}-Windows-x64.zip" in workflow
+assert f"Biscot1.Player.{release_version}.Windows.x64.Portable.zip" in workflow
+assert workflow.index(f"name: Biscot1-{release_version}-Windows-x64") < workflow.index('name: Build portable Player')
 print('OK portable Player source wiring (Windows runtime not tested)')
 
 # TEST31.53: portable session and undo/redo; shared UI, not DAW undo interception.

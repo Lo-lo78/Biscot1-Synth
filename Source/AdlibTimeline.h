@@ -42,6 +42,6 @@ public:
  AdlibStream(std::span<const uint8_t> bytes,double rate):timeline(decodeAdlib(bytes,".bopl")),sr(rate){engine.prepare(sr);}
  double duration()const{return timeline.seconds;}
  void restart(){engine.reset();cursor=0;us=0;}
- std::array<float,2> render(double speed){while(cursor<timeline.events.size()&&timeline.events[cursor].us<=us+1e-6){auto e=timeline.events[cursor++];engine.write(e.reg,e.value);}if(us>=timeline.seconds*1e6)return {};auto f=engine.sample();us+=speed*1e6/sr;return f;}
+ std::array<float,2> render(double speed,OplVoiceTaps* taps=nullptr){if(taps)taps->fill(0.f);while(cursor<timeline.events.size()&&timeline.events[cursor].us<=us+1e-6){auto e=timeline.events[cursor++];engine.write(e.reg,e.value);}if(us>=timeline.seconds*1e6)return {};auto f=engine.sample(taps);us+=speed*1e6/sr;return f;}
 };
 }

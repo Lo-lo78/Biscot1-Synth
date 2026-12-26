@@ -28,7 +28,7 @@ int main(){
    if(j%17==0){SidBusRouting route{0,1,2,3,4};if(j%2)route={0,0,0,0,0};ref.setOutputRouting(route);fast.setOutputRouting(route);}
    if(j%19==0){ref.setVoice(0,.8,false,.25,1.1);fast.setVoice(0,.8,false,.25,1.1);}
    // Re-capture does not rewind its own clock; both engines receive the same calls.
-   Block a{},b{};std::array<float*,12> sa{},sb{};std::array<float*,2> da{},db{};std::array<float*,10> ta{},tb{};
+   Block a{},b{};std::array<float*,12> sa{},sb{};std::array<float*,2> da{},db{};std::array<float*,sidFxTapChannels> ta{},tb{};
    const auto requested=[&](unsigned c){return j%4==0||(j%4==1&&c<2)||(j%4==2&&c%3==0);};
    for(unsigned c=0;c<12;++c)if(requested(c+2)){sa[c]=a[c+2].data();sb[c]=b[c+2].data();}
    for(unsigned c=0;c<2;++c)if(requested(c+14)){da[c]=a[c+14].data();db[c]=b[c+14].data();}

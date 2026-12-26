@@ -27,6 +27,7 @@ class NativeSidDevice final : public libsidplayfp::sidemu {
  SidRegisterSynth chip;
  std::unique_ptr<BiscotOpl2> opl;
  std::unique_ptr<std::array<std::array<float,2>,8192>> oplFrames;
+ std::unique_ptr<std::array<OplVoiceTaps,8192>> oplVoiceFrames;
  SidDigiCapture* capture=nullptr;
  std::array<SidDigiCapture*,3> thcmCapture{};
  SidTraceRecorder* traceRecorder=nullptr;
@@ -48,14 +49,15 @@ public:
   if(opl)opl->advanceTimers(double(elapsed)/chip.systemClock());
   if(silentScan&&opl){chip.clockFrame(static_cast<unsigned>(elapsed),[&](const SidAudioFrame&){opl->sample();});scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
   if(silentScan){if(traceRecorder)traceRecorder->clockSilent(chip,static_cast<unsigned>(elapsed));else chip.clockSilent(static_cast<unsigned>(elapsed));scanCycles+=static_cast<std::uint64_t>(elapsed);return;}
-  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){if(opl)(*oplFrames)[m_bufferpos]=opl->sample();mainOnlyFrames[m_bufferpos]=chip.mainOnlyRouting();for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
+  auto emit=[&](const SidAudioFrame& x){if(m_bufferpos<int(pcm.size())){if(opl)(*oplFrames)[m_bufferpos]=opl->sample(&(*oplVoiceFrames)[m_bufferpos]);mainOnlyFrames[m_bufferpos]=chip.mainOnlyRouting();for(unsigned c=0;c<sidAudioFrameChannels;++c)frames[m_bufferpos][c]=float(x[c]);pcm[m_bufferpos++]=static_cast<short>(std::lround(std::clamp((x[0]+x[1])*.5,-1.,1.)*32767.));}};
   if(traceRecorder)traceRecorder->clock(chip,static_cast<unsigned>(elapsed),emit);else chip.clockFrame(static_cast<unsigned>(elapsed),emit);
  }
- void enableOpl(){opl=std::make_unique<BiscotOpl2>();oplFrames=std::make_unique<std::array<std::array<float,2>,8192>>();}
+ void enableOpl(){opl=std::make_unique<BiscotOpl2>();oplFrames=std::make_unique<std::array<std::array<float,2>,8192>>();oplVoiceFrames=std::make_unique<std::array<OplVoiceTaps,8192>>();}
  bool hasOpl()const{return bool(opl);}
  const BiscotOpl2* oplDevice()const{return opl.get();}
  void setOplControls(const OplControls& c){if(opl)opl->setControls(c);}
  std::array<float,2> oplFrame(unsigned i)const{return (*oplFrames)[i];}
+ const OplVoiceTaps& oplVoiceFrame(unsigned i)const{return (*oplVoiceFrames)[i];}
  std::shared_ptr<const BiscotOpl2> saveOpl()const{return opl?std::make_shared<const BiscotOpl2>(*opl):nullptr;}
  void restoreOpl(const std::shared_ptr<const BiscotOpl2>& state){if(opl&&state){const auto controls=opl->getControls();*opl=*state;opl->setControls(controls);}}
  void oplPoke(uint_least16_t a,uint8_t v){if(!opl)return;clock();switch(a&0x70){case 0x40:opl->select(v);break;case 0x50:opl->data(v);break;default:break;}}
@@ -120,6 +122,7 @@ class SidNativeSession {
  NativeSidBuilder builder;
  sidplayfp player; // destroyed before builder/tune
  std::vector<std::array<float,sidAudioFrameChannels>> pending=std::vector<std::array<float,sidAudioFrameChannels>>(8192);
+ std::vector<OplVoiceTaps> pendingOpl;
  unsigned readPos=0,writePos=0;
  double rate=44100, speed=1., pendingSpeed=1.;
  float oplDelaySend=0;
@@ -144,7 +147,7 @@ public:
   else if(sidIsWebSidHeader(bytes.data(),bytes.size()))authorPositions=sidWebSidPositions(bytes.data(),bytes.size(),chips);
   total=tune.getInfo()->songs();if(song>total)throw std::runtime_error("Invalid subsong");selected=tune.selectSong(song);
   if(builder.create(chips)!=chips)throw std::runtime_error("Cannot create Biscot1 SID");
-  if(headerVersion()==5&&(headerFlags()&0x0800)){builder.device->enableOpl();expansion.device=builder.device;player.setExpansionBank(&expansion);}
+  if(headerVersion()==5&&(headerFlags()&0x0800)){builder.device->enableOpl();pendingOpl.resize(8192);expansion.device=builder.device;player.setExpansionBank(&expansion);}
   auto cfg=player.config();cfg.sidEmulation=&builder;cfg.frequency=static_cast<unsigned>(std::lround(rate));cfg.playback=SidConfig::MONO;
   cfg.defaultC64Model=SidConfig::PAL;cfg.forceC64Model=false;cfg.defaultSidModel=SidConfig::MOS6581;cfg.forceSidModel=false;cfg.powerOnDelay=0x1000;
   if(!player.config(cfg)||!player.load(&tune))throw std::runtime_error(player.error());
@@ -256,7 +259,7 @@ public:
  // The C64 drives the chip, not MIDI. Never call player.mix(): obtain ONLY the
  // samples produced by NativeSidDevice. Small bursts bound the audio queue.
  bool render(float* l,float* r,int n,float gain,const std::array<float*,12>& stems={},double* advanced=nullptr,const std::array<float*,2>& send={},const std::array<float*,sidFxTapChannels>& taps={}) noexcept {
-  if(adlib){if(advanced)*advanced=n*speed;hasRendered|=n>0;for(int i=0;i<n;++i){auto f=adlib->render(speed);if(l)l[i]=f[0]*gain;if(r)r[i]=f[1]*gain;for(auto p:stems)if(p)p[i]=0;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=f[c]*gain*oplDelaySend;for(auto p:taps)if(p)p[i]=0;}return true;}
+  if(adlib){if(advanced)*advanced=n*speed;hasRendered|=n>0;for(int i=0;i<n;++i){OplVoiceTaps voiceTaps{};auto f=adlib->render(speed,&voiceTaps);if(l)l[i]=f[0]*gain;if(r)r[i]=f[1]*gain;for(auto p:stems)if(p)p[i]=0;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=f[c]*gain*oplDelaySend;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=c<sidRegisterFxTapChannels?0.f:voiceTaps[c-sidRegisterFxTapChannels]*gain;}return true;}
   if(captured){resetCapturedIfNeeded();return captured->render(l,r,n,gain,stems,advanced,send,taps);}
   if(advanced)*advanced=0.;
   if(n>0)hasRendered=true;
@@ -278,10 +281,10 @@ public:
        sidMixNativeFrame(out,frame,matrix[c],builder.devices[c]->frameMainOnly(k));}
      }
     }
-    if(hasOpl())for(int k=0;k<count;++k){const auto fm=builder.device->oplFrame(k);for(unsigned c=0;c<2;++c){pending[k][c]+=fm[c];pending[k][14+c]+=fm[c]*oplDelaySend;}}
+    if(hasOpl())for(int k=0;k<count;++k){const auto fm=builder.device->oplFrame(k);pendingOpl[k]=builder.device->oplVoiceFrame(k);for(unsigned c=0;c<2;++c){pending[k][c]+=fm[c];pending[k][14+c]+=fm[c]*oplDelaySend;}}
     writePos=static_cast<unsigned>(count);pendingSpeed=speed;
    }
-   const auto& frame=pending[readPos++];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=frame[14+c]*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=float(frame[sidFxTapFirst+c])*gain;
+   const auto k=readPos++;const auto& frame=pending[k];if(advanced)*advanced+=pendingSpeed;if(l)l[i]=frame[0]*gain;if(r)r[i]=frame[1]*gain;for(unsigned c=0;c<stems.size();++c)if(stems[c])stems[c][i]=frame[c+2]*gain;for(unsigned c=0;c<2;++c)if(send[c])send[c][i]=frame[14+c]*gain;for(unsigned c=0;c<taps.size();++c)if(taps[c])taps[c][i]=(c<sidRegisterFxTapChannels?frame[sidFxTapFirst+c]:hasOpl()?pendingOpl[k][c-sidRegisterFxTapChannels]:0.f)*gain;
   }
   return true;
  }

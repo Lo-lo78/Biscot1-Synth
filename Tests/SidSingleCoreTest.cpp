@@ -44,7 +44,7 @@ int main(){
   t->authorPosition=SidChipPosition::left;auto r=std::make_shared<SidTrace>(*t);r->authorPosition=SidChipPosition::right;
   MultiSidTraceSession a(SidTraceSet{t,r},48000.,0),b(SidTraceSet{t,r},48000.,0);
   for(auto* s:{&a,&b}){for(unsigned c=0;c<2;++c){s->selectChip(c);s->setOutputRouting({1,2,0,3,4});s->setDelaySends(.3,.4,.5,.2);}s->resetTrace();}
-  for(unsigned block=0;block<40;++block){std::array<std::array<float,256>,26> x{},y{};std::array<float*,12> xs{},ys{};std::array<float*,2> xd{},yd{};std::array<float*,10> xt{},yt{};
+  for(unsigned block=0;block<40;++block){std::array<std::array<float,256>,26> x{},y{};std::array<float*,12> xs{},ys{};std::array<float*,2> xd{},yd{};std::array<float*,sidFxTapChannels> xt{},yt{};
    auto requested=[&](unsigned j){return block%4==0||j%3==block%3;};
    for(unsigned j=0;j<12;++j){xs[j]=x[j+2].data();if(requested(j+2))ys[j]=y[j+2].data();}
    for(unsigned j=0;j<2;++j){xd[j]=x[j+14].data();if(requested(j+14))yd[j]=y[j+14].data();}
