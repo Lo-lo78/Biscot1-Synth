@@ -427,3 +427,19 @@ Keep all mutable continuation state per lane, reset macro count and wait
 at section boundaries; never reorder Gate/TEST or filter writes. No change
 to project, preview, CIA, transport or other export modes. See
 TrackerC64PackingTest and Docs/0.99.90_VALIDATION.md.
+
+### 0.99.91: FM-YAM Player and parallel YM3812 Synth
+Keep the 0.99.90 C64 Tracker and exporter unchanged. The native musical FM
+model in BiscotOpl2.h is shared by the FM-YAM player and OplMidiSynth; it is
+not a cycle-exact hardware emulator. Preserve existing player and synth IDs;
+FM player rows append after the legacy catalog, FM synth host IDs use 60000+.
+The VST3 FM engine is default Off and reserves MIDI 7–15 only when On.
+F1 Sound Chip, F2 voice cycling Alt+H / Alt+Shift+H, F3 Effects, F4 Master,
+F9 global Compare/Original. FM checkpoints must preserve chip state while
+retaining the current mix; normal SID checkpoints must not allocate FM state.
+Do not silently flatten FM-YAM to SID-only register captures or fragments.
+See OplPlayerSynthTest and Docs/0.99.91_VALIDATION.md. Windows compile,
+NVDA/navigation, listening and DAW tests are required before tagging.
+
+### 0.99.92: AdLib register streams and automatic playlists
+Native AdlibTimeline / AdlibImport decode bounded single-OPL2 streams to managed BOPL; never label them SID. Decoder formats and limitations in current guides. Optional external AdPlug is build-gated, not validated or bundled. No C64 tracker/compiler changes. Both automatic lists have independent stable role flags, append at end, retain state across sessions, strip flags from named copies, and are recreated after explicit closure. Test AdlibTimelineTest and native older SID tests before release.

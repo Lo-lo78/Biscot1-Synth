@@ -15,7 +15,7 @@ assert 'else if(confirm){rateIndex=row;exitModalState(1);}' in p
 assert 't.positionPrefix=sidExportPositionPrefix(i,tree.getNumChildren())' in c
 assert 'juce::String(t.positionPrefix.c_str())+title' in e
 assert 'folder.getChildFile("audio")' in e and 'folder.getChildFile("sid")' in e
-assert 'destination.getChildFile(base+suffix' in e and 'sidFolder.getChildFile(base+".sid").replaceWithData(data.getData(),data.getSize())' in e
+assert 'destination.getChildFile(base+suffix' in e and 'sidFolder.getChildFile(base+t.source.getFileExtension()).replaceWithData(data.getData(),data.getSize())' in e
 assert 'else if(!t.traces.empty())' in e and 'else{juce::MemoryBlock data;' in e
 listen=p.split('void listenExport(){',1)[1].split('void pollExport(){',1)[0]
 assert 'renderFolder.getChildFile("audio")' in listen and 'folder.startAsProcess()' in listen

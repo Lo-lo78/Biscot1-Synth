@@ -39,6 +39,7 @@ class  EventContext;
 namespace libsidplayfp
 {
     class Player;
+    class Bank;
 }
 
 /**
@@ -51,6 +52,7 @@ private:
 
 public:
     // Internal RAM-only native seek state; same tune/configuration only.
+    void setExpansionBank(libsidplayfp::Bank* bank);
     bool saveSeekState(std::vector<uint8_t>& state);
     bool restoreSeekState(const std::vector<uint8_t>& state);
     sidplayfp();

@@ -109,6 +109,7 @@ public:
      * The number of SID chips required by the tune.
      */
     int sidChips() const;
+    bool hasOpl() const { return getHasOpl(); }
 
     /**
      * Intended speed.
@@ -214,6 +215,7 @@ private:
     virtual uint_least16_t getSidChipBase(unsigned int i) const =0;
 
     virtual int getSidChips() const =0;
+    virtual bool getHasOpl() const { return false; }
 
     virtual int getSongSpeed() const =0;
 

@@ -108,7 +108,7 @@ void c64::resetIoBank()
     ioBank.setBank(0xc, &cia1);
     ioBank.setBank(0xd, &cia2);
     ioBank.setBank(0xe, &disconnectedBusBank);
-    ioBank.setBank(0xf, &disconnectedBusBank);
+    ioBank.setBank(0xf, expansionBank ? expansionBank : &disconnectedBusBank);
 }
 
 void c64::reset()

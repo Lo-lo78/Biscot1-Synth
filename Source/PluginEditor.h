@@ -229,6 +229,8 @@ private:
  }};
  std::array<std::vector<int>,mainGroupCount> groups,baseGroups;
  int synthChip=0,dualGridMode=-1;
+ bool oplGridMode=false;int oplGridVoice=0;
+ void rebuildOplGroups();
  bool soundTrackerGridMode=false,fragmentSynthGridMode=false;
  bool fragmentControlPage()const noexcept{return fragmentPage()||(fragmentSynthGridMode&&isSynthGroup(group));}
  bool updateDualGroups();

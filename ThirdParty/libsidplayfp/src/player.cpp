@@ -194,6 +194,7 @@ void Player::initialise()
 
 bool Player::load(SidTune *tune)
 {
+    if (tune && tune->getInfo() && tune->getInfo()->hasOpl() && !m_expansionBank) { m_errorString = "FM-YAM requires an OPL expansion bank"; return false; }
     m_tune = tune;
 
     if (tune != nullptr) UNLIKELY

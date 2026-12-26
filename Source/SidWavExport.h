@@ -84,9 +84,9 @@ class SidWavExportJob final:public juce::Thread {
     }
     if(split&&stems){if(silence)for(auto& channel:audio)std::fill_n(channel.data(),n,0.f);unsigned k=stereo?1:0;for(unsigned j=0;j<7;++j)writers[k++].write(audio[2*j].data(),audio[2*j+1].data(),n);}processed+=n;
    };
-   std::unique_ptr<SidOfflineRender> render;if(!t.sequence.empty())render=std::make_unique<SidOfflineRender>(t.sequence,rate,t.song,t.mix,bpm,false,1.,true);else if(!t.traces.empty())render=std::make_unique<SidOfflineRender>(t.traces,rate,t.song,t.mix,bpm,false,1.,true);else{juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>1024*1024||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());// Only genuine imported SID programs have original C64 bytes to copy.
+   std::unique_ptr<SidOfflineRender> render;if(!t.sequence.empty())render=std::make_unique<SidOfflineRender>(t.sequence,rate,t.song,t.mix,bpm,false,1.,true);else if(!t.traces.empty())render=std::make_unique<SidOfflineRender>(t.traces,rate,t.song,t.mix,bpm,false,1.,true);else{juce::MemoryBlock data;if(t.source.getSize()<4||t.source.getSize()>(t.source.hasFileExtension("bopl")?adlibMaxBytes:1024*1024)||!t.source.loadFileAsData(data))throw std::runtime_error("Cannot read SID: "+t.source.getFileName().toStdString());// Only genuine imported SID programs have original C64 bytes to copy.
    // Captured clips and Mix sequences are not executable SID files.
-   if(!sidFolder.getChildFile(base+".sid").replaceWithData(data.getData(),data.getSize()))throw std::runtime_error("Cannot copy original SID: "+t.source.getFileName().toStdString());
+   if(!sidFolder.getChildFile(base+t.source.getFileExtension()).replaceWithData(data.getData(),data.getSize()))throw std::runtime_error("Cannot copy original SID: "+t.source.getFileName().toStdString());
    const auto* bytes=static_cast<const uint8_t*>(data.getData());
    render=std::make_unique<SidOfflineRender>(std::vector<uint8_t>(bytes,bytes+data.getSize()),rate,t.song,t.mix,bpm,false,1.,true); }
    const auto* sliceFades=sidHasSliceFades(t.slices)?&t.slices:nullptr;

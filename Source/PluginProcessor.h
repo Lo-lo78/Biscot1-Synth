@@ -42,6 +42,7 @@
 #include <cstdint>
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #include "SidNativeSession.h"
+#include "OplSynthParameters.h"
 #include "TrackerC64SongSeek.h"
 #include "SidSeekCache.h"
 #include "SidSnapshotIndex.h"
@@ -286,6 +287,9 @@ public:
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
  bool dualSidEnabled() const noexcept {return param(dualConfig)>.5f;}
  float param(int i) const noexcept {
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+  if(oplSynthParameter(i)){const auto* p=oplSynthValues[size_t(i-oplSynthBase)];return p?p->load(std::memory_order_relaxed):oplSynthDefs[size_t(i-oplSynthBase)].initial;}
+#endif
   if(dualLocalControl(i)){auto* p=dualControlValues[size_t(i-dualConfig)];return p?p->load(std::memory_order_relaxed):dualControls[size_t(i-dualConfig)].initial;}
   if(dualSecondParameter(i)){auto* p=dualSecondValues[size_t(i-dualSecondBase)];return p?p->load(std::memory_order_relaxed):catalog[size_t(i-dualSecondBase-2)].initial;}
   if(i>=76&&i<=78&&(trackerPolyPreviewMask.load(std::memory_order_relaxed)&(1u<<(i-76))))return 0.f;
@@ -349,6 +353,8 @@ public:
  juce::String toggleSidEntryLocks(std::vector<int>);
  void newSidPlaylist();
  void ensureExplorerSidPlaylist();
+ void ensureTrackerSidPlaylist();
+ void ensureAutomaticSidPlaylist(bool tracker);
  int sidPlaylistTabCount() const;
  int sidPlaylistTabIndex() const;
  juce::StringArray sidPlaylistTabNames() const;
@@ -365,7 +371,7 @@ public:
  juce::String saveSidPlaylist(const juce::File&);
  juce::String saveSidPlaylistSet(const juce::File&,bool overwrite=false);
  juce::File currentSidPlaylistSetFile() const;
- bool currentExplorerPlaylist() const {const auto tree=sidPlaylistTree();return tree.isValid()&&bool(tree.getProperty("explorerOpenPlaylist",false));}
+ bool currentExplorerPlaylist() const {const auto tree=sidPlaylistTree();return tree.isValid()&&(bool(tree.getProperty("explorerOpenPlaylist",false))||bool(tree.getProperty("trackerOpenPlaylist",false)));}
  juce::String openSidPlaylistSet(const juce::File&);
 #if defined(BISCOT_PORTABLE_PLAYER)
  void flushPortableWorkspaceChanges(bool explicitBoundary);
@@ -495,6 +501,10 @@ public:
  bool stopSidPlayer(); // true when returning to the manual scrub point
  void stopNativeSid() noexcept {sidAdvance.store(false);sidCommand.store(3);}
  std::atomic<bool> sidActive{false},sidPlaying{false},sidError{false};
+ std::array<std::atomic<float>*,oplSynthDefs.size()> oplSynthValues{};
+ OplMidiSynth oplSynth;
+ juce::MidiBuffer oplMidiBuffer,oplOtherMidi;
+ std::atomic<bool> sidHasOpl{false};
  std::atomic<unsigned> sidSong{1},sidSongs{1},sidChipCount{1};
  float sidWorkingValue(size_t i) const noexcept {return sidLocked.load()&&sidIsSongSetting(i)?sidLockedMix[i].load(std::memory_order_relaxed):(sidParams[i]?sidParams[i]->load(std::memory_order_relaxed):sidPlayerParameters[i].initial);}
  float sidValue(size_t i) const noexcept {return sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal());}

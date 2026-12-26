@@ -125,6 +125,7 @@ private:
 
     /// I/O Area #1 and #2
     DisconnectedBusBank disconnectedBusBank;
+    Bank* expansionBank = nullptr;
 
     /// I/O Area
     IOBank ioBank;
@@ -248,6 +249,7 @@ public:
      * Remove all the SIDs.
      */
     void clearSids();
+    void setExpansionBank(Bank* bank) { expansionBank=bank; resetIoBank(); }
 
     /**
      * Get the components credits

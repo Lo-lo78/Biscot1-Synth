@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "../Source/SidNativeSession.h"
+#include "../Source/SidOfflineRender.h"
+#include "../Source/OplSynthParameters.h"
+#include <iostream>
+#include <fstream>
+#include <set>
+#include <cassert>
+using namespace biscot;
+static void check(bool b,const char* why){if(!b)throw std::runtime_error(why);}
+static std::vector<uint8_t> fixture(){
+ std::vector<uint8_t> b(124);b[0]='P';b[1]='S';b[2]='I';b[3]='D';b[5]=5;b[7]=124;b[8]=b[10]=0x10;b[15]=b[17]=1;b[118]=8;b[119]=0x24;
+ auto reg=[&](uint8_t a,uint8_t v){b.insert(b.end(),{0xa9,a,0x8d,0x40,0xdf,0xa9,v,0x8d,0x50,0xdf});};
+ reg(1,32);reg(0x20,0x21);reg(0x23,0x21);reg(0x40,24);reg(0x43,0);reg(0x60,0xf5);reg(0x63,0xf5);reg(0x80,0x48);reg(0x83,0x48);reg(0xc0,0);reg(0xa0,0x44);reg(0xb0,0x32);
+ b.push_back(0x60);b[12]=0x10;b[13]=uint8_t(b.size()-124);b.push_back(0x60);return b;
+}
+static void renderTest(const std::vector<uint8_t>& b,unsigned blocks){
+ auto a=std::make_unique<SidNativeSession>(b,44100),m=std::make_unique<SidNativeSession>(b,44100);
+ check(a->hasOpl(),"FM-YAM header was not recognized");
+ auto c=oplOriginalControls();c[0]=0;m->setOplControls(c);
+ std::array<float,256> l{},r{},x{},y{};double energy=0,baseEnergy=0,peak=0,fmPeak=0;
+ for(unsigned i=0;i<blocks;++i){check(a->render(l.data(),r.data(),256,1)&&m->render(x.data(),y.data(),256,1),"C64 render failed");for(unsigned k=0;k<256;++k){check(std::isfinite(l[k])&&std::isfinite(r[k]),"Nonfinite output");const auto d=l[k]-x[k];energy+=d*d;baseEnergy+=x[k]*x[k];peak=std::max(peak,double(std::abs(l[k])));fmPeak=std::max(fmPeak,double(std::abs(d)));}}
+ check(a->oplDevice()->writeCount()>0&&energy>1e-5,"Missing audible FM contribution");
+ std::cout<<"FM writes="<<a->oplDevice()->writeCount()<<" FM RMS="<<std::sqrt(energy/(256*blocks))<<" SID RMS="<<std::sqrt(baseEnergy/(256*blocks))<<" FM peak="<<fmPeak<<" mix peak="<<peak<<"\n";
+}
+int main(int argc,char** argv){try{
+ std::set<std::string> ids;for(const auto& d:sidPlayerParameters)check(d.id&&ids.insert(d.id).second,"Invalid/duplicate player parameter");
+ for(unsigned i=0;i<oplCount;++i)check(oplOriginalControls()[i]==sidPlayerParameters[sidOplFirst+i].initial,"Player Original mismatch");
+ BiscotOpl2 fm;fm.prepare(44100);fm.write(2,255);fm.write(4,1);fm.advanceTimers(.0002);check((fm.readStatus()&0xc0)==0xc0,"OPL timer 1");fm.write(4,128);check(!(fm.readStatus()&0xe0),"OPL IRQ clear");
+ fm.initSynth();fm.note(0,60,0,true);double energy=0.;for(int i=0;i<6000;++i){auto f=fm.sample();energy+=f[0]*f[0];}check(energy>1e-5,"FM note is silent");
+ OplMidiSynth synth;synth.prepare(44100);OplControls p{};for(unsigned i=0;i<oplCount;++i)p[i]=oplSynthDefs[i].initial;std::array<unsigned,9> modes{},custom{};
+ synth.configure(true,p,1,modes,custom);check(synth.voicesForChannel(7)==5&&synth.voicesForChannel(8)==4,"Group layout");check(!synth.channel(6)&&synth.channel(7)&&!synth.channel(16),"MIDI channel isolation");
+ for(unsigned n=60;n<65;++n)synth.midi(7,0x90,n,100);synth.midi(8,0x90,72,127);check(synth.noteAt(0)==60&&synth.noteAt(4)==64&&synth.noteAt(5)==72,"Poly allocator");
+ synth.midi(7,0xb0,64,127);synth.midi(7,0x80,60,0);check(synth.noteAt(0)==60,"Sustain");synth.midi(7,0xb0,64,0);check(synth.noteAt(0)==-1,"Sustain release");
+ modes[0]=oplUnison;synth.configure(true,p,1,modes,custom);synth.midi(7,0x90,62,127);for(unsigned i=0;i<5;++i)check(synth.noteAt(i)==62,"Unison group");
+ synth.midi(7,0x90,67,127);synth.midi(7,0x80,67,0);check(synth.noteAt(0)==62,"Last note priority");
+ modes[0]=oplLayer;synth.configure(true,p,1,modes,custom);synth.midi(7,0x90,64,127);for(unsigned i=0;i<5;++i)check(synth.noteAt(i)==64,"Layer group");
+ custom={2,0,4,0,0,0,0,0,8};synth.configure(true,p,5,modes,custom);check(synth.voicesForChannel(7)==2&&synth.voicesForChannel(9)==4&&synth.voicesForChannel(15)==3,"Custom layout clamp");
+ synth.midi(9,0x90,64,100);energy=0;for(int i=0;i<2048;++i){auto f=synth.sample();energy+=f[0]*f[0];}check(energy>1e-5,"MIDI synth silent");synth.suspend();check(synth.sample()[0]==0,"Disabled FM output");
+ auto b=fixture();renderTest(b,80);
+ auto a=std::make_unique<SidNativeSession>(b,44100),seek=std::make_unique<SidNativeSession>(b,44100);
+ double pos=0;while(pos<44100*.15){double x=0;check(a->scanSilent(44100*.15-pos,x)&&x>0,"FM silent scan");pos+=x;}
+ SidNativeSession::SeekState checkpoint;check(a->saveSeekState(checkpoint)&&seek->restoreSeekState(checkpoint),"FM seek checkpoint");std::array<float,256> l{},r{},x{},y{};
+ check(a->render(l.data(),r.data(),256,1)&&seek->render(x.data(),y.data(),256,1),"Restored render");double error=0;for(unsigned i=0;i<256;++i)error+=std::abs(l[i]-x[i]);check(error<1e-5,"FM checkpoint not repeatable");
+ auto mix=SidMixSnapshot{};for(size_t i=0;i<mix.size();++i)mix[i]=sidPlayerParameters[i].initial;auto offline=std::make_unique<SidOfflineRender>(b,44100.,1,mix,125.,false);SidOfflineRender::AudioBlock audio{};check(offline->renderBuses(audio,256),"Offline FM audio");
+ if(argc>1){std::ifstream in(argv[1],std::ios::binary);std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)),{});check(!data.empty(),"Missing supplied file");renderTest(data,1000);}
+ std::cout<<"OPL timer, register-driven audio, Original, seek state, offline and MIDI groups OK\n";return 0;
+ }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

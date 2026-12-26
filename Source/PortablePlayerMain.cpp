@@ -53,7 +53,7 @@ class PortableAboutWindow final : public KeyboardAlertWindow {
 public:
  explicit PortableAboutWindow(juce::Component* parent):KeyboardAlertWindow("About Biscot1 Player","",juce::MessageBoxIconType::NoIcon,parent){
   info.setName("About Biscot1 Player");info.setTitle("About Biscot1 Player");info.setMultiLine(true,true);info.setReadOnly(true);info.setCaretVisible(true);info.setScrollbarsShown(true);info.setTabKeyUsedAsCharacter(false);info.setReturnKeyStartsNewLine(false);info.setPopupMenuEnabled(false);info.setWantsKeyboardFocus(true);info.setExplicitFocusOrder(1);info.setSize(560,320);
-  info.setText("Biscot1 Player\nVersion: 0.99.90\nSID Player, Commodore 64 Tracker and SID Fragments.\nAlt+Shift+M: menus. Escape returns to the current control.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export. Automatic static packing for eligible Single SID Music CIA arrangements; ordered writes and CPU verified.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. Loop Target/Count. Alt+Enter: operator ranges, Table Enable/Replace and additional curves. S/M: monitoring only.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
+  info.setText("Biscot1 Player\nVersion: 0.99.92\nSID and AdLib Player with FM-YAM / YM3812, Commodore 64 Tracker and SID Fragments.\nPlayer Grid F1 Sound Chip, F2 Operator / Voice, F3 Effects, F4 Master. Alt+H / Alt+Shift+H cycle voices in F2. F9 compares the complete mix with Original.\nAlt+Shift+M: menus. Escape returns to the current control.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export. Automatic static packing for eligible Single SID Music CIA arrangements; ordered writes and CPU verified.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. Loop Target/Count. Alt+Enter: operator ranges, Table Enable/Replace and additional curves. S/M: monitoring only.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
   info.onEscapeKey=[this]{exitModalState(0);};addCustomComponent(&info);addButton("Close",0,juce::KeyPress(juce::KeyPress::escapeKey));
   for(int i=0;i<getNumChildComponents();++i)if(auto* b=dynamic_cast<juce::TextButton*>(getChildComponent(i)))b->setExplicitFocusOrder(2);
  }
@@ -231,7 +231,7 @@ void openC64TrackerExport(int action=0){
    const auto exported=safe->processor.state.state.getProperty("c64TrackerLastExportedSid").toString();if(exported.isNotEmpty()&&juce::File(exported).existsAsFile())initial=juce::File(exported);
    initial=c64DialogLocation("LastC64SidOpen",initial);
    safe->c64TrackerChooser=std::make_unique<juce::FileChooser>("Open SID in player",initial,"*.sid");
-   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->processor.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->processor.setTrackerNativeMode(false);safe->processor.newSidPlaylist();safe->returnToPlayer();safe->panel.importTrackerSid(file);});});return;
+   safe->c64TrackerChooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& f){if(!safe)return;const auto file=f.getResult();juce::MessageManager::callAsync([safe,file]{if(!safe)return;safe->c64TrackerChooser.reset();if(!file.existsAsFile()){safe->songPanel->restoreNativeFocus();return;}rememberC64Dialog("LastC64SidOpen",file);safe->processor.state.state.setProperty("c64TrackerOpenDirectory",file.getParentDirectory().getFullPathName(),nullptr);safe->songPanel->close();safe->processor.setTrackerNativeMode(false);safe->returnToPlayer();safe->panel.importTrackerSid(file);});});return;
   }
 #endif
   if(result!=7&&result!=9)return;
@@ -388,7 +388,7 @@ void openC64TrackerExport(int action=0){
    }}
  }
 public:
- void openExternalSids(const juce::Array<juce::File>& files){for(const auto& file:files)if(file.existsAsFile()&&file.hasFileExtension("sid"))pendingExternalSids.add(file);externalSidQueuedAt=juce::Time::getMillisecondCounterHiRes();}
+ void openExternalSids(const juce::Array<juce::File>& files){for(const auto& file:files)if(file.existsAsFile()&&isPlayerMusicFile(file))pendingExternalSids.add(file);externalSidQueuedAt=juce::Time::getMillisecondCounterHiRes();}
  void restoreWindowFocus(){
   if(juce::Component::getCurrentlyModalComponent())return;
   if(auto* focused=juce::Component::getCurrentlyFocusedComponent();focused&&isParentOf(focused)){if(auto* handler=focused->getAccessibilityHandler())handler->grabFocus();return;}
@@ -480,14 +480,14 @@ class PlayerApplication final : public juce::JUCEApplication {
  static juce::Array<juce::File> commandLineSids(const juce::String& commandLine){
   // Windows shell associations quote the complete path; also accept an
   // unquoted complete path containing spaces.
-  auto check=[](juce::String path){path=path.trim().unquoted();if(!juce::File::isAbsolutePath(path))return juce::File{};juce::File file(path);return file.existsAsFile()&&file.hasFileExtension("sid")?file:juce::File{};};
+  auto check=[](juce::String path){path=path.trim().unquoted();if(!juce::File::isAbsolutePath(path))return juce::File{};juce::File file(path);return file.existsAsFile()&&isPlayerMusicFile(file)?file:juce::File{};};
   juce::Array<juce::File> files;if(auto f=check(commandLine);f.existsAsFile()){files.add(f);return files;}
   juce::StringArray args;args.addTokens(commandLine," ","\"");for(auto& a:args)if(auto f=check(a);f.existsAsFile())files.add(f);
   return files;
  }
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.90";}
+ const juce::String getApplicationVersion() override {return "0.99.92";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String& commandLine) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

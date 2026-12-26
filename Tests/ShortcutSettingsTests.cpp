@@ -49,12 +49,12 @@ static int testShortcutSettings()
     const auto defaultTheme = settings.get (theme);
 #if defined(BISCOT_NATIVE_SID_PLAYER)
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check (definitions.size() == 391);
+    check (definitions.size() == 392);
     check(settings.get("sidCtlOpenTracker")==Chord{'Q',alt|shift});
     check(settings.get("sidCtlSliceStart")==Chord{'Q',alt});
     for(int scope:{sidGridScope,sidPlayerAreaScope,sidListScope})check(settings.assigned({'Q',alt|shift},scope)==indexOf("sidCtlOpenTracker"));
 #else
-    check (definitions.size() == 390);
+    check (definitions.size() == 391);
 #endif
     for(int i=1;i<=10;++i){
         const int digit='0'+i%10;
@@ -236,9 +236,9 @@ static int testShortcutSettings()
     // Retired commands remain hidden; all active tracker actions have rows.
     // TEST32.76 added one visible SID Player action: Save Multi Playlist.
 #if defined(BISCOT_PORTABLE_PLAYER)
-    check(counts[0]==44&&counts[1]==175&&counts[2]==164);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==161);
 #else
-    check(counts[0]==44&&counts[1]==175&&counts[2]==163);
+    check(counts[0]==44&&counts[1]==175&&counts[2]==160);
 #endif
     for(int scope:{sidGridScope,sidPlayerAreaScope}){
         check(settings.assigned({'A',shift},scope)==indexOf("sidCtlSplitSlice"));
@@ -313,8 +313,9 @@ static int testShortcutSettings()
     check(settings.assigned({'P',ctrl},sidGridScope)==indexOf("sidCtlPauseRow"));
     check(settings.assigned({'P',alt},synthScope)==indexOf("sidPlayer"));
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});
-    check(settings.get("sidCtlPage8")==Chord{K::F8Key,0});
-    check(settings.change(indexOf("sidCtlPage1"),{K::F8Key,0}).isNotEmpty());
+    check(settings.get("sidCtlPage8")==disabledChord);
+    check(settings.get("sidCtlVoicePrevious")==Chord{'H',alt|shift});
+    check(settings.change(indexOf("sidCtlPage1"),{K::F4Key,0}).isNotEmpty());
     // F9 now belongs to Original / Compare in both player contexts.
     check(settings.change(indexOf("sidCtlPage1"),{K::F9Key,0}).isNotEmpty());
     check(settings.get("sidCtlPage1")==Chord{K::F1Key,0});

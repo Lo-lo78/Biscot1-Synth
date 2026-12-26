@@ -67,6 +67,7 @@ private:
 private:
     /// Commodore 64 emulator
     c64 m_c64;
+    Bank* m_expansionBank = nullptr;
 
     /// Mixer
     Mixer m_mixer;
@@ -149,6 +150,7 @@ public:
     bool fastForward(unsigned int percent);
 
     bool load(SidTune *tune);
+    void setExpansionBank(Bank* bank) { m_expansionBank=bank; m_c64.setExpansionBank(bank); }
 
     uint_least32_t play(short *buffer, uint_least32_t samples);
 

@@ -58,7 +58,7 @@ jobs:
         run: python Tests/verify_test0249_pingpong.py
       - name: Verify silent forward Tab from numeric Edit to Edit Shortcuts
         run: python Tests/verify_edit_shortcuts_focus_speech.py
-      - name: Verify 0.99.90 accessibility and release metadata
+      - name: Verify 0.99.92 accessibility and release metadata
         run: python Tests/verify_public_release_0998.py
       - name: Verify Tracker 0.99.87 order and frame keyboard wiring
         run: python Tests/verify_tracker_09987.py
@@ -330,7 +330,7 @@ jobs:
         shell: pwsh
         run: >-
           cmake --build build --config Release --target
-          MonitorVolumeTest BiscotParameterKeyboardTest BiscotShortcutSettingsTest BiscotPortableShortcutSettingsTest SidV5Test SidExtendedMultiTest
+          MonitorVolumeTest BiscotParameterKeyboardTest BiscotShortcutSettingsTest BiscotPortableShortcutSettingsTest SidV5Test OplPlayerSynthTest AdlibTimelineTest SidExtendedMultiTest
           SidSingleCoreTest NativeSidSessionTest SidContinuousAudioTest SidMetadataTest SidPlaylistSelectionTest
           SidPlaylistTypeAheadTest SidFxLatencyTest SidFxDeltaTest SidFxSendTest SidSongFadeTest
           SidSliceContentTest SeekFastTest SidPlayerSessionTest SidOfflineRenderTest DigiExportTest
@@ -356,6 +356,10 @@ jobs:
         run: .\build\Release\BiscotParameterKeyboardTest.exe
       - name: Test SID v5 fourth chip and transport snapshots
         run: .\build\Release\SidV5Test.exe
+      - name: Test FM-YAM player, OPL2 synth and MIDI groups
+        run: .\build\Release\OplPlayerSynthTest.exe
+      - name: Test native AdLib formats, seek and export
+        run: .\build\Release\AdlibTimelineTest.exe
       - name: Test extended multi-SID (WebSID and v5)
         run: .\build\Release\SidExtendedMultiTest.exe
       - name: Test exact single-core SID DSP optimization
@@ -639,12 +643,12 @@ jobs:
           $resources = Join-Path $plugin "Contents/Resources"
           New-Item -ItemType Directory -Force -Path $resources | Out-Null
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $resources "SIDId-LICENSE.txt")
-          Compress-Archive -LiteralPath $plugin -DestinationPath "Biscot1-0.99.90-Windows-x64.zip" -Force
+          Compress-Archive -LiteralPath $plugin -DestinationPath "Biscot1-0.99.92-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_vst3 }}
         with:
-          name: Biscot1-0.99.90-Windows-x64
-          path: Biscot1-0.99.90-Windows-x64.zip
+          name: Biscot1-0.99.92-Windows-x64
+          path: Biscot1-0.99.92-Windows-x64.zip
           if-no-files-found: error
       - name: Build portable Player
         shell: pwsh
@@ -659,12 +663,12 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
           Copy-Item -LiteralPath $exe -Destination (Join-Path $root "Biscot1-Player.exe")
-          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.90.md" -Destination (Join-Path $root "Documentation")
+          Copy-Item -LiteralPath "LICENSE.md", "LICENSE_NOTE.md", "RELEASE_NOTES_0.99.10_TEST31.51.md", "RELEASE_NOTES_0.99.10_TEST31.52.md", "RELEASE_NOTES_0.99.92.md" -Destination (Join-Path $root "Documentation")
           Copy-Item -Path "Docs/*" -Destination (Join-Path $root "Documentation") -Recurse -Force
           Copy-Item -LiteralPath "ThirdParty/SIDId/readme.txt" -Destination (Join-Path $root "Documentation/SIDId-LICENSE.txt")
-          Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.90.Windows.x64.Portable.zip" -Force
+          Compress-Archive -LiteralPath $root -DestinationPath "Biscot1.Player.0.99.92.Windows.x64.Portable.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: Biscot1.Player.0.99.90.Windows.x64.Portable
-          path: Biscot1.Player.0.99.90.Windows.x64.Portable.zip
+          name: Biscot1.Player.0.99.92.Windows.x64.Portable
+          path: Biscot1.Player.0.99.92.Windows.x64.Portable.zip
           if-no-files-found: error

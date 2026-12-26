@@ -79,6 +79,7 @@ public:
   if(session.setOutputRouting(multitrack?sidExportRoutes:originalRoutes,!initial))delay.clearDelay();
   }
   if constexpr(requires {session.selectChip(0);})session.selectChip(0);
+  if constexpr(requires {session.setOplControls(OplControls{});}){OplControls opl{};std::copy_n(p.begin()+sidOplFirst,oplCount,opl.begin());session.setOplControls(opl);session.setOplDelaySend(p[sidOplDelaySend]/100.f);}
   delayOutput=unsigned(std::clamp(int(p[sidDelayOutputIndex]),0,6));
   updateTiming(p);
   params=p;

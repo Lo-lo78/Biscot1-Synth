@@ -1,15 +1,17 @@
-# Biscot1 Synth / Player — 0.99.90
+# Biscot1 Synth / Player — 0.99.92
 
-**Version 0.99.90 · 24 December 2026.** Accessible SID-inspired VST3 synthesizer, Commodore 64 Tracker, SID Player and sample/fragment tools. Free/open source (AGPL-3.0-or-later).
+**Version 0.99.92 · 26 December 2026.** Accessible SID and YM3812-inspired VST3 synthesizer, Commodore 64 Tracker, SID Player and sample/fragment tools. Free/open source (AGPL-3.0-or-later).
 
 - Synth: Single/Dual SID, MIDI and REAPER integration.
 - Tracker: SID Table (F1), Pattern (F2), Song (F3); Game Raster 1x or Music CIA 1x–4x; native PSID and PRG; independent Table triggers and filter priorities, signed cutoff and frame-level filter controls; F3 per-operator ranges, row-local Table replacement, loops and sequential curves; persistent background Song seek checkpoints; verified automatic repeat-aware static packing for eligible Single SID Music CIA exports.
 - SID Player: playlist management, up to 15 SID chips, slice automation, FX and exports; matching portable application.
 - Digi Tune and SID Fragments: sample and register-based instruments.
 
-**Current documentation:** [English guide](Docs/BISCOT1_0.99.90_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.90_GUIDA_IT.md) · [Release notes](RELEASE_NOTES_0.99.90.md).
+**0.99.92:** Native AdLib register-stream playback (IMF, DRO2, RAW, VGM/VGZ), reusable Explorer and Tracker playlists. Optional installed AdPlug expands decoder coverage; the standard build does not include it. The C64 Tracker/compiler is unchanged.
 
-**Windows release:** tag `v0.99.90` after successful CI. VST3: `Biscot1-0.99.90-Windows-x64.zip` (optional identical `.vst3.zip` alias for the website). Portable: `Biscot1.Player.0.99.90.Windows.x64.Portable.zip`. [Website](https://lo-lo78.github.io/).
+**Current documentation:** [English guide](Docs/BISCOT1_0.99.92_GUIDE_EN.md) · [Guida italiana](Docs/BISCOT1_0.99.92_GUIDA_IT.md) · [Release notes](RELEASE_NOTES_0.99.92.md).
+
+**Windows release:** tag `v0.99.92` after successful CI. VST3: `Biscot1-0.99.92-Windows-x64.zip` (optional identical `.vst3.zip` alias for the website). Portable: `Biscot1.Player.0.99.92.Windows.x64.Portable.zip`. [Website](https://lo-lo78.github.io/).
 
 Previous development archive: [TEST32.76.2](RELEASE_NOTES_0.99.10_TEST32.76.2.md), [TEST32.76 handoff](Docs/TEST32.76_PASSAGGIO_AGENTE.md).
 
@@ -17,7 +19,7 @@ Previous development archive: [TEST32.76.2](RELEASE_NOTES_0.99.10_TEST32.76.2.md
 
 # Release history and development archive
 
-The following older sections describe their respective historical versions and may contain superseded behavior. For current operation use the 0.99.90 guides above.
+The following older sections describe their respective historical versions and may contain superseded behavior. For current operation use the 0.99.92 guides above.
 
 ## Previous release 0.99.9 — Keyboard theme and customizable shortcuts
 

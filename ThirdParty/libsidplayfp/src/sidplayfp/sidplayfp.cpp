@@ -77,6 +77,8 @@ bool sidplayfp::reset()
     return sidplayer.reset();
 }
 
+void sidplayfp::setExpansionBank(libsidplayfp::Bank* bank) { sidplayer.setExpansionBank(bank); }
+
 bool sidplayfp::load(SidTune *tune)
 {
     return sidplayer.load(tune);

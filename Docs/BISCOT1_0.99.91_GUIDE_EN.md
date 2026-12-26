@@ -1,0 +1,66 @@
+# Biscot1 Synth and Player 0.99.91 — operation and accessibility guide
+
+## Common controls
+VST3: Alt+Q opens Tracker, Alt+P Player, Alt+S SID Fragments, Alt+D Digi Tune. Portable: Alt+Shift+Q opens Tracker.
+Alt+Shift+M opens all menus; the redundant Alt+Shift+F fixed binding is removed. Escape returns focus and announces the current item. Menu labels include the current shortcuts; File > Edit Shortcuts changes them. Ctrl+Alt+K selects Standard/Keyboard themes in supported grids. Portable About uses a read-only multiline editor with caret navigation. The Portable window title identifies the Tracker page and slot/step; VST3 announces Tracker on entry.
+
+## C64 Tracker
+Ctrl+Alt+Shift+I creates a project. Choose Game - Raster (1x) or Music - CIA (1x–4x, black-screen music-only PRG), PAL/NTSC, SID hardware and native BPM. Project mode and engine multiplier are fixed at creation; Ctrl+Alt+Shift+P edits allowed properties. Ctrl+Alt+Shift+Up/Down selects the next/previous supported BPM. Use newly created native projects when testing audio parity.
+
+F1 SID Table describes sound events. F2 Pattern triggers Tables on the common musical grid across three independent lanes; empty cells do not stop the current Table. New events replace earlier events regardless of release. F3 Song arranges Patterns. Alt+P toggles Pattern/Song playback; F1/F2 select Pattern mode, F3 selects Song mode. Space plays/stops, Ctrl+Space plays/pauses, Ctrl+Alt+Left/Right scrubs, Ctrl+Alt+Space rewinds. Alt+Shift+M, File > Export > Export SID or Export PRG, uses the verified native compiler. File is ordered as Open SID, Load C64 project, Load Shortcuts, Open SID Fragments, Save C64 project (and Save as in Portable), Save Shortcuts, Export and Edit Shortcuts. Ctrl+T opens the C64 monitor.
+
+- Ctrl+1 Length/settings, Ctrl+2 Steps (main region), Ctrl+3 Repeat/Speed/Transpose in F1/F2 only.
+- Ctrl+Up/Down selects previous/next Table or Pattern. Ctrl+Alt+Up/Down skips empty steps. All F3 rows have fixed fields. F1 Ctrl+PageUp/PageDown searches the same parameter.
+- Up/Down steps, Left/Right parameters, Alt+Up/Down value, Alt+Left/Right increment. Ctrl+Left/Right reorders F1/F2/F3 parameters and groups.
+- Enter edits; Alt+Enter adds a parameter in F1/F2/F3. Ctrl+Enter jumps to Table/Pattern number or opens the F3 selected Pattern. Ctrl+J jumps to a step, including F3. Shift+Up/Down or Shift+PageUp/PageDown selects steps; Ctrl+C/X/V copies/cuts/pastes; Delete removes an optional F3 group; Ctrl+Delete clears the row. Delete still clears selected rows.
+- L edits Length; P or R edits Repeat in F1/F2. In F3 only P edits Repeat. The requested field name is spoken before numeric entry. Escape restores the current position.
+- Ctrl+Alt+Enter in F1 opens Frame Editor. Up/Down auditions one engine tick; Space auditions the full step. Gate Off takes effect at the programmed tick: normal Gate modes release the hardware envelope; Waveform Gate modes disable the waveform while retaining the precharged hardware Gate. A new trigger does not wait for Release to finish.
+- Portable: Project > MIDI note input; choose a device. Note On enters notes into F1 steps while the grid has focus, never into F2/F3 or the Player.
+
+## Native SID filter and independent instruments (F1 / Frame Editor)
+Each Table starts with its own instrument state: ADSR, Hard Restart, waveform and filter do not leak from the previous Table. Steps within a Table retain state. Filter Enable: Auto (use the filter when the Table requests it), Off (always dry), On (filtered). Filter Priority: 0–15, highest wins. Both controls are also available in the Frame Editor (Ctrl+Alt+Enter). When filtered instruments overlap, the winner controls the shared chip filter. F2 Filter Owner breaks ties; an active instrument takes precedence over a release-only instrument. Each sounding instrument's filter envelope advances independently; a still-active bass resumes filter control when a higher-priority kick ends.
+
+F2 Filter Operators only grants permission to use the filter. It does not force dry drums into a bass filter. Set drum Tables to Filter Enable Off for dry percussion, bass On, and authorize the operator in F2. Each physical SID has one filter, so simultaneously routed voices share the response. Table and frame Filter Cutoff accept −2047 to +2047 before modulation; the hardware value is still clamped to 0–2047. Older projects relying on implicit instrument state may sound different; explicitly set the desired Table controls.
+
+## F3 Song mix
+Each fixed-field row contains Pattern, Pattern Start, Pattern End, Pattern Length, Repeat, Transpose Op1/Op2/Op3 and Global Transpose (−96 to +96 semitones, 0.01 resolution; global adds to each operator), Speed, Loop Target, Loop Count, Song End, Cutoff Offset, Master Volume and Curve 1 (Start, End, Length). In Dual SID the same numbered operator of both chips receives that transpose.
+Cutoff Offset (−2047 to +2047, neutral 0) adds to the resolved SID cutoff including LFO and envelope, before clamping to 0–2047. Each chip still has one shared filter.
+Master Volume (0–15, neutral 15) scales the Pattern's hardware volume without changing $D418 filter-mode bits. Curve (−100 to +100, zero square) uses the existing curve shape from the current row to the next across all repeats of the current row, for cutoff and master only if these follow Curve in the row; transpose stays fixed per row. To fade out, set master 15 and Curve 100 on the source row and master 0 on the next row; reverse levels for fade-in. Terminal rows hold the final value. Hardware volume remains 4-bit; no artificial audio smoothing.
+
+### Modular F3 arrangement
+Pattern Start and End are inclusive zero-based positions in the repeated F2 grid; End -1 (Auto) follows the full Pattern. Pattern Length changes End; Ctrl+Left/Right moves the group. Repeat repeats the selected range. No retroactive trigger is created. Loop Target -1 (Off) continues; 0 and above select an earlier or current Song row. Loop Count 0 is infinite, 1 does not repeat, 2–256 are total passes. Song End On stops. Rows skipped by a Loop or End can still be auditioned from a temporary arrangement starting there; the export retains the original musical path. Ctrl+Alt+Space rewinds.
+- Alt+Enter opens the searchable parameter group picker. Enter inserts/selects; Ctrl+Shift+Enter inserts and stays. Arrows, PageUp/Down, Home/End, Ctrl+Home/End and incremental search work as in F1/F2. Ctrl+Left/Right moves an entire group.
+- Operator 1/2/3 Start, End, Length (per SID): inclusive original positions in the lane, including F2 repeats. Positions outside the interval are silent, without shifting the other operators. End -1 Auto; Length 0 or End -2 disables that operator for the row. F3 Repeat repeats the windows. Delete removes the group and restores the entire lane.
+- SID Table N Enable / Replace: only distinct source Table IDs used in the current Pattern are offered, separately per SID. Enable Off removes that Table trigger like an empty cell (an earlier event can continue). Replace -1 Original or an existing Table slot; Alt+Up/Down cycles valid slots. Replacements apply simultaneously, not recursively. Partial Table ranges are retained and clamped to the replacement, full ranges use the full replacement. A deleted replacement falls back to the original. F1 and F2 are unchanged. Delete removes the override.
+- Curve 1 has Shape (−100…100), Start, End, Length. The default spans the entire F3 playback range including repeats, with zero-based positions relative to that range. Shorten End, then add Curve 2, 3 etc. in Alt+Enter. A new segment begins after the previous End when at least two steps remain. Active segments share the transition toward the next row's values in proportion to their lengths, holding across gaps. Shape 0 does not interpolate, Length 0 terminates the chain. Curves only affect cutoff/master fields following their groups. Delete on Curve 2 or later removes that and later curves.
+- 1/2/3 selects the operator; Alt+H selects the SID. S/M are monitor-only in F2/F3. R no longer records on F3. Use operator Length 0 or Table Enable Off for exported arrangements. Old recorded mixer states are migrated to zero-length operator windows. Shift+M edits MIDI note and Shift+S speed (D remains available).
+Frame Editor: Home/End reach the first/last frame; Ctrl+C/X/V copy/cut/paste one parameter; Ctrl+Shift+C/X/V operate on the whole frame. Alt+Enter opens the same searchable parameter grid navigation as F1 (Ctrl+Home/End first/last parameter, Home/End column edges, PageUp/Down, arrows, type to search). Ctrl+Shift+Enter inserts and stays in the picker.
+
+## SID Player / Portable
+Tab cycles list and active grid; Alt+L opens grid. Ctrl+O opens SID; new files are locked; Ctrl+Alt+L toggles lock. Ctrl+Tab cycles playlists, Ctrl+N creates one, Ctrl+F4 closes it. Ctrl+S saves playlist, Ctrl+Shift+S saves as, Ctrl+Alt+S saves multi-playlist, Ctrl+Alt+Shift+S saves multi-playlist as. Explorer imports accumulate in their dedicated playlist. Space play/stop, Ctrl+Space play/pause. Alt+Shift+M exposes current commands including audio settings, MIDI device, export and About. MIDI input is for Tracker F1 entry only.
+The [extended historical guide](BISCOT1_0.99.10_GUIDE_EN.md) documents other synth, sampling, effect and slice functions. This current guide supersedes its older Tracker, menu, transport and playlist instructions.
+
+## YM3812 / FM-YAM (0.99.91)
+- Open PSID or RSID v5 with the FM-YAM flag like any SID. Info identifies the YM3812.
+- Unlock (Ctrl+Alt+L), then Alt+L to open the grid. F1: Sound Chip is first; choose SID 1...N or YM3812. Alt+H outside F2 opens the chip selector. F1 includes transport, plus Digi and Filter for SID.
+- F2: one SID operator or FM voice; Alt+H next, Alt+Shift+H previous, cyclically. Each FM voice exposes two operators (multiplier, total level, ADSR, waveform, KSL, KSR, sustain mode, vibrato, tremolo) plus volume, pan, mute, solo, transpose, algorithm, feedback and FM depth. Original (-1) follows C64 register writes. F3 is existing Effects; F4 is Master and FM master. F9 globally switches Compare/Original for SID and FM. Audio export includes FM on Main, not nine separate FM stems. YM3812 Delay Send controls internal FM delay. SID per-source VST3 sends do not control FM; inserts process the mix.
+- VST3 Synth: Alt+H cycles SID 1, SID 2 if enabled, and YM3812. F1 YM3812 Synth = On (default Off). F2 edits voices 1–9 with Alt+H / Alt+Shift+H; F3 selects MIDI groups and mode, F4 master. Return to F1 and Alt+H to return to SID. Channels 7–15 are reserved for FM only while enabled; existing 1–6 remain available. Layouts: 9, 5+4, 3+3+3, 2+2+2+2+1, 1×9 or Custom. Custom allocates in channel order up to nine total physical voices; Voices fields apply only to Custom. Poly allocates independent notes using the first slot's patch; Unison uses the same note and patch across a group; Layer uses the same note with independent timbres. Pan and transpose remain independent; sustain and ±2 semitone pitch bend. Rhythm uses the last three voices as paired percussion.
+- Limitations: floating-point musical FM model, not cycle-exact Yamaha emulation. Envelopes, feedback and rhythm are approximate. FM seek snapshots are supported; the first seek can wait. FM loops use the native seek path instead of SID-only trace cache. FM register slice copy/cut and SID Fragment capture are explicitly unavailable. Tracker C64 and SID/PRG export are unchanged. Portable plays FM-YAM; MIDI FM synthesis is in VST3.
+
+## Release
+Version 0.99.91, GitHub tag v0.99.91 after successful Windows validation.
+
+## Indexed Song transport (0.99.87)
+
+F3 prepares full C64 and SID emulator checkpoints in a background worker, including every reachable Song row. Moving a stopped cursor no longer renders the Song prefix. Play and scrub restore the nearest checkpoint; the selected row has preparation priority. Switching to F1/F2 and back retains the index while the project is unchanged. Actual musical edits rebuild the index, so a first distant seek can still wait for preparation. Rows skipped by End/Loop remain independently auditionable with a separate preview archive. These states live in host RAM only; no project, PSID or PRG data is added.
+
+## SID/PRG compiler (0.99.90)
+
+Explicit Fast Single SID Music CIA export compares compact block IDs,
+one-byte waits, repeat-counted multi-tick macros, relative operator
+register addresses and exact shared/nibble packet operands. Select only
+smaller file/RAM candidates that pass the actual 6510 ordered-write
+verifier and the existing CPU budget. Ticks, values and loop entry remain
+exact; sub-tick write cycles may differ. The 0.99.89 candidate remains
+the fallback. Offline export may take longer. Game Raster, Dual SID,
+Compact, preview and transport remain unchanged.

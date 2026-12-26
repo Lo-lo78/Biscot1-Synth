@@ -7,7 +7,7 @@ app=(src/"PortablePlayerMain.cpp").read_text()
 f2=(src/"TrackerSongPanel.cpp").read_text()
 assert 'ensureExplorerSidPlaylist' in p
 assert 'if(i!=sidPlaylistTabIndex())switchSidPlaylistTab(i)' in p
-assert 'tree.setProperty("explorerOpenPlaylist",true' in p
+assert 'tree.setProperty(key,true' in p
 assert 'copy.removeProperty("explorerOpenPlaylist",nullptr)' in p
 assert 'const int firstAdded=appendAtEnd?oldCount:' in p
 assert 'pendingExternalSids.add(file)' in app and 'panel.importExplorerSids(std::move(files))' in app

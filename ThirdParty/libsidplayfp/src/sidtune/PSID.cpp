@@ -371,7 +371,8 @@ void PSID::tryLoad(const psidHeader &pHeader)
         {
             // v5 replaces the two address bytes and the per-chip model flags.
             // See Docs/SID_FORMAT_ROADMAP.md before extending this implementation.
-            if (flags & 0x0800) throw loadError("SID v5 FM OPL is not supported");
+            const bool fmYam = (flags & 0x0800) != 0;
+            info->m_hasOpl = fmYam;
             const unsigned config = pHeader.sidChipBase2 >> 4;
             const unsigned count = pHeader.sidChipBase2 & 15;
             if (pHeader.sidChipBase2 == 0)
@@ -395,6 +396,7 @@ void PSID::tryLoad(const psidHeader &pHeader)
                     else address = advance(address, steps[config][(i - (explicitStart ? 2 : 1)) & 1]);
                     if (!((address >= 0xd420 && address <= 0xd7e0) ||
                           (address >= 0xde00 && address <= 0xdfe0))) throw loadError(ERR_INVALID);
+                    if (fmYam && address >= 0xdf00) throw loadError("FM-YAM conflicts with SID address");
                     info->m_sidChipAddresses.push_back(address);
                     info->m_sidModels.push_back(info->m_sidModels[0]);
                 }

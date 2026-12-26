@@ -73,6 +73,7 @@ public:
     std::vector<model_t> m_sidModels;
 
     std::vector<uint_least16_t> m_sidChipAddresses;
+    bool m_hasOpl=false;
 
     std::vector<std::string> m_infoString;
 
@@ -123,6 +124,7 @@ public:
         return i < m_sidChipAddresses.size() ? m_sidChipAddresses[i] : 0;
     }
 
+    bool getHasOpl() const override { return m_hasOpl; }
     int getSidChips() const override { return m_sidChipAddresses.size(); }
 
     int getSongSpeed() const override { return m_songSpeed; }

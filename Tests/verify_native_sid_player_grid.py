@@ -176,7 +176,7 @@ assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
 assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
 assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
-assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
+assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
 
 # TEST29.1: local tracker save/open bindings and independent scopes.
@@ -200,9 +200,12 @@ main_pages=[cmd for cmd,key in main_pages_with_keys]
 assert [int(key) for cmd,key in main_pages_with_keys]==list(range(1,13))
 assert len(main_pages)==12 and len(set(main_pages))==12
 assert all(f'matches("{cmd}")' in e for cmd in main_pages)
-for i in range(1,9):
+for i in range(1,5):
     assert re.search(r'Definition \{"sidCtlPage'+str(i)+r'", "[^"]+", \{K::F'+str(i)+r'Key, 0\}\}', shortcuts)
-    assert f'if(matches("sidCtlPage{i}"))directPage={i};' in s
+    assert f'if(matches("sidCtlPage{i}"))directPage=' in s
+for i in range(5,9):
+    assert f'id=="sidCtlPage{i}"' in shortcuts
+    assert f'if(matches("sidCtlPage{i}"))directPage=' not in s
 for cmd in ('trackerPagePattern','trackerPageSong'):
     assert f'Definition {{"{cmd}"' in shortcuts
     for f in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp'):
@@ -424,7 +427,7 @@ assert 'const auto limit=sidPlaybackEndFrames(rate);' in p
 assert 'if(sidGridIsEditing()){setNativeSidPlaying(true);return;}' in p
 assert 'const int ms=sidPlaybackEndMs();' in h and 'std::llround(seconds*rate)' in h and 'return sidLengthFrames(ms,rate);' in h
 assert 'proc.setSidGridEditing(editing)' in s and 'matches("sidCtlGridInfinite")' in s
-assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={sidTriggerIndex,compareGridIndex' in s
+assert 'matches("sidCtlCompare")' in s and 'compareGridIndex' in s and 'groups[0]={chipGridIndex,sidTriggerIndex,compareGridIndex' in s
 assert 'sidAuditionValue(i,sidWorkingValue(i),sidComparingOriginal())' in h
 compare_body=p.split('juce::String BiscotProcessor::toggleSidCompare()',1)[1].split('void BiscotProcessor::setSidGridEditing',1)[0]
 # F9 now flushes DSP between the mode switch and the duration update.
@@ -476,7 +479,7 @@ print('OK TEST31.3: manual scrub anchor, scoped delete confirmation, playlist di
 
 # TEST31.6: one all-page slice row builder, pinned Start/End context, prepared loops.
 assert 'sliceGroups[c][pg]=sidSliceGridRows(src,curveFirst)' in s
-assert 'syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;proc.sidPlayerUi.page=page' in s
+assert 'syncSliceMode();lastSelected[size_t(n-1)]=sidPageSelection(page,n,selected,lastSelected[size_t(n-1)]);page=n;if(isOperatorPage()&&!isOplGrid())sidOperatorPage=page;proc.sidPlayerUi.page=page' in s
 assert 'captureRegions.editPinned=true' in p and '!captureRegions.editPinned&&!captureRegions.loop' not in p
 assert 'SidLoopPreparation' in p and 'activatePreparedLoopLocked(position)' in p
 assert 'if(!looping&&limit>=0&&sidRendered>=limit)' in p
@@ -641,7 +644,7 @@ assert "text.getDoubleValue()" in s and "replaceCharacter(',','.')" in s
 print('OK: TEST32.16 all 30 fine cutoff controls, three-decimal grid/edit speech and preserved coarse keyboard steps')
 
 # TEST32.27: F1 boundary rows are UI-only, explicit parameter focus.
-assert 'groups[0]={sidTriggerIndex,compareGridIndex,sidSpeedIndex,' in s
+assert 'groups[0]={chipGridIndex,sidTriggerIndex,compareGridIndex,sidSpeedIndex,' in s
 assert 'rows.insert(rows.begin()+2,{sliceStartGridIndex,sliceEndGridIndex});' in s
 assert 'boundaryRow(index())||index()==compareGridIndex' in s
 assert 'i==compareGridIndex||boundaryRow(i)?i:sidChipParameter(i,c)' in s

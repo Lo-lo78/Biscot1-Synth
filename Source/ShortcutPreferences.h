@@ -150,15 +150,16 @@ inline const std::array definitions {
     Definition {"sidCtlCompare", "SID Player: Original / Compare", {K::F9Key, 0}},
     Definition {"sidCtlGridInfinite", "SID Player Grid: Infinite audition", {'M', ctrl}},
     Definition {"sidCtlMap", "Retired SID playlist MIDI mapping", disabledChord},
-    Definition {"sidCtlPage1", "SID Player page: File and transport", {K::F1Key, 0}},
-    Definition {"sidCtlPage2", "SID Player page: Operator 1", {K::F2Key, 0}},
-    Definition {"sidCtlPage3", "SID Player page: Operator 2", {K::F3Key, 0}},
-    Definition {"sidCtlPage4", "SID Player page: Operator 3", {K::F4Key, 0}},
-    Definition {"sidCtlPage5", "SID Player page: Digi", {K::F5Key, 0}},
-    Definition {"sidCtlPage6", "SID Player page: Filter", {K::F6Key, 0}},
-    Definition {"sidCtlPage7", "SID Player page: Effects", {K::F7Key, 0}},
-    Definition {"sidCtlPage8", "SID Player page: Master", {K::F8Key, 0}},
-    Definition {"sidCtlChipSelector", "Synth / SID Player / Fragments: Select SID chip", {'H', alt}},
+    Definition {"sidCtlPage1", "SID Player F1: Chip and transport", {K::F1Key, 0}},
+    Definition {"sidCtlPage2", "SID Player F2: Operator / FM Voice", {K::F2Key, 0}},
+    Definition {"sidCtlPage3", "SID Player F3: Effects", {K::F3Key, 0}},
+    Definition {"sidCtlPage4", "SID Player F4: Master", {K::F4Key, 0}},
+    Definition {"sidCtlPage5", "Retired SID section: Digi", {}},
+    Definition {"sidCtlPage6", "Retired SID section: Filter", {}},
+    Definition {"sidCtlPage7", "Retired SID section: Effects", {}},
+    Definition {"sidCtlPage8", "Retired SID section: Master", {}},
+    Definition {"sidCtlChipSelector", "Select sound chip / next voice in F2", {'H', alt}},
+    Definition {"sidCtlVoicePrevious", "Previous SID operator / YM3812 voice (F2)", {'H', alt | shift}},
     Definition {"sidCtlPagePrevious", "SID Player: Previous section", {K::leftKey, alt | shift}},
     Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
     Definition {"sidCtlPlayerBack", "SID Player List / Controls: Seek backward", {K::leftKey, 0}},
@@ -465,7 +466,7 @@ inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trac
 inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||scope==sidPlayerAreaScope||scope==sidFxScope||scope==sidListScope||scope==sidFxSharedScope;}
 inline int commandScope(size_t row) {
     const juce::String id(definitions[row].id);
-    if(id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
+    if(id=="sidCtlVoicePrevious"||id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
     if(id=="sidCtlMetronome")return sidFxSharedScope;
     if(id=="sidCtlFxBypass"||id=="sidCtlFxDelta"||id=="sidCtlFxClearDelta")return sidFxSharedScope;
     if(id.startsWith("sidCtlFx"))return sidFxScope;
@@ -480,7 +481,7 @@ inline int commandScope(size_t row) {
 }
 inline bool trackerScope(int scope) { return scope==patternScope || scope==songScope || scope==trackerNavScope; }
 inline bool scopesOverlap(int a,int b) { if(a==sidFxSharedScope||b==sidFxSharedScope)return sidContext(a)&&sidContext(b);if(a==sidFxScope||b==sidFxScope)return a==b;if(a==sidListScope||b==sidListScope)return a==b||a==sidScope||b==sidScope||a==sidPlayerAreaScope||b==sidPlayerAreaScope;return a==b || (sidContext(a)&&sidContext(b)&&(a==sidScope||b==sidScope)) || (trackerScope(a)&&trackerScope(b)&&(a==trackerNavScope||b==trackerNavScope)); }
-inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap"||id=="sidCtlTrim"||id=="sidCtlSeekStepDown"||id=="sidCtlSeekStepUp"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp";}
+inline bool retiredSeekCommand(size_t row){const std::string_view id=definitions[row].id;return id=="sidCtlPage5"||id=="sidCtlPage6"||id=="sidCtlPage7"||id=="sidCtlPage8"||id=="sidCtlScanDown"||id=="sidCtlScanUp"||id=="sidCtlMap"||id=="sidCtlTrim"||id=="sidCtlSeekStepDown"||id=="sidCtlSeekStepUp"||id=="sidCtlSeekLargeDown"||id=="sidCtlSeekLargeUp";}
 inline int editorGroup(size_t row) { if(retiredSeekCommand(row))return -1;const auto scope=commandScope(row);return trackerScope(scope)?1:sidContext(scope)?2:0; }
 inline bool playerScope(size_t row) { return sidContext(commandScope(row)); }
 inline bool isFunctionKey (int code) { return code >= K::F1Key && code <= K::F12Key; }
@@ -688,7 +689,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlChipSelector","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlChipSelector","sidCtlVoicePrevious","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}
