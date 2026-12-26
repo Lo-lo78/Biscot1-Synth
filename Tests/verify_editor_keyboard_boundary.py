@@ -26,8 +26,8 @@ for name in ('TrackerPatternPanel.cpp','TrackerSongPanel.cpp'):
     assert 'trackerHistoryEpoch.load()' in source
 assert 'if(shortcuts::isHostUndoKey(k))return false;' in read('TrackerLibraryBrowser.cpp')
 for name in ('Save Playlist As','Delete slice','Audio Export'):
-    assert f'new KeyboardAlertWindow("{name}"' in panel
-assert 'new KeyboardAlertWindow({}, {},' in panel
+    assert f'new PlaylistCloseAlert("{name}"' in panel
+assert 'new PlaylistCloseAlert({}, {},' in panel
 assert 'sliceStartGridParameter' in panel and 'sliceEndGridParameter' in panel and 'sliceBoundaryDialog' not in panel
 assert 'field->setTitle(label)' in header
 assert 'new juce::AlertWindow' not in panel
@@ -63,8 +63,8 @@ print('OK TEST31.77: recall-only digits, forwarded Escape, conditional chip anno
 # TEST31.79: Escape at the actual modal peer/child; Windows fallback is
 # scoped to a fresh physical press in the focused topmost playlist dialog.
 assert 'new PlaylistCloseAlert("Save playlist?"' in close
-assert 'dialog->armEscape();' in close
-alert=panel.split('class PlaylistCloseAlert final',1)[1].split('juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;',1)[0]
+assert 'KeyboardAlertWindow::enterModalState(takeFocus,callback,deleteWhenDismissed);armEscape();' in panel
+alert=panel.split('class PlaylistCloseAlert',1)[1].split('juce::Component::SafePointer<KeyboardAlertWindow> playlistCloseDialog;',1)[0]
 # The shared alert owns its KeyListener: never add a second base or import
 # its private overload into PlaylistCloseAlert (MSVC C2594 / C2876).
 assert ': public KeyboardAlertWindow, private juce::Timer' in alert

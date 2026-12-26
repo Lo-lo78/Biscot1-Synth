@@ -22,9 +22,9 @@ assert 'portableVstFolder()' in read('Source/SidPlayerFxPanel.h')
 assert 'portableModule' in read('Source/SidPlayerFx.h')
 assert 'portableFfmpegFile()' in read('Source/SidWavExport.h')
 assert 'getChildFile("Tools")' in paths and 'getChildFile("ffmpeg.exe")' in paths
-assert 'Biscot1-0.99.93-Windows-x64.zip' in workflow
-assert 'Biscot1.Player.0.99.93.Windows.x64.Portable.zip' in workflow
-assert workflow.index('name: Biscot1-0.99.93-Windows-x64') < workflow.index('name: Build portable Player')
+assert 'Biscot1-0.99.94.2-Windows-x64.zip' in workflow
+assert 'Biscot1.Player.0.99.94.2.Windows.x64.Portable.zip' in workflow
+assert workflow.index('name: Biscot1-0.99.94.2-Windows-x64') < workflow.index('name: Build portable Player')
 print('OK portable Player source wiring (Windows runtime not tested)')
 
 # TEST31.53: portable session and undo/redo; shared UI, not DAW undo interception.
@@ -50,7 +50,7 @@ assert 'Invalid slice destination' not in processor
 # TEST31.55.2: marker-bank refresh cannot implicitly clear a clipboard selection.
 bank=panel.split('bool syncMarkerBank()',1)[1].split('bool fxOpen()',1)[0]
 assert 'setSidSliceEditMode' not in bank
-assert 'syncPlaylist(true);syncSongs();report(message)' in panel
+assert 'syncPlaylist(true);syncSongs();reportTransport(message)' in panel
 assert 'if(syncMarkerBank()&&!preserveSliceSelection&&!gridOpen' not in panel
 assert 'proc.copySidSelection()' in key_handler
 assert 'if(mods==ctrl||mods==(ctrl|shift))' in read('Source/ShortcutPreferences.h')

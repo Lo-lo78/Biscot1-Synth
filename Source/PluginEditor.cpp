@@ -76,7 +76,7 @@ HostEnvelopeCommand classifyHostEnvelopeItem(const juce::String& original)
 constexpr int rowsPerColumn=8;
 const juce::Colour foreground=juce::Colour(0xffe5edf6);
 const juce::Colour background=juce::Colour(0xff171b26);
-constexpr auto biscotVersion="0.99.93";
+constexpr auto biscotVersion="0.99.94.2";
 constexpr auto biscotReleaseDate="26 December 2026";
 constexpr auto biscotProjectUrl="https://github.com/Lo-lo78/Biscot1-Synth";
 constexpr auto biscotContactEmail="vmanolo301@gmail.com";
@@ -106,7 +106,7 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
  setWantsKeyboardFocus(true);
  createGroups();
  loadKeyboardThemes();
- title.setText("Biscot1 Synth - VST3 0.99.93",juce::dontSendNotification);
+ title.setText("Biscot1 Synth - VST3 0.99.94.2",juce::dontSendNotification);
  sectionLabel.setText({},juce::dontSendNotification);
  instructions.setText("Grid / Value / Edit | Alt+Shift+Left/Right: section | Alt+Q: tracker | Alt+B: presets | Ctrl+S: save | Alt+D: Digi Tune | Alt+S: SID Fragments | Alt+A: about | type: search",juce::dontSendNotification);
  for(auto* l : {&title,&sectionLabel,&instructions}){
@@ -178,11 +178,13 @@ BiscotEditor::BiscotEditor(BiscotProcessor& p):
   +"\nAlt+Q: Tracker (F1 SID Table, F2 Pattern, F3 Song). Ctrl+Tab / Ctrl+Shift+Tab: synth sections. Ctrl+S: complete instrument preset. Ctrl+Shift+A: REAPER parameter automation."
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   +"\nEdit Shortcuts: Configurable synth, tracker and SID player commands; Left/Right changes General, Tracker and SID Player groups, Up/Down selects a command. Synth section keys F1-F12 are assigned by default; Alt+H cycles SID 1, SID 2 when enabled, and YM3812 in Synth. Player F1 Chip, F2 Operator / Voice, F3 Effects, F4 Master; F2 Alt+H / Alt+Shift+H cycle voices. F9 compares the complete mix with Original."
-  +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to Synth. Alt+P alone opens the Player; Alt+P in Player returns to Synth. Each environment remembers its selection. Leaving the player stops its transport unless SID Player MIDI Exclusive is On."
+  +"\nAlt+D: Digi Tune. Alt+S: SID Fragments. Alt+P: SID Player. Escape or the same sampler shortcut returns to Synth. Alt+P alone opens the Player; Alt+P in Player returns to Synth. Each environment remembers its selection. A DAW-owned Player continues when the editor closes."
   +"\nYM3812: PSID/RSID v5 FM-YAM playback; select Sound Chip in F1. Nine FM voices with two operators each; Original preserves source registers; calibrated YM3812 gain is shared with the AdLib player and MIDI synth. In Synth, Alt+H to YM3812, F1 enable, F2 edit voice, F3 MIDI groups, F4 master. MIDI 7–15 reserved only while enabled; Poly, Unison, Layer. Musical floating-point model, not cycle-exact. FM register fragments are not yet supported. Native AdLib IMF/WLF, DRO2, RAW, VGM/VGZ; optional AdPlug requires a separate configured build. Explorer and Tracker have dedicated automatic playlists."
+  +"\nOpen Folder: recursive, one playlist per directory. Ctrl+F4 closes unchanged locked imports without confirmation. Escape cancels Fade and other dialogs. Tracker numeric edits: Up/Down, Page Up/Down, Home/End; Enter applies, Escape cancels. New project starts at SID Configuration."
+  +"\nF1 DAW Transport Target: Synth (default), Player or Tracker. Host Play/Stop control only the selected environment; independent of the visible panel. Tracker starts the complete C64 F3 Song. Player: Alt+Shift+E export, Ctrl+J position / twice to jump, Ctrl+0–9 info / twice to copy. Seek speech only while stopped or paused. File > OPL Archive opens the current release page."
   +"\nSID Player: libsidplayfp 2.16.1 executes C64 code; Biscot1 generates the audio. Per-song mix, Filter Input and Filter Output (-36 to +36 dB), tempo, varispeed, BPM sync, silent seek, editable playlists, MIDI song triggers and single-song and whole-playlist audio export."
   +"\nPlayer F2, SID operators: Auto Ping Pong Pan, Auto Pan Curve, Envelope Ping Pong Pan and Envelope Pan Curve after each operator Pan. Every rising SID Gate alternates direction globally across the three operators of that chip; individual depths and curves, per-song recall and audio export. Curve zero is immediate; nonzero Auto Curve oscillates while held. Defaults are neutral."
-  +"\nPlayer: Ctrl+O adds SID and supported AdLib files as individual tracks, Ctrl+G focuses the playlist, Enter edits Start and End; Ctrl+P inserts a pause after the current song; Ctrl+I edits fades, Alt+O opens a playlist, Ctrl+S saves it, Alt+L opens/focuses Grid (unlocked only), Space plays/stops, Ctrl+Space toggles Play/Pause. Ctrl+Page and Ctrl+Shift+Page Up/Down work only in the Player area. Alt+V sets the seek interval (1–60 seconds); Alt+Shift+V sets slice scrub interval (100–5000 milliseconds, default 200); Ctrl+L toggles the slice loop, including Mix; Alt+Page Up/Down adjusts the selected parameter by 40 steps in Grid/Value. Alt+Enter maps songs to MIDI keys. F1: SID Playlist MIDI Channel (default 6), SID Player MIDI Exclusive (Off/On). Exclusive On reserves the plugin for the player even with the editor closed. Note On starts a mapped song, Note Off stops it. Synth notes use channel 1 or channels 1-3 according to MIDI Mode. Ctrl+Alt+L locks a song; Ctrl+Shift+S saves a named copy; Ctrl+N starts a new unnamed playlist; 0 announces the current playlist name. Playlist files are saved only explicitly."
+  +"\nPlayer: Ctrl+O adds SID and supported AdLib files as individual tracks, Ctrl+G focuses the playlist, Enter edits Start and End; Ctrl+P inserts a pause after the current song; Ctrl+I edits fades, Alt+O opens a playlist, Ctrl+S saves it, Alt+L opens/focuses Grid (unlocked only), Space plays/stops, Ctrl+Space toggles Play/Pause. Ctrl+Page and Ctrl+Shift+Page Up/Down work only in the Player area. Alt+V sets the seek interval (1–60 seconds); Alt+Shift+V sets slice scrub interval (100–5000 milliseconds, default 200); Ctrl+L toggles the slice loop, including Mix; Alt+Page Up/Down adjusts the selected parameter by 40 steps in Grid/Value. Alt+Enter maps songs to MIDI keys. F1: SID Playlist MIDI Channel (default 6), SID Player MIDI Exclusive (Off/On). Exclusive On reserves the plugin for the player even with the editor closed. Note On starts a mapped song, Note Off stops it. Synth notes use channel 1 or channels 1-3 according to MIDI Mode. Ctrl+Alt+L locks a song; Ctrl+Shift+S saves a named copy; Ctrl+N starts a new unnamed playlist; Ctrl+0 announces the current playlist name. Playlist files are saved only explicitly."
   +"\nSlice automation: Alt+Q Start, Alt+W End, Alt+G toggles Global/Slice and speaks the parameter/value when unlocked (SID only); locked songs allow slice navigation and Ctrl+L loop, but no parameter grid; Ctrl+Alt+I speaks full slice information; Ctrl+Alt+Shift+Left/Right selects contiguous slices; Ctrl+H merges, retaining the leftmost settings. Per-parameter curves in the appropriate pages, including Filter. Temporary RAM register sources make slice rewind independent of C64 seek; full-song playback remains continuous. Reverse seek uses extended checkpoint prefetch."
   +"\nDigi Tune: independent SID sample extraction with playable sample library, key ranges, per-sample AHDSR and sustain loops. Default MIDI channel 4. DAW playback uses mapped MIDI channels independently of the editor page. Extraction scans D418 and THCM DAC writes on all chips and subsongs; it is heuristic. Empty Digi opens the import dialog; empty Fragments stays closed. Unmapped Digi libraries show the list only; captured fragments can be edited without key mapping. Original, Low and High Key all accept MIDI notes. Shift+Space marks individual samples, Shift+Up/Down marks ranges, Ctrl+A marks all, Ctrl+Delete clears marks. Enter maps marked samples in list order as one concatenated PCM. Space previews from the list, Grid or Value. Open remembers the last SID folder across editor sessions. Per-sample Envelope Pan, Volume and Pitch Depth, independent Time Stretch and Pitch Shift. Traditional Tune remains resampling. Static elastic edits are baked into instrument exports; Raw WAV keeps the original PCM. Dynamic modulation is native to Biscot."
   +"\nPlayer waveform and exact Wave Replacement controls: None before Original SID on all chips, in Global and Slice. Original audition is unchanged. Earlier normalized DAW waveform automation may need remapping."
@@ -539,7 +541,11 @@ void BiscotEditor::createGroups(){
  for(unsigned l=0;l<3;++l)for(unsigned f=0;f<fragmentLfoFields;++f)groups[13].push_back(fragmentLfoId(l,f));
  for(unsigned j=0;j<fragmentCrossStride;++j)groups[13].push_back(fragmentCrossId(j));
 #endif
- groups[0].insert(groups[0].begin(),dualConfig);baseGroups=groups;
+ groups[0].insert(groups[0].begin(),dualConfig);
+#if defined(BISCOT_NATIVE_SID_PLAYER) && !defined(BISCOT_PORTABLE_PLAYER)
+ groups[0].insert(groups[0].begin()+1,dawTransportTargetId);
+#endif
+ baseGroups=groups;
  synthChip=proc.dualSidEnabled()?juce::jlimit(0,1,int(proc.state.state.getProperty("editorSynthChip",0))):0;
  updateDualGroups();
 }
@@ -547,6 +553,9 @@ void BiscotEditor::rebuildOplGroups(){
 #if defined(BISCOT_NATIVE_SID_PLAYER) && !defined(BISCOT_PORTABLE_PLAYER)
  groups=baseGroups;for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g)))groups[g].clear();
  groups[0]={oplSynthEnable,oplSynthLayout,oplSynthBase+2,oplSynthBase+3,oplSynthBase+4,oplSynthBase+5};
+#if !defined(BISCOT_PORTABLE_PLAYER)
+ groups[0].insert(groups[0].begin(),dawTransportTargetId);
+#endif
  for(unsigned f=0;f<oplVoiceStride;++f)groups[1].push_back(oplSynthBase+int(oplVoice(unsigned(oplGridVoice),f)));
  for(int i=0;i<9;++i){groups[2].push_back(oplSynthModeFirst+i);groups[2].push_back(oplSynthSizeFirst+i);}
  groups[3]={oplSynthBase,oplSynthBase+1};if(isSynthGroup(group)&&groups[size_t(group)].empty())group=0;
@@ -591,6 +600,9 @@ bool BiscotEditor::updateDualGroups(){
  if(fragmentMode){
   for(size_t g=0;g<groups.size();++g)if(isSynthGroup(int(g)))groups[g].clear();
   groups[0]={dualConfig,3,fragmentSelectId,fragmentRootId,fragmentOrderId,10,46,227,91,1001,1002,1003,1004,1005,1006,1007,1008,fragmentLoopStartId,fragmentLoopEndId,1009,1010,1011,1012,1013};
+#if !defined(BISCOT_PORTABLE_PLAYER)
+  groups[0].insert(groups[0].begin()+1,dawTransportTargetId);
+#endif
   for(int id:groups[13])if(fragmentCrossControl(id))groups[12].push_back(id);else if(fragmentEnvControl(id))groups[size_t(fragmentEnvPage(id))].push_back(id);else if(fragmentLfoControl(id))groups[size_t(6+fragmentLfoPage(id))].push_back(id);else if(fragmentKeyFollowControl(id))groups[size_t(1+(id-fragmentKeyFollowBase)%3)].push_back(id);else if(fragmentFixedNoteControl(id))groups[size_t(1+(id-fragmentFixedNoteBase)%3)].push_back(id);else if(fragmentNoiseFollowControl(id))groups[size_t(1+(id-fragmentNoiseFollowBase)%3)].push_back(id);else if(id>=fragmentMixBase)groups[size_t(fragmentGroup(size_t(id-fragmentMixBase)))].push_back(id);else if(id==fragmentBpmDetectionId||id==fragmentBeatsId)groups[0].push_back(id);
   for(const auto& d:fragmentArpDefs)groups[9].push_back(d.index);
   fragmentChip=std::min(fragmentChip,proc.fragmentChipCount()-1);
@@ -749,6 +761,7 @@ void BiscotEditor::pollAutomationIndicator(){
  }
 }
 int BiscotEditor::effectiveFragmentId(int id)const{
+ if(id==dawTransportTargetId)return id;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(fragmentCurveId(id))return fragmentCurveBase+effectiveFragmentId(id-fragmentCurveBase);
  if(fragmentArpControl(id))return id;
@@ -765,6 +778,7 @@ int BiscotEditor::effectiveFragmentId(int id)const{
 }
 int BiscotEditor::currentIndex() const {return effectiveFragmentId(groups[(size_t)group][(size_t)selected]);}
 const ParameterDef& BiscotEditor::editorDef(int id){
+ if(id==dawTransportTargetId)return dawTransportTargetDef;
 #if defined(BISCOT_NATIVE_SID_PLAYER)
  if(oplSynthParameter(id))return oplSynthDefs[size_t(id-oplSynthBase)];
 #endif
@@ -2224,7 +2238,7 @@ void BiscotEditor::openC64TrackerSetup(bool edit){
   config.fixedPatternGrid=true;safe->proc.trackerNativeConfig=std::move(config);
   safe->proc.setTrackerNativeMode(true);safe->proc.commitNativeTrackerState();safe->proc.state.state.setProperty("c64TrackerLastMode",true,nullptr);safe->proc.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);safe->proc.state.state.setProperty("trackerLastMode",0,nullptr);safe->proc.state.state.setProperty("c64TrackerLastChip",0,nullptr);safe->lastTrackerWasSong=false;safe->openTracker(false);
  }),true);
- juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d),edit]{if(safe&&safe->isCurrentlyModal()){if(edit){if(auto* title=safe->getTextEditor("title"))title->grabKeyboardFocus();}else if(auto* combo=safe->getComboBoxComponent("projectMode"))combo->grabKeyboardFocus();}});
+ juce::MessageManager::callAsync([safe=juce::Component::SafePointer<KeyboardAlertWindow>(d),edit]{if(safe&&safe->isCurrentlyModal()){if(edit){if(auto* title=safe->getTextEditor("title"))title->grabKeyboardFocus();}else if(auto* combo=safe->getComboBoxComponent("chips"))combo->grabKeyboardFocus();}});
 }
 void BiscotEditor::openC64ProjectDialog(bool save){
  if(!proc.trackerNativeMode||c64TrackerChooser)return;

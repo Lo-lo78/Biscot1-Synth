@@ -7,7 +7,7 @@
 #include "ScreenReaderAnnouncer.h"
 #include <algorithm>
 #include <cmath>
-#include "TrackerManualNumeric.h"
+#include "TrackerNumericEditorKeys.h"
 #include <utility>
 #include <string>
 #include "TrackerShortcutKey.h"
@@ -691,6 +691,18 @@ bool TrackerPatternPanel::handle(const juce::KeyPress& inputKey,bool editing){
  if(!editing&&m.isCtrlDown()&&!m.isAltDown()&&!m.isShiftDown()&&letter('s')){if(onPresetBrowser)onPresetBrowser(true);return true;}
  if(m.isAltDown()&&!m.isCtrlDown()&&!m.isShiftDown()&&letter('a')){if(onAbout)onAbout();return true;}
  if(editing){
+  if(trackerNumericNavigation(inputKey)!=NumericKey::none&&numericPurpose!=NumericPurpose::savePatternName){
+   const auto& pat=currentPattern();double lo=0,hi=0,step=1,value=0;bool valid=true;
+   if(numericPurpose==NumericPurpose::patternNumber){hi=TrackerPatternBank::maxPatterns-1;value=processor.trackerEditPatterns().activePattern;}
+   else if(numericPurpose==NumericPurpose::stepNumber){hi=pat.length-1;value=std::clamp(row,0,pat.length-1);}
+   else if(row==-1){if(cell==0){lo=1;hi=1024;value=pat.length;}else if(cell==1){lo=-1;hi=127;value=pat.midiNote;}else{hi=1;value=cell==2?stepRecording:pat.releaseArp;}}
+   else if(row==pat.length){lo=1;hi=1000;value=pat.repeat;}
+   else if(row>pat.length){const int idx=(row-pat.length-1)*5+cell/2;if(idx<0||idx>=pat.repeat)valid=false;
+    else if(cell%2){lo=-96;hi=96;step=.01;value=pat.repeatTransposes[size_t(idx)];}
+    else{lo=.25;hi=16;step=.25;value=pat.repeatSpeeds[size_t(idx)];}}
+   else if(auto* c=selectedCell()){if(auto* d=processor.trackerEditParameter(c->id)){lo=d->min;hi=d->max;step=d->step;value=c->value;}else valid=false;}else valid=false;
+   if(valid&&handleTrackerNumericKeys(numeric,inputKey,value,lo,hi,step,jumpSizes[size_t(jumpIndex)]))return true;
+  }
   if(code==juce::KeyPress::returnKey){
    const auto txt=numeric.getText().trim();
    const auto purpose=numericPurpose;
@@ -1188,7 +1200,10 @@ void TrackerPatternPanel::changeFrameValue(double value){
 bool TrackerPatternPanel::handleFrameEditor(const juce::KeyPress& input,bool editing){
  using namespace c64tracker;const auto m=input.getModifiers();const int k=input.getKeyCode();const bool ctrl=m.isCtrlDown(),alt=m.isAltDown(),shift=m.isShiftDown();
  const auto letter=[&](char c){return trackerShortcutLetterMatches(k,int(input.getTextCharacter()),c,ctrl);};
- if(editing){if(k==juce::KeyPress::escapeKey){numeric.setVisible(false);navigator.grabKeyboardFocus();announce(framePosition());return true;}
+ if(editing){
+  if(!frameCells().empty()){const auto c=frameCells()[size_t(frameCell)];if(auto* d=frameParameter(c.id))
+   if(handleTrackerNumericKeys(numeric,input,c.value,d->min,d->max,d->step,jumpSizes[size_t(jumpIndex)]))return true;}
+  if(k==juce::KeyPress::escapeKey){numeric.setVisible(false);navigator.grabKeyboardFocus();announce(framePosition());return true;}
   if(k==juce::KeyPress::returnKey){double v;if(!parseTrackerManualNumeric(numeric.getText().trim().toStdString(),v)){announceToActiveScreenReader(numeric,"Invalid number");return true;}numeric.setVisible(false);navigator.grabKeyboardFocus();changeFrameValue(v);return true;}return false;}
  if(k==juce::KeyPress::escapeKey){if(framePicker){framePicker=false;parameterSearch.reset();refreshFrameEditor(true);}else closeFrameEditor();return true;}
  if(k==juce::KeyPress::returnKey&&ctrl&&alt&&!shift){closeFrameEditor();return true;}
@@ -1215,7 +1230,7 @@ bool TrackerPatternPanel::handleFrameEditor(const juce::KeyPress& input,bool edi
   return true;
  }
  if(k==juce::KeyPress::returnKey&&alt&&!ctrl){framePicker=true;parameterSearch.reset();refreshFrameEditor(true);return true;}
- if(k==juce::KeyPress::returnKey&&!ctrl&&!alt){if(frameCells().empty()){announce("Empty frame. Press Alt Enter to add a parameter");return true;}const auto c=frameCells()[size_t(frameCell)];openNumericEditor(NumericPurpose::value,frameParameter(c.id)->name,juce::String(c.value,0));return true;}
+ if(k==juce::KeyPress::returnKey&&!ctrl&&!alt){if(frameCells().empty()){announce("Empty frame. Press Alt Enter to add a parameter");return true;}const auto c=frameCells()[size_t(frameCell)];openNumericEditor(NumericPurpose::value,frameParameter(c.id)->name,juce::String(c.value,4));return true;}
  if(k==juce::KeyPress::spaceKey&&!ctrl&&!alt){if(processor.nativeTrackerAuditionPlaying()&&frameFullStepPreview){processor.stopNativeTrackerAudition();frameFullStepPreview=false;return true;}frameFullStepPreview=true;const auto msg=processor.startNativeTracker(true,row,1,0,false,true);if(msg.isNotEmpty())announce(msg);return true;}
  if(ctrl&&!alt&&(letter('c')||letter('v')||letter('x'))){
   const bool paste=letter('v'),cut=letter('x');

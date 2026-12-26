@@ -164,7 +164,23 @@ static int testShortcutSettings()
     check (settings.get ("sidCtlAuto") == Chord {'A', ctrl|shift});
     check (settings.get ("sidCtlFaster") == Chord {K::pageUpKey, ctrl});
     check (settings.get ("sidCtlInfo") == Chord {'I', alt});
-    check (settings.get ("sidCtlExport") == Chord {'W', alt|shift});
+    check (settings.get ("sidCtlExport") == Chord {'E', alt|shift});
+    {
+        Settings previous;
+        const auto row=indexOf("sidCtlExport");
+        check(previous.change(row,{'W',alt|shift}).isEmpty());
+        const auto f=juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("biscot-export-shortcut-migration",".xml");
+        check(previous.save(f));auto legacy=juce::XmlDocument::parse(f);check(legacy!=nullptr);
+        if(legacy){legacy->removeAttribute("sidExportEKey");check(f.replaceWithText(legacy->toString()));}
+        check(Settings::load(f).get("sidCtlExport")==Chord{'E',alt|shift});
+        // The new marker preserves a deliberately assigned former default.
+        check(previous.save(f));check(Settings::load(f).get("sidCtlExport")==Chord{'W',alt|shift});
+        check(previous.change(indexOf("sidCtlOpen"),{'E',alt|shift}).isEmpty());
+        check(previous.save(f));legacy=juce::XmlDocument::parse(f);check(legacy!=nullptr);
+        if(legacy){legacy->removeAttribute("sidExportEKey");check(f.replaceWithText(legacy->toString()));}
+        const auto conflict=Settings::load(f);check(conflict.get("sidCtlExport")==Chord{'W',alt|shift});check(conflict.get("sidCtlOpen")==Chord{'E',alt|shift});
+        f.deleteFile();
+    }
     check (settings.get ("sidCtlPause") == Chord {K::spaceKey, ctrl});
     check (settings.get ("sidCtlSlower") == Chord {K::pageDownKey, ctrl});
     check (settings.get ("sidCtlScanUp") == disabledChord);

@@ -31,7 +31,7 @@ for token in ['playlist.setTitle(', 'updateCurrentRowAccessibility();', 'formatt
     assert token in s,token
 for token in ['bool BiscotProcessor::captureSidMix(bool includeFx)', 'void BiscotProcessor::restoreSidMix(', 'for(size_t i=1;i<sidPlayerParameters.size();++i)', 'restoreSidMix(entry);', 'storeSidRegions();captureSidMix();', 'storeSidRegions();captureSidMix();stripLegacySidMapping();\n auto tree=sidPlaylistTree();', 'device.setFilterGains(sidValue(47)/100.,sidValue(48)/100.,sidValue(49)/100.)', 'param(262)/100.,param(263)/100.,param(264)/100.']:
     assert token in p,token
-assert 'if(sidMixSwitching.load()&&!songPriority){clockSidFx(false);midi.clear();return;}' in p
+assert 'if(sidMixSwitching.load()&&!songPriority&&dawRoute.allowLocalPlayer){clockSidFx(false);midi.clear();return;}' in p
 print('OK: TEST08 current row title, decimal cutoff, mix snapshot and recall, independent filter gains')
 # TEST09: native dialog return must not reopen the player, and all six stereo buses exist.
 for token in ['lastFocus=focused','returningFromDialog=true','safe->chooser.reset();safe->restoreFocus();','returnFocus->grabKeyboardFocus()','handler->grabFocus()','restoreAfterHostFocus()']:
@@ -134,7 +134,7 @@ print('OK: TEST18 shared mixed Pulse and noise DSP, resonance boost, append-only
 block=p[p.index('void BiscotProcessor::processBlock'):p.index(' // UI -> audio command only;') ]
 assert 'if(sidActive.load())' in block
 assert 'if(sidMode.load()&&sidActive.load())' not in block
-assert block.index('sidHostAction(trigger') < block.index('sidRenderRequested((sidMode.load()') < block.index('sidSession->render(')
+assert block.index('sidDawHostAction') < block.index('sidRenderRequested((sidMode.load()') < block.index('sidSession->render(')
 assert 'sidMode.store(mode);state.state.setProperty("nativeSidMode",mode,nullptr);' in p
 assert 'sidActive.store(true);sidMode.store(true)' not in p
 assert 'if(!sidSession||!sidActive.load()){sidSeekTarget=-1;sidPreparingStart=false;return;}' in p
@@ -142,10 +142,10 @@ assert 'if(!sidAdvance.exchange(false)||!sidActive.load()||sidCommand.load()!=0)
 print('OK: TEST23.1 host transport is independent of panel visibility')
 
 # TEST23.2: arbitration occurs before both audio paths, with no GUI requirement.
-assert block.index('songHasTransportPriority(') < block.index('sidHostAction(trigger')
+assert block.index('songHasTransportPriority(') < block.index('sidDawHostAction')
 assert 'songPriority?SidHostAction::stop' in block
-assert 'if(command&&!songPriority)' in block
-assert 'if(!songPriority && sidRenderRequested(' in block
+assert 'if(command&&!songPriority&&!suppressPlayer)' in block
+assert 'if(!songPriority && !suppressPlayer && sidRenderRequested(' in block
 assert 'sidTransportEngaged.store(true)' in block
 assert 'rejectedSongTransport.store(rawSongTransport)' in block
 assert 'rejectedSidTransport.store(requested)' in block
@@ -176,7 +176,7 @@ assert 'Definition {"digiPage", "Open Digi Tune", {\'D\', alt}}' in shortcuts
 assert 'Definition {"sidCtlPlaylistSave", "SID Player: Save Playlist", {\'S\', ctrl}}' in shortcuts
 assert 'stripPlayerState(tree);' in p and 'serializeFragments()' in p and 'serializeDigiBank()' in p
 assert 'for(const char* key:{"mapped","root","low","high"})e.removeProperty(key,nullptr)' in p
-assert 'auto copy=tree.createCopy();copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
+assert 'auto copy=tree.createCopy();copy.removeProperty("importCleanHash",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr)' in p
 print('OK TEST29: distinct pages, independent parameter recall, contextual save and playlist mapping')
 
 # TEST29.1: local tracker save/open bindings and independent scopes.
@@ -375,7 +375,7 @@ assert 'juce::String("SID opened")' in s and '"Playlist opened"' in s
 assert 'if(target.getComponent()==&safe->playlist&&row!=safe->playlist.getSelectedRow())return;' in s
 # Named, focused modal choices, not pre-focus popup announcements.
 menu=s.split('class ExportChoiceDialog',1)[1].split('void pollExport()',1)[0]
-assert 'public KeyboardAlertWindow' in menu and 'showLevel(0,0)' in menu
+assert 'public PlaylistCloseAlert' in menu and 'showLevel(0,0)' in menu
 assert 'safe->list.hasKeyboardFocus(true)' in menu and 'peer->isFocused()' in menu
 assert 'safe->menuTitle+". "+safe->labels[row],true' in menu
 assert 'menuTitle="Audio Export Format"' in menu and 'WAV, 32 bit float, submenu' in menu
@@ -458,8 +458,8 @@ assert "device.setEventPan(i,sidValue(k),sidValue(k+1),sidValue(k+2),sidValue(k+
 print("OK TEST29: operator event pan grid and live wiring")
 
 # TEST31.3: manual scrub stop does not reset to song start, while real Off does.
-assert 'if(proc.sidTransportPlaying()){proc.stopSidPlayer();}' in s
-# TEST31.38: transport and scrub no longer announce successful operations.
+assert 'if(proc.sidTransportPlaying()){proc.stopSidPlayer();reportTransport(positionMessage());}' in s
+# 0.99.94: transport stays silent during playback; stopped/paused seek reports position.
 play=s[s.index(' void playStop(){'):s.index(' void playPause(){')]
 assert 'report("Play")' not in play and 'Stopped at scrub position' not in play
 assert 'Paused. Position' not in toggle and 'report(wasPlaying?' not in toggle
@@ -467,7 +467,8 @@ assert 'proc.pauseSidPlayer();' in toggle
 scrub=key_handler[key_handler.index('else if(matches("sidCtlSliceBack")||matches("sidCtlSliceForward"))'):]
 scrub=scrub[:scrub.index('   return true;')]
 assert 'proc.seekSidSlice(' in scrub and 'proc.seekNativeSid(' in scrub and 'syncSliceMode()' in scrub
-assert 'report(' not in scrub and 'announceToActiveScreenReader' not in scrub
+assert scrub.count('reportSeek(ms)')==2 and 'announceToActiveScreenReader' not in scrub
+assert 'void reportSeek(int ms){if(!proc.sidTransportPlaying())report(' in s
 assert 'playButton' not in s and '&lengthMode,nullptr,&lengthButton' in s
 assert 'return target?target:&lengthButton;' in s
 assert 'add(listenExportButton,"Play exported audio")' in s
@@ -519,7 +520,7 @@ assert 'Definition {"sidCtlPlaylistNew", "SID Player: New Playlist", {\'N\', ctr
 new=p.split('void BiscotProcessor::newSidPlaylist(){',1)[1].split('void BiscotProcessor::ensureExplorerSidPlaylist',1)[0]
 assert 'closeNativeSid();' in new and 'libraryPath' not in new and 'libraryFile' not in new
 assert 'if(dest.existsAsFile())safe->dialogResult=' in s
-assert 'numberedMatch("sidCtlPlaylistName")' in s and 'report(tabTitle());' in s
+assert 'numberedMatch("sidCtlPlaylistName")' in s and 'numberedInfoPress(0,code,tabTitle());' in s
 assert p.count('dest.replaceWithText(xml->toString())')==1
 print('OK TEST31.9: explicit playlist save, new identity, name announcement and legacy autosave removed')
 # TEST31.26: tabs park the active playlist without saving or destroying it.

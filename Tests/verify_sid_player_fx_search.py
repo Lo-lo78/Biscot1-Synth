@@ -20,7 +20,8 @@ assert 'juce::TemporaryFile temp(file)' not in rack
 assert 'replace(i,std::move(s));return changed();' in rack
 assert 's.state.fromBase64Encoding' in rack
 assert 's.instance=instantiate(s.saved,s.error)' in rack
-assert 'void BiscotProcessor::timerCallback(){\n sidPlayerFx.restore();' in processor
+timer=processor.split('void BiscotProcessor::timerCallback(){',1)[1]
+assert 'sidPlayerFx.restore();' in timer and timer.index('sidPlayerFx.restore();')<timer.index('serviceNativeTrackerSongWarm();')
 assert 'sidPlayerFx.prepare(sr,maxBlock);' in processor
 assert 'tree.removeProperty("fxChain",nullptr)' in processor and 'migrateSidSongFx(tree)' in processor
 assert 'entry.setProperty("fxState",SidPlayerFx::encode(sidPlayerFx.snapshot()),nullptr)' in processor

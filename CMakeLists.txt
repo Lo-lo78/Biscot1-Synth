@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Biscot1 VERSION 0.99.93 LANGUAGES C CXX)
+project(Biscot1 VERSION 0.99.94.2 LANGUAGES C CXX)
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
@@ -163,6 +163,10 @@ target_compile_features(TrackerPatternEditAuditionTest PRIVATE cxx_std_20)
 # TEST0.2.19.5: locale-independent manual values are parsed identically in Release.
 add_executable(TrackerManualNumericTest Tests/TrackerManualNumericTest.cpp)
 target_compile_features(TrackerManualNumericTest PRIVATE cxx_std_20)
+add_executable(PlayerFolderImportTest Tests/PlayerFolderImportTest.cpp)
+target_compile_features(PlayerFolderImportTest PRIVATE cxx_std_20)
+target_compile_definitions(PlayerFolderImportTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PlayerFolderImportTest PRIVATE juce::juce_data_structures juce::juce_cryptography)
 
 # TEST0.2.20: Lua 0.166 Previous Value / Curve / Resolution / Ratio and parameter insertion.
 # TEST0.2.21: Enter opens parameter picker; Alt+E edits; Alt+Home max / Alt+End min.
@@ -322,6 +326,8 @@ if(BISCOT_NATIVE_SID_PLAYER)
   target_link_libraries(SidContinuousAudioTest PRIVATE BiscotC64 Threads::Threads)
   add_executable(SidExtendedMultiTest Tests/SidExtendedMultiTest.cpp)
   target_link_libraries(SidExtendedMultiTest PRIVATE BiscotC64)
+  add_executable(DawPlayerPolicyTest Tests/DawPlayerPolicyTest.cpp)
+  target_link_libraries(DawPlayerPolicyTest PRIVATE BiscotC64)
   add_executable(AdlibTimelineTest Tests/AdlibTimelineTest.cpp)
   target_link_libraries(AdlibTimelineTest PRIVATE BiscotC64)
   add_executable(OplPlayerSynthTest Tests/OplPlayerSynthTest.cpp)

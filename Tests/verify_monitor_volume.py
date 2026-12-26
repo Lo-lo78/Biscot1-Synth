@@ -18,7 +18,7 @@ assert handler.index('changeGlobalVolume(')<handler.index('onHistoryCheckpoint')
 assert 'onSlider&&volumeChord.mods==0' in handler and 'changeGlobalVolume(volumeChord.code==juce::KeyPress::upKey?1:-1)' in handler
 assert 'if(up||down){changeGlobalVolume(up?1:-1);return true;}' in handler
 assert 'changeSongVolume' not in s and 'globalMonitorKeys' in k
-assert 'class ExportChoiceDialog final : public juce::Component' in s and 'class ExportChoiceDialog final : public KeyboardAlertWindow' in s
+assert 'class ExportChoiceDialog final : public juce::Component' in s and 'class ExportChoiceDialog final : public PlaylistCloseAlert' in s
 assert 'addAndMakeVisible(*dialog);dialog->setBounds(getLocalBounds());' in s
 assert 'if(embeddedExport)return embeddedExport->dispatchKey(k);' in s
 assert 'if(embeddedExport)return; // keep the underlying controls hidden' in s

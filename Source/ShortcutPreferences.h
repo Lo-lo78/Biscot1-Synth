@@ -101,7 +101,7 @@ inline const std::array definitions {
     Definition {"sidCtlSlower", "SID Player: Slower tempo", {K::pageDownKey, ctrl}},
     Definition {"sidCtlFaster", "SID Player: Faster tempo", {K::pageUpKey, ctrl}},
     Definition {"sidCtlInfo", "SID Player: SID information", {'I', alt}},
-    Definition {"sidCtlExport", "SID Player: Export Audio", {'W', alt | shift}},
+    Definition {"sidCtlExport", "SID Player: Export Audio", {'E', alt | shift}},
     Definition {"sidCtlVarispeedDown", "SID Player: Decrease varispeed", disabledChord},
     Definition {"sidCtlVarispeedUp", "SID Player: Increase varispeed", disabledChord},
     Definition {"sidCtlScanDown", "SID Player: Decrease seek speed (legacy)", disabledChord},
@@ -130,7 +130,7 @@ inline const std::array definitions {
     Definition {"sidCtlSliceSettingsCopy", "SID Player: Copy slice settings and duration", {'C', ctrl | shift}},
     Definition {"sidCtlSliceSettingsPaste", "SID Player: Paste slice settings at playhead", {'V', ctrl | shift}},
     Definition {"sidCtlMetronome", "SID Player: Metronome (double press for settings)", {'M', ctrl | shift}},
-    Definition {"sidCtlJumpPosition", "SID Player: Go to position in seconds", {'J', ctrl}},
+    Definition {"sidCtlJumpPosition", "SID Player: Position / double press to go to seconds", {'J', ctrl}},
     Definition {"sidCtlMixRename", "SID Player: Rename Mix", {'R', alt}},
     Definition {"sidCtlJumpSliceEnd", "SID Player: Go to Slice End and exit loop", {'.', ctrl}},
     Definition {"sidCtlCaptureLoop", "SID Player: Toggle capture loop", {'L', ctrl}},
@@ -659,6 +659,16 @@ public:
             if (! assignable (chord, commandScope(static_cast<size_t>(row)))) return Settings {};
             result.values[static_cast<size_t> (row)] = chord;
         }
+#if defined(BISCOT_NATIVE_SID_PLAYER)
+        if(!xml->hasAttribute("sidExportEKey")){
+            const auto idx=size_t(indexOf("sidCtlExport"));
+            if(result.values[idx]==Chord{'W',alt|shift}){
+                bool busy=false;for(size_t i=0;i<result.values.size();++i)
+                    if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==Chord{'E',alt|shift})busy=true;
+                if(!busy)result.values[idx]=definitions[idx].original;
+            }
+        }
+#endif
         if(!xml->hasAttribute("trackerMix85")){
             for(const auto& pair:std::array<std::array<const char*,2>,2>{{{{"songKeyMidi","songKeyMute"}},{{"songKeySpeedAlias","songKeySolo"}}}}){
                 const auto a=size_t(indexOf(pair[0])),b=size_t(indexOf(pair[1]));const auto key=definitions[a].original.code;
@@ -783,6 +793,7 @@ public:
         xml.setAttribute("samplerPageKeys",1);
         xml.setAttribute("sidTrackKeys",1);xml.setAttribute("sidMultiSaveKeys",1);
         xml.setAttribute("sidSliceKeys",1);
+        xml.setAttribute("sidExportEKey",1);
         xml.setAttribute("sidFxKeys",1);
         xml.setAttribute("sidFxDeleteKey",1);
         for (size_t i = 0; i < values.size(); ++i)

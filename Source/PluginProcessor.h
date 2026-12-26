@@ -287,6 +287,10 @@ public:
  std::atomic<int> trackerPlaybackStatus{0}; // 0 stopped, 1 playing, 2 paused, 3 audition
  bool dualSidEnabled() const noexcept {return param(dualConfig)>.5f;}
  float param(int i) const noexcept {
+#if defined(BISCOT_NATIVE_SID_PLAYER) && !defined(BISCOT_PORTABLE_PLAYER)
+  if(i==dawTransportTargetId)return dawTransportParameter?dawTransportParameter->load(std::memory_order_relaxed):0.f;
+#endif
+
 #if defined(BISCOT_NATIVE_SID_PLAYER)
   if(oplSynthParameter(i)){const auto* p=oplSynthValues[size_t(i-oplSynthBase)];return p?p->load(std::memory_order_relaxed):oplSynthDefs[size_t(i-oplSynthBase)].initial;}
 #endif
@@ -334,6 +338,8 @@ public:
  juce::File sidBrowseFolder() const;
  void rememberSidBrowseFolder(const juce::File&);
  struct SidImportResult {std::vector<juce::ValueTree> rows;std::vector<int> embeddedLengths;int lastAdded=-1,failed=0;juce::String lastError;};
+ struct SidFolderImport {juce::String title;SidImportResult result;};
+ juce::String commitSidFolders(std::vector<SidFolderImport>);
  static SidImportResult prepareSidFiles(const juce::Array<juce::File>&,const std::function<bool(int,int)>& progress={});
  juce::String commitSidFiles(SidImportResult,bool appendAtEnd=false);
  juce::String appendSidFiles(const juce::Array<juce::File>&);
@@ -762,6 +768,13 @@ private:
  // Dedicated host Song automation parameters keep their legacy parameter order.
  std::atomic<float>* hostSongTriggerParameter=nullptr;
  std::atomic<float>* hostSongTransportParameter=nullptr;
+#if defined(BISCOT_NATIVE_SID_PLAYER) && !defined(BISCOT_PORTABLE_PLAYER)
+ std::atomic<float>* dawTransportParameter=nullptr;
+ std::atomic<bool> dawNativeProject{false},dawNativeWanted{false},dawNativeIssued{false};
+ std::atomic<uint32_t> dawNativeEpoch{0},dawNativeHandledEpoch{0};
+ void serviceDawNativeTransport();
+#endif
+
  int hostSongLastSelection=-1,hostSongLastTransport=-1,hostSongPending=-1;
  bool hostSongPlaying=false,hostSongPaused=false,hostTransportLastPlaying=false;
  std::shared_ptr<const TrackerPlayableSong> songPlaybackSnapshot;

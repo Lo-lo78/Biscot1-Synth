@@ -9,7 +9,7 @@ assert 'juce::StringArray{"Stop","Pause","Play"},0' in cpp
 assert 'hostSongTransportParameter=state.getRawParameterValue("trackerSongTransport")' in cpp
 assert 'hostSongTriggerParameter=state.getRawParameterValue("trackerSongTrigger")' in cpp
 assert 'hostSongPending=hostSelection;' in cpp
-assert 'transportStarted && hostTransport==2' in cpp
+assert 'if(transportStarted && !hostSongPaused &&' in cpp and 'hostTransport!=1' in cpp and 'hostTransport==2' in cpp
 assert 'hostCommandChanged' in cpp
 assert 'hostSongPaused=true;' in cpp
 assert 'hostSongPaused=false;' in cpp

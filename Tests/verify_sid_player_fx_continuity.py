@@ -24,7 +24,7 @@ assert 'if(sidSeekTarget>=0){clockSidFx(true)' in proc
 assert '}else clockSidFx(true);' in proc
 assert 'renderedFrames<available&&sidPlayerFx.hasActiveFx()' in proc
 assert 'sidPlayerFx.processIdleLocked(rest,sidComparingOriginal())' in proc
-assert 'fxIdleClock{clockSidFx,sidMode.load()&&!songPriority}' in proc
+assert 'fxIdleClock{clockSidFx,dawRoute.allowLocalPlayer&&sidMode.load()&&!songPriority}' in proc
 assert 'silent.clear();if(!sidPlayerFx.processIdleLocked(silent,sidComparingOriginal()))' in proc
 assert 'if(effects)effects->requestReset()' in export
 print('OK: transport-independent live processing, in-place recall, silent sends, no live reset, isolated export')

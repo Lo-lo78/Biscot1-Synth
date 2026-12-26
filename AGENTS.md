@@ -443,3 +443,25 @@ NVDA/navigation, listening and DAW tests are required before tagging.
 
 ### 0.99.92: AdLib register streams and automatic playlists
 Native AdlibTimeline / AdlibImport decode bounded single-OPL2 streams to managed BOPL; never label them SID. Decoder formats and limitations in current guides. Optional external AdPlug is build-gated, not validated or bundled. No C64 tracker/compiler changes. Both automatic lists have independent stable role flags, append at end, retain state across sessions, strip flags from named copies, and are recreated after explicit closure. Test AdlibTimelineTest and native older SID tests before release.
+
+### 0.99.94: DAW routing and accessible Player transport
+
+Shared host selector s61000, default Synth; append after existing host IDs. Only the chosen environment gets DAW Play/Stop, regardless of UI. Keep local transports when host stopped, old parameter IDs and preset-only loads do not reset target. Native F3 uses existing asynchronous checkpoint/seek worker; never compile on the audio thread or imply sample-accurate/offline DAW sync. In Player, ordinary seek is silent while playing and speaks when paused/stopped. Ctrl+J and Ctrl+0–9 use separate press/release within 550 ms; auto-repeat is excluded. Alt+Shift+E replaces former export default without overwriting conflicting custom keys. Export completion is a two-button modal with explicit list focus return. OPL Archive uses publisher's stable release page, no automatic music fetch. GD3 metadata is retained on import without changing BOPL or gain; do not invent FM tracker identification. See Docs/0.99.94_VALIDATION.md.
+
+### 0.99.94.2: recursive collections and accessible numeric editing
+Open Folder scans the local directory tree in a cancellable worker, without
+following symbolic links. Group by immediate parent (one tab per folder with
+successfully decoded tracks), alphabetize by folder name, keep existing tabs,
+park only once, and select the first imported track. Ordinary Open Files still
+uses the current playlist, and Explorer/Tracker automatic roles remain separate.
+The importCleanHash is a private session baseline over the normalized playlist,
+not a new music format. Never infer cleanliness from locked flags alone; genuine
+changes survive relocking and an older unsaved playlist without a baseline
+retains a save prompt. Strip the baseline from named exports. Player ordinary
+alerts use the existing scoped modal Escape fallback, not a global hook; active
+worker dialogs retain cancellation semantics. In F1/F2/F3 and Frame Editor,
+plain arrows/page/home/end change only the numeric text buffer; Enter commits,
+Escape cancels. Respect actual bounds and discrete choices; names and existing
+shortcuts remain unchanged. Project setup starts at SID Configuration. DAW
+Tracker playback stays on its own BPM. No DSP, C64 compiler, clock or resolver
+change. See Docs/0.99.94.2_VALIDATION.md.

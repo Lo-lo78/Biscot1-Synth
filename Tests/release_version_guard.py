@@ -7,7 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 CMAKE = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-_match = re.search(r"^project\(Biscot1 VERSION (\d+\.\d+\.\d+) LANGUAGES C CXX\)", CMAKE, re.M)
+_match = re.search(r"^project\(Biscot1 VERSION (\d+\.\d+\.\d+(?:\.\d+)?) LANGUAGES C CXX\)", CMAKE, re.M)
 if not _match:
     raise AssertionError("Missing or malformed Biscot1 CMake project version")
 release_version = _match.group(1)

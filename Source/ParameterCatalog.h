@@ -7,6 +7,10 @@ inline constexpr bool isDigiLocalParameter(int i) noexcept {return (i>=275&&i<=2
 inline constexpr int digiEditIndex(int i) noexcept {return i>=308?19+i-308:i-276;}
 inline constexpr int digiEditParameter(int j) noexcept {return j>=19?308+j-19:276+j;}
 struct ParameterDef {int index; const char* name; float low, high, step, initial; const char* choices;};
+ // Global host-only policy, not a synth DSP slot or an instrument patch parameter.
+ inline constexpr int dawTransportTargetId=61000;
+ inline constexpr ParameterDef dawTransportTargetDef{dawTransportTargetId,"DAW Transport Target",0,2,1,0,"Synth|Player|Tracker"};
+
 inline constexpr std::array<ParameterDef,368> catalog {{
   {2, "Audio Mode", 0.0f, 1.0f, 1.0f, 0.0f, "Stereo / Routing|Legacy Multichannel"},
   {3, "MIDI Mode", 0.0f, 2.0f, 1.0f, 0.0f, "All Operators Same Note|Chord Allocate 3 Mono Ops|MIDI Channels 1-3"},
