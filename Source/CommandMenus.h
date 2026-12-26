@@ -68,7 +68,7 @@ inline int playerMenuCategory(std::string_view id){
  if(id.starts_with("sidCtlPlaylist")||id.starts_with("sidCtlList")||id=="sidCtlLock")return 2;
  if(id.starts_with("sidCtlSlice")||id.starts_with("sidCtlCapture")||id.starts_with("sidCtlMarker")||id.starts_with("sidCtlJumpSlice")||id.starts_with("sidCtlDeleteSlice")||id=="sidCtlSplitSlice")return 4;
  if(id.starts_with("sidCtlOpen")||id=="sidCtlExport"||id=="sidCtlLengths")return 0;
- if(id.starts_with("sidCtlInfo")||id=="sidCtlTheme"||id=="sidCtlToggle"||id=="sidCtlChipSelector"||id=="sidCtlVoicePrevious"||id.starts_with("sidCtlPage")||id=="sidCtlPositionInfo")return 6;
+ if(id.starts_with("sidCtlInfo")||id=="sidCtlTheme"||id=="sidCtlToggle"||id=="sidCtlChipSelector"||id=="sidCtlVoicePrevious"||id=="sidCtlChipNext"||id=="sidCtlChipPrevious"||id.starts_with("sidCtlPage")||id=="sidCtlPositionInfo")return 6;
  if(id.starts_with("sidCtlFx")||id=="sidCtlPlayerFx"||id=="sidCtlCompare"||id=="sidCtlAuto"||id=="sidCtlAutoAlias"||id=="sidCtlMixRename")return 5;
  if(id=="sidCtlReset"||id=="sidCtlFade"||id=="sidCtlLengthMode")return 1;
  return 3;

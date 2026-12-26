@@ -21,7 +21,7 @@ inline double sidGridQuantize(const SidPlayerParameter& d,double value) noexcept
  if(snapped-lo<step*.1)return lo;if(hi-snapped<step*.1)return hi;return snapped;
 }
 inline bool sidGridSame(const SidPlayerParameter& d,double a,double b) noexcept {return std::abs(a-b)<double(d.step)*.1;}
-inline constexpr std::array<SidPlayerParameter,2570+oplCount+1> sidPlayerParameters{{
+inline constexpr std::array<SidPlayerParameter,2570+oplCount+1+sidMaxChips> sidPlayerParameters{{
  SidPlayerParameter{"sidTrigger","SID Transport",1,0,1,0.5f,0},
  SidPlayerParameter{"sidV1Gain","Op1 Volume",2,0,400,1,100}, {"sidV1Mute","Op1 Mute",2,0,1,1,0}, {"sidV1Solo","Op1 Solo",2,0,1,1,0}, {"sidV1Pan","Op1 Pan",2,-100,100,1,0}, {"sidV1Oct","Op1 Octave",2,-3,3,1,0}, {"sidV1Pitch","Op1 Transpose",2,-12,12,1,0}, {"sidV1Fine","Op1 Fine Tune",2,-100,100,1,0}, {"sidV1Wave","Op1 Waveform",2,-1,15,1,0}, {"sidV1PW","Op1 Pulse Width Offset",2,-100,100,1,0},
  SidPlayerParameter{"sidV2Gain","Op2 Volume",3,0,400,1,100}, {"sidV2Mute","Op2 Mute",3,0,1,1,0}, {"sidV2Solo","Op2 Solo",3,0,1,1,0}, {"sidV2Pan","Op2 Pan",3,-100,100,1,0}, {"sidV2Oct","Op2 Octave",3,-3,3,1,0}, {"sidV2Pitch","Op2 Transpose",3,-12,12,1,0}, {"sidV2Fine","Op2 Fine Tune",3,-100,100,1,0}, {"sidV2Wave","Op2 Waveform",3,-1,15,1,0}, {"sidV2PW","Op2 Pulse Width Offset",3,-100,100,1,0},
@@ -29,7 +29,7 @@ inline constexpr std::array<SidPlayerParameter,2570+oplCount+1> sidPlayerParamet
  SidPlayerParameter{"sidDigiGain","Digi Volume",5,0,10000,1,100}, {"sidDigiMute","Digi Mute",5,0,1,1,0}, {"sidDigiSolo","Digi Solo",5,0,1,1,0}, {"sidDigiPan","Digi Pan",5,-100,100,1,0}, {"sidDigiBoost","8580 Digi Boost",5,0,1,1,1},
  SidPlayerParameter{"sidCutoff","SID Cutoff Offset",6,-100,100,0.001f,0}, {"sidResonance","SID Resonance Offset",6,-100,100,1,0}, {"sidFilterMode","SID Filter Mode",6,0,8,1,0}, {"sidFilterRoute","SID Filter Routing",6,0,8,1,0}, {"sidModel","SID Model",6,0,2,1,0}, {"sidBypass","SID Filter Bypass",6,0,1,1,0},
  SidPlayerParameter{"sidDelayTime","SID Delay Time (ms)",7,10,2000,1,350}, {"sidDelayFeedback","SID Delay Feedback",7,0,95,1,30}, {"sidDelayMix","SID Delay Mix",7,0,100,1,0}, {"sidDelaySync","SID Delay Sync",7,0,1,1,0}, {"sidDelayDivision","SID Delay Division",7,0,5,1,2}, {"sidDelayPingPong","SID Delay Ping Pong",7,0,1,1,0},
- SidPlayerParameter{"sidMaster","SID Master Volume",8,0,200,1,100}, {"sidWidth","SID Stereo Width",8,0,200,1,100},
+ SidPlayerParameter{"sidMaster","Song Volume",8,0,200,1,100}, {"sidWidth","SID Stereo Width",8,0,200,1,100},
  SidPlayerParameter{"sidLPGain","Filter Low Pass Volume",6,0,400,1,100}, {"sidBPGain","Filter Band Pass Volume",6,0,400,1,150}, {"sidHPGain","Filter High Pass Volume",6,0,400,1,125},
  SidPlayerParameter{"sidOp1Output","Op1 Output",2,0,6,1,0}, {"sidOp2Output","Op2 Output",3,0,6,1,0}, {"sidOp3Output","Op3 Output",4,0,6,1,0}, {"sidFilterOutput","Filter Output Routing",6,0,6,1,0}, {"sidDigiOutput","Digi Output",5,0,6,1,0}, {"sidDelayOutput","Delay Output",7,0,6,1,0},
  {"sidSongStep","Song",1,0,2,1,1}, {"sidSubsongStep","Subsong",1,0,2,1,1}, {"sidSeekStep","Seek",1,0,2,1,1}, {"sidSpeed","SID Varispeed",1,-75,100,1,0}, {"sidTempoSync","SID BPM Sync",1,0,1,1,0}, {"sidSourceBpm","SID Original BPM",1,20,300,0.1f,120}, {"sidTempo","SID Tempo",1,-75,100,1,0}, {"sidSeekSpeed","Seek Speed",1,1,64,1,32}, {"sidSeekSeconds","Seek Step",1,1,60,1,5},
@@ -2829,9 +2829,28 @@ inline constexpr std::array<SidPlayerParameter,2570+oplCount+1> sidPlayerParamet
  {"opl9Op2Vibrato","OP2 Vibrato",2,-1,1,1,-1},
  {"opl9Op2Tremolo","OP2 Tremolo",2,-1,1,1,-1},
  {"oplDelaySend","YM3812 Delay Send",7,0,100,0.1f,0},
+ {"sidChipVolume","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid2","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid3","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid4","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid5","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid6","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid7","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid8","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid9","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid10","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid11","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid12","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid13","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid14","SID Chip Volume",8,0,200,0.1f,100},
+ {"sidChipVolume_sid15","SID Chip Volume",8,0,200,0.1f,100},
 }};
 inline constexpr size_t sidOplFirst=2570, sidOplDelaySend=sidOplFirst+oplCount;
-inline constexpr bool sidIsOpl(size_t i){return i>=sidOplFirst&&i<sidPlayerParameters.size();}
+inline constexpr size_t sidChipVolumeFirst=sidOplDelaySend+1;
+inline constexpr size_t sidChipVolumeIndex(unsigned chip=0){return sidChipVolumeFirst+chip;}
+inline constexpr bool sidIsChipVolume(size_t i){return i>=sidChipVolumeFirst&&i<sidPlayerParameters.size();}
+inline constexpr bool sidIsOpl(size_t i){return i>=sidOplFirst&&i<=sidOplDelaySend;}
+static_assert(sidChipVolumeFirst+sidMaxChips==sidPlayerParameters.size());
 // Keep the stored SID mask values 0..15; -1 is the new explicit silence.
 inline constexpr bool sidIsWaveChoice(const SidPlayerParameter& d) noexcept {
  std::string_view id=d.id;if(id.starts_with("opl"))return false;if(const auto suffix=id.rfind("_sid");suffix!=std::string_view::npos)id=id.substr(0,suffix);
@@ -2926,6 +2945,7 @@ inline constexpr float sidStoredFilterDefault(size_t i,bool legacyLocked){return
 inline constexpr std::array<size_t,sidChipParameterCount> sidChipBaseParameters{{1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,47,48,49,50,51,52,53,54,65,66}};
 inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
  if(chip>=sidMaxChips)return base;
+ if(base==sidChipVolumeFirst)return sidChipVolumeIndex(chip);
  if(base>=sidWaveVolumeFirst&&base<sidWaveVolumeFirst+sidWaveVolumeStride)return base+chip*sidWaveVolumeStride;
  if(base>=sidNoiseSynthesisFirst&&base<sidNoiseSynthesisFirst+sidNoiseSynthesisStride)return base+chip*sidNoiseSynthesisStride;
  if(base>=sidCombinedWaveFirst&&base<sidCombinedWaveFirst+sidCombinedWaveStride)return base+chip*sidCombinedWaveStride;
@@ -2955,6 +2975,7 @@ inline constexpr size_t sidChipParameter(size_t base,unsigned chip){
 }
 inline constexpr size_t sidBaseParameter(size_t i){
  if(i>=sidPlayerParameters.size())return i;
+ if(sidIsChipVolume(i))return sidChipVolumeFirst;
  if(sidIsOpl(i))return i;
  if(i>=sidWaveVolumeFirst)return sidWaveVolumeFirst+(i-sidWaveVolumeFirst)%sidWaveVolumeStride;
  if(i>=sidNoiseSynthesisFirst)return sidNoiseSynthesisFirst+(i-sidNoiseSynthesisFirst)%sidNoiseSynthesisStride;

@@ -66,6 +66,7 @@ struct SidStereoMatrix {
  float ll=1,lr=0,rl=0,rr=1;
  template<class T> void add(T& l,T& r,T a,T b)const noexcept {l+=a*ll+b*lr;r+=a*rl+b*rr;}
 };
+inline constexpr SidStereoMatrix sidScaleStereoMatrix(SidStereoMatrix m,float gain) noexcept {return {m.ll*gain,m.lr*gain,m.rl*gain,m.rr*gain};}
 // A native frame tagged Main-only has six exactly zero auxiliary dry pairs.
 // Delay and FX taps are independent and are always retained in the queue.
 template<size_t N> inline void sidMixNativeFrame(std::array<float,N>& out,const std::array<float,N>& frame,const SidStereoMatrix& matrix,bool mainOnly) noexcept {

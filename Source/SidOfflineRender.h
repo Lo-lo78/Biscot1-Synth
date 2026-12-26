@@ -58,6 +58,7 @@ public:
   for(unsigned chip=0;chip<chips;++chip){
   if constexpr(requires {session.selectChip(chip);})session.selectChip(chip);
   const auto v=[&](size_t i){return p[sidChipParameter(i,chip)];};
+  if constexpr(requires {session.setChipGain(1.f);})session.setChipGain(v(sidChipVolumeFirst)/100.f);
   if constexpr(requires {session.setChipStereoPosition(0u);})session.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));
   const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
   for(unsigned i=0;i<4;++i){const int j=i<3?sidVoiceIndex(i):28;const bool muted=v(j+1)>0||(solo&&v(j+2)==0);

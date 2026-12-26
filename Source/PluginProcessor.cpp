@@ -22,7 +22,7 @@
 #include "SidLiveOscillator1x.h"
 #include "PluginProcessor.h"
 #if defined(BISCOT_NATIVE_SID_PLAYER)
-#include "SidImportFingerprint.h"
+#include "SidPlaylistContent.h"
 #endif
 #include "SidWaveVolume.h"
 #include "SidExportSelection.h"
@@ -401,11 +401,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout BiscotProcessor::createLayou
  for(const auto& d:catalog)if(d.index>=349)addCatalogParameter(d);
  if(!synthOnly)for(auto d:catalog)if(d.index>=349&&dualCopiesParameter(d.index)){d.index+=dualSecondBase;addCatalogParameter(d,"SID 2 ");}
 #if defined(BISCOT_NATIVE_SID_PLAYER)
- for(size_t i=sidWaveVolumeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
+ for(size_t i=sidWaveVolumeFirst;i<sidChipVolumeFirst;++i)addSidParameter(sidPlayerParameters[i]);
  #if !defined(BISCOT_PORTABLE_PLAYER)
  if(!synthOnly)for(const auto& d:oplSynthDefs){const unsigned f=unsigned(d.index-oplSynthBase);addCatalogParameter(d,f>=oplGlobalCount&&f<oplCount?"YM3812 Voice "+juce::String((f-oplGlobalCount)/oplVoiceStride+1)+" ":juce::String("YM3812 "));}
  if(!synthOnly)addCatalogParameter(dawTransportTargetDef); // append after the complete 0.99.93 host bank
  #endif
+ // Keep every existing VST parameter ordinal, including the FM synth and DAW target.
+ for(size_t i=sidChipVolumeFirst;i<sidPlayerParameters.size();++i)addSidParameter(sidPlayerParameters[i]);
 #endif
  return layout;
 }
@@ -871,10 +873,6 @@ bool BiscotProcessor::captureSidMix(bool includeFx){
  }
  return changed;
 }
-static float sidEntryMixDefault(const juce::ValueTree& entry,size_t i){
- if(sidIsNoisePitch(i)&&i!=sidNoisePitchIndex&&!bool(entry.getProperty("noisePitchPerOperator",false)))return float(entry.getProperty("mix_sidNoisePitch",0.f));
- return sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)));
-}
 void BiscotProcessor::restoreSidMix(juce::ValueTree entry){
  sidLocked.store(false);
  for(size_t i=1;i<sidPlayerParameters.size();++i){if(!sidIsSongSetting(i))continue;const auto& d=sidPlayerParameters[i];
@@ -1004,40 +1002,6 @@ juce::StringArray BiscotProcessor::sidPlaylistTabNames() const{
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);juce::StringArray names;
  for(int i=0;i<sidPlaylistTabCount();++i){auto t=sidPlaylistTabTree(i);auto name=t.isValid()?t.getProperty("libraryFile").toString():juce::String();names.add(name.isEmpty()?(t.isValid()?t.getProperty("bundleTitle","Untitled").toString():juce::String("Untitled")):name.upToLastOccurrenceOf(".biscot-sidplaylist",false,true));}return names;
 }
-static juce::ValueTree sidPlaylistComparison(juce::ValueTree tree){
- // Build identifiers once. Sparse locked imports carry only filter defaults;
- // visiting every one of the 1025 parameters per row makes portable undo expensive.
- struct MixKeys {
-  std::unordered_map<std::string,size_t> indices;
-  std::vector<std::pair<juce::Identifier,size_t>> noise;
-  MixKeys(){for(size_t k=1;k<sidPlayerParameters.size();++k){
-   const auto name=juce::String("mix_")+sidPlayerParameters[k].id;
-   if(sidIsSongSetting(k))indices.emplace(name.toStdString(),k);
-   if(k>sidNoisePitchIndex&&sidIsNoisePitch(k))noise.emplace_back(juce::Identifier(name),k);
-  }}
- };
- static const MixKeys keys;
- auto copy=tree.createCopy();copy.removeProperty("selected",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("libraryFile",nullptr);copy.removeProperty("libraryPath",nullptr);copy.removeProperty("bundleTitle",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.removeProperty("importCleanHash",nullptr);if(copy.getNumChildren()==0)copy.removeProperty("lengthMode",nullptr);
- for(int i=0;i<copy.getNumChildren();++i){auto row=copy.getChild(i);
-  if(!bool(row.getProperty("noisePitchPerOperator",false)))for(const auto& [key,k]:keys.noise){
-   if(!row.hasProperty(key)){const auto value=sidEntryMixDefault(row,k);if(!sidIsSongSetting(k)||value!=sidStoredFilterDefault(k,bool(row.getProperty("locked",false))))row.setProperty(key,value,nullptr);}
-  }
-  row.removeProperty("noisePitchPerOperator",nullptr);row.removeProperty("resumeSeconds",nullptr);
-  for(int n=row.getNumProperties();--n>=0;){const auto key=row.getPropertyName(n);const auto name=key.toString();if(!name.startsWith("mix_"))continue;const auto it=keys.indices.find(name.toStdString());if(it!=keys.indices.end()&&float(row.getProperty(key))==sidStoredFilterDefault(it->second,bool(row.getProperty("locked",false))))row.removeProperty(key,nullptr);}
-  auto regions=row.getChildWithName("SIDRegions");if(!regions.isValid())continue;regions.removeProperty("selected",nullptr);regions.removeProperty("recallSlice",nullptr);regions.removeProperty("recallMode",nullptr);regions.removeProperty("recallLoop",nullptr);for(int j=0;j<regions.getNumChildren();++j)regions.getChild(j).removeProperty("saved",nullptr);}return copy;
-}
-// A persistent snapshot digest for unnamed, unedited imports. Canonical
-// property ordering and text values survive ValueTree XML session round trips.
-static juce::String sidImportFingerprint(const juce::ValueTree& tree){
- return sidCanonicalTreeFingerprint(sidPlaylistComparison(tree));
-}
-static bool sidImportUnchanged(const juce::ValueTree& tree){
- const auto original=tree.getProperty("importCleanHash").toString();
- if(original.isEmpty())return false;
- for(int i=0;i<tree.getNumChildren();++i)if(!bool(tree.getChild(i).getProperty("locked",false)))return false;
- return original==sidImportFingerprint(tree);
-}
-static void rememberCleanSidImport(juce::ValueTree tree){tree.setProperty("importCleanHash",sidImportFingerprint(tree),nullptr);}
 void BiscotProcessor::rememberSavedSidPlaylist(){auto tree=sidPlaylistTree();for(auto& item:sidSavedPlaylists)if(item.first==tree){item.second=sidPlaylistComparison(tree);return;}sidSavedPlaylists.emplace_back(tree,sidPlaylistComparison(tree));}
 bool BiscotProcessor::sidPlaylistDirty(){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();auto tree=sidPlaylistTree();if(!tree.isValid())return false;
@@ -1047,6 +1011,31 @@ bool BiscotProcessor::sidPlaylistDirty(){
  const auto file=currentSidPlaylistFile();if(file.getSize()>64*1024*1024)return true;
  auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("SIDPlaylist"))return true;
  return !sidPlaylistComparison(juce::ValueTree::fromXml(*xml)).isEquivalentTo(sidPlaylistComparison(tree));
+}
+bool BiscotProcessor::sidAllPlaylistsDirty(){
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();
+ for(int i=0;i<sidPlaylistTabCount();++i){
+  auto tree=sidPlaylistTabTree(i);if(!tree.isValid())continue;
+  const auto content=sidPlaylistComparison(tree,true);
+  const auto setHash=tree.getProperty("closeSetCleanHash").toString();
+  if(setHash.isNotEmpty()){if(setHash!=sidCanonicalTreeFingerprint(content))return true;continue;}
+  bool known=false;
+  for(const auto& item:sidSavedPlaylists)if(item.first==tree){known=true;if(!content.isEquivalentTo(sidSavedContentComparison(item.second)))return true;break;}
+  if(known)continue;
+  const auto path=tree.getProperty("libraryPath").toString(),name=tree.getProperty("libraryFile").toString();
+  const auto file=juce::File::isAbsolutePath(path)?juce::File(path):name.endsWithIgnoreCase(".biscot-sidplaylist")&&name==juce::File::createLegalFileName(name)?sidPlaylistFolder().getChildFile(name):juce::File();
+  if(file!=juce::File()){if(file.getSize()>64*1024*1024)return true;auto xml=juce::XmlDocument::parse(file);if(!xml||!xml->hasTagName("SIDPlaylist")||!content.isEquivalentTo(sidPlaylistComparison(juce::ValueTree::fromXml(*xml),true)))return true;continue;}
+  if(tree.hasProperty("importCleanHash")||tree.hasProperty("importContentHash")){if(!sidImportContentUnchanged(tree))return true;continue;}
+  if(tree.getNumChildren()>0)return true; // no trustworthy baseline
+ }
+ return false;
+}
+void BiscotProcessor::closeAllSidPlaylists(){
+ std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);
+ closeNativeSid();auto tabs=state.state.getChildWithName("SIDPlaylistTabs");if(tabs.isValid())state.state.removeChild(tabs,nullptr);sidSavedPlaylists.clear();
+ juce::ValueTree tree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);
+ state.state.addChild(tree,-1,nullptr);state.state.setProperty("sidLengthMode",0,nullptr);
+ sidPlayerUi.pauseSelected=false;setSidValue(sidTriggerIndex,0.f);enterSidMode();sidPlaylistRevision.fetch_add(1);
 }
 void BiscotProcessor::parkSidPlaylist(){
  storeSidRegions();captureSidMix();auto tree=sidPlaylistTree();auto tabs=sidTabsTree();const int index=sidPlaylistTabIndex();
@@ -1110,9 +1099,9 @@ juce::String BiscotProcessor::saveSidPlaylist(const juce::File& target){
 
   if(dest!=target&&dest.existsAsFile())return "Choose the existing playlist with its extension to confirm overwrite";
  if(dest.getParentDirectory().createDirectory().failed())return "Cannot create playlist folder";
- auto copy=tree.createCopy();copy.removeProperty("importCleanHash",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr);copy.setProperty("libraryPath",dest.getFullPathName(),nullptr);
+ auto copy=tree.createCopy();copy.removeProperty("importCleanHash",nullptr);copy.removeProperty("autosave",nullptr);copy.removeProperty("explorerOpenPlaylist",nullptr);copy.removeProperty("trackerOpenPlaylist",nullptr);copy.setProperty("libraryFile",dest.getFileName(),nullptr);copy.removeProperty("importContentHash",nullptr);copy.removeProperty("closeSetCleanHash",nullptr);copy.setProperty("libraryPath",dest.getFullPathName(),nullptr);
  auto xml=copy.createXml();if(xml&&xml->toString().getNumBytesAsUTF8()>64*1024*1024)return "Playlist too large";if(!xml||!dest.replaceWithText(xml->toString())){sidPlaylistSaveFailed.store(true);return "Cannot save playlist";}
- tree.removeProperty("importCleanHash",nullptr);tree.removeProperty("autosave",nullptr);if(!currentExplorerPlaylist()){tree.setProperty("libraryFile",dest.getFileName(),nullptr);tree.setProperty("libraryPath",dest.getFullPathName(),nullptr);}sidPlaylistRevision.fetch_add(1);sidPlaylistSaveFailed.store(false);rememberSavedSidPlaylist();return {};
+ tree.removeProperty("importCleanHash",nullptr);tree.removeProperty("importContentHash",nullptr);tree.removeProperty("closeSetCleanHash",nullptr);tree.removeProperty("autosave",nullptr);if(!currentExplorerPlaylist()){tree.setProperty("libraryFile",dest.getFileName(),nullptr);tree.setProperty("libraryPath",dest.getFullPathName(),nullptr);}sidPlaylistRevision.fetch_add(1);sidPlaylistSaveFailed.store(false);rememberSavedSidPlaylist();return {};
 }
 static bool validSidPlaylistLinks(const juce::ValueTree& tree){
  if(!tree.hasType("SIDPlaylist"))return false;
@@ -1128,7 +1117,7 @@ static juce::ValueTree readSidPlaylistFile(const juce::File& path,juce::String& 
 static void detachSidPlaylistSetFile(juce::ValueTree tree){
  auto name=tree.getProperty("libraryFile").toString();if(name.isNotEmpty())tree.setProperty("bundleTitle",name.upToLastOccurrenceOf(".biscot-sidplaylist",false,true),nullptr);
  else if(!tree.hasProperty("bundleTitle"))tree.setProperty("bundleTitle","Untitled",nullptr);
- for(const auto* key:{"libraryFile","libraryPath","autosave","explorerOpenPlaylist","trackerOpenPlaylist","importCleanHash"})tree.removeProperty(key,nullptr);
+ for(const auto* key:{"libraryFile","libraryPath","autosave","explorerOpenPlaylist","trackerOpenPlaylist","importCleanHash","importContentHash","closeSetCleanHash"})tree.removeProperty(key,nullptr);
 }
 juce::String BiscotProcessor::copySidPlaylistSong(){
  std::lock_guard<std::recursive_mutex> lock(sidLibraryMutex);storeSidRegions();captureSidMix();auto tree=sidPlaylistTree();migrateSidSongFx(tree);
@@ -1173,7 +1162,9 @@ juce::String BiscotProcessor::saveSidPlaylistSet(const juce::File& target,bool o
  if(dest.getParentDirectory().createDirectory().failed())return "Cannot create playlist sets folder";
  auto xml=set.createXml();if(!xml)return "Cannot create playlist set";auto text=xml->toString();if(text.getNumBytesAsUTF8()>64*1024*1024)return "Playlist set too large";
  // Never change individual playlist filenames or saved baselines here.
- if(!dest.replaceWithText(text))return "Cannot save playlist set";sidTabsTree().setProperty("setPath",dest.getFullPathName(),nullptr);return {};
+ if(!dest.replaceWithText(text))return "Cannot save playlist set";sidTabsTree().setProperty("setPath",dest.getFullPathName(),nullptr);
+ for(int i=0;i<sidPlaylistTabCount();++i){auto tree=sidPlaylistTabTree(i);if(tree.isValid())tree.setProperty("closeSetCleanHash",sidPlaylistContentFingerprint(tree),nullptr);}
+ return {};
 }
 #if defined(BISCOT_PORTABLE_PLAYER)
 void BiscotProcessor::flushPortableWorkspaceChanges(bool explicitBoundary){
@@ -1249,6 +1240,7 @@ juce::String BiscotProcessor::openSidPlaylistSet(const juce::File& path){
  juce::ValueTree next;
  for(int i=0;i<count;++i){auto tree=set.getChild(i).createCopy();migrateSidSongFx(tree);detachSidPlaylistSetFile(tree);
   for(int j=0;j<tree.getNumChildren();++j){auto markers=tree.getChild(j).getChildWithName("SIDRegions");for(int k=0;k<markers.getNumChildren();++k)markers.getChild(k).setProperty("saved",false,nullptr);}
+  tree.setProperty("closeSetCleanHash",sidPlaylistContentFingerprint(tree),nullptr);
   if(i==active)next=tree;else{tabs.addChild(tree,-1,nullptr);sidSavedPlaylists.emplace_back(tree,sidPlaylistComparison(tree));}}
  tabs.setProperty("active",offset+active,nullptr);state.state.addChild(next,-1,nullptr);
  state.state.setProperty("sidLengthMode",std::clamp(int(next.getProperty("lengthMode",0)),0,2),nullptr);setSidValue(sidTriggerIndex,0.f);enterSidMode();refreshSidLengths();sidPlaylistRevision.fetch_add(1);
@@ -1330,12 +1322,13 @@ juce::String BiscotProcessor::commitSidFiles(SidImportResult result,bool appendA
  if(!tree.isValid()){tree=juce::ValueTree("SIDPlaylist");tree.setProperty("selected",-1,nullptr);tree.setProperty("lengthMode",0,nullptr);state.state.addChild(tree,-1,nullptr);}
  const int oldCount=tree.getNumChildren();
  const bool cleanImport=currentSidPlaylistFile()==juce::File()&&((oldCount==0&&!tree.hasProperty("importCleanHash"))||sidImportUnchanged(tree))&&std::none_of(sidSavedPlaylists.begin(),sidSavedPlaylists.end(),[&](const auto& saved){return saved.first==tree;});
+ const bool contentCleanImport=!cleanImport&&currentSidPlaylistFile()==juce::File()&&!tree.hasProperty("closeSetCleanHash")&&sidImportContentUnchanged(tree);
  const int firstAdded=appendAtEnd?oldCount:(oldCount==0?0:std::clamp(currentSidEntry()+1,0,oldCount));
  for(size_t i=0;i<result.rows.size();++i)tree.addChild(result.rows[i],firstAdded+int(i),nullptr);
  // A middle insertion invalidates the append-only duration hint range.
  if(firstAdded==oldCount)refreshSidLengths(firstAdded,&result.embeddedLengths);
  else refreshSidLengths();
- auto error=selectSidEntry(firstAdded,false,false);if(cleanImport)rememberCleanSidImport(tree);if(error.isNotEmpty())return error;
+ auto error=selectSidEntry(firstAdded,false,false);if(cleanImport)rememberCleanSidImport(tree);else if(contentCleanImport)tree.setProperty("importContentHash",sidPlaylistContentFingerprint(tree),nullptr);if(error.isNotEmpty())return error;
  setSidValue(sidTriggerIndex,1.f);setNativeSidPlaying(true);
  return result.failed?juce::String(result.failed)+" SID files skipped. "+result.lastError:juce::String();
 }
@@ -1701,6 +1694,7 @@ bool BiscotProcessor::activatePreparedLoopLocked(double nativePosition){
 void BiscotProcessor::applySidRenderControls(const SidMixSnapshot* mix){
  auto apply=[&](auto& device,unsigned chip){
     const auto sidValue=[&](size_t i){const auto k=sidChipParameter(i,chip);return mix?(*mix)[k]:this->sidValue(k);};
+    device.setChipGain(sidValue(sidChipVolumeFirst)/100.f);
     device.setChipStereoPosition(unsigned(sidValue(sidStereoPositionIndex)));
     const bool solo=sidValue(3)>0||sidValue(12)>0||sidValue(21)>0||sidValue(30)>0;
     for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);const double semitones=sidValue(j+4)*12.+sidValue(j+5)+sidValue(j+6)/100.;
@@ -6683,7 +6677,19 @@ juce::String BiscotProcessor::navigateCaptureRegion(int direction,bool nearest){
  // loop preparation. The worker may prepare the loop speculatively afterwards.
  sidRegionsRecallDirty.store(true);cancelLiveCaptureLocked();seekCaptureStartLocked(false);return "Slice "+juce::String(captureRegions.selected+1);
 }
-bool BiscotProcessor::captureReady(){std::lock_guard<std::mutex> lock(sidMutex);return sidSession&&sidSession->isMix()?std::any_of(captureRegions.regions.begin(),captureRegions.regions.end(),[](const auto& r){return r.content==SidSliceContent::normal;}):captureRegions.pending();}
+bool BiscotProcessor::captureReady(){
+ std::lock_guard<std::mutex> lock(sidMutex);
+ if(sidSession&&sidSession->isMix())return std::any_of(captureRegions.regions.begin(),captureRegions.regions.end(),[](const auto& r){return r.content==SidSliceContent::normal;});
+ if(captureRegions.pending())return true;
+#if defined(BISCOT_PORTABLE_PLAYER)
+ // LastSession persists slice markers independently of the C64 project's
+ // fragment bank. A previously captured marker may survive an empty bank.
+ const auto* region=captureRegions.current();
+ return fragmentBank.load()->empty()&&region&&region->content==SidSliceContent::normal;
+#else
+ return false;
+#endif
+}
 juce::String BiscotProcessor::takeCaptureMessage(bool* captured){{std::lock_guard<std::mutex> lock(sidSliceCopyMutex);if(sidSliceCopyMessage.isNotEmpty()){auto message=sidSliceCopyMessage;sidSliceCopyMessage.clear();if(captured)*captured=false;return message;}}std::lock_guard<std::mutex> lock(fragmentCaptureMessageMutex);auto message=fragmentCaptureMessage;if(captured)*captured=fragmentCaptureSucceeded;fragmentCaptureMessage.clear();fragmentCaptureSucceeded=false;return message;}
 juce::String BiscotProcessor::captureFragment(){
  if(sidEntryLocked())return "SID locked";
@@ -6706,7 +6712,11 @@ juce::String BiscotProcessor::captureFragment(){
    }
   }else{
 
-  for(const auto& region:captureRegions.regions)if(!region.saved&&region.content==SidSliceContent::normal){if(&region==captureRegions.current()){selectedCapture=clips.size();selectedCaptureFound=true;}auto f=std::make_shared<SidFragment>();f->trace=region.trace;if(!f->trace&&region.previewGeneration==sidCheckpointGeneration&&region.previewRate==sidHostRate.load()&&region.previewTraces.size()==sidSession->chipCount()){f->trace=region.previewTraces.front();f->extraTraces.assign(region.previewTraces.begin()+1,region.previewTraces.end());}f->traceStart=region.start;f->startSeconds=region.start;f->endSeconds=region.end;f->loop=captureRegions.loop;f->subsong=sidSong.load();f->referenceHostBpm=sidCurrentBpm.load();for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i);clips.push_back(std::move(f));}
+  bool recoverSaved=false;
+#if defined(BISCOT_PORTABLE_PLAYER)
+  recoverSaved=!captureRegions.pending()&&fragmentBank.load()->empty();
+#endif
+  for(const auto& region:captureRegions.regions)if((!region.saved||(recoverSaved&&(&region==captureRegions.current())))&&region.content==SidSliceContent::normal){if(&region==captureRegions.current()){selectedCapture=clips.size();selectedCaptureFound=true;}auto f=std::make_shared<SidFragment>();f->trace=region.trace;if(!f->trace&&region.previewGeneration==sidCheckpointGeneration&&region.previewRate==sidHostRate.load()&&region.previewTraces.size()==sidSession->chipCount()){f->trace=region.previewTraces.front();f->extraTraces.assign(region.previewTraces.begin()+1,region.previewTraces.end());}f->traceStart=region.start;f->startSeconds=region.start;f->endSeconds=region.end;f->loop=captureRegions.loop;f->subsong=sidSong.load();f->referenceHostBpm=sidCurrentBpm.load();for(size_t i=0;i<f->mix.size();++i)f->mix[i]=sidValue(i);clips.push_back(std::move(f));}
   source=sidSession->sourceBytes();sourceTraces=sidSession->sourceTraces();}}
  if(clips.empty())return "No new capture regions";
  if(!selectedCaptureFound)selectedCapture=clips.size()-1;

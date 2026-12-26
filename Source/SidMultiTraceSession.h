@@ -14,6 +14,7 @@ class MultiSidTraceSession {
  std::vector<std::unique_ptr<SidTraceSession>> chips;
  unsigned selected=0;
  std::array<SidChipPosition,sidMaxChips> authorPositions{};std::array<unsigned,sidMaxChips> positionOverrides{};
+ std::array<float,sidMaxChips> chipGains=[] {std::array<float,sidMaxChips> a{};a.fill(1.f);return a;}();
  std::vector<std::unique_ptr<MultiSidTraceSession>> parts;
  std::vector<double> ends;
  size_t part=0;double position=0.,speed=1.;unsigned maxChips=0;
@@ -47,6 +48,7 @@ public:
  void markSustainPoint()noexcept{for(auto& c:chips)c->markSustainPoint();}
  void rewindSustainPoint()noexcept{for(auto& c:chips)c->rewindSustainPoint();}
  void setPlaybackRate(double r,double t=1.){speed=std::clamp(r,.0625,4.);for(auto& c:chips)c->setPlaybackRate(r,t);for(auto& p:parts)p->setPlaybackRate(r,t);}
+ void setChipGain(float gain)noexcept{if(parts.empty())chipGains[selected]=std::clamp(gain,0.f,2.f);else for(auto& p:parts)if(selected<p->chipCount()){p->selectChip(selected);p->setChipGain(gain);}}
  void setChipStereoPosition(unsigned choice)noexcept{if(parts.empty())positionOverrides[selected]=choice;else for(auto& p:parts)if(selected<p->chipCount()){p->selectChip(selected);p->setChipStereoPosition(choice);}}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){eachSelected([&](auto& chip){chip.setVoice(i,gain,mute,pan,ratio,wave,pw);});}
  void setNoise(double character,double pitch){eachSelected([&](auto& chip){chip.setNoise(character,pitch);});}
@@ -82,7 +84,7 @@ public:
     position+=step;if(advanced)*advanced+=step;offset+=count;
    }return true;
   }
-  if(chips.size()==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0)return chips.front()->render(l,r,n,gain,stems,advanced,send,taps);
+  if(chips.size()==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0)return chips.front()->render(l,r,n,gain*chipGains[0],stems,advanced,send,taps);
   // Seek renders still advance all chip DSP, but need no stem summing.
   const auto empty=[](const auto& a){return std::none_of(a.begin(),a.end(),[](auto* p){return p!=nullptr;});};
   if(!l&&!r&&empty(stems)&&empty(send)&&empty(taps)){
@@ -95,7 +97,7 @@ public:
   const bool needSend=send[0]||send[1];auto requestedTaps=tapPtrs;for(size_t c=0;c<taps.size();c+=2)if(!taps[c]&&!taps[c+1])requestedTaps[c]=requestedTaps[c+1]=nullptr;
   const auto authorGain=sidAuthorMixGain(unsigned(chips.size()),authorPositions);
   for(size_t k=0;k<chips.size();++k){if(!chips[k]->render(scratch[0].data(),scratch[1].data(),n,gain,ptr,k==0?advanced:nullptr,needSend?sendPtrs:std::array<float*,2>{},requestedTaps))return false;
-   const auto matrix=sidStereoMatrix(unsigned(chips.size()),unsigned(k),sidPositionOverride(positionOverrides[k],authorPositions[k]),authorGain);
+   const auto matrix=sidScaleStereoMatrix(sidStereoMatrix(unsigned(chips.size()),unsigned(k),sidPositionOverride(positionOverrides[k],authorPositions[k]),authorGain),chipGains[k]);
    for(int i=0;i<n;++i){
     float a=0,b=0;matrix.add(a,b,scratch[0][i],scratch[1][i]);if(l)l[i]+=a;if(r)r[i]+=b;
     for(size_t c=0;c<12;c+=2)if(ptr[c]){a=b=0;matrix.add(a,b,scratch[c+2][i],scratch[c+3][i]);if(stems[c])stems[c][i]+=a;if(stems[c+1])stems[c+1][i]+=b;}

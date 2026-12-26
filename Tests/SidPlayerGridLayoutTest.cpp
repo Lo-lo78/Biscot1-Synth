@@ -5,6 +5,15 @@
 #include <set>
 using namespace biscot;
 int main(){
+ static_assert(sidAdjacentOperator(0,2,15,-1)==-1);
+ static_assert(sidAdjacentOperator(0,4,15,1)==3);
+ static_assert(sidAdjacentOperator(1,2,15,-1)==2);
+ static_assert(sidAdjacentOperator(14,3,15,1)==44);
+ static_assert(sidAdjacentOperator(14,4,15,1)==-1);
+ static_assert(sidAdjacentPhysicalChip(0,15,1)==1);
+ static_assert(sidAdjacentPhysicalChip(14,15,1)==-1);
+ static_assert(sidAdjacentPhysicalChip(14,15,-1)==13);
+
  std::set<std::string_view> ids;for(const auto& d:sidPlayerParameters)assert(ids.insert(d.id).second);
  for(unsigned c=0;c<sidMaxChips;++c)for(unsigned op=0;op<3;++op)for(unsigned f=0;f<sidNoiseFieldCount;++f){
   const auto base=sidNoiseSynthesisIndex(op,f),i=sidChipParameter(base,c);

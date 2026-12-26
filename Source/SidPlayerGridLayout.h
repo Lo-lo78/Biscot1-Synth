@@ -9,6 +9,14 @@ inline constexpr bool sidOperatorPage(int page) noexcept {return page>=2&&page<=
 inline constexpr int sidPageSelection(int oldPage,int newPage,int oldRow,int savedRow) noexcept {
  return sidOperatorPage(oldPage)&&sidOperatorPage(newPage)?oldRow:savedRow;
 }
+// SID operators are one linear sequence of 3 voices per physical chip.
+inline constexpr int sidAdjacentOperator(int chip,int page,int chips,int direction) noexcept {
+ const int current=chip*3+page-2,next=current+(direction<0?-1:1);
+ return chips<=0||chip<0||chip>=chips||!sidOperatorPage(page)||next<0||next>=chips*3?-1:next;
+}
+inline constexpr int sidAdjacentPhysicalChip(int chip,int chips,int direction) noexcept {
+ const int next=chip+(direction<0?-1:1);return next>=0&&next<chips?next:-1;
+}
 struct SidPlayerGridLayout {
  std::vector<int> starts;
  explicit SidPlayerGridLayout(const std::vector<size_t>& entries,int page,int rowsPerColumn,size_t curveFirst){

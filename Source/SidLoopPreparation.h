@@ -25,6 +25,7 @@ class SidLoopPreparation {
  double position=0.;
  static void configure(SidNativeSession& s,const SidMixSnapshot& mix,double bpm){
   for(unsigned c=0;c<s.chipCount();++c){s.selectChip(c);const auto v=[&](size_t i){return mix[sidChipParameter(i,c)];};
+   s.setChipGain(v(sidChipVolumeFirst)/100.f);
    s.setChipStereoPosition(unsigned(v(sidStereoPositionIndex)));
    const bool solo=v(3)>0||v(12)>0||v(21)>0||v(30)>0;
    for(unsigned i=0;i<3;++i){const auto j=sidVoiceIndex(i);s.setVoice(i,v(j)/100.,v(j+1)>0||(solo&&v(j+2)==0)||v(j+7)<0,v(j+3)/100.,std::exp2((v(j+4)*12.+v(j+5)+v(j+6)/100.)/12.),unsigned(std::max(0.f,v(j+7))),v(j+8)/100.);const auto k=sidEventPanIndex(i);s.setEventPan(i,v(k),v(k+1),v(k+2),v(k+3));const auto sh=sidShapeIndex(i);s.setVoiceShape(i,v(sh+2)/100.,v(sh)/100.,unsigned(v(sh+1)),sidVoiceWaveReplacements(i,v));s.setNoiseSynthesis(i,sidPlayerNoiseSynthesis(i,v));if constexpr(requires {s.setWaveVolumes(i,unityWaveVolumeGains);})s.setWaveVolumes(i,sidPlayerWaveVolumes(i,v));}

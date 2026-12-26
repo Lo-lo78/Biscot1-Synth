@@ -7,7 +7,7 @@ app=read('Source/PortablePlayerMain.cpp'); editor=read('Source/PluginEditor.cpp'
 assert 'Definition {"sidCtlOpenTracker", "SID Player: Open Commodore 64 tracker", {\'Q\', alt|shift}}' in prefs
 assert 'Definition {"sidCtlSliceStart", "SID Player: Edit Slice Start", {\'Q\', alt}}' in prefs
 assert 'matches("sidCtlOpenTracker")&&onOpenTracker' in panel
-assert 'panel.onCaptureCompleted=[this]{openFragments(true);}' in app
+assert 'panel.onCaptureCompleted=[this]{' in app and 'safe->openFragments(true)' in app and 'juce::MessageManager::callAsync' in app
 assert 'panel.onOpenSampler=[this](int target){if(target==13)openFragments();}' in app
 assert 'fragmentPanel=std::make_unique<BiscotEditor>(processor)' in app
 assert 'if(fragmentPage())return true; // list Enter never opens MIDI mapping in portable' in editor

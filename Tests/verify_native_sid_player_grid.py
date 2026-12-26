@@ -277,7 +277,7 @@ assert 'selectSidEntry(first)' not in append
 assert append.index('for(int song=1;song<=count;++song)') < append.index('entry.setProperty("locked",true,nullptr)') < append.index('rows.push_back(std::move(entry))')
 assert 'for(size_t i=sidFilterEngineIndex;i<sidPlayerParameters.size();++i)' in append
 assert 'defaults.setProperty(juce::Identifier(juce::String("mix_")+d.id),d.initial,nullptr)' in append and 'auto entry=defaults.createCopy()' in append
-assert 'sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))' in p
+assert 'sidStoredFilterDefault(i,bool(entry.getProperty("locked",false)))' in (r/"Source/SidPlaylistContent.h").read_text(encoding="utf-8")
 assert 'sidIsFilterEngine(i)&&legacyLocked?0.f:sidPlayerParameters[i].initial' in params
 print('OK TEST31.68: every imported subsong is locked with modern filter defaults')
 assert 'const auto previousCount=safe->playlistNames.size();' in s
@@ -498,7 +498,7 @@ print('OK TEST31.7: slice automation is visible only in local slice mode')
 
 # TEST31.8: Enter is an import command only with actual SID List focus;
 # regular buttons keep their own activation. Both seek scopes are explicit.
-assert 'if(source==&playlist&&playlist.hasKeyboardFocus(true)&&!proc.sidEntryLocked()' in s
+assert 'if(source==&playlist){' in s and 'playlist.hasKeyboardFocus(true)&&!proc.sidEntryLocked()&&proc.captureReady()' in s
 assert 'button&&button->hasKeyboardFocus(true)' in s
 assert 'matches("sidCtlSliceBack")' in s and 'matches("sidCtlSliceForward")' in s
 assert 'captureRegions.leaveSlice();sidRegionsRecallDirty.store(true)' in p
@@ -586,7 +586,7 @@ print('OK TEST31.40: pending Start survives navigation to adjacent slice')
 
 # TEST31.50: explicit transport commands and per-row cursor recall.
 assert 'entry.setProperty("resumeSeconds",cursor,nullptr)' in p
-assert 'row.removeProperty("resumeSeconds",nullptr)' in p
+assert 'row.removeProperty("resumeSeconds",nullptr)' in (r/"Source/SidPlaylistContent.h").read_text(encoding="utf-8")
 assert 'if(rememberSelection)cursor=sidCursorSecondsLocked()' in p
 assert 'recallPosition?sidRecallFrame(double(entry.getProperty("resumeSeconds",-1.))' in p
 assert 'selectSidEntry(i,false,false)' in p

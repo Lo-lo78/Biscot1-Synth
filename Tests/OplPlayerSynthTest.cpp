@@ -36,10 +36,11 @@ static void calibrationTest(){
   }
  }
 }
-static std::vector<uint8_t> fixture(){
+static std::vector<uint8_t> fixture(bool sidTone=false){
  std::vector<uint8_t> b(124);b[0]='P';b[1]='S';b[2]='I';b[3]='D';b[5]=5;b[7]=124;b[8]=b[10]=0x10;b[15]=b[17]=1;b[118]=8;b[119]=0x24;
  auto reg=[&](uint8_t a,uint8_t v){b.insert(b.end(),{0xa9,a,0x8d,0x40,0xdf,0xa9,v,0x8d,0x50,0xdf});};
  reg(1,32);reg(0x20,0x21);reg(0x23,0x21);reg(0x40,24);reg(0x43,0);reg(0x60,0xf5);reg(0x63,0xf5);reg(0x80,0x48);reg(0x83,0x48);reg(0xc0,0);reg(0xa0,0x44);reg(0xb0,0x32);
+ if(sidTone){auto sid=[&](uint8_t a,uint8_t v){b.insert(b.end(),{0xa9,v,0x8d,a,0xd4});};sid(24,15);sid(0,0x00);sid(1,0x20);sid(5,0);sid(6,0xf0);sid(4,0x21);}
  b.push_back(0x60);b[12]=0x10;b[13]=uint8_t(b.size()-124);b.push_back(0x60);return b;
 }
 static void renderTest(const std::vector<uint8_t>& b,unsigned blocks){
@@ -51,7 +52,29 @@ static void renderTest(const std::vector<uint8_t>& b,unsigned blocks){
  check(a->oplDevice()->writeCount()>0&&energy>1e-5,"Missing audible FM contribution");
  std::cout<<"FM writes="<<a->oplDevice()->writeCount()<<" FM RMS="<<std::sqrt(energy/(256*blocks))<<" SID RMS="<<std::sqrt(baseEnergy/(256*blocks))<<" FM peak="<<fmPeak<<" mix peak="<<peak<<"\n";
 }
+static void hybridMixerTest(){
+ const auto data=fixture(true);auto baseline=std::make_unique<SidNativeSession>(data,44100);
+ auto explicitUnity=std::make_unique<SidNativeSession>(data,44100),fmOnly=std::make_unique<SidNativeSession>(data,44100),sidOnly=std::make_unique<SidNativeSession>(data,44100),muted=std::make_unique<SidNativeSession>(data,44100);
+ explicitUnity->setChipGain(1.f);fmOnly->setChipGain(0.f);muted->setChipGain(0.f);
+ auto c=oplOriginalControls();c[0]=0.f;sidOnly->setOplControls(c);muted->setOplControls(c);
+ double sidEnergy=0.,fmEnergy=0.;std::array<std::array<float,256>,5> l{},r{};
+ for(unsigned block=0;block<40;++block){std::array<SidNativeSession*,5> engines{baseline.get(),explicitUnity.get(),fmOnly.get(),sidOnly.get(),muted.get()};
+  for(unsigned k=0;k<engines.size();++k)check(engines[k]->render(l[k].data(),r[k].data(),256,1.f),"hybrid mixer render");
+  check(l[0]==l[1]&&r[0]==r[1],"unity changed existing render");
+  for(unsigned i=0;i<256;++i){check(std::abs(l[0][i]-l[2][i]-l[3][i])<1.e-6f&&std::abs(r[0][i]-r[2][i]-r[3][i])<1.e-6f,"independent SID and FM sum");
+   check(l[4][i]==0.f&&r[4][i]==0.f,"independent mixer zero");sidEnergy+=l[3][i]*l[3][i];fmEnergy+=l[2][i]*l[2][i];}
+ }
+ check(sidEnergy>.01&&fmEnergy>.01,"both hybrid sources must be audible");
+ SidMixSnapshot p{};for(size_t i=0;i<p.size();++i)p[i]=sidPlayerParameters[i].initial;p[sidChipVolumeFirst]=0;p[sidMasterVolumeIndex]=0;
+ SidOfflineRender render(data,44100,1,p,120.);SidOfflineRender::AudioBlock out{};
+ for(unsigned block=0;block<40;++block){check(render.renderBuses(out,256),"offline mixed render");for(const auto& ch:out)for(float s:ch)check(s==0.f,"Song Volume zero must silence FM and SID");}
+ p[sidMasterVolumeIndex]=100;render.applyMix(p,120.);double offlineFm=0;
+ for(unsigned block=0;block<40;++block){check(render.renderBuses(out,256),"offline FM render");for(float s:out[0])offlineFm+=s*s;}
+ check(offlineFm>.01,"offline FM is audible after Song Volume is restored");
+ std::cout<<"Hybrid mixer: bit-identical unity, independent SID/FM, song mute OK\n";
+}
 int main(int argc,char** argv){try{
+ hybridMixerTest();
  calibrationTest();
  std::set<std::string> ids;for(const auto& d:sidPlayerParameters)check(d.id&&ids.insert(d.id).second,"Invalid/duplicate player parameter");
  for(unsigned i=0;i<oplCount;++i)check(oplOriginalControls()[i]==sidPlayerParameters[sidOplFirst+i].initial,"Player Original mismatch");

@@ -125,6 +125,7 @@ class SidNativeSession {
  float oplDelaySend=0;
  unsigned selected=1,total=1,chips=1,controlChip=0;
  SidV5Positions authorPositions{};std::array<unsigned,sidMaxChips> positionOverrides{};
+ std::array<float,sidMaxChips> chipGains=[] {std::array<float,sidMaxChips> a{};a.fill(1.f);return a;}();
  NativeSidDevice* activeDevice()const noexcept{return builder.devices[controlChip];}
  bool hasRendered=false;
  SidTraceSet traceSource;
@@ -221,6 +222,7 @@ public:
  unsigned song()const{return selected;} unsigned songs()const{return total;}
  unsigned chipCount()const noexcept{return adlib?0:chips;}
  void selectChip(unsigned c)noexcept{controlChip=std::min(c,chips-1);if(captured)captured->selectChip(controlChip);}
+ void setChipGain(float gain)noexcept{if(captured)captured->setChipGain(gain);else if(!adlib)chipGains[controlChip]=std::clamp(gain,0.f,2.f);}
  void setChipStereoPosition(unsigned choice)noexcept{if(captured)captured->setChipStereoPosition(choice);else positionOverrides[controlChip]=choice;}
  void setVoice(unsigned i,double gain,bool mute,double pan=0.,double ratio=1.,unsigned wave=0,double pw=0.){if(captured)captured->setVoice(i,gain,mute,pan,ratio,wave,pw);else if(!adlib)activeDevice()->voiceGain(i,gain,mute,pan,ratio,wave,pw);}
  void setNoise(double character,double pitch){if(captured)captured->setNoise(character,pitch);else if(!adlib)activeDevice()->setNoise(character,pitch);}
@@ -266,11 +268,11 @@ public:
     }
     if(count<=0||count>int(pending.size()))return false;
     short* buffers[sidMaxChips]{};player.buffers(buffers);if(!buffers[0])return false;
-    if(chips==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0){for(int k=0;k<count;++k)pending[k]=builder.device->frame(k);}
+    if(chips==1&&authorPositions[0]==SidChipPosition::legacy&&positionOverrides[0]==0){for(int k=0;k<count;++k){pending[k]=builder.device->frame(k);if(chipGains[0]!=1.f)for(auto& sample:pending[k])sample*=chipGains[0];}}
     else {
      std::array<SidStereoMatrix,sidMaxChips> matrix{};
      const auto authorGain=sidAuthorMixGain(chips,authorPositions);
-     for(unsigned c=0;c<chips;++c)matrix[c]=sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain);
+     for(unsigned c=0;c<chips;++c)matrix[c]=sidScaleStereoMatrix(sidStereoMatrix(chips,c,sidPositionOverride(positionOverrides[c],authorPositions[c]),authorGain),chipGains[c]);
      for(int k=0;k<count;++k){auto& out=pending[k];out.fill(0.f);
       for(unsigned c=0;c<chips;++c){const auto& frame=builder.devices[c]->frame(k);
        sidMixNativeFrame(out,frame,matrix[c],builder.devices[c]->frameMainOnly(k));}

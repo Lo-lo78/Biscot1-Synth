@@ -147,6 +147,7 @@ inline const std::array definitions {
     Definition {"sidCtlPlaylistNext", "SID Player: Next playlist", {K::tabKey, ctrl}},
     Definition {"sidCtlPlaylistPrevious", "SID Player: Previous playlist", {K::tabKey, ctrl | shift}},
     Definition {"sidCtlPlaylistClose", "SID Player: Close playlist", {K::F4Key, ctrl}},
+    Definition {"sidCtlPlaylistCloseAll", "SID Player: Close all playlists", {K::F4Key, ctrl | shift}},
     Definition {"sidCtlCompare", "SID Player: Original / Compare", {K::F9Key, 0}},
     Definition {"sidCtlGridInfinite", "SID Player Grid: Infinite audition", {'M', ctrl}},
     Definition {"sidCtlMap", "Retired SID playlist MIDI mapping", disabledChord},
@@ -158,14 +159,16 @@ inline const std::array definitions {
     Definition {"sidCtlPage6", "Retired SID section: Filter", {}},
     Definition {"sidCtlPage7", "Retired SID section: Effects", {}},
     Definition {"sidCtlPage8", "Retired SID section: Master", {}},
-    Definition {"sidCtlChipSelector", "Select sound chip / next voice in F2", {'H', alt}},
-    Definition {"sidCtlVoicePrevious", "Previous SID operator / YM3812 voice (F2)", {'H', alt | shift}},
+    Definition {"sidCtlChipSelector", "Sound chip selector / next operator (F2) / next chip (F4)", {'H', alt}},
+    Definition {"sidCtlVoicePrevious", "Previous operator or FM voice (F2) / previous chip (F4)", {'H', alt | shift}},
+    Definition {"sidCtlChipNext", "Next SID chip, first operator (F2) / next chip (F4)", {'H', ctrl | alt}},
+    Definition {"sidCtlChipPrevious", "Previous SID chip, first operator (F2) / previous chip (F4)", {'H', ctrl | alt | shift}},
     Definition {"sidCtlPagePrevious", "SID Player: Previous section", {K::leftKey, alt | shift}},
     Definition {"sidCtlPageNext", "SID Player: Next section", {K::rightKey, alt | shift}},
     Definition {"sidCtlPlayerBack", "SID Player List / Controls: Seek backward", {K::leftKey, 0}},
     Definition {"sidCtlPlayerForward", "SID Player List / Controls: Seek forward", {K::rightKey, 0}},
-    Definition {"sidCtlVolumeUp", "SID Player: Global Volume up", {K::upKey, ctrl}},
-    Definition {"sidCtlVolumeDown", "SID Player: Global Volume down", {K::downKey, ctrl}},
+    Definition {"sidCtlVolumeUp", "SID Player: Output Volume up", {K::upKey, ctrl}},
+    Definition {"sidCtlVolumeDown", "SID Player: Output Volume down", {K::downKey, ctrl}},
     Definition {"sidCtlFade", "SID Player: Edit song or selected slice fades", {'I', ctrl}},
     Definition {"sidCtlFxSlot1", "Player FX: Select slot 1", {K::F1Key, 0}},
     Definition {"sidCtlFxSlot2", "Player FX: Select slot 2", {K::F2Key, 0}},
@@ -466,7 +469,7 @@ inline constexpr int synthScope=0, sidScope=1, patternScope=2, songScope=3, trac
 inline bool sidContext(int scope){return scope==sidScope||scope==sidGridScope||scope==sidPlayerAreaScope||scope==sidFxScope||scope==sidListScope||scope==sidFxSharedScope;}
 inline int commandScope(size_t row) {
     const juce::String id(definitions[row].id);
-    if(id=="sidCtlVoicePrevious"||id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
+    if(id=="sidCtlVoicePrevious"||id=="sidCtlChipNext"||id=="sidCtlChipPrevious"||id=="sidCtlSliceClear"||id=="sidCtlGridInfinite"||id=="sidCtlBack"||id=="sidCtlForward"||id=="sidCtlPrevFile"||id=="sidCtlNextFile")return sidGridScope;
     if(id=="sidCtlMetronome")return sidFxSharedScope;
     if(id=="sidCtlFxBypass"||id=="sidCtlFxDelta"||id=="sidCtlFxClearDelta")return sidFxSharedScope;
     if(id.startsWith("sidCtlFx"))return sidFxScope;
@@ -699,7 +702,7 @@ public:
         if(!xml->hasAttribute("sidTransportKeys")&&result.values[autoIndex]==Chord{'A',ctrl|alt}&&result.values[aliasIndex]==Chord{'A',ctrl|shift}){result.values[autoIndex]=definitions[autoIndex].original;result.values[aliasIndex]=definitions[aliasIndex].original;}
         for(size_t i=0;i<result.values.size();++i)if(retiredSeekCommand(i))result.values[i]=disabledChord;
         // A newly added default must never reset an older customized player map.
-        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlChipSelector","sidCtlVoicePrevious","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
+        for(const auto* id:{"sidCtlTrim","sidCtlInfo","sidCtlExport","sidCtlVarispeedDown","sidCtlVarispeedUp","sidCtlScanDown","sidCtlScanUp","sidCtlSeekStepDown","sidCtlSeekStepUp","sidCtlSeekLargeDown","sidCtlSeekLargeUp","sidCtlSeekInterval","sidCtlSliceSeekInterval","sidCtlReset","sidCtlCaptureStart","sidCtlCaptureEnd","sidCtlCaptureLoop","sidCtlCapturePrev","sidCtlCaptureNext","sidCtlCaptureNearestPrev","sidCtlCaptureNearestNext","sidCtlLock","sidCtlPlaylistNew","sidCtlPlaylistNext","sidCtlPlaylistPrevious","sidCtlPlaylistClose","sidCtlPlaylistCloseAll","sidCtlChipSelector","sidCtlVoicePrevious","sidCtlChipNext","sidCtlChipPrevious","sidCtlPlaylistSetOpen","sidCtlPlaylistSetSave","sidCtlListMoveUp","sidCtlListMoveDown","sidCtlCompare","sidCtlGridInfinite","sidCtlMap","sidCtlPlayerBack","sidCtlPlayerForward","sidCtlVolumeUp","sidCtlVolumeDown","sidCtlTheme","sidCtlSliceStart","sidCtlSliceEnd","sidCtlSliceGlobal","sidCtlSliceClear","sidCtlRewind","sidCtlJumpPosition","sidCtlMetronome","sidCtlJumpSliceStart","sidCtlJumpSliceEnd","sidCtlSplitSlice","sidCtlSliceSelectPrev","sidCtlSliceSelectNext","sidCtlSliceMerge","sidCtlSliceInfo","sidCtlDeleteSlice","sidCtlDeleteSliceContent","sidCtlSliceCopy","sidCtlSliceCut","sidCtlSlicePaste","sidCtlSliceSettingsCopy","sidCtlSliceSettingsPaste","sidCtlSliceBack","sidCtlSliceForward"}){
             const auto idx=static_cast<size_t>(indexOf(id));bool explicitKey=false;
             for(auto* child=xml->getFirstChildElement();child;child=child->getNextElement())if(child->getStringAttribute("id")==id)explicitKey=true;
             if(!explicitKey)for(size_t i=0;i<result.values.size();++i)if(i!=idx&&scopesOverlap(commandScope(i),commandScope(idx))&&result.values[i]==result.values[idx]){result.values[idx]=disabledChord;break;}

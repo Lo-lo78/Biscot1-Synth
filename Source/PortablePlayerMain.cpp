@@ -53,7 +53,7 @@ class PortableAboutWindow final : public KeyboardAlertWindow {
 public:
  explicit PortableAboutWindow(juce::Component* parent):KeyboardAlertWindow("About Biscot1 Player","",juce::MessageBoxIconType::NoIcon,parent){
   info.setName("About Biscot1 Player");info.setTitle("About Biscot1 Player");info.setMultiLine(true,true);info.setReadOnly(true);info.setCaretVisible(true);info.setScrollbarsShown(true);info.setTabKeyUsedAsCharacter(false);info.setReturnKeyStartsNewLine(false);info.setPopupMenuEnabled(false);info.setWantsKeyboardFocus(true);info.setExplicitFocusOrder(1);info.setSize(560,320);
-  info.setText("Biscot1 Player\nVersion: 0.99.94.2\nSID and AdLib Player with FM-YAM / YM3812, Commodore 64 Tracker and SID Fragments.\nYM3812 gain calibrated against Biscot SID; no per-track normalization.\nPlayer Grid F1 Sound Chip, F2 Operator / Voice, F3 Effects, F4 Master. Alt+H / Alt+Shift+H cycle voices in F2. F9 compares the complete mix with Original.\nAlt+Shift+M: menus. Escape returns to the current control. Alt+Shift+E exports audio; Open exported audio folder / Cancel. Ctrl+J position, twice to jump. Ctrl+0-9 info, twice to copy. Seek speech only while stopped or paused. File > OPL Archive opens the latest release page.\nOpen Folder: recursive, one playlist per directory. Ctrl+F4 closes unchanged locked imports without confirmation. Escape cancels Fade and other dialogs.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nNumeric edits: Up/Down, Page Up/Down, Home/End; Enter applies, Escape cancels. New project starts at SID Configuration.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export. Automatic static packing for eligible Single SID Music CIA arrangements; ordered writes and CPU verified.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. Loop Target/Count. Alt+Enter: operator ranges, Table Enable/Replace and additional curves. S/M: monitoring only.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
+  info.setText("Biscot1 Player\nVersion: 0.99.95\nSID and AdLib Player with FM-YAM / YM3812, Commodore 64 Tracker and SID Fragments.\nYM3812 gain calibrated against Biscot SID; no per-track normalization.\nPlayer Grid F1 Sound Chip, F2 Operator / Voice, F3 Effects, F4 Master. Alt+H / Alt+Shift+H move between operators across SID chips in F2; Ctrl+Alt+H / Ctrl+Shift+Alt+H jump chips. F4 Alt+H / Alt+Shift+H select chip. SID Chip Volume affects that SID including Digi, YM3812 Master Volume affects FM, Song Volume affects the entire song. F9 compares the complete mix with Original.\nAlt+Shift+M: menus. Escape returns to the current control. Alt+Shift+E exports audio; Open exported audio folder / Cancel. Ctrl+J position, twice to jump. Ctrl+0-9 info, twice to copy. Seek speech only while stopped or paused. File > OPL Archive opens the latest release page.\nOpen Folder: recursive, one playlist per directory. Ctrl+F4 closes unchanged locked imports without confirmation. Ctrl+Shift+F4 closes all playlists, with a single save prompt only for unsaved content changes. Escape cancels Fade and other dialogs.\nAlt+Shift+Q: Tracker. F1 SID Table, F2 Pattern, F3 Song.\nNumeric edits: Up/Down, Page Up/Down, Home/End; Enter applies, Escape cancels. New project starts at SID Configuration.\nCtrl+1 Length, Ctrl+2 Steps, Ctrl+3 Repeat/Speed (F1/F2).\nMusic CIA 1x to 4x or Game Raster 1x. Native SID / PRG export. Automatic static packing for eligible Single SID Music CIA arrangements; ordered writes and CPU verified.\nSong: Pattern Start/End/Length, operator and global transpose (0.01 semitone), cutoff offset and 16-level master volume with curves. Loop Target/Count. Alt+Enter: operator ranges, Table Enable/Replace and additional curves. S/M: monitoring only.\nSID Tables and frames: Filter Enable Auto/Off/On, Filter Priority 0-15, signed Cutoff. F2 Filter Operators grants permission. File > Export: SID and PRG only.\nMIDI: choose device in Project menu. F1 note entry only.\nLicense: AGPL-3.0-or-later.\nProject: https://lo-lo78.github.io/",false);
   info.onEscapeKey=[this]{exitModalState(0);};addCustomComponent(&info);addButton("Close",0,juce::KeyPress(juce::KeyPress::escapeKey));
   for(int i=0;i<getNumChildComponents();++i)if(auto* b=dynamic_cast<juce::TextButton*>(getChildComponent(i)))b->setExplicitFocusOrder(2);
  }
@@ -96,7 +96,7 @@ class PlayerContent final : public juce::Component, private juce::Timer, private
   fragmentOriginChip=processor.trackerNativeChip;
   if(fragmentOrigin==FragmentOrigin::song)songPanel->close();
   else if(fragmentOrigin==FragmentOrigin::pattern)trackerPanel->suspendForSong();
-  else{processor.leaveSidMode();panel.setVisible(false);}
+  else{processor.setSidValue(sidTriggerIndex,0.f);processor.leaveSidMode();panel.setVisible(false);}
   processor.stopNativeTracker();processor.setTrackerNativeMode(false);
   processor.trackerNativeChip=fragmentOriginChip;
   if(processor.fragmentCount()>0)processor.state.state.setProperty("c64TrackerProjectOpen",true,nullptr);
@@ -407,7 +407,7 @@ public:
   trackerPanel=std::make_unique<TrackerPatternPanel>(processor);songPanel=std::make_unique<TrackerSongPanel>(processor);
   addChildComponent(*trackerPanel);addChildComponent(*songPanel);
   trackerPanel->onWorkspaceTitle=songPanel->onWorkspaceTitle=[this](const juce::String& title){updateWorkspaceTitle(title);};
-  fragmentPanel=std::make_unique<BiscotEditor>(processor);addChildComponent(*fragmentPanel);
+  fragmentPanel=std::make_unique<BiscotEditor>(processor);addChildComponent(*fragmentPanel);fragmentPanel->setVisible(false);
   fragmentPanel->onPortableFragmentClose=[this]{closeFragments();};
   fragmentPanel->onPortableFragmentSave=[this]{projectDialog(true);};
   fragmentPanel->onPortableFragmentSaveAs=[this]{projectDialog(true,true);};
@@ -428,7 +428,10 @@ public:
   trackerPanel->onOpenFragment=songPanel->onOpenFragment=[this](int source){openTrackerFragment(source);};
   panel.onOpenTracker=[this]{openTracker();};
   panel.onOpenSampler=[this](int target){if(target==13)openFragments();};
-  panel.onCaptureCompleted=[this]{openFragments(true);};
+  panel.onCaptureCompleted=[this]{
+   juce::Component::SafePointer<PlayerContent> safe(this);
+   juce::MessageManager::callAsync([safe]{if(safe&&safe->panel.isVisible()&&safe->processor.fragmentCount()>0)safe->openFragments(true);});
+  };
   panel.shortcutSettings=&shortcutsState;panel.onHostClose=[this]{requestQuit();};panel.onAudioSettings=[this]{audioSettings();};
   panel.onShortcutEdit=trackerPanel->onShortcutEdit=songPanel->onShortcutEdit=[this]{openWorkspaceShortcuts();};
   panel.onShortcutFile=trackerPanel->onShortcutFile=songPanel->onShortcutFile=[this](bool save){workspaceShortcutFile(save);};
@@ -487,7 +490,7 @@ class PlayerApplication final : public juce::JUCEApplication {
  }
 public:
  const juce::String getApplicationName() override {return "Biscot1 Player";}
- const juce::String getApplicationVersion() override {return "0.99.94.2";}
+ const juce::String getApplicationVersion() override {return "0.99.95";}
  bool moreThanOneInstanceAllowed() override {return false;}
  void initialise(const juce::String& commandLine) override {
   for(const char* path:{"SIDPlayer","SIDPlayer/SID","SIDPlayer/Playlists","SIDPlayer/MultiPlaylists","Settings","VST3","Tools","Audio Export"})if(biscotDataRoot().getChildFile(path).createDirectory().failed()){juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,"Biscot1 Player","The portable folder must be writable. No settings will be redirected to Documents or AppData.");quit();return;}

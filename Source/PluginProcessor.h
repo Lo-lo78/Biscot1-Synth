@@ -365,6 +365,8 @@ public:
  int sidPlaylistTabIndex() const;
  juce::StringArray sidPlaylistTabNames() const;
  bool sidPlaylistDirty();
+ bool sidAllPlaylistsDirty();
+ void closeAllSidPlaylists();
  juce::String switchSidPlaylistTab(int index,bool discard=false);
  juce::String closeSidPlaylistTab();
  juce::String toggleSidCompare();
